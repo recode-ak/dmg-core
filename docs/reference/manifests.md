@@ -42,7 +42,8 @@
 ## 3. Схемы
 
 - Базовые поля — только через `F.*` (core), `shared/` модуля домена и `kernel` приложения: `F.uuid('задачи')`, `F.timestamp('завершения')`, `BaseEntityFields`. Новые валидаторы для тех же полей не создаются.
-- Схемы input/output/payload **конвертируются в JSON Schema** (`@valibot/to-json-schema`): без непереводимых `transform`/`custom` либо с явным fallback. Основа OPTIONS и MCP.
+- Персональные данные — `F.sensitive(schema)` (маска лога, D-86), секрет — `F.secret(schema)` (значение не показывается никому, включая владельца, D-116).
+- Схемы input/output/payload **конвертируются в JSON Schema** (`@valibot/to-json-schema`): без непереводимых `transform`/`custom` либо с явным fallback; проверки-уточнения (`v.check`, `v.forward`, `v.rawCheck`, `v.checkItems`) в неё не попадают — их проверяет сервер разбором схемы (D-115). Основа OPTIONS и MCP.
 - DTO-схемы выводятся из схемы entity (`v.pick`, `Schema.entries.x`), а не пишутся заново.
 
 ## 4. Граф

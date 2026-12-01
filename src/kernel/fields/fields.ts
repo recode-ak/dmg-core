@@ -54,6 +54,16 @@ function sensitive<S extends v.GenericSchema>(schema: S) {
 }
 
 /**
+ * Секрет (D-116): значение не показывается никому, включая владельца
+ * (кодовое слово, пароль, токен). Маскируется в логе как `F.sensitive`
+ * (D-86) — метка несёт оба признака; `F.sensitive` — данные, которые
+ * владельцу видеть можно, а в лог — нет.
+ */
+function secret<S extends v.GenericSchema>(schema: S) {
+  return v.pipe(schema, v.metadata({ sensitive: true, secret: true }));
+}
+
+/**
  * Базовые поля схем (DOM-11): описание ставится из метки.
  * `uuid`, `timestamp` и `expectedVersion` принимают метку в родительном
  * падеже: `F.uuid('задачи')`.
@@ -67,6 +77,7 @@ export const F = {
   picklist,
   expectedVersion,
   sensitive,
+  secret,
 };
 
 /**

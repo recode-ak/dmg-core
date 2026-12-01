@@ -161,6 +161,8 @@ export type {
   SerializedResult,
 } from './kernel/result/serialized-result.types';
 export { toJsonSchema } from './kernel/schema/json-schema';
+export type { MarkKey } from './kernel/schema/schema-mark';
+export { SchemaMark } from './kernel/schema/schema-mark';
 export { SensitiveMask } from './kernel/schema/sensitive-mask';
 export type { Timestamp } from './kernel/time/timestamp';
 export {

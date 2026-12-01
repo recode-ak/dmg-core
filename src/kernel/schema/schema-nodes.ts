@@ -1,0 +1,116 @@
+import type * as v from 'valibot';
+
+/**
+ * Разбор узлов схемы valibot для обхода меток (`SchemaMark`): вид схемы,
+ * дочерние схемы и метка `metadata.<ключ>`. Вход пакета не отдаёт — нужен
+ * обходу метки и маске лога.
+ */
+
+/** Ключ метки: `sensitive` — персональные данные (D-86), `secret` — секрет (D-116). */
+export type MarkKey = 'sensitive' | 'secret';
+
+/** Схема valibot в обходе: вид и дочерние схемы читаются по `type`. */
+export type Node = v.GenericSchema & Readonly<Record<string, unknown>>;
+
+/** Виды объектной схемы. */
+export const OBJECTS = new Set([
+  'object',
+  'loose_object',
+  'strict_object',
+  'object_with_rest',
+]);
+
+const WRAPPERS = new Set([
+  'optional',
+  'nullable',
+  'nullish',
+  'exact_optional',
+  'undefinedable',
+  'non_optional',
+  'non_nullable',
+  'non_nullish',
+]);
+
+/** Виды кортежа. */
+export const TUPLES = new Set([
+  'tuple',
+  'loose_tuple',
+  'strict_tuple',
+  'tuple_with_rest',
+]);
+
+/** Пометка `F.<ключ>`: `metadata.<ключ>` в любом элементе `pipe`. */
+export function isMarked(node: Node, key: MarkKey): boolean {
+  const pipe = node.pipe as readonly Node[] | undefined;
+  if (pipe === undefined) return false;
+  return pipe.some(
+    (item) =>
+      item.type === 'metadata' &&
+      (item.metadata as Record<string, unknown> | undefined)?.[key] === true,
+  );
+}
+
+/** Объект под обёртками; помечен целиком или не объект — `undefined`. */
+export function objectNode(schema: Node, key: MarkKey): Node | undefined {
+  let node = schema;
+  for (;;) {
+    if (isMarked(node, key)) return undefined;
+    if (OBJECTS.has(node.type)) return node;
+    const inner = unwrapped(node);
+    if (inner === undefined) return undefined;
+    node = inner;
+  }
+}
+
+/** Схема под обёрткой (`pipe`, `optional`…); не обёртка — `undefined`. */
+export function unwrapped(node: Node): Node | undefined {
+  const pipe = node.pipe as readonly Node[] | undefined;
+  if (pipe !== undefined) return pipe[0];
+  if (WRAPPERS.has(node.type)) return node.wrapped as Node;
+  return undefined;
+}
+
+/**
+ * Дочерние схемы известного вида; лист — пусто. `undefined` — вид с
+ * дочерними схемами, которые обход не разбирает (`lazy`, `intersect`…).
+ */
+export function childSchemas(node: Node): readonly Node[] | undefined {
+  const inner = unwrapped(node);
+  if (inner !== undefined) return [inner];
+  const { type } = node;
+  if (OBJECTS.has(type)) {
+    const fields = Object.values(node.entries as Record<string, Node>);
+    return node.rest === undefined ? fields : [...fields, node.rest as Node];
+  }
+  if (type === 'array') return [node.item as Node];
+  if (TUPLES.has(type)) {
+    const items = node.items as readonly Node[];
+    return node.rest === undefined ? items : [...items, node.rest as Node];
+  }
+  if (type === 'record') return [node.value as Node];
+  if (type === 'variant' || type === 'union') {
+    return node.options as readonly Node[];
+  }
+  return hasNestedSchemas(node) ? undefined : [];
+}
+
+/** Есть ли у схемы неизвестного вида вложенные схемы или геттер схемы. */
+function hasNestedSchemas(node: Node): boolean {
+  return Object.entries(node).some(
+    ([key, value]) =>
+      key !== '~standard' &&
+      (key === 'getter' ||
+        isSchema(value) ||
+        (Array.isArray(value) && value.some(isSchema))),
+  );
+}
+
+function isSchema(value: unknown): boolean {
+  return isPlainObject(value) && value.kind === 'schema';
+}
+
+export function isPlainObject(
+  value: unknown,
+): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}

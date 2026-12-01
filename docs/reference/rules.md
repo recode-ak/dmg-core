@@ -88,7 +88,7 @@
 |---|---|---|
 | MAN-01 | Все Def (приложение, модуль, фасад, Ar, UC, ER, Job, событие, ошибка) имеют `label` и `description`; незаполненные `TODO` заготовок (в т. ч. метки статусов и Policy) — предупреждение `arch:check`, с `--strict` — нарушение | type + test + arch |
 | MAN-02 | Каждое поле схем имеет `description` | test |
-| MAN-03 | Схемы input/output/payload конвертируются в JSON Schema | test |
+| MAN-03 | Схемы input/output/payload конвертируются в JSON Schema; проверки-уточнения (`check`, `partial_check`, `raw_check`, `check_items`) в неё не попадают, остальное непереводимое — исключение (D-115) | test |
 | MAN-04 | UC/ER/Job публикуют только события из `emits` | test |
 | MAN-05 | ER трогает только `touches`; UC и ER вызывают только UC из `calls` (Def UC других модулей из `dependsOn` с `'system'` в `callers`; `call` типизирован по `calls`, D-43); query — только query (MAN-14) | test |
 | MAN-06 | Граф связен: нет висячих подписчиков, неопубликованных событий, Def вне модуля; у внешнего модуля (`external`) нет ER/Job, его UC — только контракт (D-42), его события публикует внешняя сторона (D-37) | test |

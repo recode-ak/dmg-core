@@ -227,6 +227,20 @@ describe('DefChecker', () => {
       );
       expect(rest).toEqual([]);
     });
+
+    it('проверка-уточнение под v.forward — не нарушение (D-115)', () => {
+      const input = v.pipe(
+        v.object({
+          a: v.pipe(v.number(), v.description('Начало')),
+          b: v.pipe(v.number(), v.description('Конец')),
+        }),
+        v.forward(
+          v.partialCheck([['a'], ['b']], (x) => x.a <= x.b),
+          ['b'],
+        ),
+      );
+      expect(report(gamma({ input }))).toEqual([]);
+    });
   });
 
   describe('MAN-06 — связность', () => {

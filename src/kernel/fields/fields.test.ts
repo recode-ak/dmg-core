@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, expectTypeOf, it } from 'bun:test';
 import * as v from 'valibot';
 import { toJsonSchema } from '../schema/json-schema';
+import { SensitiveMask } from '../schema/sensitive-mask';
 import { BaseEntityFields, F, withEntityDefaults } from './fields';
 
 const UUID = '0b6f8a52-3c1e-4d5a-9a43-1f7e2b9c8d10';
@@ -237,5 +238,35 @@ describe('JSON Schema', () => {
       description: 'Время создания',
     });
     expect(json.properties?.uuid).toMatchObject({ format: 'uuid' });
+  });
+});
+
+describe('F.secret (D-116)', () => {
+  it('разбор не меняется: тот же выход, те же отказы', () => {
+    const schema = F.secret(F.string('Пароль'));
+    expect(v.parse(schema, 'пароль-42')).toBe('пароль-42');
+    expect(v.safeParse(schema, '').success).toBe(false);
+  });
+
+  it('тип выхода — тип исходной схемы', () => {
+    const schema = F.secret(F.int('Пин'));
+    expectTypeOf<v.InferOutput<typeof schema>>().toEqualTypeOf<number>();
+  });
+
+  it('маска лога скрывает значение, как у F.sensitive', () => {
+    const schema = v.object({ code: F.secret(F.string('Кодовое слово')) });
+    const mask = new SensitiveMask();
+    expect(mask.apply(schema, { code: 'x' })).toEqual({ code: '[redacted]' });
+    expect(mask.containsSensitive(schema)).toBe(true);
+  });
+
+  it('JSON Schema поля несёт secret и sensitive', () => {
+    const json = toJsonSchema(
+      v.object({ code: F.secret(F.string('Кодовое слово')) }),
+    );
+    expect(json.properties?.code).toMatchObject({
+      secret: true,
+      sensitive: true,
+    });
   });
 });
