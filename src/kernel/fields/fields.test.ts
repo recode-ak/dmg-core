@@ -254,16 +254,14 @@ describe('F.secret (D-116)', () => {
   });
 
   it('маска лога скрывает значение, как у F.sensitive', () => {
-    const schema = v.object({ code: F.secret(F.string('Кодовое слово')) });
+    const schema = v.object({ code: F.secret(F.string('Пароль')) });
     const mask = new SensitiveMask();
     expect(mask.apply(schema, { code: 'x' })).toEqual({ code: '[redacted]' });
     expect(mask.containsSensitive(schema)).toBe(true);
   });
 
   it('JSON Schema поля несёт secret и sensitive', () => {
-    const json = toJsonSchema(
-      v.object({ code: F.secret(F.string('Кодовое слово')) }),
-    );
+    const json = toJsonSchema(v.object({ code: F.secret(F.string('Пароль')) }));
     expect(json.properties?.code).toMatchObject({
       secret: true,
       sensitive: true,
