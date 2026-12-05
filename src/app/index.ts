@@ -109,6 +109,7 @@ export {
   type ReplayClaim,
   type ReplayStore,
 } from './replay/replay-store';
+export { JsonFile } from './storage/json-file';
 export { DeclaredSet, type ViolationHandler } from './uow/declared-set';
 export { Lock } from './uow/lock';
 export {

@@ -94,6 +94,15 @@ test('JSON-репозиторий: реализует порт, состояни
   expect(src).toContain("from '../student/student.repo'");
 });
 
+test('JSON-репозиторий: файл читает и пишет JsonFile, прямого Bun — нет', () => {
+  const src = file('infra/student.json-repo.ts');
+  expect(src).toMatch(/import \{[^}]*\bJsonFile\b[^}]*\} from 'dmg-core\/app'/);
+  expect(src).toContain('this.file.write(');
+  expect(src).toContain('this.file.read(');
+  expect(src).not.toContain('Bun.write');
+  expect(src).not.toContain('Bun.file');
+});
+
 test('JSON-репозиторий: короткая шапка — в одну строку', () => {
   const short = planAppAggregate(parseArgs(['aggregate', 'stream.x'], layout));
   const src =

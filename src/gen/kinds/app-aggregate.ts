@@ -103,7 +103,10 @@ ${fit(
 
   const jsonRepoSrc = `${sortImports([
     namedImport([`${P}Ar`, `${P}ArDef`], domain('infra')),
-    "import { type StoredRecord, VersionedRepository } from 'dmg-core/app';",
+    namedImport(
+      sortNames(['JsonFile', 'type StoredRecord', 'VersionedRepository']),
+      'dmg-core/app',
+    ),
     "import * as v from 'valibot';",
     `import type { ${P}Repo } from '../${a}/${a}.repo';`,
   ])}
@@ -111,15 +114,18 @@ ${fit(
 const Rows = v.array(${P}ArDef.state);
 
 /**
- * Агрегаты в JSON-файле (D-36): массив снапшотов. Только хранение —
+ * Агрегаты в JSON-файле (D-36, D-118): массив снапшотов. Только хранение —
  * состояние разбирает схема Def, агрегат восстанавливает \`${P}Ar.restore\`.
- * Запись — под замком: чтение → сверка версии → запись атомарны в процессе.
+ * Запись — под замком: чтение → сверка версии → запись атомарны в процессе;
+ * файл — через \`JsonFile\`.
  */
 ${classHeader(`${P}JsonRepo`, `VersionedRepository<${P}Ar>`, `${P}Repo`)}
   readonly aggregate = ${P}ArDef;
+  private readonly file: JsonFile;
 
-  constructor(private readonly filePath: string) {
+  constructor(filePath: string) {
     super();
+    this.file = new JsonFile(filePath);
   }
 
 ${findById('  async ', ' {')}
@@ -134,13 +140,12 @@ ${findById('  async ', ' {')}
   protected async write(ar: ${P}Ar): Promise<void> {
     const next = (await this.rows()).filter((r) => r.uuid !== ar.uuid);
     next.push(ar.snapshot());
-    await Bun.write(this.filePath, JSON.stringify(next, undefined, 2));
+    await this.file.write(next);
   }
 
   private async rows() {
-    const file = Bun.file(this.filePath);
-    if (!(await file.exists())) return [];
-    return v.parse(Rows, await file.json());
+    const raw = await this.file.read();
+    return raw === undefined ? [] : v.parse(Rows, raw);
   }
 }
 `;
