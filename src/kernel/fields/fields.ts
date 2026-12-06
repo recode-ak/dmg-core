@@ -1,36 +1,68 @@
 import * as v from 'valibot';
+import { FieldMeaning } from '../schema/field-meaning';
+import type { FieldMeaningJson } from '../schema/field-meaning.types';
+import { FieldMeaningWriter } from '../schema/field-meaning-writer';
+import { SchemaMark } from '../schema/schema-mark';
+
+/** Метка персональных данных; экземпляр на процесс — кэш обхода в нём. */
+const SENSITIVE = new SchemaMark('sensitive');
 
 /** Момент времени (D-16): целые миллисекунды Unix, не меньше нуля. */
-function timestamp(label: string) {
+function timestamp(label: string, meaning?: FieldMeaningJson) {
   return v.pipe(
     v.number(),
     v.integer(),
     v.minValue(0),
     v.description(`Время ${label}`),
+    new FieldMeaningWriter(meaning).action(),
   );
 }
 
-function uuid(label: string) {
-  return v.pipe(v.string(), v.uuid(), v.description(`Идентификатор ${label}`));
+function uuid(label: string, meaning?: FieldMeaningJson) {
+  return v.pipe(
+    v.string(),
+    v.uuid(),
+    v.description(`Идентификатор ${label}`),
+    new FieldMeaningWriter(meaning).action(),
+  );
 }
 
-function string(label: string) {
-  return v.pipe(v.string(), v.nonEmpty(), v.description(label));
+function string(label: string, meaning?: FieldMeaningJson) {
+  return v.pipe(
+    v.string(),
+    v.nonEmpty(),
+    v.description(label),
+    new FieldMeaningWriter(meaning).action(),
+  );
 }
 
-function int(label: string) {
-  return v.pipe(v.number(), v.integer(), v.description(label));
+function int(label: string, meaning?: FieldMeaningJson) {
+  return v.pipe(
+    v.number(),
+    v.integer(),
+    v.description(label),
+    new FieldMeaningWriter(meaning).action(),
+  );
 }
 
-function boolean(label: string) {
-  return v.pipe(v.boolean(), v.description(label));
+function boolean(label: string, meaning?: FieldMeaningJson) {
+  return v.pipe(
+    v.boolean(),
+    v.description(label),
+    new FieldMeaningWriter(meaning).action(),
+  );
 }
 
 function picklist<const T extends readonly [string, ...string[]]>(
   options: T,
   label: string,
+  meaning?: FieldMeaningJson,
 ) {
-  return v.pipe(v.picklist(options), v.description(label));
+  return v.pipe(
+    v.picklist(options),
+    v.description(label),
+    new FieldMeaningWriter(meaning).action(),
+  );
 }
 
 /**
@@ -50,6 +82,7 @@ function expectedVersion(label: string) {
  * поэтому переживает `v.pick` и перенос поля в другую схему.
  */
 function sensitive<S extends v.GenericSchema>(schema: S) {
+  refuseExample('F.sensitive', schema);
   return v.pipe(schema, v.metadata({ sensitive: true }));
 }
 
@@ -60,13 +93,42 @@ function sensitive<S extends v.GenericSchema>(schema: S) {
  * владельцу видеть можно, а в лог — нет.
  */
 function secret<S extends v.GenericSchema>(schema: S) {
+  refuseExample('F.secret', schema);
   return v.pipe(schema, v.metadata({ sensitive: true, secret: true }));
 }
 
 /**
- * Базовые поля схем (DOM-11): описание ставится из метки.
- * `uuid`, `timestamp` и `expectedVersion` принимают метку в родительном
- * падеже: `F.uuid('задачи')`.
+ * Смысл поля для человека (D-119) на любой схеме: разбор и типы — как у
+ * `schema`. Внешний слой уточняет смысл по ключам; ставится до `transform`,
+ * иначе JSON Schema его не видит.
+ */
+function meaning<S extends v.GenericSchema>(
+  schema: S,
+  value: FieldMeaningJson,
+) {
+  const action = new FieldMeaningWriter(value).action<v.InferOutput<S>>();
+  if (value.example !== undefined && SENSITIVE.contains(schema)) {
+    throw new Error(
+      'F.meaning: у чувствительного поля или схемы, которую нельзя разобрать (`lazy`), не бывает примера — уберите example',
+    );
+  }
+  return v.pipe(schema, action);
+}
+
+/** Пример виден в UI и графе — у чувствительного поля его нет (D-119, D-86). */
+function refuseExample(where: string, schema: v.GenericSchema): void {
+  if (new FieldMeaning(schema).toJSON().example !== undefined) {
+    throw new Error(
+      `${where}: у чувствительного поля не бывает примера — уберите example`,
+    );
+  }
+}
+
+/**
+ * Базовые поля схем (DOM-11, D-119): описание ставится из метки, смысл для
+ * человека — необязательным последним аргументом (кроме `expectedVersion`),
+ * на любой схеме — `F.meaning`. `uuid`, `timestamp` и
+ * `expectedVersion` принимают метку в родительном падеже: `F.uuid('задачи')`.
  */
 export const F = {
   uuid,
@@ -78,6 +140,7 @@ export const F = {
   expectedVersion,
   sensitive,
   secret,
+  meaning,
 };
 
 /**

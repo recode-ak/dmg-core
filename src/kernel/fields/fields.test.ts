@@ -260,11 +260,84 @@ describe('F.secret (D-116)', () => {
     expect(mask.containsSensitive(schema)).toBe(true);
   });
 
-  it('JSON Schema поля несёт secret и sensitive', () => {
-    const json = toJsonSchema(v.object({ code: F.secret(F.string('Пароль')) }));
+  it('JSON Schema поля несёт secret и sensitive, подсказка сохраняется', () => {
+    const json = toJsonSchema(
+      v.object({
+        code: F.secret(F.string('Пароль', { hint: 'Не короче 8 символов' })),
+      }),
+    );
     expect(json.properties?.code).toMatchObject({
       secret: true,
       sensitive: true,
+      hint: 'Не короче 8 символов',
     });
+  });
+});
+
+describe('F.sensitive и F.secret: примера у поля нет (D-119)', () => {
+  const secretOrSensitive = [
+    ['F.sensitive', F.sensitive],
+    ['F.secret', F.secret],
+  ] as const;
+
+  it.each(secretOrSensitive)(
+    '%s бросает, если у поля есть example',
+    (_, mark) => {
+      expect(() => mark(F.string('Поле', { example: 'e' }))).toThrow(/example/);
+    },
+  );
+
+  it.each(secretOrSensitive)('%s видит example под обёрткой', (_, mark) => {
+    expect(() => mark(v.optional(F.string('Поле', { example: 'e' })))).toThrow(
+      /example/,
+    );
+  });
+
+  it.each(secretOrSensitive)(
+    'F.meaning с example поверх %s бросает, порядок вызова не важен',
+    (_, mark) => {
+      expect(() => F.meaning(mark(F.string('Поле')), { example: 'e' })).toThrow(
+        /example/,
+      );
+      expect(() =>
+        F.meaning(v.optional(mark(F.string('Поле'))), { example: 'e' }),
+      ).toThrow(/example/);
+    },
+  );
+
+  it('F.meaning с example на объекте с чувствительным ребёнком бросает', () => {
+    const object = v.object({ phone: F.sensitive(F.string('Телефон')) });
+    expect(() => F.meaning(object, { example: 'e' })).toThrow(/example/);
+  });
+
+  it('F.meaning с label и hint на объекте с чувствительным ребёнком проходит', () => {
+    const object = v.object({ phone: F.sensitive(F.string('Телефон')) });
+    expect(() =>
+      F.meaning(object, { label: 'Контакты', hint: 'H' }),
+    ).not.toThrow();
+  });
+
+  it.each(secretOrSensitive)(
+    '%s с label и hint проходит в любом порядке',
+    (_, mark) => {
+      const meaning = { label: 'Подпись', hint: 'Подсказка' };
+      expect(() => mark(F.string('Поле', meaning))).not.toThrow();
+      expect(() => F.meaning(mark(F.string('Поле')), meaning)).not.toThrow();
+      expect(() => mark(F.meaning(F.string('Поле'), meaning))).not.toThrow();
+    },
+  );
+
+  it('F.sensitive с подсказкой: sensitive и hint в JSON Schema, примера нет', () => {
+    const json = toJsonSchema(
+      v.object({
+        phone: F.sensitive(F.string('Телефон', { hint: 'В любом формате' })),
+      }),
+    );
+    expect(json.properties?.phone).toMatchObject({
+      sensitive: true,
+      hint: 'В любом формате',
+    });
+    expect(json.properties?.phone).not.toHaveProperty('examples');
+    expect(json.properties?.phone).not.toHaveProperty('example');
   });
 });

@@ -80,7 +80,7 @@ verified: 06429f5
 | `fetch` | ответы зависимостей — контекст `rules` и операции | ответы зависимостей для выхода |
 | `execute` | метод Ar → `uow.register`; ошибка Ar — `return` как есть | чтение репозитория → выход; `uow` не трогается |
 | `rules`, `emits` | по смыслу | нет |
-| схемы входа и выхода | из state: `v.object({ taskId: TaskState.entries.uuid, title: TaskState.entries.title })` — не копия поля (D-39); ожидаемая версия — `F.expectedVersion('<агрегата>')` | `v.pick(<A>State, …)` |
+| схемы входа и выхода | из state: `v.object({ taskId: TaskState.entries.uuid, title: TaskState.entries.title })` — не копия поля (D-39), смысл поля наследуется, уточнение операции — `F.meaning` поверх поля (D-119); ожидаемая версия — `F.expectedVersion('<агрегата>')` | `v.pick(<A>State, …)` |
 | выход | ответ методом Ar или `{}` | форма из state (`v.pick`, без копии схемы), значение — `view()` (D-44; `snapshot()` — только репозиторий, DOM-17) |
 
 - Нет агрегата при загрузке → `NOT_FOUND` из `load` (отказ загрузки, не решение по состоянию): Policy требует агрегат в контексте.

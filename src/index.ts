@@ -160,6 +160,8 @@ export type {
   SerializedError,
   SerializedResult,
 } from './kernel/result/serialized-result.types';
+export { FieldMeaning } from './kernel/schema/field-meaning';
+export type { FieldMeaningJson } from './kernel/schema/field-meaning.types';
 export { toJsonSchema } from './kernel/schema/json-schema';
 export type { MarkKey } from './kernel/schema/schema-mark';
 export { SchemaMark } from './kernel/schema/schema-mark';

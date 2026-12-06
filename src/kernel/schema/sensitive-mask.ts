@@ -26,7 +26,7 @@ class UnsupportedSchema extends Error {
  * Маскирование полей, помеченных `F.sensitive` и `F.secret`, для лога
  * операций (D-86): копия значения с `'[redacted]'` вместо помеченных листов,
  * остальное и ключи вне схемы — как есть. Значение берётся «как пришло», без
- * разбора: форма выхода после `transform` (`F.timestamp`) маскируется по той
+ * разбора: форма выхода после `transform` (например `v.transform(Number)`) маскируется по той
  * же схеме. Неразбираемый вид (`lazy` и т. п.) — значение целиком
  * `'[redacted]'` и `warn`. Обход метки — `SchemaMark`.
  * @see src/kernel/schema/sensitive-mask.test.ts

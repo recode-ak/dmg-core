@@ -1,8 +1,11 @@
 import {
   toJsonSchema as convert,
   type JsonSchema,
+  type OverrideActionContext,
 } from '@valibot/to-json-schema';
 import type * as v from 'valibot';
+import { MEANING_KEYS } from './field-meaning.const';
+import { FieldMeaningWriter } from './field-meaning-writer';
 
 export type { JsonSchema };
 
@@ -21,14 +24,31 @@ const IGNORED_ACTIONS = [
 
 /**
  * JSON Schema входа (MAN-03): основа OPTIONS и MCP.
- * Режим `input` — `transform` (например `F.timestamp`) описывается тем,
- * что схема принимает; уточнения формы снимаются (D-115), остальное
- * непереводимое бросает.
+ * Режим `input` — схема с `transform` (например `v.pipe(v.string(),
+ * v.transform(Number))`) описывается тем, что принимает; уточнения формы
+ * снимаются (D-115), остальное непереводимое бросает.
  */
 export function toJsonSchema(schema: v.GenericSchema): JsonSchema {
   return convert(schema, {
     typeMode: 'input',
     errorMode: 'throw',
     ignoreActions: [...IGNORED_ACTIONS],
+    overrideAction: examplesOfOne,
   });
+}
+
+/**
+ * Пример смысла поля (D-119) — `examples` из одного значения: конвертер
+ * переносит ключ `example` как есть, а внешний слой должен заменить пример
+ * внутреннего, не дописать. Прочие действия — обычным путём.
+ */
+function examplesOfOne({
+  valibotAction,
+  jsonSchema,
+}: OverrideActionContext): JsonSchema | undefined {
+  const example = FieldMeaningWriter.exampleIn(valibotAction);
+  if (example === undefined) return undefined;
+  Reflect.deleteProperty(jsonSchema, MEANING_KEYS.example);
+  jsonSchema.examples = [example];
+  return jsonSchema;
 }
