@@ -7,7 +7,7 @@ verified: 7875b6f
 
 # Граф приложения
 
-**Назначение:** формат графа — ядро (`Graph`, поставщики, `id`, документ `.dmg/graph.json`), поставщик домена (дерево `id`, виды узлов и рёбер, внешние `id`) команда `dmg-core graph`; состояние из графа — [state.md](./state.md). Экспорт — `dmg-core/graph`. Решения — D-92, D-95, D-96, D-97, D-121 ([decisions.md](../decisions.md)). Правила проверок графа — MAN-15, MAN-16, ARC-13 ([rules.md](./rules.md)).
+**Назначение:** формат графа — ядро (`Graph`, поставщики, `id`, документ `.dmg/graph.json`), поставщик домена (дерево `id`, виды узлов и рёбер, внешние `id`) и команда `dmg-core graph`; состояние из графа — [state.md](./state.md). Экспорт — `dmg-core/graph`. Решения — D-92, D-95, D-96, D-97, D-121 ([decisions.md](../decisions.md)). Правила проверок графа — MAN-15, MAN-16, ARC-13 ([rules.md](./rules.md)).
 
 ---
 
