@@ -7,13 +7,13 @@ verified: 7875b6f
 
 # Граф приложения
 
-**Назначение:** формат графа — ядро (`Graph`, поставщики, `id`, документ `.dmg/graph.json`), поставщик домена (дерево `id`, виды узлов и рёбер, внешние `id`) и команда `dmg-core graph`. Экспорт — `dmg-core/graph`. Решения — D-92, D-95, D-96, D-97 ([decisions.md](../decisions.md)). Правила проверок графа — MAN-15, MAN-16, ARC-13 ([rules.md](./rules.md)).
+**Назначение:** формат графа — ядро (`Graph`, поставщики, `id`, документ `.dmg/graph.json`), поставщик домена (дерево `id`, виды узлов и рёбер, внешние `id`) команда `dmg-core graph`; состояние из графа — [state.md](./state.md). Экспорт — `dmg-core/graph`. Решения — D-92, D-95, D-96, D-97, D-121 ([decisions.md](../decisions.md)). Правила проверок графа — MAN-15, MAN-16, ARC-13 ([rules.md](./rules.md)).
 
 ---
 
 ## 1. Ядро
 
-- **Поставщик** — порт `GraphProvider`: `name` (непустая строка), `version`, `kinds()` — виды узлов и рёбер (`GraphKinds`: `nodes`, `edges`; вид — `GraphKindSpec`: `kind`, `label`, `description`, необязательная схема `props` — valibot `v.GenericSchema<Record<string, unknown>>`), `contribute()` — вклад `GraphContribution` (`nodes`, `edges`), необязательный `rules?()` — правила для `arch:check` (ядро их не читает, в документ они не пишутся), необязательный `layers?()` — слои исходников `SourceLayer` для `arch:check` (D-107; ядро не читает).
+- **Поставщик** — порт `GraphProvider`: `name` (непустая строка), `version`, `kinds()` — виды узлов и рёбер (`GraphKinds`: `nodes`, `edges`; вид — `GraphKindSpec`: `kind`, `label`, `description`, необязательная схема `props` — valibot `v.GenericSchema<Record<string, unknown>>`), `contribute()` — вклад `GraphContribution` (`nodes`, `edges`), необязательный `rules?()` — правила для `arch:check` (ядро их не читает, в документ они не пишутся), необязательный `layers?()` — слои исходников `SourceLayer` для `arch:check` (D-107; ядро не читает), необязательный `docs?()` — раскладка видов поставщика для `docs gen` (`GraphDocsKind[]`, [state.md](./state.md); D-121; ядро не читает).
 - **Вклад.** Узел — `GraphNodeInput`: `kind`, `id`, `label`, `description`, `visible?`, `props?`; ребро — `GraphEdgeInput`: `kind`, `from`, `to`, `props?`. `parent` не передаётся — его выводит ядро из `id` (§2); `provider` не передаётся — его ставит сборщик по поставщику вклада.
 - **Сборка** — `new GraphBuilder().add(p1).add(p2).build()`: двухфазная (сначала виды всех поставщиков, затем вклад), порядок `add` на результат не влияет; падает на первой ошибке (`GraphError`, §6).
 - **Виды.** Вид регистрирует один поставщик; пространства видов узлов и рёбер раздельные; имя вида — по правилу сегмента `id` (§2). Элемент вида ставит любой поставщик: `provider` элемента — кто его поставил, а не кто объявил вид.

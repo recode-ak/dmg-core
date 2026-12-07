@@ -55,6 +55,7 @@ bunx dmg-core gen aggregate todo.task --write
 bunx dmg-core gen uc todo.task create --write     # рабочий UC создания
 bun install && bun run check                      # зелёный без ручных правок
 bun run graph                                     # .dmg/graph.json — документ графа приложения
+# bunx dmg-core docs gen scripts/<имя>.graph.ts   # состояние из графа в docs.generated (по желанию)
 APP_DATA_DIR=data bun src/runners/cli/main.ts call todo.create --user <uuid>   # single
 APP_DATA_DIR=data bun runners/cli/src/main.ts call todo.create --user <uuid>   # monorepo
 ```
@@ -99,12 +100,12 @@ bunx dmg-core init
 |---|---|
 | `dmg-core` | ядро и Def-классы (`XxxDef.define`), база `Def` для своего вида, текст отказа `ErrorText`, след `Trace` и его JSON `TraceJson` (D-102) — единственное, что импортирует домен |
 | `dmg-core/app` | прикладной слой: UC/ER/Job по Def, модуль, UoW, фасады, репозитории; подписка внешнего слоя `EventSubscriber`, сверка `DeclaredSet` |
-| `dmg-core/graph` | ядро графа, поставщик домена и граф приложения, нормализация Def, `DefIndex` ([граф приложения](docs/reference/graph.md)) |
+| `dmg-core/graph` | ядро графа, поставщик домена и граф приложения, нормализация Def, `DefIndex`, `StateDocs` и `GraphDocsKind` — состояние из графа ([граф приложения](docs/reference/graph.md)) |
 | `dmg-core/arch` | `ArchChecker` (с правилами поставщиков графа), `Violation`, `reportArchCheck` |
 | `dmg-core/gen` | `ProjectConfig` (читалка `.dmg/config.json`) и `GenLayout`: раскладка проекта — один источник для `gen` и `ArchApp.layout`; контракт вида `gen` поставщика — `GenProvider`, `GenProviderKind`, `GenError`, типы плана ([расширение поставщиком](docs/guides/provider-extension.md)) |
 | `dmg-core/testing` | хелперы тестов, мини-монорепо `Monorepo` для проверок единиц выноса и учебное приложение (`ExampleAppDef`, `ExampleGraph`, `ExampleArch`); образец расширения графа — исходники `src/testing/example/screen/` и `src/testing/example/screen-code/` (читаются как образец, стабильным входом не являются) |
 | `dmg-core/testing/example` | учебное приложение для тестов внешних пакетов; состав и стабильность — [example.md](docs/reference/example.md) |
-| `dmg-core/cli` | `DmgCoreCli`: `init`, `sync`, `gen` как API; `CliConfig(PackageSet)`, `PackageSet` и `ProviderPackage` — поставка `dmg-core` и пакетов из `providers`; команды CLI `bunx dmg-core` — `init`, `sync`, `gen`, `oplog`, `graph`, `docs --check`, `docs show <ID…>` |
+| `dmg-core/cli` | `DmgCoreCli`: `init`, `sync`, `gen` как API; `CliConfig(PackageSet)`, `PackageSet` и `ProviderPackage` — поставка `dmg-core` и пакетов из `providers`; команды CLI `bunx dmg-core` — `init`, `sync`, `gen`, `oplog`, `graph`, `docs --check`, `docs gen <файл> [--check]`, `docs show <ID…>` |
 
 ## Документация
 

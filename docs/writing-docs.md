@@ -37,6 +37,8 @@
 - `docs:covers` — `covers:` без файлов или неразобранный — ошибка; документ старше исходника — предупреждение;
 - `docs:jsdoc` — длинный JSDoc без `@see` — предупреждение.
 
+В `check` проекта с `docs.generated` добавляется `docs gen --check` — состояние равно пересборке из графа (DOC-11).
+
 Скрипты — в `scripts/`: `docs-check.ts`, `covers-check.ts`, `docs-impact.ts`, `jsdoc-check.ts`.
 
 ## Кто и когда актуализирует
@@ -57,6 +59,7 @@
 | поток или жизненный цикл | `concepts/` |
 | контракт или компромисс | `decisions.md` — новый `D-NN` или уточнение |
 | формат графа (документ, виды и id домена, команда graph) | `reference/graph.md` |
+| состояние из графа (`docs gen`, порт `docs?` поставщика) | `reference/state.md` |
 | раскладка учебного модуля | `reference/example.md` |
 | генератор, секция `gen` конфига | `reference/gen.md` |
 | сомнение, идея до решения | `discussion.md` — запись `DISC-NN` |
