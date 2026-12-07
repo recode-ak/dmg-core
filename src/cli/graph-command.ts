@@ -2,8 +2,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { ProjectConfig } from '../gen/project-config';
 import { AppGraph } from '../graph/domain/app-graph';
-import type { GraphApp } from '../graph/domain/graph-app.types';
 import { GraphError } from '../graph/graph-error';
+import { AppLoadError, AppLoader } from './app-loader';
 import type { CliResult } from './dmg-core-cli';
 
 /** Разобранные аргументы `graph`. */
@@ -11,9 +11,6 @@ type GraphArgs = { readonly file: string; readonly out: string };
 
 /** Ошибка ввода `graph`: сообщение — пользователю, код 2. */
 class GraphArgsError extends Error {}
-
-/** Отказ `graph` по состоянию проекта: сообщение — пользователю, код 1. */
-class GraphInputError extends Error {}
 
 /**
  * Команда `dmg-core graph <файл> [--out <путь>]` (D-96): документ графа
@@ -23,15 +20,19 @@ class GraphInputError extends Error {}
  * @see src/cli/main-graph.test.ts
  */
 export class GraphCommand {
-  constructor(private readonly root: string) {}
+  private readonly loader: AppLoader;
+
+  constructor(private readonly root: string) {
+    this.loader = new AppLoader(root, 'graph');
+  }
 
   async run(
     argv: readonly string[],
   ): Promise<CliResult & { readonly usage?: true }> {
     try {
       const args = this.parse(argv);
-      const app = await this.load(args.file);
-      const document = new AppGraph(app).document(await this.version());
+      const app = await this.loader.load(args.file);
+      const document = new AppGraph(app).document(await this.loader.version());
       const out = resolve(this.root, args.out);
       await mkdir(dirname(out), { recursive: true });
       await writeFile(out, document.serialize());
@@ -42,7 +43,7 @@ export class GraphCommand {
       if (error instanceof GraphArgsError) {
         return { ok: false, usage: true, messages: [error.message] };
       }
-      if (error instanceof GraphInputError) {
+      if (error instanceof AppLoadError) {
         return { ok: false, messages: [error.message] };
       }
       if (error instanceof GraphError) {
@@ -75,35 +76,5 @@ export class GraphCommand {
       throw new GraphArgsError('graph: не указан файл приложения');
     }
     return { file, out };
-  }
-
-  // Форма проверяется по признакам, а не `instanceof`: файл проекта и CLI
-  // могут получить разные экземпляры пакета.
-  private async load(file: string): Promise<GraphApp> {
-    const path = resolve(this.root, file);
-    if (!(await Bun.file(path).exists())) {
-      throw new GraphInputError(`graph: нет файла ${file}`);
-    }
-    const entry: { default?: Partial<GraphApp> } = await import(path);
-    const app = entry.default;
-    const providers = app?.providers ?? [];
-    if (app?.def?.dmg !== 'app' || !Array.isArray(providers)) {
-      throw new GraphInputError(
-        `graph: ${file} — нужен export default { def: AppDef, providers?: GraphProvider[] }`,
-      );
-    }
-    return { def: app.def, providers };
-  }
-
-  /** Версия приложения — `version` из `package.json` проекта; не выдумывается. */
-  private async version(): Promise<string> {
-    const manifest = Bun.file(resolve(this.root, 'package.json'));
-    const found: { version?: unknown } = (await manifest.exists())
-      ? await manifest.json()
-      : {};
-    if (typeof found.version !== 'string' || found.version === '') {
-      throw new GraphInputError('graph: в package.json проекта нет version');
-    }
-    return found.version;
   }
 }

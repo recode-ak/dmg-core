@@ -1,6 +1,7 @@
 import {
   DomainIds,
   type GraphContribution,
+  type GraphDocsKind,
   type GraphKinds,
   type GraphNodeInput,
   type GraphProvider,
@@ -57,6 +58,14 @@ export class ScreenProvider implements GraphProvider {
 
   rules(): readonly GraphRule[] {
     return [new ScreenWithoutUcRule()];
+  }
+
+  /**
+   * Раскладка для `docs gen` (D-121): экран — своя страница (раздел не нужен:
+   * общий рендер даёт свойства и связи), корень `uiApp` — секция карты.
+   */
+  docs(): readonly GraphDocsKind[] {
+    return [{ kind: 'screen', layout: 'page' }];
   }
 
   /**

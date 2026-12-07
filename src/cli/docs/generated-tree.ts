@@ -1,0 +1,95 @@
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rmdir,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
+import { dirname, join, resolve, sep } from 'node:path';
+import type { DocsFile } from '../../graph/docs/graph-docs.types';
+import { StateDocs } from '../../graph/docs/state-docs';
+import { DirScan } from '../dir-scan';
+import type { GeneratedDiff, GeneratedWrite } from './docs.types';
+
+/**
+ * Каталог дерева состояния на диске (D-121): сверка с пересборкой и запись.
+ * Свой файл — с маркером `StateDocs.MARKER` первой строкой: только такие
+ * лишние файлы удаляются и попадают в расхождения; чужой файл не трогается.
+ * Запись не трогает совпавшие файлы.
+ * @see src/cli/main-docs-gen.test.ts
+ */
+export class GeneratedTree {
+  constructor(
+    private readonly root: string,
+    private readonly dir: string,
+  ) {}
+
+  /** Расхождения по пути: правка, нет файла, лишний файл с маркером. */
+  async diff(files: readonly DocsFile[]): Promise<GeneratedDiff[]> {
+    const present = await this.read();
+    const expected = new Map(files.map((file) => [file.path, file.text]));
+    const diffs: GeneratedDiff[] = [];
+    for (const [path, text] of expected) {
+      const found = present.get(path);
+      if (found === undefined) diffs.push({ kind: 'нет файла', path });
+      else if (found !== text) diffs.push({ kind: 'изменён', path });
+    }
+    for (const [path, text] of present) {
+      if (!expected.has(path) && GeneratedTree.isOwn(text)) {
+        diffs.push({ kind: 'лишний файл', path });
+      }
+    }
+    return diffs.sort((a, b) =>
+      a.path === b.path ? 0 : a.path < b.path ? -1 : 1,
+    );
+  }
+
+  /** Пишет изменившиеся и недостающие файлы, удаляет лишние с маркером. */
+  async write(files: readonly DocsFile[]): Promise<GeneratedWrite> {
+    const texts = new Map(files.map((file) => [file.path, file.text]));
+    let written = 0;
+    let removed = 0;
+    for (const { kind, path } of await this.diff(files)) {
+      const full = resolve(this.root, this.dir, path);
+      if (kind === 'лишний файл') {
+        await unlink(full);
+        await this.prune(dirname(full));
+        removed++;
+      } else {
+        await mkdir(dirname(full), { recursive: true });
+        await writeFile(full, texts.get(path) ?? '');
+        written++;
+      }
+    }
+    return { written, removed };
+  }
+
+  private static isOwn(text: string): boolean {
+    return text.split('\n', 1)[0] === StateDocs.MARKER;
+  }
+
+  /** Файлы каталога: путь от него → текст; нет каталога — пусто. */
+  private async read(): Promise<Map<string, string>> {
+    const paths = await new DirScan(this.root).paths(this.dir, '**/*');
+    const present = new Map<string, string>();
+    for (const path of paths) {
+      present.set(
+        path,
+        await readFile(join(this.root, this.dir, path), 'utf8'),
+      );
+    }
+    return present;
+  }
+
+  // Каталог, опустевший после удаления, убирается вверх до каталога дерева.
+  private async prune(dir: string): Promise<void> {
+    const top = resolve(this.root, this.dir);
+    let current = dir;
+    while (current.startsWith(`${top}${sep}`)) {
+      if ((await readdir(current)).length > 0) return;
+      await rmdir(current);
+      current = dirname(current);
+    }
+  }
+}

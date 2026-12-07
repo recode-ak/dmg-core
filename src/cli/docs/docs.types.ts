@@ -118,3 +118,15 @@ export type DocsLibraryInput = {
   readonly providers: readonly string[];
   readonly project: readonly MarkdownDoc[];
 };
+
+/** Расхождение дерева состояния с пересборкой: вид и путь от каталога дерева */
+export type GeneratedDiff = {
+  readonly kind: 'изменён' | 'нет файла' | 'лишний файл';
+  readonly path: string;
+};
+
+/** Итог записи дерева состояния: записано и удалено файлов */
+export type GeneratedWrite = {
+  readonly written: number;
+  readonly removed: number;
+};

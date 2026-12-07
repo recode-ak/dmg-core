@@ -2,8 +2,8 @@
 /**
  * CLI пакета: каркас проекта, доставка скилов, ролей и вставки в инструкции
  * агентов, генератор модулей, чтение лога операций, документ графа
- * приложения, проверка дерева документации и записи реестров по ID.
- * Команды — `USAGE` ниже.
+ * приложения, проверка дерева документации, записи реестров по ID и дерево
+ * состояния из графа. Команды — `USAGE` ниже.
  */
 import { join } from 'node:path';
 import { DmgCoreCli } from './dmg-core-cli';
@@ -19,6 +19,7 @@ const USAGE = [
   '               dmg-core oplog <dir> [--request <id>] [--aggregate <uuid>] [--subject <id>] [--actor <id>] [--module <m>] [--op <o>] [--failed] [--since <d>] [--until <d>] [--json]',
   '               dmg-core graph <файл> [--out <путь>]',
   '               dmg-core docs --check',
+  '               dmg-core docs gen <файл> [--check]',
   '               dmg-core docs show [--titles] <ID…>',
 ].join('\n');
 
@@ -35,9 +36,9 @@ if (command === 'oplog') {
 
 // graph и docs — тоже без пакета проекта: graph читает файл приложения и
 // `package.json` корня, docs — дерево документации от входов и реестры
-// проекта, ядра (корень пакета самого CLI) и поставщиков. Ошибка ввода —
-// код 2 и справка, отказ по состоянию проекта — код 1; `out` у docs — в
-// stdout при любом итоге.
+// проекта, ядра (корень пакета самого CLI) и поставщиков, docs gen — файл
+// приложения и `.dmg/config.json`. Ошибка ввода — код 2 и справка, отказ по
+// состоянию проекта — код 1; `out` у docs — в stdout при любом итоге.
 const project =
   command === 'graph'
     ? new GraphCommand(process.cwd())

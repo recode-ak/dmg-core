@@ -35,6 +35,11 @@ export class DocsSettings {
     return DocsSettings.covered(path, this.exemptPaths);
   }
 
+  /** Каталоги генерируемого — записи с `/` на конце, в порядке секции. */
+  get generatedDirs(): readonly string[] {
+    return this.generated.filter((place) => place.endsWith('/'));
+  }
+
   isGenerated(path: string): boolean {
     return DocsSettings.covered(path, this.generated);
   }

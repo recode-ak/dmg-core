@@ -6,6 +6,7 @@ import type { AnyUseCaseDef } from '../../domain/contracts/use-case-def';
 import type { AnyDomainRule } from '../../domain/rules/domain-rule-def';
 import type { Def } from '../../kernel/def/def';
 import { type AnyOperationDef, DefIndex } from '../def-index';
+import type { GraphDocsKind } from '../docs/graph-docs.types';
 import type {
   GraphEdgeInput,
   GraphNodeInput,
@@ -35,6 +36,24 @@ export class DomainProvider implements GraphProvider {
 
   kinds(): GraphKinds {
     return DOMAIN_KINDS;
+  }
+
+  /**
+   * Раскладка видов домена для `docs gen` (D-121): страница — у вида со
+   * средним числом связей на узел от 4, иначе строка. Корень `app` — секция
+   * карты по месту в дереве; события и ошибки — строки сквозных каталогов.
+   */
+  docs(): readonly GraphDocsKind[] {
+    return [
+      { kind: 'module' },
+      { kind: 'aggregate' },
+      { kind: 'useCase' },
+      { kind: 'eventReaction', layout: 'row' },
+      { kind: 'job', layout: 'row' },
+      { kind: 'domainRule', layout: 'row' },
+      { kind: 'event', layout: 'row' },
+      { kind: 'error', layout: 'row' },
+    ];
   }
 
   contribute(): GraphContribution {

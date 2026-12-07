@@ -1,9 +1,17 @@
 // dmg-core/graph — ядро графа (D-92): узлы и рёбра от поставщиков, подъём,
 // монтирование, документ формата 1; о слоях и домене ядро не знает. Рядом —
-// поставщик домена и граф приложения (D-95, `./domain`), нормализация Def и
-// индекс Def для проверок архитектуры.
+// поставщик домена и граф приложения (D-95, `./domain`), нормализация Def,
+// индекс Def для проверок архитектуры и дерево состояния (D-121, `./docs`).
 
 export { type AnyOperationDef, DefIndex } from './def-index';
+export { DocsGenError } from './docs/docs-gen-error';
+export type {
+  DocsFile,
+  GraphDocsContext,
+  GraphDocsKind,
+  GraphDocsLayout,
+} from './docs/graph-docs.types';
+export { StateDocs } from './docs/state-docs';
 export { AppGraph } from './domain/app-graph';
 export { DomainIds } from './domain/domain-ids';
 export { DOMAIN_KINDS, DOMAIN_PROVIDER } from './domain/domain-kinds';

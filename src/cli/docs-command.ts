@@ -9,6 +9,7 @@ import { DocsSettings } from './docs/docs-settings';
 import { DocsTree } from './docs/docs-tree';
 import { IdGrammar } from './docs/id-grammar';
 import type { DocsResult } from './docs-command.types';
+import { DocsGenCommand } from './docs-gen-command';
 import { ProviderError } from './provider-package';
 
 /** Ошибка ввода `docs`: сообщение — пользователю, код 2. */
@@ -35,7 +36,8 @@ type Loaded = {
 /**
  * Команда `dmg-core docs`: `--check` — проверка дерева документации проекта
  * от входов `docs.entries` с реестрами и ID (`docs-format.md` § 12); `show`
- * — записи реестров по ID из проекта, ядра и поставщиков (§ 6). Корень —
+ * — записи реестров по ID из проекта, ядра и поставщиков (§ 6); `gen` —
+ * дерево состояния из графа (`DocsGenCommand`, D-121). Корень —
  * каталог запуска, `coreRoot` — корень пакета самого CLI; нет конфига —
  * вход `llms.txt`. Нарушения и ненайденные ID — `ok: false`; ошибка ввода —
  * `usage: true`; отказ конфига или поставщика — сообщение без стека.
@@ -50,6 +52,9 @@ export class DocsCommand {
 
   async run(argv: readonly string[]): Promise<DocsResult> {
     try {
+      if (argv[0] === 'gen') {
+        return await new DocsGenCommand(this.root).run(argv.slice(1));
+      }
       return argv[0] === 'show'
         ? await this.show(argv.slice(1))
         : await this.check(argv);
