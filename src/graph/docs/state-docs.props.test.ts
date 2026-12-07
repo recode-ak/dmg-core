@@ -7,6 +7,7 @@ import {
   page,
   rowWith,
   shopFiles,
+  shopFilesWith,
 } from './docs.test-kit';
 
 describe('StateDocs: свойства узла', () => {
@@ -90,6 +91,25 @@ describe('StateDocs: свойства узла', () => {
     const field = rowWith(combo(), 'code');
     expect(cellsOf(field)[3]).toContain('Код \\| заказа');
     expect(cellsOf(field)).toHaveLength(4);
+  });
+});
+
+describe('StateDocs: перевод строки в скаляре', () => {
+  test('строка списка свойств не рвётся: перевод строки — <br>', () => {
+    const files = shopFilesWith({
+      extraNodes: [
+        {
+          kind: 'order',
+          id: 'shop/food/note',
+          label: 'Заказ с примечанием',
+          description: 'Заказ.',
+          props: { note: 'первая\nвторая' },
+        },
+      ],
+    });
+    expect(page(files, 'shop/food/note.md')).toMatch(
+      /^- `note`: первая<br>вторая$/m,
+    );
   });
 });
 

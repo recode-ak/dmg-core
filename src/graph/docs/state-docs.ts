@@ -107,10 +107,9 @@ export class StateDocs {
 
   /** Тело страницы или секции корня; `md` — уровень заголовков разделов. */
   private body(node: GraphNode, links: DocsLinks, md: MarkdownText): string[] {
-    const section = this.layout.section(node);
     return MarkdownText.blocks([
       this.text.meta(node, this.source(node)),
-      section === undefined ? [] : [...section(node, links.context())],
+      [...this.layout.section(node, links.context())],
       new PropsText(node.props).lines(md),
       links.edgeLines(node, md),
       this.composition(node, links, md),

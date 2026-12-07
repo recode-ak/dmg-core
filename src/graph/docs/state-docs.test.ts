@@ -18,6 +18,14 @@ import { StateDocs } from './state-docs';
 
 const NO_DESCRIPTION = /MAN-0[12]/;
 
+const item = (id: string, label: string) => ({
+  kind: 'item',
+  id,
+  label,
+  description: `${label}.`,
+  props: { price: 1 },
+});
+
 /** Набор путей фикстуры: учебный домен, «магазин», «дополнение», каталоги. */
 const EXPECTED_PATHS = [
   'index.md',
@@ -141,6 +149,39 @@ describe('StateDocs: стабильные имена файлов', () => {
     expect(run).toThrow(DocsGenError);
     expect(run).toThrow(/shop\/food\/Bread/);
     expect(run).toThrow(/shop\/food\/bread(?![\w/-])/);
+  });
+});
+
+describe('StateDocs: коллизия файла и каталога', () => {
+  test('страница x.md и страница под каталогом x.md/ — DocsGenError с обоими id', () => {
+    const extra = [
+      item('shop/food/milk.md', 'Молоко-точка'),
+      item('shop/food/milk.md/x', 'Под молоком'),
+    ];
+    const run = () => shopFilesWith({ extraNodes: extra });
+    expect(run).toThrow(DocsGenError);
+    expect(run).toThrow(/shop\/food\/milk(?![\w/.-])/);
+    expect(run).toThrow(/shop\/food\/milk\.md\/x/);
+  });
+
+  test('корневой файл дерева и каталог страницы — DocsGenError с путём и id', () => {
+    const extra = [
+      {
+        kind: 'shop',
+        id: 'events.md',
+        label: 'Точка',
+        description: 'Корень с именем каталога.',
+      },
+      {
+        kind: 'dept',
+        id: 'events.md/m',
+        label: 'Отдел',
+        description: 'Отдел под ним.',
+      },
+    ];
+    const run = () => shopFilesWith({ extraNodes: extra });
+    expect(run).toThrow(DocsGenError);
+    expect(run).toThrow(/events\.md\/m/);
   });
 });
 

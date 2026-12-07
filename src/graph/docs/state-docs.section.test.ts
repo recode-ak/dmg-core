@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { GraphNode } from '../graph.types';
 import { SECTION_MARK } from './docs.fixture';
 import {
   anchor,
@@ -10,6 +11,20 @@ import {
   shopFilesWith,
 } from './docs.test-kit';
 import { DocsGenError } from './docs-gen-error';
+import type { GraphDocsContext, GraphDocsKind } from './graph-docs.types';
+
+/** Объявление-класс: раздел читает своё поле через `this`. */
+class ItemDocs implements GraphDocsKind {
+  readonly kind = 'item';
+  private readonly mark = 'Раздел объекта';
+
+  section(node: GraphNode, _context: GraphDocsContext): readonly string[] {
+    return [`${this.mark}: ${node.id}`];
+  }
+}
+
+/** Ответ `docs()` в обход типа: поставщик другой версии пакета. */
+const raw = (value: unknown) => value as readonly GraphDocsKind[];
 
 describe('StateDocs: раздел страницы от поставщика', () => {
   const bread = () => page(shopFiles(), 'shop/food/bread.md');
@@ -50,6 +65,13 @@ describe('StateDocs: раздел страницы от поставщика', (
     expect(line).not.toMatch(/\]\([^)]*vendor/);
   });
 
+  test('раздел — метод объявления: вызов с this объявления', () => {
+    const files = shopFilesWith({ docs: [new ItemDocs()] });
+    expect(page(files, 'shop/food/bread.md')).toContain(
+      'Раздел объекта: shop/food/bread',
+    );
+  });
+
   test('вид другого поставщика и домена раздела не получает', () => {
     const files = shopFiles();
     expect(page(files, 'annex/inbox/memo1.md')).not.toContain(SECTION_MARK);
@@ -88,5 +110,29 @@ describe('StateDocs: проверка объявлений docs()', () => {
       shopFilesWith({ docs: [{ kind: 'item' }, { kind: 'item' }] });
     expect(run).toThrow(DocsGenError);
     expect(run).toThrow(/item/);
+  });
+
+  test.each([
+    [
+      'layout не page и не row',
+      raw([{ kind: 'item', layout: 'column' }]),
+      /column/,
+    ],
+    [
+      'section не функция',
+      raw([{ kind: 'item', section: 'текст' }]),
+      /section/,
+    ],
+    [
+      'section у строчного вида',
+      raw([{ kind: 'tag', layout: 'row', section: () => [] }]),
+      /tag/,
+    ],
+    ['docs() вернул не массив', raw({ kind: 'item' }), /массив/],
+    ['элемент docs() — null', raw([null]), /объявлени/],
+  ])('%s — DocsGenError, а не TypeError', (_name, docs, fragment) => {
+    const run = () => shopFilesWith({ docs });
+    expect(run).toThrow(DocsGenError);
+    expect(run).toThrow(fragment);
   });
 });

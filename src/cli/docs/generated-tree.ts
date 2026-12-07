@@ -15,8 +15,8 @@ import type { GeneratedDiff, GeneratedWrite } from './docs.types';
 /**
  * Каталог дерева состояния на диске (D-121): сверка с пересборкой и запись.
  * Свой файл — с маркером `StateDocs.MARKER` первой строкой: только такие
- * лишние файлы удаляются и попадают в расхождения; чужой файл не трогается.
- * Запись не трогает совпавшие файлы.
+ * лишние файлы удаляются; файл без маркера по пути страницы — расхождение
+ * «чужой файл», прочие чужие не видны. Совпавшие файлы не трогаются.
  * @see src/cli/main-docs-gen.test.ts
  */
 export class GeneratedTree {
@@ -25,7 +25,7 @@ export class GeneratedTree {
     private readonly dir: string,
   ) {}
 
-  /** Расхождения по пути: правка, нет файла, лишний файл с маркером. */
+  /** Расхождения по пути: правка, нет файла, чужой файл, лишний файл с маркером. */
   async diff(files: readonly DocsFile[]): Promise<GeneratedDiff[]> {
     const present = await this.read();
     const expected = new Map(files.map((file) => [file.path, file.text]));
@@ -33,7 +33,9 @@ export class GeneratedTree {
     for (const [path, text] of expected) {
       const found = present.get(path);
       if (found === undefined) diffs.push({ kind: 'нет файла', path });
-      else if (found !== text) diffs.push({ kind: 'изменён', path });
+      else if (!GeneratedTree.isOwn(found)) {
+        diffs.push({ kind: 'чужой файл', path });
+      } else if (found !== text) diffs.push({ kind: 'изменён', path });
     }
     for (const [path, text] of present) {
       if (!expected.has(path) && GeneratedTree.isOwn(text)) {
@@ -45,24 +47,29 @@ export class GeneratedTree {
     );
   }
 
-  /** Пишет изменившиеся и недостающие файлы, удаляет лишние с маркером. */
-  async write(files: readonly DocsFile[]): Promise<GeneratedWrite> {
+  /**
+   * Применяет расхождения `diff(files)` без чужих файлов (их отсекает
+   * вызывающий): сначала удаляет лишние с маркером, затем пишет — на ФС без
+   * учёта регистра смена регистра `id` не удалит только что записанный файл.
+   */
+  async write(
+    files: readonly DocsFile[],
+    diffs: readonly GeneratedDiff[],
+  ): Promise<GeneratedWrite> {
     const texts = new Map(files.map((file) => [file.path, file.text]));
-    let written = 0;
-    let removed = 0;
-    for (const { kind, path } of await this.diff(files)) {
+    const stale = diffs.filter((diff) => diff.kind === 'лишний файл');
+    const fresh = diffs.filter((diff) => diff.kind !== 'лишний файл');
+    for (const { path } of stale) {
       const full = resolve(this.root, this.dir, path);
-      if (kind === 'лишний файл') {
-        await unlink(full);
-        await this.prune(dirname(full));
-        removed++;
-      } else {
-        await mkdir(dirname(full), { recursive: true });
-        await writeFile(full, texts.get(path) ?? '');
-        written++;
-      }
+      await unlink(full);
+      await this.prune(dirname(full));
     }
-    return { written, removed };
+    for (const { path } of fresh) {
+      const full = resolve(this.root, this.dir, path);
+      await mkdir(dirname(full), { recursive: true });
+      await writeFile(full, texts.get(path) ?? '');
+    }
+    return { written: fresh.length, removed: stale.length };
   }
 
   private static isOwn(text: string): boolean {

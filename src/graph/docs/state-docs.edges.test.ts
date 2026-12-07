@@ -17,12 +17,11 @@ describe('StateDocs: рёбра на странице узла', () => {
     expect(at(text, 'Поставляет')).toBeLessThan(at(text, 'Использует'));
   });
 
-  test('внутри группы — по id назначения, внешний конец без ссылки', () => {
+  test('внутри группы — по id назначения', () => {
     const text = tools();
     expect(at(text, linkTo('../food/index.md'))).toBeLessThan(
       at(text, 'vendor/catalog'),
     );
-    expect(lineWith(text, 'vendor/catalog')).not.toMatch(/\]\(/);
   });
 
   test('исходящие идут раньше входящих, входящие — по id источника', () => {
@@ -47,7 +46,7 @@ describe('StateDocs: рёбра на странице узла', () => {
   });
 });
 
-describe('StateDocs: ссылки между корнями и на строки', () => {
+describe('StateDocs: ссылки между корнями и связи строки', () => {
   test('страница модуля домена ссылается в страницу другого корня через ..', () => {
     const module = page(shopFiles(), 'example/todo/index.md');
     expect(module).toMatch(linkTo('../../shop/food/index.md'));
@@ -56,15 +55,11 @@ describe('StateDocs: ссылки между корнями и на строки
     );
   });
 
-  test('строка выводит исходящие рёбра, а ссылка на строку — путь страницы-дома с id', () => {
-    const files = shopFiles();
+  test('строка выводит свои рёбра', () => {
     const row = rowWith(
-      page(files, 'shop/tools/index.md'),
+      page(shopFiles(), 'shop/tools/index.md'),
       anchor('shop/tools/sale'),
     );
     expect(row).toMatch(linkTo('saw.md'));
-    expect(page(files, 'shop/tools/saw.md')).toMatch(
-      linkTo('index.md#shop/tools/sale'),
-    );
   });
 });

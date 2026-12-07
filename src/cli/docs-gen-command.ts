@@ -9,6 +9,7 @@ import { DomainIds } from '../graph/domain/domain-ids';
 import type { GraphApp } from '../graph/domain/graph-app.types';
 import { GraphError } from '../graph/graph-error';
 import { AppLoadError, AppLoader } from './app-loader';
+import type { GeneratedDiff } from './docs/docs.types';
 import { DocsSettings } from './docs/docs-settings';
 import { GeneratedTree } from './docs/generated-tree';
 import type { DocsResult } from './docs-command.types';
@@ -35,15 +36,16 @@ export class DocsGenCommand {
   async run(argv: readonly string[]): Promise<DocsResult> {
     try {
       const args = DocsGenCommand.parse(argv);
-      const config = await ProjectConfig.read(this.root);
-      const dir = DocsGenCommand.dirOf(config);
+      const { config, dir } = DocsGenCommand.place(
+        await ProjectConfig.read(this.root),
+      );
       const app = await new AppLoader(this.root, 'docs gen').load(args.file);
       const sources = await this.sources(app, config);
       const files = new StateDocs(app, (node) => sources.get(node.id)).files();
       const tree = new GeneratedTree(this.root, dir);
-      return args.check
-        ? await DocsGenCommand.check(tree, dir, files, args.file)
-        : await DocsGenCommand.write(tree, dir, files);
+      const diffs = await tree.diff(files);
+      if (args.check) return DocsGenCommand.check(dir, files, diffs, args.file);
+      return await DocsGenCommand.write(tree, dir, files, diffs);
     } catch (error) {
       if (error instanceof DocsGenArgsError) {
         return { ok: false, usage: true, messages: [error.message] };
@@ -62,12 +64,24 @@ export class DocsGenCommand {
     }
   }
 
+  /** Запись — только если по путям страниц нет чужих файлов: иначе ничего. */
   private static async write(
     tree: GeneratedTree,
     dir: string,
     files: readonly DocsFile[],
+    diffs: readonly GeneratedDiff[],
   ): Promise<DocsResult> {
-    const { written, removed } = await tree.write(files);
+    const foreign = diffs.filter((diff) => diff.kind === 'чужой файл');
+    if (foreign.length > 0) {
+      return {
+        ok: false,
+        messages: [
+          ...foreign.map(({ kind, path }) => `${kind}: ${dir}${path}`),
+          `docs gen: по путям страниц лежат файлы без маркера — убери или перенеси их; ничего не записано`,
+        ],
+      };
+    }
+    const { written, removed } = await tree.write(files, diffs);
     return {
       ok: true,
       messages: [
@@ -77,13 +91,12 @@ export class DocsGenCommand {
   }
 
   /** Сверка без записи: расхождения по пути и итог с командой пересборки. */
-  private static async check(
-    tree: GeneratedTree,
+  private static check(
     dir: string,
     files: readonly DocsFile[],
+    diffs: readonly GeneratedDiff[],
     file: string,
-  ): Promise<DocsResult> {
-    const diffs = await tree.diff(files);
+  ): DocsResult {
     if (diffs.length === 0) {
       return {
         ok: true,
@@ -123,11 +136,16 @@ export class DocsGenCommand {
   }
 
   // Второе место (`docs:llm`) выберет флаг, когда появится второй генератор:
-  // сейчас каталог должен быть один.
-  private static dirOf(config: ProjectConfig | undefined): string {
+  // сейчас каталог должен быть один. Нет конфига — нет и каталога.
+  private static place(config: ProjectConfig | undefined): {
+    readonly config: ProjectConfig;
+    readonly dir: string;
+  } {
     const dirs = DocsSettings.of(config?.docs).generatedDirs;
     const [dir] = dirs;
-    if (dirs.length === 1 && dir !== undefined) return dir;
+    if (config !== undefined && dirs.length === 1 && dir !== undefined) {
+      return { config, dir };
+    }
     const where = `docs.generated в ${ProjectConfig.file}`;
     if (dirs.length === 0) {
       throw new DocsGenStateError(
@@ -145,12 +163,9 @@ export class DocsGenCommand {
    */
   private async sources(
     app: GraphApp,
-    config: ProjectConfig | undefined,
+    config: ProjectConfig,
   ): Promise<ReadonlyMap<string, string>> {
-    const layout =
-      config === undefined
-        ? new GenLayout({ ...ProjectConfig.genDefaults }, '.')
-        : GenLayout.from(config, '.');
+    const layout = GenLayout.from(config, '.');
     const ids = new DomainIds(app.def);
     const found = new Map<string, string>();
     for (const module of DefIndex.from(app.def.modules).modules) {

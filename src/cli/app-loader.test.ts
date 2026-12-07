@@ -5,19 +5,12 @@ import { AppLoadError, AppLoader } from './app-loader';
 
 const temp = useTempDir('dmg-core-app-loader-');
 
-// Загрузку файла и тексты `graph:` закрепляет `main-graph.test.ts`; здесь —
-// только префикс команды `docs gen` в тех же отказах.
+// Загрузку файла и тексты `graph:` закрепляет `main-graph.test.ts`, отказ
+// «нет файла» с префиксом `docs gen:` — `main-docs-gen.test.ts`; здесь —
+// префикс в отказе по форме файла.
 describe('AppLoader: префикс команды в отказах', () => {
-  test('docs gen: нет файла и файл не вида GraphApp — AppLoadError с префиксом docs gen', async () => {
+  test('docs gen: файл не вида GraphApp — AppLoadError с префиксом docs gen', async () => {
     const loader = new AppLoader(temp().path, 'docs gen');
-    const missing = await loader
-      .load('нет-такого.ts')
-      .catch((e: AppLoadError) => e);
-    expect(missing).toBeInstanceOf(AppLoadError);
-    expect((missing as AppLoadError).message).toBe(
-      'docs gen: нет файла нет-такого.ts',
-    );
-
     writeFileSync(
       temp().file('wrong.ts'),
       'export default { providers: [] };\n',

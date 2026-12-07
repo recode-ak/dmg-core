@@ -22,7 +22,10 @@ export class PropsText {
     if (entries.length === 0) return [];
     const scalars = entries
       .filter(([, value]) => PropsText.isScalarLike(value))
-      .map(([key, value]) => `- \`${key}\`: ${PropsText.scalarText(value)}`);
+      .map(
+        ([key, value]) =>
+          `- \`${key}\`: ${PropsText.scalarText(value).replace(/\r?\n/g, '<br>')}`,
+      );
     const nested = entries
       .filter(([, value]) => !PropsText.isScalarLike(value))
       .flatMap(([key, value]) => [

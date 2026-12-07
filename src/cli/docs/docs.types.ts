@@ -121,7 +121,7 @@ export type DocsLibraryInput = {
 
 /** Расхождение дерева состояния с пересборкой: вид и путь от каталога дерева */
 export type GeneratedDiff = {
-  readonly kind: 'изменён' | 'нет файла' | 'лишний файл';
+  readonly kind: 'изменён' | 'нет файла' | 'лишний файл' | 'чужой файл';
   readonly path: string;
 };
 

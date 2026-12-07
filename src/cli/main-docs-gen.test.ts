@@ -158,6 +158,45 @@ describe('dmg-core docs gen: запись', () => {
   });
 });
 
+describe('dmg-core docs gen: исходник Def модуля', () => {
+  test('модуль с файлом <m>.module.ts по раскладке gen — строка Def: с путём от корня через /', async () => {
+    await project();
+    const source = 'src/platform/domain/todo/todo.module.ts';
+    await put(temp().path, { [source]: 'export {};\n' });
+    expect(run(EXAMPLE).code).toBe(0);
+    const files = tree();
+    expect(files.get('example/todo/index.md')).toContain(`Def: \`${source}\``);
+    expect(files.get('example/users/index.md')).not.toContain('Def:');
+  });
+});
+
+describe('dmg-core docs gen: чужой файл по пути страницы — отказ, код 1', () => {
+  const FOREIGN = 'рукопись автора\n';
+
+  test('запись: ничего не записано, строка с путём', async () => {
+    await project();
+    await put(temp().path, { [`${DIR}index.md`]: FOREIGN });
+    const result = run(EXAMPLE);
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain(`чужой файл: ${DIR}index.md`);
+    expectNoStack(result.stderr);
+    expect(tree()).toEqual(new Map([['index.md', FOREIGN]]));
+  });
+
+  test('--check: расхождение «чужой файл», код 1', async () => {
+    await project();
+    expect(run(EXAMPLE).code).toBe(0);
+    writeFileSync(join(temp().path, DIR, 'index.md'), FOREIGN);
+    const result = run(EXAMPLE, '--check');
+    expect(result.code).toBe(1);
+    expect(result.stderr.trim().split('\n')).toEqual([
+      `чужой файл: ${DIR}index.md`,
+      `docs gen --check: расхождений — 1; пересобери: dmg-core docs gen ${EXAMPLE}`,
+    ]);
+  });
+});
+
 describe('dmg-core docs gen --check', () => {
   test('правка, удаление и лишний файл с маркером: три вида строк по порядку пути, код 1, без записи', async () => {
     await project();
