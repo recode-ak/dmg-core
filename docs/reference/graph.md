@@ -2,7 +2,7 @@
 covers:
   - src/graph/**
   - src/cli/graph-command.ts
-verified: 9665ad5
+verified: 7875b6f
 ---
 
 # Граф приложения
