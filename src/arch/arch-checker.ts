@@ -38,13 +38,8 @@ export class ArchChecker {
   private readonly layers: LayerChecker | undefined;
   private readonly units: UnitChecker | undefined;
   private readonly providers: ProviderRuleChecker | undefined;
-  /** Реестр отступлений и ID, которые он вправе снять (`ProviderRuleChecker.debtIds`). */
-  private readonly deviations:
-    | {
-        readonly registry: DeviationRegistry;
-        readonly debtIds: ReadonlySet<string>;
-      }
-    | undefined;
+  /** Реестр отступлений: ID и узлы, по которым он снимает, — у `providers`. */
+  private readonly deviations: DeviationRegistry | undefined;
 
   /**
    * Исключения: неверный ID правила или слоя поставщика — ARC-13
@@ -66,10 +61,7 @@ export class ArchChecker {
     this.layers = new LayerChecker(map, app);
     this.units = new UnitChecker(map, UnitMap.read(map.project), app);
     if (app.debt !== undefined) {
-      this.deviations = {
-        registry: DeviationRegistry.read(app.debt, map.project),
-        debtIds: providers.debtIds,
-      };
+      this.deviations = DeviationRegistry.read(app.debt, map.project);
     }
   }
 
@@ -95,8 +87,8 @@ export class ArchChecker {
 
   /**
    * Порядок: `AppDef`, Def, файлы модулей, слои, единицы, правила
-   * поставщиков; с `debt` снятые отступления выпадают, строки ARC-12 реестра
-   * — последними.
+   * поставщиков; с `debt` снятые отступления выпадают, строки
+   * ARC-12 реестра — последними. Узлы графа — после правил поставщиков.
    */
   check(): Violation[] {
     const found = [
@@ -107,9 +99,12 @@ export class ArchChecker {
       ...(this.units?.check() ?? []),
       ...(this.providers?.check() ?? []),
     ];
-    if (this.deviations === undefined) return found;
-    const { registry, debtIds } = this.deviations;
-    return registry.apply(found, debtIds);
+    const { deviations, providers } = this;
+    if (deviations === undefined || providers === undefined) return found;
+    return deviations.apply(found, providers.debtIds, {
+      ...providers.nodes(),
+      debtIds: providers.nodeDebtIds,
+    });
   }
 
   /**

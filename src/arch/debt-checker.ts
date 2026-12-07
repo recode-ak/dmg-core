@@ -16,6 +16,9 @@ const DEBT_ID = /(?<![A-Za-z])(?:([A-Z])-)?DEBT-\d+\b/g;
 // Фразы, а не слово «временный»; `\b` для кириллицы не работает, «ВРЕМЕННЫЙ» — только заглавными.
 const TEMP_MARKERS = [/временное решение|уходит с миграцией/gi, /ВРЕМЕННЫЙ/g];
 
+/** Поля записи по Месту; запись с Узлом (D-120) их не допускает. */
+const PLACE_FIELDS = ['Место', 'Признак', 'Корень'] as const;
+
 const DEFAULT_PATHS: DebtRegistryPaths = {
   code: 'code',
   tests: 'tests',
@@ -23,11 +26,11 @@ const DEFAULT_PATHS: DebtRegistryPaths = {
 };
 
 /**
- * Учёт долга (ARC-12): реестры сверены с кодом. Долг кода — allowlist
- * (Место, Признак, Корень; ID в коде — только в `biome-ignore`; маркеры
- * временности — только в Месте), долг тестов — Файлы находят пути репо,
- * пробелы продукта — обязательные поля. Чистая проверка над памятью;
- * чтение диска — `read`. Решение и форматы реестров — D-84.
+ * Учёт долга (ARC-12, D-120): реестры сверены с кодом. Долг кода — allowlist
+ * (Место, Признак, Корень или Узел правила графа; ID в коде — только в
+ * `biome-ignore`; маркеры временности — только в Месте), долг тестов —
+ * Файлы находят пути репо, пробелы продукта — обязательные поля. Чистая
+ * проверка над памятью; чтение диска — `read`. Форматы реестров — D-84.
  * @see docs/reference/rules.md
  * @see docs/decisions.md
  */
@@ -95,7 +98,9 @@ export class DebtChecker {
         ? []
         : code.checkHeadings(this.paths.code)),
       ...[...code.entries.values()].flatMap((e) =>
-        this.checkCodeEntry(e, input.code),
+        e.fields.has('Узел')
+          ? this.checkNodeEntry(e)
+          : this.checkCodeEntry(e, input.code),
       ),
       ...this.checkIds(code, input.code),
       ...this.checkTempMarkers(code, input.code),
@@ -108,6 +113,19 @@ export class DebtChecker {
   /** Строки отчёта: `ARC-12: <сообщение>`. */
   report(input: DebtInput): string[] {
     return this.check(input).map((v) => v.format());
+  }
+
+  /**
+   * Запись отступления от правила графа (D-120): Узел и Правило; поля Места
+   * несовместны. Узлы сверяет `arch:check` — графа здесь нет.
+   */
+  private checkNodeEntry(e: DebtEntry): string[] {
+    return [
+      ...DebtRegistry.checkFields(e, ['Узел', 'Правило']),
+      ...PLACE_FIELDS.filter((field) => e.fields.has(field)).map(
+        (field) => `${e.id}: поле ${field} несовместно с полем Узел`,
+      ),
+    ];
   }
 
   /** Место и Признак записи: устаревший glob, погашенный glob, долг вне Места. */

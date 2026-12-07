@@ -24,3 +24,17 @@ export type DeviationInput = {
   readonly root: string;
   readonly files: readonly string[];
 };
+
+/** Корни и id узлов графа приложения (`ProviderRuleChecker.nodes()`, D-120). */
+export type GraphNodes = {
+  readonly roots: readonly string[];
+  readonly ids: readonly string[];
+};
+
+/**
+ * Вход сверки записей с Узлом (D-120): узлы графа приложения и ID правил
+ * графа с `debt` (`ProviderRuleChecker.nodeDebtIds`).
+ */
+export type NodeDebt = GraphNodes & {
+  readonly debtIds: ReadonlySet<string>;
+};

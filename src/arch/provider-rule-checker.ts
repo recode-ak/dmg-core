@@ -7,27 +7,34 @@ import type { GraphApp } from '../graph/domain/graph-app.types';
 import type { Graph } from '../graph/graph';
 import { GraphError } from '../graph/graph-error';
 import type { GraphProvider } from '../graph/graph-provider';
-import type { GraphRule } from '../graph/graph-rule.types';
+import type { GraphFinding, GraphRule } from '../graph/graph-rule.types';
+import type { GraphNodes } from './deviation-registry.types';
 import { PACKAGE_RULE_PREFIXES, Violation } from './violation';
 
 const RULE_ID = /^[A-Z][A-Z0-9]+-\d{2}$/;
 const RESERVED = new Set<string>(PACKAGE_RULE_PREFIXES);
 
 /**
- * Проверка графа приложения правилами поставщиков (D-107, D-110, D-111):
- * нарушение — с ID правила. ID правил, слоёв и доступов слоёв и отступления
- * доступов (`debt`) сверяются в конструкторе; нарушение ARC-13 — исключение.
+ * Проверка графа приложения правилами поставщиков (D-107, D-110, D-111,
+ * D-120): нарушение — с ID правила и узлом из `GraphFinding`. ID правил,
+ * слоёв и доступов и их отступления (`debt`) сверяются в конструкторе;
+ * нарушение ARC-13 — исключение.
  */
 export class ProviderRuleChecker {
   private readonly rules: readonly GraphRule[];
-  /** ID доступов с `debt` (D-111): только их нарушения снимает запись долга. */
+  /** ID доступов с `debt` (D-111): их нарушения снимает запись с Местом. */
   readonly debtIds: ReadonlySet<string>;
+  /** ID правил графа с `debt` (D-120): их нарушения снимает запись с Узлом. */
+  readonly nodeDebtIds: ReadonlySet<string>;
   private graph: Graph | GraphError | undefined;
 
   constructor(private readonly app: GraphApp) {
     const ids = new ProviderIds();
     this.rules = ProviderRuleChecker.verified(app.providers ?? [], ids);
     this.debtIds = ids.debtIds;
+    this.nodeDebtIds = new Set(
+      this.rules.filter((rule) => rule.debt === true).map((rule) => rule.id),
+    );
   }
 
   /** Поставщики — в порядке `providers`, правила и сообщения — как объявлены. */
@@ -44,8 +51,35 @@ export class ProviderRuleChecker {
       ];
     }
     return this.rules.flatMap((rule) =>
-      rule.check(graph).map((message) => new Violation(rule.id, message)),
+      rule
+        .check(graph)
+        .map((found) => ProviderRuleChecker.violation(rule, found)),
     );
+  }
+
+  /**
+   * Корни и id узлов графа приложения — после `check()` (D-120): по ним
+   * запись с Узлом узнаёт своё приложение. Граф не собран или не строился —
+   * пусто.
+   */
+  nodes(): GraphNodes {
+    const graph = this.graph;
+    if (graph === undefined || graph instanceof GraphError) {
+      return { roots: [], ids: [] };
+    }
+    return {
+      roots: graph.roots().map((node) => node.id),
+      ids: graph.nodes().map((node) => node.id),
+    };
+  }
+
+  private static violation(
+    rule: GraphRule,
+    found: string | GraphFinding,
+  ): Violation {
+    return typeof found === 'string'
+      ? new Violation(rule.id, found)
+      : Violation.atNode(rule.id, found.message, found.node);
   }
 
   // Другие исключения (не `GraphError`) — дефект поставщика, пробрасываются.

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { Trace } from '#core/app/index';
-import { ArchChecker, reportArchCheck } from '#core/arch/index';
+import { ArchChecker, type ArchDebt, reportArchCheck } from '#core/arch/index';
 import { AppGraph } from '#core/graph/index';
 import { UserCaller } from '#core/index';
 import { AwaitingBus, expectOk, MemoryLogger } from '#core/testing/index';
@@ -182,6 +182,43 @@ describe('экран: проверки архитектуры', () => {
     expect(lines).toContain(
       'SCR-01: экран example-ui/about не вызывает ни одного UC',
     );
+  });
+});
+
+describe('экран: отступление от SCR-01 записью долга с Узлом (D-120)', () => {
+  /** Реестр долга кода во временном каталоге: запись DEBT-1 — Узел и Правило SCR-01. */
+  function debtFor(node: string): ArchDebt {
+    const path = join(dir, 'debt.md');
+    writeFileSync(
+      path,
+      [
+        '# Долг кода',
+        '**Последний выданный ID:** `DEBT-1`',
+        [
+          '### DEBT-1: экран без UC до второго пользователя',
+          `- **Узел:** \`${node}\``,
+          '- **Правило:** `SCR-01`',
+          '- **Триггер:** экран получит UC',
+          '- **Причина:** справка без вызовов.',
+        ].join('\n'),
+      ].join('\n\n'),
+    );
+    return {
+      root: ScreenArch.project,
+      code: relative(ScreenArch.project, path),
+      idPrefix: 'DEBT',
+    };
+  }
+
+  it('экран без UC с записью на его узел — нарушение снято', () => {
+    const app = {
+      ...ScreenArch,
+      providers: [
+        new ScreenProvider(ExampleAppDef, [TasksScreenDef, AboutScreenDef]),
+      ],
+      debt: debtFor('example-ui/about'),
+    };
+    expect(ArchChecker.of(app).report()).toEqual([]);
   });
 });
 

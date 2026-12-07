@@ -41,17 +41,22 @@ export const PACKAGE_RULE_PREFIXES = [
 ] as const;
 
 /**
- * Нарушение, найденное `arch:check` (D-97, D-111): правила `rules.md` пакета
- * (`ArchRule`) или правила поставщика графа со своим ID. `file` — абсолютный
- * путь файла-импортёра у нарушений импорта по слоям: по нему нарушение
- * сопоставляется с записью долга.
+ * Нарушение, найденное `arch:check` (D-97, D-111, D-120): правило пакета или
+ * поставщика графа. С записью долга сопоставляется по `file` (абсолютный путь
+ * файла-импортёра, нарушения слоёв) или по `node` (id узла, правила графа).
  */
 export class Violation {
   constructor(
     readonly rule: string,
     readonly message: string,
     readonly file?: string,
+    readonly node?: string,
   ) {}
+
+  /** Нарушение правила графа на узле `node`, без файла (D-120). */
+  static atNode(rule: string, message: string, node: string): Violation {
+    return new Violation(rule, message, undefined, node);
+  }
 
   /** Строка отчёта: начинается с ID правила. */
   format(): string {

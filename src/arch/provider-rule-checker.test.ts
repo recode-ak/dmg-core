@@ -3,6 +3,7 @@ import type { GraphProvider } from '../graph/graph-provider';
 import type { SourceLayer } from '../graph/source-layer.types';
 import { ExampleAppDef } from '../testing/example/platform/domain/example.app';
 import {
+  FindingRule,
   LayerProvider,
   NoteWithoutChildrenRule,
   RuleProvider,
@@ -390,5 +391,92 @@ describe('ProviderRuleChecker: отступление доступа (ARC-13)', 
       ],
     });
     expect(checker.debtIds).toEqual(new Set(['TOY-03']));
+  });
+});
+
+describe('ProviderRuleChecker: узел нарушения и отступление правила (D-120)', () => {
+  const views: SourceLayer = {
+    name: 'views',
+    axis: 'runner',
+    rule: 'TOY-05',
+    sees: [{ layer: 'kernel', rule: 'TOY-04', debt: true }],
+  };
+
+  it('GraphFinding — нарушение с узлом, строка — без узла; порядок как у правила', () => {
+    const rule = new FindingRule('TOY-01', [
+      { message: 'заметка example/toy без вложений', node: 'example/toy' },
+      'в графе нет заметок-корней',
+    ]);
+    const checker = new ProviderRuleChecker({
+      def: ExampleAppDef,
+      providers: [new RuleProvider('toy', [rule], [TOY_NODE])],
+    });
+    expect(checker.check().map((v) => [v.format(), v.node, v.file])).toEqual([
+      ['TOY-01: заметка example/toy без вложений', 'example/toy', undefined],
+      ['TOY-01: в графе нет заметок-корней', undefined, undefined],
+    ]);
+  });
+
+  it('nodeDebtIds — только правила с debt: true; ID доступов с debt — в debtIds', () => {
+    const checker = new ProviderRuleChecker({
+      def: ExampleAppDef,
+      providers: [
+        new LayerProvider(
+          'toy',
+          [views],
+          [
+            new FindingRule('TOY-01', [], true),
+            new FindingRule('TOY-02', [], false),
+            new FindingRule('TOY-03'),
+          ],
+        ),
+      ],
+    });
+    expect(checker.nodeDebtIds).toEqual(new Set(['TOY-01']));
+    expect(checker.debtIds).toEqual(new Set(['TOY-04']));
+  });
+
+  it('ID правила с debt совпал с ID доступа с debt — отказ ARC-13', () => {
+    const toy = new LayerProvider(
+      'toy',
+      [{ ...views, sees: [{ layer: 'kernel', rule: 'TOY-01', debt: true }] }],
+      [new FindingRule('TOY-01', [], true)],
+    );
+    expect(refusal([toy])).toBe(
+      'ARC-13: доступ sees kernel слоя views поставщика toy — ID TOY-01 объявлен дважды',
+    );
+  });
+
+  it('nodes() после check() — корни и id узлов графа приложения', () => {
+    const checker = new ProviderRuleChecker({
+      def: ExampleAppDef,
+      providers: [toyRuleProvider()],
+    });
+    checker.check();
+    const { roots, ids } = checker.nodes();
+    expect(roots).toEqual(['example']);
+    expect(ids).toContain('example');
+    expect(ids).toContain('example/toy');
+  });
+
+  it('правил нет — граф не строится, узлов нет', () => {
+    const checker = new ProviderRuleChecker({
+      def: ExampleAppDef,
+      providers: [new LayerProvider('toy', [views])],
+    });
+    expect(checker.check()).toEqual([]);
+    expect(checker.nodes()).toEqual({ roots: [], ids: [] });
+  });
+
+  it('граф не собран — узлов нет', () => {
+    const clash = new RuleProvider('dmg-core', [
+      new FindingRule('RIV-01', [], true),
+    ]);
+    const checker = new ProviderRuleChecker({
+      def: ExampleAppDef,
+      providers: [clash],
+    });
+    checker.check();
+    expect(checker.nodes()).toEqual({ roots: [], ids: [] });
   });
 });

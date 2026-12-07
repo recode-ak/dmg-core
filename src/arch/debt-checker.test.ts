@@ -261,6 +261,43 @@ describe('DebtChecker: Корень', () => {
   });
 });
 
+describe('DebtChecker: запись с полем Узел (D-120)', () => {
+  /** C-DEBT-7 — отступление от правила графа: Узел и Правило, без Места и Признака. */
+  const NODE = [
+    '### C-DEBT-7: модуль UI `questionnaire` — единственный пользователь',
+    '- **Узел:** `openSchoolUi/questionnaire` — вход только из `courses`',
+    '- **Правило:** `UI-37`',
+    '- **Причина:** анкета — общий модуль по природе.',
+    '- **Триггер:** второй UI-модуль получает `leads` в `questionnaire`',
+  ].join('\n');
+  const runNode = (entry: string) => run(CODE.slice(2), md(DEBT_5, entry));
+
+  test('Узел и Правило без Места и Признака — без нарушений', () => {
+    expect(runNode(NODE)).toEqual([]);
+  });
+
+  test('Узел без Правила — ARC-12', () => {
+    expect(runNode(NODE.replace(/\n- \*\*Правило:\*\*.*/, ''))).toEqual([
+      'ARC-12: C-DEBT-7: нет поля Правило',
+    ]);
+  });
+
+  test.each(['Место', 'Признак', 'Корень'])(
+    'Узел с полем %s — ARC-12: поля несовместны',
+    (field) => {
+      expect(
+        runNode(`${NODE}\n- **${field}:** \`domain/src/user/**\``),
+      ).toEqual([`ARC-12: C-DEBT-7: поле ${field} несовместно с полем Узел`]);
+    },
+  );
+
+  test('Узел без Погашает и Триггер — ARC-12', () => {
+    expect(runNode(NODE.replace(/\n- \*\*Триггер:\*\*.*/, ''))).toEqual([
+      'ARC-12: C-DEBT-7: нет поля Погашает или Триггер',
+    ]);
+  });
+});
+
 describe('DebtChecker: ID долга в коде', () => {
   const bare = (text: string) => [...CODE, file('modules/user/src/c.ts', text)];
 

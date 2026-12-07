@@ -13,7 +13,7 @@ import { allowAll } from '../domain/policy/rule';
 import type { Graph } from '../graph/graph';
 import type { GraphNodeInput } from '../graph/graph.types';
 import type { GraphContribution, GraphProvider } from '../graph/graph-provider';
-import type { GraphRule } from '../graph/graph-rule.types';
+import type { GraphFinding, GraphRule } from '../graph/graph-rule.types';
 import type { GraphKinds } from '../graph/kind-registry.types';
 import type { SourceLayer } from '../graph/source-layer.types';
 import { ErrorDef } from '../kernel/errors/error-def';
@@ -149,6 +149,19 @@ export class StubRule implements GraphRule {
   check(graph: Graph): readonly string[] {
     this.graphs.push(graph);
     return this.messages;
+  }
+}
+
+/** Правило поставщика с узлами нарушений (D-120): находки и `debt` — как заданы. */
+export class FindingRule implements GraphRule {
+  constructor(
+    readonly id: string,
+    private readonly findings: readonly (string | GraphFinding)[] = [],
+    readonly debt?: boolean,
+  ) {}
+
+  check(): readonly (string | GraphFinding)[] {
+    return this.findings;
   }
 }
 
