@@ -167,7 +167,11 @@ describe('StateDocs: «Код:» на странице узла', () => {
 
   test('каталоги событий и ошибок «Код» не получают', () => {
     const files = filesOf(stateOf(Object.values(TODO_CODE)));
-    for (const path of ['events.md', 'errors.md']) {
+    const catalogs = [...files.keys()].filter((path) =>
+      /(^|\/)(events|errors)\.md$/.test(path),
+    );
+    expect(catalogs).toHaveLength(4);
+    for (const path of catalogs) {
       expect(page(files, path), path).not.toContain('Код:');
       expect(page(files, path), path).not.toContain('| Код |');
     }
@@ -211,10 +215,10 @@ describe('StateDocs: колонка «Код» в таблицах ER и Job', (
     });
     const text = page(filesOf(docs), 'shop/tools/index.md');
     expect(text).toContain(HEADER);
-    expect(cellsOf(rowWith(text, '`sale`'))[4]).toBe(
+    expect(cellsOf(rowWith(text, '`shop/tools/sale`'))[4]).toBe(
       '`src/shop/tools/sale.tag.ts`',
     );
-    expect(cellsOf(rowWith(text, '`blank`'))[4]).toBe('');
+    expect(cellsOf(rowWith(text, '`shop/tools/blank`'))[4]).toBe('');
   });
 
   test('таблица доменных правил на странице агрегата колонки «Код» не получает', () => {

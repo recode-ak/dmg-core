@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import type { GraphNode } from '../graph.types';
 import { SECTION_MARK } from './docs.fixture';
 import {
-  anchor,
   lineWith,
   linkTo,
   page,
@@ -43,7 +42,7 @@ describe('StateDocs: раздел страницы от поставщика', (
 
   test('link(id) на строку: путь страницы-дома и фрагмент с id', () => {
     const line = lineWith(bread(), 'Соседи:');
-    expect(line).toMatch(linkTo('../tools/index.md#shop/tools/sale'));
+    expect(line).toMatch(linkTo('../tools/index.md#sale'));
     expect(line).toMatch(linkTo('../../index.md#depot/banner'));
   });
 
@@ -70,18 +69,57 @@ describe('StateDocs: раздел страницы от поставщика', (
   });
 });
 
+describe('StateDocs: owns — свойства, которые раздел вывел сам', () => {
+  const combo = (docs: readonly GraphDocsKind[]) =>
+    page(shopFilesWith({ docs }), 'shop/food/combo.md');
+  const order = (owns: readonly string[]): GraphDocsKind => ({
+    kind: 'order',
+    owns,
+    section: () => ['Раздел заказа'],
+  });
+
+  test('owned-ключ не попадает в «Свойства», остальные на месте, раздел поставщика выведен', () => {
+    const text = combo([order(['rules'])]);
+    expect(text).toContain('Раздел заказа');
+    expect(text).not.toContain('`rules`');
+    expect(text).not.toContain('"zeta"');
+    expect(text).toMatch(/^- `title`: Завтрак на двоих$/m);
+    expect(text).toContain('### `fields`');
+  });
+
+  test('без owns то же свойство выводится (регресс)', () => {
+    const text = combo([{ kind: 'order', section: () => ['Раздел заказа'] }]);
+    expect(text).toContain('### `rules`');
+  });
+
+  test('все свойства owned — раздела «Свойства» нет', () => {
+    const files = shopFilesWith({
+      docs: [{ kind: 'item', owns: ['price'], section: () => ['Цена выше'] }],
+    });
+    const bread = page(files, 'shop/food/bread.md');
+    expect(bread).toContain('Цена выше');
+    expect(bread).not.toMatch(/^## Свойства$/m);
+    expect(bread).not.toContain('`price`');
+  });
+
+  test('ключ, которого нет у узла, — не ошибка', () => {
+    const text = combo([order(['rules', 'нет-такого'])]);
+    expect(text).not.toContain('`rules`');
+  });
+});
+
 describe('StateDocs: вид без объявления — общий рендер', () => {
   test('вид поставщика с портом, но не объявленный: страница с шапкой, свойствами и связями', () => {
     const food = page(shopFiles(), 'shop/food/index.md');
     expect(food).toContain('Отдел продуктов питания.');
-    expect(food).toContain(anchor('shop/food'));
+    expect(lineWith(food, 'Вид:')).toContain('id: `shop/food`');
     expect(food).toContain('Использует');
   });
 
   test('вид поставщика без порта docs — тоже страница', () => {
     const memo = page(shopFiles(), 'annex/inbox/memo1.md');
     expect(memo).toContain('Памятка продавцу.');
-    expect(memo).toContain(anchor('annex/inbox/memo1'));
+    expect(lineWith(memo, 'Вид:')).toContain('id: `annex/inbox/memo1`');
     expect(memo).toContain('Ссылается');
   });
 });
@@ -134,6 +172,26 @@ describe('StateDocs: проверка объявлений docs()', () => {
       /tag/,
     ],
     ['code не функция', raw([{ kind: 'item', code: 'путь' }]), /code/],
+    [
+      'owns без section',
+      raw([{ kind: 'order', owns: ['rules'] }]),
+      /owns.*order|order.*owns/s,
+    ],
+    [
+      'owns у строчного вида',
+      raw([{ kind: 'tag', layout: 'row', owns: ['weight'] }]),
+      /owns.*tag|tag.*owns/s,
+    ],
+    [
+      'owns не массив',
+      raw([{ kind: 'order', section: () => [], owns: 'rules' }]),
+      /owns.*order|order.*owns/s,
+    ],
+    [
+      'owns — не массив строк',
+      raw([{ kind: 'order', section: () => [], owns: [1] }]),
+      /owns.*order|order.*owns/s,
+    ],
     ['docs() вернул не массив', raw({ kind: 'item' }), /массив/],
     ['элемент docs() — null', raw([null]), /объявлени/],
   ])('%s — DocsGenError, а не TypeError', (_name, docs, fragment) => {

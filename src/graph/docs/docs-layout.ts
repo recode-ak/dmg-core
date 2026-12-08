@@ -2,7 +2,7 @@ import type { Graph } from '../graph';
 import type { GraphNode } from '../graph.types';
 import { GraphId } from '../graph-id';
 import type { GraphProvider } from '../graph-provider';
-import type { DocsCatalog } from './docs-catalog';
+import { DocsCatalog } from './docs-catalog';
 import { DocsGenError } from './docs-gen-error';
 import type {
   GraphDocsCode,
@@ -11,7 +11,7 @@ import type {
   GraphDocsLayout,
 } from './graph-docs.types';
 
-/** Где живёт узел: файл и якорь строки; у страницы якоря нет. */
+/** Где живёт узел: файл и фрагмент строки; у страницы фрагмента нет. */
 type DocsHome = { readonly path: string; readonly fragment?: string };
 
 /**
@@ -19,7 +19,9 @@ type DocsHome = { readonly path: string; readonly fragment?: string };
  * проверенные по их `kinds()`, и пути, зеркалящие `id`. Корень — секция
  * `index.md`; узел глубины 2 страничного вида — `<id>/index.md`, глубже —
  * `<id>.md`; строчный — строка на странице ближайшего предка со страницей;
- * вид каталога — строка своего каталога. Коллизия путей — `DocsGenError`.
+ * вид каталога — строка файла каталога своей единицы. Фрагмент строки — `id`
+ * без префикса хозяина файла (страницы или единицы); в `index.md` — полный
+ * `id`: там строки разных корней. Коллизия путей — `DocsGenError`.
  * @see src/graph/docs/state-docs.test.ts
  */
 export class DocsLayout {
@@ -28,8 +30,9 @@ export class DocsLayout {
 
   private readonly declared: ReadonlyMap<string, GraphDocsKind>;
   private readonly rank: ReadonlyMap<string, number>;
-  private readonly catalogs: ReadonlyMap<string, DocsCatalog>;
+  private readonly byKind: ReadonlyMap<string, DocsCatalog>;
   private readonly paths: ReadonlyMap<string, string>;
+  private readonly catalogPaths: readonly string[];
   private readonly hosts: ReadonlyMap<string, GraphNode>;
 
   constructor(
@@ -40,9 +43,10 @@ export class DocsLayout {
     const declarations = DocsLayout.declarations(providers);
     this.declared = new Map(declarations.map((d) => [d.kind, d]));
     this.rank = new Map(declarations.map((d, i) => [d.kind, i]));
-    this.catalogs = new Map(catalogs.map((c) => [c.kind, c]));
+    this.byKind = new Map(catalogs.map((c) => [c.kind, c]));
     this.paths = this.pagePaths();
-    this.checkDirs([DocsLayout.INDEX, ...catalogs.map((c) => c.path)]);
+    this.catalogPaths = this.catalogPathsOf();
+    this.checkDirs([DocsLayout.INDEX, ...this.catalogPaths]);
     this.hosts = this.hostsOf();
   }
 
@@ -89,7 +93,10 @@ export class DocsLayout {
     if (typeof item !== 'object' || item === null) {
       throw new DocsGenError(`${where}: объявление — не объект`);
     }
-    const { kind, layout, section, code } = item as Record<string, unknown>;
+    const { kind, layout, section, code, owns } = item as Record<
+      string,
+      unknown
+    >;
     if (typeof kind !== 'string') {
       throw new DocsGenError(`${where}: у объявления нет строки kind`);
     }
@@ -107,6 +114,34 @@ export class DocsLayout {
     if (section !== undefined && layout === 'row') {
       throw new DocsGenError(
         `${where}: у вида «${kind}» section при layout 'row' — раздел есть только у страницы`,
+      );
+    }
+    DocsLayout.checkOwns(kind, owns, layout, section, where);
+  }
+
+  // `owns` без раздела или у строки молча убрал бы свойство из вывода:
+  // вывести его некому.
+  private static checkOwns(
+    kind: string,
+    owns: unknown,
+    layout: unknown,
+    section: unknown,
+    where: string,
+  ): void {
+    if (owns === undefined) return;
+    if (!Array.isArray(owns) || !owns.every((k) => typeof k === 'string')) {
+      throw new DocsGenError(
+        `${where}: у вида «${kind}» owns — не массив строк`,
+      );
+    }
+    if (layout === 'row') {
+      throw new DocsGenError(
+        `${where}: у вида «${kind}» owns при layout 'row' — свойства пропускает только страница`,
+      );
+    }
+    if (section === undefined) {
+      throw new DocsGenError(
+        `${where}: у вида «${kind}» owns без section — пропущенные свойства некому вывести`,
       );
     }
   }
@@ -131,7 +166,23 @@ export class DocsLayout {
 
   /** Каталог вида; вид без каталога — `undefined`. */
   catalogFor(kind: string): DocsCatalog | undefined {
-    return this.catalogs.get(kind);
+    return this.byKind.get(kind);
+  }
+
+  /** Каталоги в порядке объявления. */
+  catalogs(): readonly DocsCatalog[] {
+    return [...this.byKind.values()];
+  }
+
+  /** Файл каталога узла; узел не вида каталога — `undefined`. */
+  catalogPathOf(node: GraphNode): string | undefined {
+    return this.catalogOf(node)?.pathOf(DocsCatalog.unitOf(node.id));
+  }
+
+  /** Ключи свойств, которые раздел поставщика вывел сам; не страница — пусто. */
+  owned(node: GraphNode): readonly string[] {
+    if (!this.isPage(node)) return [];
+    return this.declared.get(node.kind)?.owns ?? [];
   }
 
   /** Узел со своим файлом: не корень, не строка, не строка каталога. */
@@ -171,16 +222,39 @@ export class DocsLayout {
     return this.declared.get(node.kind)?.code?.(node, lookup);
   }
 
-  /** Дом узла: страница, строка страницы-хозяина или каталога; не узел — `undefined`. */
+  /**
+   * Дом узла: страница, строка страницы-хозяина или файла каталога; не узел
+   * — `undefined`. Фрагмент строки — `id` без префикса хозяина файла; в
+   * `index.md` — полный `id`.
+   */
   homeOf(id: string): DocsHome | undefined {
     const node = this.graph.node(id);
     if (node === undefined) return undefined;
     const page = this.paths.get(id);
     if (page !== undefined) return { path: page };
     if (this.isRoot(node)) return { path: DocsLayout.INDEX, fragment: id };
-    const catalog = this.catalogOf(node);
-    if (catalog !== undefined) return { path: catalog.path, fragment: id };
-    return { path: this.hostPath(node), fragment: id };
+    const catalog = this.catalogPathOf(node);
+    if (catalog !== undefined) {
+      return {
+        path: catalog,
+        fragment: DocsLayout.tail(id, DocsCatalog.unitOf(id)),
+      };
+    }
+    const host = this.hosts.get(id);
+    const path = (host && this.paths.get(host.id)) ?? DocsLayout.INDEX;
+    return {
+      path,
+      fragment:
+        host === undefined || path === DocsLayout.INDEX
+          ? id
+          : DocsLayout.tail(id, host.id),
+    };
+  }
+
+  // Узел, совпавший с хозяином (событие на глубине 2 — сама единица), хвоста
+  // не имеет: пустой якорь не адресуем, поэтому — полный `id`.
+  private static tail(id: string, owner: string): string {
+    return id.startsWith(`${owner}/`) ? id.slice(owner.length + 1) : id;
   }
 
   /** Узлы, которые выводит страница или секция корня `host`: строки и ссылки на страницы. */
@@ -201,11 +275,6 @@ export class DocsLayout {
     if (x !== undefined) return -1;
     if (y !== undefined) return 1;
     return DocsLayout.compareText(a, b);
-  }
-
-  private hostPath(node: GraphNode): string {
-    const host = this.hosts.get(node.id);
-    return (host && this.paths.get(host.id)) ?? DocsLayout.INDEX;
   }
 
   // Совпадение без учёта регистра — тоже коллизия: файловые системы macOS и
@@ -230,9 +299,36 @@ export class DocsLayout {
     return paths;
   }
 
+  // Файл каталога единицы и страница узла с тем же последним сегментом
+  // (`<единица>/events`) ложатся в один путь; так же файлы единиц, равных без
+  // учёта регистра (`a/B`, `a/b`). Регистр не различается, как у страниц.
+  private catalogPathsOf(): readonly string[] {
+    const owners = new Map<string, string>();
+    for (const [id, path] of this.paths) {
+      owners.set(path.toLowerCase(), `страница «${id}» (${path})`);
+    }
+    const paths = [...this.byKind.values()]
+      .flatMap((catalog) =>
+        catalog.units(this.graph, this).map((unit) => catalog.pathOf(unit)),
+      )
+      .sort(DocsLayout.compareText);
+    for (const path of paths) {
+      const key = path.toLowerCase();
+      const other = owners.get(key);
+      if (other !== undefined) {
+        throw new DocsGenError(
+          `${other} и файл каталога ${path} ложатся в один путь (регистр не различается)`,
+        );
+      }
+      owners.set(key, `файл каталога ${path}`);
+    }
+    return paths;
+  }
+
   // Файл и каталог с одним путём: сегмент `id` допускает `.`, поэтому
   // страница `x` (`x.md`) и страница под узлом `x.md` (каталог `x.md/`)
-  // сталкиваются; так же корневые файлы дерева. Регистр не различается.
+  // сталкиваются; так же файлы дерева (`index.md`, файлы каталогов) с
+  // каталогами страниц и файлов каталогов. Регистр не различается.
   private checkDirs(treeFiles: readonly string[]): void {
     const files = new Map<string, string>(
       treeFiles.map((path) => [path.toLowerCase(), `файл дерева ${path}`]),
@@ -240,14 +336,24 @@ export class DocsLayout {
     for (const [id, path] of this.paths) {
       files.set(path.toLowerCase(), `страница «${id}» (${path})`);
     }
-    for (const [id, path] of this.paths) {
+    const owners = [
+      ...[...this.paths].map(([id, path]) => ({
+        path,
+        whose: `страницы «${id}» (${path})`,
+      })),
+      ...this.catalogPaths.map((path) => ({
+        path,
+        whose: `файла каталога ${path}`,
+      })),
+    ];
+    for (const { path, whose } of owners) {
       const segments = path.toLowerCase().split('/').slice(0, -1);
       for (let end = 1; end <= segments.length; end++) {
         const dir = segments.slice(0, end).join('/');
         const file = files.get(dir);
         if (file === undefined) continue;
         throw new DocsGenError(
-          `${file} и каталог ${dir}/ страницы «${id}» (${path}) ложатся в один путь (регистр не различается)`,
+          `${file} и каталог ${dir}/ ${whose} ложатся в один путь (регистр не различается)`,
         );
       }
     }

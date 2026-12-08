@@ -34,12 +34,22 @@ export abstract class SchemaText {
     return undefined;
   }
 
-  /** Поля верхнего уровня `поле: тип` — для строки таблицы; не объект с полями — `undefined`. */
-  static summary(value: unknown): string[] | undefined {
+  /**
+   * Поля верхнего уровня `поле: тип` — для строки таблицы; с `fieldNotes` —
+   * `поле: тип — описание` (поле без описания — без хвоста). Не объект с
+   * полями — `undefined`.
+   */
+  static summary(value: unknown, fieldNotes = false): string[] | undefined {
     if (!SchemaText.isObjectSchema(value)) return undefined;
-    return Object.entries(SchemaText.properties(value)).map(
-      ([name, field]) => `${name}: ${SchemaText.typeOf(field)}`,
-    );
+    return Object.entries(SchemaText.properties(value)).map(([name, field]) => {
+      const type = `${name}: ${SchemaText.typeOf(field)}`;
+      const note = fieldNotes ? SchemaText.descriptionOf(field) : '';
+      return note === '' ? type : `${type} — ${note}`;
+    });
+  }
+
+  protected static descriptionOf(field: JsonObject): string {
+    return typeof field.description === 'string' ? field.description : '';
   }
 
   protected static properties(
@@ -107,7 +117,7 @@ class ObjectSchema extends SchemaText {
           ? `${SchemaText.typeOf(field)} (поля — в Def)`
           : SchemaText.typeOf(field),
         required.includes(name) ? 'да' : 'нет',
-        typeof field.description === 'string' ? field.description : '',
+        SchemaText.descriptionOf(field),
       ],
     );
     if (rows.length === 0) return ['_Полей нет._'];

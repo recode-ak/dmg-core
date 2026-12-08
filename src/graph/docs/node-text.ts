@@ -2,6 +2,7 @@ import type { Graph } from '../graph';
 import type { GraphNode } from '../graph.types';
 import type { DocsLinks } from './docs-links';
 import { MarkdownText } from './markdown-text';
+import type { NodeRowOptions } from './node-text.types';
 import { PropsText } from './props-text';
 
 /**
@@ -41,12 +42,14 @@ export class NodeText {
       : node.description;
   }
 
-  /** Строки страницы под заголовком: вид, `id`, поставщик, пометки, описание, код. */
+  /**
+   * Строки страницы под заголовком: вид, `id`, пометки, описание, код.
+   * Поставщика нет: он свойство вида, а вид и подпись уже называют смысл.
+   */
   meta(node: GraphNode, code: readonly string[]): string[] {
     const facts = [
       `Вид: ${this.kindLabel(node.kind)} (\`${node.kind}\`)`,
       `id: \`${node.id}\``,
-      `поставщик: \`${node.provider}\``,
       ...(node.visible ? ['открыт человеку'] : []),
     ];
     return [
@@ -58,15 +61,17 @@ export class NodeText {
   }
 
   /**
-   * Таблица строчных узлов: якорь по `id`, описание, свойства, связи; колонка
-   * «Код» — последней, если путь есть хотя бы у одной строки.
+   * Таблица строчных узлов: якорь, подпись и полный `id`, описание, свойства,
+   * связи; колонка «Код» — последней, если путь есть хотя бы у одной строки.
+   * Якорь короткий, поэтому полный `id` виден текстом: по нему строку находит
+   * поиск.
    */
   rows(
     nodes: readonly GraphNode[],
     links: DocsLinks,
-    codes: (node: GraphNode) => readonly string[] = () => [],
+    options: NodeRowOptions = {},
   ): string[] {
-    const code = nodes.map((node) => codes(node));
+    const code = nodes.map((node) => options.codes?.(node) ?? []);
     const withCode = code.some((paths) => paths.length > 0);
     const columns = [
       'Узел',
@@ -80,9 +85,9 @@ export class NodeText {
       `|${columns.map(() => '---').join('|')}|`,
       ...nodes.map((node, i) =>
         MarkdownText.row([
-          `${MarkdownText.anchor(node.id)}${node.label} ${NodeText.segment(node)}`,
+          `${links.anchor(node)}${node.label} \`${node.id}\``,
           this.description(node),
-          new PropsText(node.props).inline(),
+          new PropsText(node.props).inline(options.fieldNotes),
           links.edgeCell(node),
           ...(withCode ? [NodeText.paths(code[i] ?? [])] : []),
         ]),

@@ -1,4 +1,5 @@
 // Помощники тестов генератора состояния: рендер фикстуры и разбор Markdown.
+import { dirname, join } from 'node:path/posix';
 import { GenLayout } from '../../gen/layout';
 import { ProjectConfig } from '../../gen/project-config';
 import type { LayerPlace } from '../../gen/project-config.types';
@@ -144,4 +145,81 @@ export function at(text: string, needle: string | RegExp): number {
     typeof needle === 'string' ? text.indexOf(needle) : text.search(needle);
   if (index < 0) throw new Error(`Нет вхождения ${String(needle)}`);
   return index;
+}
+
+/** Ссылка дерева: файл-источник, путь цели (как написан) и фрагмент. */
+export type TreeLink = {
+  readonly from: string;
+  readonly href: string;
+  readonly target: string;
+  readonly fragment?: string;
+};
+
+/** Целостность ссылок и якорей дерева: разбор `](путь#фрагмент)` и `<a id>` регулярками. */
+export class TreeLinks {
+  private static readonly LINK = /\]\(([^)\s]+)\)/g;
+  private static readonly ANCHOR = /<a id="([^"]*)"><\/a>/g;
+
+  constructor(private readonly files: Files) {}
+
+  /**
+   * Якорь строки на странице-хозяине `host`: `id` без префикса «хозяин/»;
+   * хозяин — корень (один сегмент), строки `index.md` — полный `id`.
+   */
+  static rowAnchor(host: string, id: string): string {
+    return anchor(host.includes('/') ? id.slice(host.length + 1) : id);
+  }
+
+  /** Внутренние ссылки всех файлов; внешние (`http…`) не считаются. */
+  links(): TreeLink[] {
+    return [...this.files].flatMap(([from, text]) =>
+      [...text.matchAll(TreeLinks.LINK)]
+        .map((match) => match[1] ?? '')
+        .filter((href) => !/^https?:/.test(href))
+        .map((href) => {
+          const [path = '', fragment] = href.split('#');
+          return {
+            from,
+            href,
+            target: join(dirname(from), path),
+            ...(fragment === undefined ? {} : { fragment }),
+          };
+        }),
+    );
+  }
+
+  /** Якоря файла по порядку появления; нет файла — ошибка. */
+  anchorsOf(path: string): string[] {
+    return [...page(this.files, path).matchAll(TreeLinks.ANCHOR)].map(
+      (match) => match[1] ?? '',
+    );
+  }
+
+  /** Ссылки, чья цель — файл `path`. */
+  linksTo(path: string): TreeLink[] {
+    return this.links().filter((link) => link.target === path);
+  }
+
+  /** Ссылки без файла цели или без якоря фрагмента в нём. */
+  broken(): string[] {
+    return this.links()
+      .filter((link) => {
+        if (!this.files.has(link.target)) return true;
+        return (
+          link.fragment !== undefined &&
+          !this.anchorsOf(link.target).includes(link.fragment)
+        );
+      })
+      .map((link) => `${link.from} → ${link.href}`);
+  }
+
+  /** Якоря, повторяющиеся внутри одного файла. */
+  duplicates(): string[] {
+    return [...this.files.keys()].flatMap((path) => {
+      const seen = new Set<string>();
+      return this.anchorsOf(path)
+        .filter((id) => seen.size === seen.add(id).size)
+        .map((id) => `${path}#${id}`);
+    });
+  }
 }

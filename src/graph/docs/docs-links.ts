@@ -37,6 +37,16 @@ export class DocsLinks {
     return `[${MarkdownText.linkText(node.label)}](${this.to(home.path)}${fragment})`;
   }
 
+  /**
+   * Якорь строки узла — фрагмент из того же `homeOf`, что у `link`: ссылка и
+   * якорь не расходятся. У страницы фрагмента нет — якорь по `id`.
+   */
+  anchor(node: GraphNode): string {
+    return MarkdownText.anchor(
+      this.layout.homeOf(node.id)?.fragment ?? node.id,
+    );
+  }
+
   /** Путь файла дерева относительно страницы. */
   to(path: string): string {
     const from = this.page.split('/').slice(0, -1);

@@ -6,12 +6,14 @@ import {
   anchor,
   at,
   LEGACY_MARKER,
+  lineWith,
   linkTo,
   MARKER,
   page,
   rowWith,
   shopFiles,
   shopFilesWith,
+  TreeLinks,
 } from './docs.test-kit';
 import { DocsGenError } from './docs-gen-error';
 import { StateDocs } from './state-docs';
@@ -29,10 +31,10 @@ const item = (id: string, label: string) => ({
 /** Набор путей фикстуры: учебный домен, «магазин», «дополнение», каталоги. */
 const EXPECTED_PATHS = [
   'index.md',
-  'events.md',
-  'errors.md',
   // учебный домен: модули (L1), агрегаты и UC — страницы
   'example/todo/index.md',
+  'example/todo/events.md',
+  'example/todo/errors.md',
   'example/todo/task.md',
   'example/todo/assignTask.md',
   'example/todo/completeTask.md',
@@ -43,6 +45,8 @@ const EXPECTED_PATHS = [
   'example/todo/listAssignedTasks.md',
   'example/todo/listTasks.md',
   'example/users/index.md',
+  'example/users/events.md',
+  'example/users/errors.md',
   'example/users/user.md',
   'example/users/getUser.md',
   'example/users/removeUser.md',
@@ -164,24 +168,62 @@ describe('StateDocs: коллизия файла и каталога', () => {
     expect(run).toThrow(/shop\/food\/milk\.md\/x/);
   });
 
-  test('корневой файл дерева и каталог страницы — DocsGenError с путём и id', () => {
+  test('корневой файл дерева index.md и каталог страницы index.md/ — DocsGenError с путём и id', () => {
     const extra = [
       {
         kind: 'shop',
-        id: 'events.md',
+        id: 'index.md',
         label: 'Точка',
-        description: 'Корень с именем каталога.',
+        description: 'Корень с именем файла дерева.',
       },
       {
         kind: 'dept',
-        id: 'events.md/m',
+        id: 'index.md/m',
         label: 'Отдел',
         description: 'Отдел под ним.',
       },
     ];
     const run = () => shopFilesWith({ extraNodes: extra });
     expect(run).toThrow(DocsGenError);
-    expect(run).toThrow(/events\.md\/m/);
+    expect(run).toThrow(/index\.md\/m/);
+  });
+});
+
+describe('StateDocs: коллизия файла каталога модуля', () => {
+  test('страница узла example/todo/events и файл каталога — DocsGenError с путём и id', () => {
+    const run = () =>
+      shopFilesWith({ extraNodes: [item('example/todo/events', 'События')] });
+    expect(run).toThrow(DocsGenError);
+    expect(run).toThrow(/example\/todo\/events\.md/);
+    expect(run).toThrow(/example\/todo\/events(?![\w./-])/);
+  });
+
+  test('регистр: example/todo/Errors и файл errors.md — DocsGenError', () => {
+    const run = () =>
+      shopFilesWith({ extraNodes: [item('example/todo/Errors', 'Ошибки')] });
+    expect(run).toThrow(DocsGenError);
+    expect(run).toThrow(/example\/todo\/Errors/);
+    expect(run).toThrow(/example\/todo\/errors\.md/);
+  });
+
+  test('файл каталога и каталог страницы events.md/ — DocsGenError с путём и id', () => {
+    const run = () =>
+      shopFilesWith({
+        extraNodes: [
+          item('example/todo/events.md', 'Точка'),
+          item('example/todo/events.md/x', 'Под точкой'),
+        ],
+      });
+    expect(run).toThrow(DocsGenError);
+    expect(run).toThrow(/example\/todo\/events\.md(?!\/)/);
+    expect(run).toThrow(/example\/todo\/events\.md\/x/);
+  });
+
+  test('единица без событий: узел shop/food/events коллизии не даёт, это страница', () => {
+    const files = shopFilesWith({
+      extraNodes: [item('shop/food/events', 'События магазина')],
+    });
+    expect(files.has('shop/food/events.md')).toBe(true);
   });
 });
 
@@ -194,10 +236,12 @@ describe('StateDocs: пометка без description', () => {
 
   test('строка без описания несёт ту же пометку, строка с описанием — нет', () => {
     const tools = page(shopFiles(), 'shop/tools/index.md');
-    expect(rowWith(tools, anchor('shop/tools/blank'))).toMatch(NO_DESCRIPTION);
-    expect(rowWith(tools, anchor('shop/tools/sale'))).not.toMatch(
-      NO_DESCRIPTION,
-    );
+    expect(
+      rowWith(tools, TreeLinks.rowAnchor('shop/tools', 'shop/tools/blank')),
+    ).toMatch(NO_DESCRIPTION);
+    expect(
+      rowWith(tools, TreeLinks.rowAnchor('shop/tools', 'shop/tools/sale')),
+    ).not.toMatch(NO_DESCRIPTION);
   });
 
   test('страница с описанием пометки не содержит', () => {
@@ -206,39 +250,69 @@ describe('StateDocs: пометка без description', () => {
 });
 
 describe('StateDocs: раскладка', () => {
-  test('шапка страницы: заголовок, id, описание, якорь по id', () => {
+  test('шапка страницы: заголовок, id, описание; «поставщик» нет', () => {
     const bread = page(shopFiles(), 'shop/food/bread.md');
     expect(bread).toContain('Хлеб');
-    expect(bread).toContain('shop/food/bread');
+    expect(lineWith(bread, 'Вид:')).toBe(
+      'Вид: Товар (`item`) · id: `shop/food/bread`',
+    );
     expect(bread).toContain('Хлеб на каждый день.');
-    expect(bread).toContain(anchor('shop/food/bread'));
+    expect([...shopFiles().values()].join('\n')).not.toContain('поставщик');
   });
 
-  test('строка — на странице ближайшего предка со страницей', () => {
+  test('у страниц якоря нет — id только в шапке; у секций корней index.md якорь остаётся', () => {
+    const files = shopFiles();
+    for (const path of [
+      'shop/food/bread.md',
+      'example/todo/createTask.md',
+      'example/todo/task.md',
+      'example/todo/index.md',
+    ]) {
+      const text = page(files, path);
+      expect(text, path).not.toMatch(/^<a id=/m);
+      expect(text, path).toContain('id: `');
+    }
+    const map = page(files, 'index.md');
+    for (const root of ['example', 'shop', 'depot', 'annex']) {
+      expect(map).toContain(`\n${anchor(root)}\n`);
+    }
+  });
+
+  test('строка — на странице ближайшего предка со страницей, якорь короткий', () => {
     const files = shopFiles();
     expect(page(files, 'shop/tools/index.md')).toContain(
-      anchor('shop/tools/sale'),
+      TreeLinks.rowAnchor('shop/tools', 'shop/tools/sale'),
     );
     expect(page(files, 'shop/food/index.md')).toContain(
-      anchor('shop/food/fresh'),
+      TreeLinks.rowAnchor('shop/food', 'shop/food/fresh'),
     );
     expect(page(files, 'shop/food/bread.md')).toContain(
-      anchor('shop/food/bread/organic'),
+      TreeLinks.rowAnchor('shop/food/bread', 'shop/food/bread/organic'),
+    );
+  });
+
+  test('якоря строк: хвост от хозяина — sale, organic; корневая строка — полный depot/banner', () => {
+    const files = shopFiles();
+    expect(page(files, 'shop/tools/index.md')).toContain('<a id="sale"></a>');
+    expect(page(files, 'shop/food/bread.md')).toContain('<a id="organic"></a>');
+    expect(page(files, 'index.md')).toContain('<a id="depot/banner"></a>');
+    expect(lineWith(page(files, 'shop/food/bread.md'), 'Соседи:')).toMatch(
+      linkTo('../../index.md#depot/banner'),
     );
   });
 
   test('строка в таблице не дублируется на других страницах как «дом»', () => {
     const files = shopFiles();
     const homes = [...files].filter(([, text]) =>
-      text.includes(anchor('shop/tools/sale')),
+      text.includes(TreeLinks.rowAnchor('shop/tools', 'shop/tools/sale')),
     );
     expect(homes.map(([path]) => path)).toEqual(['shop/tools/index.md']);
   });
 
-  test('строка корня идёт в секцию L0 (index.md), корень файла не получает', () => {
+  test('строка корня идёт в секцию L0 (index.md) с полным id, корень файла не получает', () => {
     const files = shopFiles();
     const map = page(files, 'index.md');
-    expect(map).toContain(anchor('depot/banner'));
+    expect(map).toContain(TreeLinks.rowAnchor('depot', 'depot/banner'));
     for (const root of ['example', 'shop', 'depot', 'annex']) {
       expect(map).toContain(anchor(root));
     }

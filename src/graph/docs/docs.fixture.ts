@@ -216,6 +216,8 @@ export type ShopOptions = {
   readonly docs?: readonly GraphDocsKind[];
   /** Узлы сверх набора — для коллизий путей. */
   readonly extraNodes?: readonly GraphNodeInput[];
+  /** Рёбра сверх набора — для ссылок между корнями. */
+  readonly extraEdges?: readonly GraphEdgeInput[];
   /** Обратный порядок вклада и поставщиков: на результат влиять не должен. */
   readonly reversed?: boolean;
 };
@@ -241,7 +243,10 @@ export class ShopProvider implements GraphProvider {
         [...SHOP_NODES, ...(this.options.extraNodes ?? [])],
         reversed,
       ),
-      edges: ordered(SHOP_EDGES, reversed),
+      edges: ordered(
+        [...SHOP_EDGES, ...(this.options.extraEdges ?? [])],
+        reversed,
+      ),
     };
   }
 

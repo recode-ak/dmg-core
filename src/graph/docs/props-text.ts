@@ -8,16 +8,19 @@ import { SchemaText } from './schema-text';
  * `false`, пустой массив, пустой объект — не пишутся: нет свойства — значит
  * `false` или пусто. Скаляры и массивы скаляров — строки списка, за ними
  * правило политики (по форме значения) одной строкой; схема — по форме корня
- * (`SchemaText`); прочий объект — блок JSON в порядке ключей графа. В строку
- * таблицы — скаляры и поля схем `поле: тип`.
+ * (`SchemaText`); прочий объект — блок JSON одной строкой в порядке ключей
+ * графа. В строку таблицы — скаляры и поля схем `поле: тип`. Ключи `omit`
+ * не пишутся нигде: их вывел раздел поставщика.
  * @see src/graph/docs/state-docs.props.test.ts
  */
 export class PropsText {
   private readonly props: GraphProps;
 
-  constructor(props: GraphProps) {
+  constructor(props: GraphProps, omit: readonly string[] = []) {
     this.props = Object.fromEntries(
-      Object.entries(props).filter(([, value]) => !PropsText.isDefault(value)),
+      Object.entries(props).filter(
+        ([key, value]) => !omit.includes(key) && !PropsText.isDefault(value),
+      ),
     );
   }
 
@@ -43,7 +46,7 @@ export class PropsText {
         '',
         ...(SchemaText.from(value)?.lines() ?? [
           '```json',
-          JSON.stringify(value, null, 2),
+          JSON.stringify(value),
           '```',
         ]),
       );
@@ -57,15 +60,20 @@ export class PropsText {
     ];
   }
 
-  /** Одна строка: скаляры и поля схем-объектов верхнего уровня; прочие объекты опущены. */
-  inline(): string {
+  /**
+   * Одна строка: скаляры и поля схем-объектов верхнего уровня; прочие объекты
+   * опущены. С `fieldNotes` у полей схем — описания; разделитель полей тогда
+   * `; `, потому что в описаниях бывает `, `.
+   */
+  inline(fieldNotes = false): string {
     return Object.entries(this.props)
       .flatMap(([key, value]) => {
         if (PropsText.isScalarLike(value)) {
           return [`${key}: ${PropsText.scalarText(value)}`];
         }
-        const fields = SchemaText.summary(value);
-        return fields === undefined ? [] : [`${key}: { ${fields.join(', ')} }`];
+        const fields = SchemaText.summary(value, fieldNotes);
+        if (fields === undefined) return [];
+        return [`${key}: { ${fields.join(fieldNotes ? '; ' : ', ')} }`];
       })
       .join('; ');
   }

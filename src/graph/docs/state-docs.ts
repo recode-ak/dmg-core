@@ -15,7 +15,9 @@ import type { NodeCode } from './state-docs.types';
 
 /**
  * Дерево состояния приложения из графа (D-121): `index.md` — карта корней,
- * страница на узел страничного вида, каталоги событий и ошибок. Общий рендер
+ * страница на узел страничного вида, каталоги событий и ошибок на модуль.
+ * Якорь — только у строк и корней: на страницу ссылаются без фрагмента, а
+ * `id` страницы — в её шапке. Общий рендер
  * любого узла — шапка с путями к коду, раздел поставщика, связи, состав,
  * узлы страницы по видам, свойства. Детерминирован: ни времени, ни версий, ни
  * абсолютных путей; файлы — по пути.
@@ -57,12 +59,18 @@ export class StateDocs {
   files(): readonly DocsFile[] {
     const files = [
       StateDocs.file(DocsLayout.INDEX, this.map()),
-      ...DocsCatalog.DOMAIN.map((catalog) =>
-        StateDocs.file(
-          catalog.path,
-          catalog.lines(this.graph, this.layout, this.text),
+      ...this.layout
+        .catalogs()
+        .flatMap((catalog) =>
+          catalog
+            .units(this.graph, this.layout)
+            .map((unit) =>
+              StateDocs.file(
+                catalog.pathOf(unit),
+                catalog.lines(this.graph, this.layout, this.text, unit),
+              ),
+            ),
         ),
-      ),
       ...this.layout.pages().map((node) => this.page(node)),
     ];
     return files.sort((a, b) =>
@@ -101,7 +109,7 @@ export class StateDocs {
     return { path, text: `${[StateDocs.MARKER, '', ...lines].join('\n')}\n` };
   }
 
-  /** L0: ссылки на каталоги и секция на корень. */
+  /** L0: секция на корень, в ней оглавление файлов каталогов его модулей. */
   private map(): string[] {
     const links = new DocsLinks(
       this.graph,
@@ -109,20 +117,21 @@ export class StateDocs {
       this.text,
       DocsLayout.INDEX,
     );
-    const catalogs = DocsCatalog.DOMAIN.map(
-      (catalog) => `[${catalog.path}](${catalog.path})`,
-    );
     return MarkdownText.blocks([
       [new MarkdownText().heading('Состояние приложения')],
-      [`Каталоги: ${catalogs.join(' · ')}`],
       ...this.graph
         .roots()
-        .map((root) => [
-          MarkdownText.anchor(root.id),
-          new MarkdownText(2).heading(root.label),
-          '',
-          ...this.body(root, links, new MarkdownText(3)),
-        ]),
+        .map((root) =>
+          MarkdownText.blocks([
+            [
+              links.anchor(root),
+              new MarkdownText(2).heading(root.label),
+              '',
+              ...this.body(root, links, new MarkdownText(3)),
+            ],
+            DocsCatalog.toc(this.graph, this.layout, root, links),
+          ]),
+        ),
     ]);
   }
 
@@ -130,7 +139,6 @@ export class StateDocs {
     const path = this.layout.pathOf(node) ?? DocsLayout.INDEX;
     const links = new DocsLinks(this.graph, this.layout, this.text, path);
     return StateDocs.file(path, [
-      MarkdownText.anchor(node.id),
       new MarkdownText().heading(node.label),
       '',
       ...this.body(node, links, new MarkdownText(2)),
@@ -149,7 +157,7 @@ export class StateDocs {
       links.edgeLines(node, md),
       this.composition(node, links, md),
       ...this.hosted(node, links, md),
-      new PropsText(node.props).lines(md),
+      new PropsText(node.props, this.layout.owned(node)).lines(md),
     ]);
   }
 
@@ -171,7 +179,10 @@ export class StateDocs {
     return code;
   }
 
-  /** Состав: потомки по видам; вид каталога — ссылкой на его секцию. */
+  /**
+   * Состав: потомки по видам; вид каталога — ссылкой на файл каталога
+   * единицы узла. У корня ссылки нет: оглавление в той же секции.
+   */
   private composition(
     node: GraphNode,
     links: DocsLinks,
@@ -191,11 +202,10 @@ export class StateDocs {
       .map((kind) => {
         const label = this.text.kindLabel(kind);
         const catalog = this.layout.catalogFor(kind);
-        const fragment = unit === undefined ? '' : `#${unit}`;
         const name =
-          catalog === undefined
+          catalog === undefined || unit === undefined
             ? label
-            : `[${label}](${links.to(catalog.path)}${fragment})`;
+            : `[${label}](${links.to(catalog.pathOf(unit))})`;
         return MarkdownText.row([name, String(counts.get(kind))]);
       });
     return [md.heading('Состав'), '', '| Вид | Узлов |', '|---|---|', ...rows];
@@ -222,7 +232,9 @@ export class StateDocs {
           ...(rows.length > 0
             ? [
                 '',
-                ...this.text.rows(rows, links, (row) => this.codeOf(row).paths),
+                ...this.text.rows(rows, links, {
+                  codes: (row) => this.codeOf(row).paths,
+                }),
               ]
             : []),
         ];

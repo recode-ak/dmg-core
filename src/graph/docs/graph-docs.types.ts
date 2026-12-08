@@ -49,6 +49,12 @@ export type GraphDocsKind = {
   /** Строки Markdown после шапки страницы, перед свойствами и связями; только для `'page'`. */
   section?(node: GraphNode, context: GraphDocsContext): readonly string[];
   /**
+   * Ключи свойств, которые `section` вывел сам: «Свойства» страницы их
+   * пропускают, иначе значение было бы на странице дважды. Только у `'page'`
+   * вместе с `section`; ключа нет у узла — не ошибка.
+   */
+  readonly owns?: readonly string[];
+  /**
    * Пути к коду узла в порядке вывода (Def раньше реализации); у `'page'` и
    * `'row'`. `undefined` — узел не ищется: ни во «всего», ни в промахах.
    */

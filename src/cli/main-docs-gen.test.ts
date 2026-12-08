@@ -9,7 +9,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { useTempDir } from '#core/testing/index';
-import { TODO_CODE } from '../graph/docs/docs.test-kit';
+import { TODO_CODE, TreeLinks } from '../graph/docs/docs.test-kit';
 import { put } from './cli.test-kit';
 
 const MAIN = join(import.meta.dir, 'main.ts');
@@ -193,6 +193,47 @@ describe('dmg-core docs gen: запись', () => {
     expect(tree()).toEqual(
       new Map([...files, ['notes.md', 'заметка автора\n']]),
     );
+  });
+});
+
+describe('dmg-core docs gen: ссылки дерева учебного примера', () => {
+  test('битых ссылок и повторных якорей нет, ссылки на каталоги модулей есть', async () => {
+    await project();
+    expect(run(EXAMPLE).code).toBe(0);
+    const links = new TreeLinks(tree());
+    expect(links.broken()).toEqual([]);
+    expect(links.duplicates()).toEqual([]);
+    expect(links.linksTo('example/todo/events.md').length).toBeGreaterThan(0);
+  });
+});
+
+describe('dmg-core docs gen: дерево с корневыми каталогами прежнего формата', () => {
+  test('пересборка: корневые events.md и errors.md удалены, каталоги модулей записаны; повтор — записано 0, --check — код 0', async () => {
+    await project();
+    expect(run(EXAMPLE).code).toBe(0);
+    const fresh = tree();
+    const dir = join(temp().path, DIR);
+    const catalogs = [...fresh.keys()].filter((path) =>
+      /^example\/\w+\/(events|errors)\.md$/.test(path),
+    );
+    expect(catalogs).toHaveLength(4);
+    for (const path of catalogs) await Bun.file(join(dir, path)).delete();
+    for (const root of ['events.md', 'errors.md']) {
+      writeFileSync(join(dir, root), `${MARKER}\n\n# Прежний каталог\n`);
+    }
+    const result = run(EXAMPLE);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(summary(result.stdout)).toBe(
+      `docs gen: ${DIR} — файлов ${fresh.size}, записано ${catalogs.length}, удалено 2`,
+    );
+    expect(existsSync(join(dir, 'events.md'))).toBe(false);
+    expect(existsSync(join(dir, 'errors.md'))).toBe(false);
+    expect(tree()).toEqual(fresh);
+    expect(summary(run(EXAMPLE).stdout)).toBe(
+      `docs gen: ${DIR} — файлов ${fresh.size}, записано 0, удалено 0`,
+    );
+    expect(run(EXAMPLE, '--check').code).toBe(0);
   });
 });
 
@@ -405,9 +446,9 @@ describe('dmg-core docs gen --check', () => {
     writeFileSync(join(dir, 'index.md'), `${index}\nправка\n`);
     const extra = `${MARKER}\n\nлишнее\n`;
     writeFileSync(join(dir, 'a-extra.md'), extra);
-    const errors = readFileSync(join(dir, 'errors.md'), 'utf8');
+    const errors = readFileSync(join(dir, 'example/todo/errors.md'), 'utf8');
     expect(errors.length).toBeGreaterThan(0);
-    await Bun.file(join(dir, 'errors.md')).delete();
+    await Bun.file(join(dir, 'example/todo/errors.md')).delete();
     const before = tree();
 
     const result = run(EXAMPLE, '--check');
@@ -415,7 +456,7 @@ describe('dmg-core docs gen --check', () => {
     expect(result.stdout).toBe('');
     expect(result.stderr.trim().split('\n')).toEqual([
       `лишний файл: ${DIR}a-extra.md`,
-      `нет файла: ${DIR}errors.md`,
+      `нет файла: ${DIR}example/todo/errors.md`,
       `изменён: ${DIR}index.md`,
       `docs gen --check: расхождений — 3; пересобери: dmg-core docs gen ${EXAMPLE}`,
     ]);

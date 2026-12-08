@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  anchor,
   blockOf,
   cellsOf,
   lineWith,
@@ -8,6 +7,7 @@ import {
   page,
   rowWith,
   shopFiles,
+  TreeLinks,
 } from './docs.test-kit';
 
 describe('StateDocs: рёбра на странице узла', () => {
@@ -68,7 +68,10 @@ describe('StateDocs: связи строкой со стрелками', () => {
   });
 
   test('ячейка строки таблицы — те же тексты, через <br>', () => {
-    const row = rowWith(tools(), anchor('shop/tools/sale'));
+    const row = rowWith(
+      tools(),
+      TreeLinks.rowAnchor('shop/tools', 'shop/tools/sale'),
+    );
     expect(cellsOf(row)[3]).toBe(
       '→ Использует: [Пила](saw.md)<br>← Использует: [Хлеб](../food/bread.md)',
     );

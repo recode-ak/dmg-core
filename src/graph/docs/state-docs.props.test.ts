@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  anchor,
   at,
   blockOf,
   cellsOf,
@@ -10,6 +9,7 @@ import {
   rowWith,
   shopFiles,
   shopFilesWith,
+  TreeLinks,
 } from './docs.test-kit';
 
 describe('StateDocs: свойства узла', () => {
@@ -75,7 +75,7 @@ describe('StateDocs: свойства узла', () => {
     const files = shopFiles();
     const sale = rowWith(
       page(files, 'shop/tools/index.md'),
-      anchor('shop/tools/sale'),
+      TreeLinks.rowAnchor('shop/tools', 'shop/tools/sale'),
     );
     expect(sale).toContain('Метка \\| с чертой');
     expect(sale).toContain('и переводом строки.');
@@ -108,7 +108,7 @@ describe('StateDocs: свойства в строчной раскладке', (
   const row = () =>
     rowWith(
       page(shopFiles(), 'shop/food/bread.md'),
-      anchor('shop/food/bread/organic'),
+      TreeLinks.rowAnchor('shop/food/bread', 'shop/food/bread/organic'),
     );
 
   test('скаляр и схема — одной строкой «поле: тип», прочие объекты опущены', () => {
@@ -140,7 +140,14 @@ describe('StateDocs: схема под заголовком свойства', (
     expect(block).not.toContain('```json');
   });
 
-  test('нераспознанное — прежний блок JSON, $schema не вырезается, исключения нет', () => {
+  test('нераспознанный объект — блок json из одной строки, ключи в порядке графа', () => {
+    const value = { b: 1, a: { x: [1, 2], note: 'текст' } };
+    const block = blockOf(orderPage({ meta: value }), '### `meta`');
+    expect(block).toBe(`\`\`\`json\n${JSON.stringify(value)}\n\`\`\``);
+    expect(JSON.parse(block.split('\n')[1] ?? '')).toEqual(value);
+  });
+
+  test('нераспознанное — блок JSON, $schema не вырезается, исключения нет', () => {
     const text = orderPage({
       plain: {
         $schema: 'http://json-schema.org/draft-07/schema#',
