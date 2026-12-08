@@ -317,7 +317,7 @@ describe('dmg-core docs gen: пути к коду узлов', () => {
     expect(files.get('example/todo/task.md')).toContain(
       `Код: \`${TODO_CODE.arDomain}\``,
     );
-    expect(files.get('example/users/index.md')).not.toContain('Код:');
+    expect(files.get('example/users/index.md')).not.toMatch(/^Код:/m);
     expect(files.get('example/todo/index.md')).not.toContain('Def: `');
   });
 
@@ -336,7 +336,7 @@ describe('dmg-core docs gen: пути к коду узлов', () => {
     const line = out.find((l) => l.startsWith('  example/todo/createTask — '));
     expect(line).toContain(NO_DOMAIN);
     expect(line).toContain(NO_BACKEND);
-    for (const text of files.values()) expect(text).not.toContain('Код:');
+    for (const text of files.values()) expect(text).not.toMatch(/^Код:/m);
   });
 
   test('полное покрытие учебного примера: одна строка итога, блока нет', async () => {

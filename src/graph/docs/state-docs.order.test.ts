@@ -5,9 +5,11 @@ import {
   at,
   defaultLayout,
   type Files,
+  MARKER,
   page,
   render,
   sections,
+  shopFiles,
   shopFilesWith,
   TODO_CODE,
 } from './docs.test-kit';
@@ -29,7 +31,7 @@ describe('StateDocs: порядок разделов страницы', () => {
     const positions = [
       at(text, 'Вид:'),
       at(text, 'Добавляет открытую задачу'),
-      at(text, 'Код:'),
+      at(text, /^Код:/m),
       at(text, /^## Связи$/m),
       at(text, /^## Свойства$/m),
     ];
@@ -39,7 +41,7 @@ describe('StateDocs: порядок разделов страницы', () => {
 
   test('модуль: «Код:», «Связи», «Состав», таблицы узлов; раздела «Свойства» нет — все свойства по умолчанию', () => {
     const text = page(files, 'example/todo/index.md');
-    expect(at(text, 'Код:')).toBeLessThan(at(text, /^## Связи$/m));
+    expect(at(text, /^Код:/m)).toBeLessThan(at(text, /^## Связи$/m));
     expect(at(text, /^## Связи$/m)).toBeLessThan(at(text, /^## Состав$/m));
     expect(at(text, /^## Состав$/m)).toBeLessThan(at(text, /^## Агрегат$/m));
     expect(sections(text).slice(0, 2)).toEqual(['## Связи', '## Состав']);
@@ -95,5 +97,37 @@ describe('StateDocs: порядок разделов страницы', () => {
     );
     const headings = root.split('\n').filter((line) => /^### /.test(line));
     expect(headings).toEqual(['### Состав', '### Заказ', '### Свойства']);
+  });
+
+  const BOUNDARY =
+    'Карта графа: что есть и кто с кем связан. Логики внутри узлов (ветвления, порядок проверок), значений (сроки, лимиты), текстов интерфейса, вызовов вне графа (скрипты) и тестов здесь нет — они в коде, путь — строка «Код:».';
+
+  test('граница: корень index.md — под `# Состояние приложения` пустая строка и строка-граница', () => {
+    const lines = page(files, 'index.md').split('\n');
+    expect(lines[0]).toBe(MARKER);
+    expect(lines[2]).toBe('# Состояние приложения');
+    expect(lines[3]).toBe('');
+    expect(lines[4]).toBe(BOUNDARY);
+  });
+
+  test('граница: страница модуля (глубина 2) — под `# <подпись>` пустая строка и строка-граница', () => {
+    for (const path of ['example/todo/index.md', 'shop/food/index.md']) {
+      const lines = page(shopFiles(), path).split('\n');
+      expect(lines[0], path).toBe(MARKER);
+      expect(lines[2], path).toMatch(/^# \S/);
+      expect(lines[3], path).toBe('');
+      expect(lines[4], path).toBe(BOUNDARY);
+    }
+  });
+
+  test('граница: страницы UC, агрегата и файлы каталогов строки-границы не содержат', () => {
+    for (const path of [
+      'example/todo/createTask.md',
+      'example/todo/task.md',
+      'example/todo/events.md',
+      'example/todo/errors.md',
+    ]) {
+      expect(page(files, path), path).not.toContain('Карта графа');
+    }
   });
 });

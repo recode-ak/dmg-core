@@ -85,10 +85,10 @@ describe('StateDocs: «Код:» на странице узла', () => {
       CREATE_TASK,
     );
     const line = codeLine(TODO_CODE.ucDomain, TODO_CODE.ucBackend);
-    expect(lineWith(text, 'Код:')).toBe(line);
+    expect(text.split('\n').find((l) => l.startsWith('Код:'))).toBe(line);
     expect(text).toContain(`${TASK_DESCRIPTION}\n\n${line}\n\n## `);
-    expect(at(text, TASK_DESCRIPTION)).toBeLessThan(at(text, 'Код:'));
-    expect(at(text, 'Код:')).toBeLessThan(at(text, '\n## '));
+    expect(at(text, TASK_DESCRIPTION)).toBeLessThan(at(text, /^Код:/m));
+    expect(at(text, /^Код:/m)).toBeLessThan(at(text, '\n## '));
     expect(at(text, TODO_CODE.ucDomain)).toBeLessThan(
       at(text, TODO_CODE.ucBackend),
     );
@@ -96,7 +96,7 @@ describe('StateDocs: «Код:» на странице узла', () => {
 
   test('UC без файлов: строки «Код:» нет, узел в промахах с причинами по слотам', () => {
     const docs = stateOf([]);
-    expect(page(filesOf(docs), CREATE_TASK)).not.toContain('Код:');
+    expect(page(filesOf(docs), CREATE_TASK)).not.toMatch(/^Код:/m);
     const miss = docs
       .codeCoverage()
       .misses.find((m) => m.id === 'example/todo/createTask');
@@ -119,7 +119,9 @@ describe('StateDocs: «Код:» на странице узла', () => {
     const lower = 'src/platform/domain/todo/alpha/uc/create-task.uc.ts';
     const docs = stateOf([lower, upper, TODO_CODE.ucBackend]);
     const text = page(filesOf(docs), CREATE_TASK);
-    expect(lineWith(text, 'Код:')).toBe(codeLine(TODO_CODE.ucBackend));
+    expect(text.split('\n').find((l) => l.startsWith('Код:'))).toBe(
+      codeLine(TODO_CODE.ucBackend),
+    );
     expect(text).not.toContain(upper);
     expect(text).not.toContain(lower);
     const miss = docs
@@ -135,12 +137,12 @@ describe('StateDocs: «Код:» на странице узла', () => {
       filesOf(stateOf([TODO_CODE.moduleBackend, TODO_CODE.moduleDomain])),
       'example/todo/index.md',
     );
-    expect(lineWith(text, 'Код:')).toBe(
+    expect(text.split('\n').find((l) => l.startsWith('Код:'))).toBe(
       codeLine(TODO_CODE.moduleDomain, TODO_CODE.moduleBackend),
     );
     expect(text).not.toContain('Def: `');
-    expect(at(text, 'Учебный модуль DMG')).toBeLessThan(at(text, 'Код:'));
-    expect(at(text, 'Код:')).toBeLessThan(at(text, '\n## '));
+    expect(at(text, 'Учебный модуль DMG')).toBeLessThan(at(text, /^Код:/m));
+    expect(at(text, /^Код:/m)).toBeLessThan(at(text, '\n## '));
   });
 
   test('модуль с external: true и его потомки не ищутся: ни в «всего», ни в промахах', () => {
@@ -156,13 +158,15 @@ describe('StateDocs: «Код:» на странице узла', () => {
       filesOf(stateOf([TODO_CODE.arDomain])),
       'example/todo/task.md',
     );
-    expect(lineWith(text, 'Код:')).toBe(codeLine(TODO_CODE.arDomain));
+    expect(text.split('\n').find((l) => l.startsWith('Код:'))).toBe(
+      codeLine(TODO_CODE.arDomain),
+    );
   });
 
   test('вид без объявления `code` (страница магазина) «Кода:» не получает, даже если файл по имени есть', () => {
     const docs = stateOf(['src/shop/food/items/bread.item.ts']);
-    expect(page(filesOf(docs), 'shop/food/bread.md')).not.toContain('Код:');
-    expect(page(filesOf(docs), 'annex/inbox/memo1.md')).not.toContain('Код:');
+    expect(page(filesOf(docs), 'shop/food/bread.md')).not.toMatch(/^Код:/m);
+    expect(page(filesOf(docs), 'annex/inbox/memo1.md')).not.toMatch(/^Код:/m);
   });
 
   test('каталоги событий и ошибок «Код» не получают', () => {
@@ -172,7 +176,7 @@ describe('StateDocs: «Код:» на странице узла', () => {
     );
     expect(catalogs).toHaveLength(4);
     for (const path of catalogs) {
-      expect(page(files, path), path).not.toContain('Код:');
+      expect(page(files, path), path).not.toMatch(/^Код:/m);
       expect(page(files, path), path).not.toContain('| Код |');
     }
   });
@@ -243,7 +247,7 @@ describe('StateDocs: детерминизм и совместимость', () =
   test('`new StateDocs(app)` без индекса: «Кода:» нигде, колонки нет, промахи — все узлы с `code`', () => {
     const docs = new StateDocs(shopApp());
     for (const file of docs.files()) {
-      expect(file.text, file.path).not.toContain('Код:');
+      expect(file.text, file.path).not.toMatch(/^Код:/m);
       expect(file.text, file.path).not.toContain('| Код |');
     }
     const { total, misses } = docs.codeCoverage();
@@ -286,7 +290,7 @@ describe('StateDocs: `code` от поставщика графа', () => {
     expect(lineWith(page(filesOf(docs), 'shop/food/bread.md'), 'Код:')).toBe(
       codeLine(BREAD),
     );
-    expect(page(filesOf(docs), 'shop/food/milk.md')).not.toContain('Код:');
+    expect(page(filesOf(docs), 'shop/food/milk.md')).not.toMatch(/^Код:/m);
   });
 
   test('отсутствие файла у вида поставщика — промах с причиной', () => {
@@ -322,7 +326,7 @@ describe('StateDocs: `code` от поставщика графа', () => {
         }),
     };
     const docs = stateOf([BREAD], { docs: [ghost] });
-    expect(page(filesOf(docs), 'shop/food/bread.md')).not.toContain('Код:');
+    expect(page(filesOf(docs), 'shop/food/bread.md')).not.toMatch(/^Код:/m);
     const bread = docs
       .codeCoverage()
       .misses.find((m) => m.id === 'shop/food/bread');
@@ -372,7 +376,7 @@ describe('StateDocs: `code` от поставщика графа', () => {
     expect(total).toBe(DOMAIN_IDS.length + 1);
     expect(misses.map((m) => m.id)).toContain('shop/food/bread');
     expect(misses.map((m) => m.id)).not.toContain('shop/food/milk');
-    expect(page(filesOf(docs), 'shop/food/milk.md')).not.toContain('Код:');
+    expect(page(filesOf(docs), 'shop/food/milk.md')).not.toMatch(/^Код:/m);
   });
 
   test('`code` вызывается методом объявления: `this` — объявление', () => {
@@ -405,7 +409,9 @@ describe('StateDocs: `code` от поставщика графа', () => {
       filesOf(stateOf([], { docs: [repeated] })),
       'shop/food/bread.md',
     );
-    expect(lineWith(text, 'Код:')).toBe(codeLine('b/x.ts', 'a/y.ts'));
+    expect(text.split('\n').find((l) => l.startsWith('Код:'))).toBe(
+      codeLine('b/x.ts', 'a/y.ts'),
+    );
   });
 
   test('код узла вычисляется один раз за все файлы и подсчёты', () => {

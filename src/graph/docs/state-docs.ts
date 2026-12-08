@@ -2,6 +2,7 @@ import { AppGraph } from '../domain/app-graph';
 import type { GraphApp } from '../domain/graph-app.types';
 import type { Graph } from '../graph';
 import type { GraphNode } from '../graph.types';
+import { GraphId } from '../graph-id';
 import { CodePaths } from './code-paths';
 import type { CodeCoverage, CodeMiss } from './code-paths.types';
 import { DocsCatalog } from './docs-catalog';
@@ -25,6 +26,10 @@ import type { NodeCode } from './state-docs.types';
 export class StateDocs {
   /** Первая строка каждого файла: по ней `docs gen` узнаёт свои файлы при уборке. */
   static readonly MARKER = '<!-- dmg-core docs gen — не править -->';
+
+  /** D-122: граница под заголовком корня и страницы модуля — состояние карта, а не код. */
+  static readonly BOUNDARY =
+    'Карта графа: что есть и кто с кем связан. Логики внутри узлов (ветвления, порядок проверок), значений (сроки, лимиты), текстов интерфейса, вызовов вне графа (скрипты) и тестов здесь нет — они в коде, путь — строка «Код:».';
 
   private readonly graph: Graph;
   private readonly layout: DocsLayout;
@@ -106,7 +111,11 @@ export class StateDocs {
       DocsLayout.INDEX,
     );
     return MarkdownText.blocks([
-      [new MarkdownText().heading('Состояние приложения')],
+      [
+        new MarkdownText().heading('Состояние приложения'),
+        '',
+        StateDocs.BOUNDARY,
+      ],
       ...this.graph
         .roots()
         .map((root) =>
@@ -126,9 +135,11 @@ export class StateDocs {
   private page(node: GraphNode): DocsFile {
     const path = this.layout.pathOf(node) ?? DocsLayout.INDEX;
     const links = new DocsLinks(this.graph, this.layout, this.text, path);
+    const unit = GraphId.parse(node.id).segments.length === 2;
     return StateDocs.file(path, [
       new MarkdownText().heading(node.label),
       '',
+      ...(unit ? [StateDocs.BOUNDARY, ''] : []),
       ...this.body(node, links, new MarkdownText(2)),
     ]);
   }
