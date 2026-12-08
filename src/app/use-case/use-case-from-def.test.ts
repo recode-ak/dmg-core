@@ -20,6 +20,7 @@ import {
   UserCaller,
 } from '#core/kernel/caller/caller';
 import { ErrorDef } from '#core/kernel/errors/error-def';
+import { ErrorText } from '#core/kernel/errors/error-text';
 import { F } from '#core/kernel/fields/fields';
 import { ok, type Result } from '#core/kernel/result/result';
 import {
@@ -1080,6 +1081,138 @@ describe('UseCaseFromDef — помеченные поля в логе опер�
     expect(rec?.input).toEqual({ taskId: TASK, password: '[redacted]' });
     expect(rec?.result).toEqual({ ok: true, output: { echo: '[redacted]' } });
     expect(JSON.stringify(rec)).not.toContain(SECRET);
+  });
+});
+
+describe('UseCaseFromDef — нейтральный текст валидации у закрытых полей (D-86, D-116)', () => {
+  // Сам формат текста — в issue-text.test.ts; здесь только проводка: текст
+  // нейтрален в payload, в записи лога операций и в тексте отказа.
+  const PREFIX = 'Значение не подходит';
+  const PASSWORD = 'pw-bad';
+  const PHONE = 'not-a-mail-77';
+
+  const GuardedUcDef = UseCaseDef.define({
+    name: 'guardTask',
+    label: 'Закрыть задачу данными',
+    description: 'UC с закрытыми полями входа и выхода для проверки текстов.',
+    type: 'command',
+    aggregate: TaskArDef,
+    callers: ['user'],
+    policy: allowAll,
+    input: v.object({
+      taskId: v.string(),
+      title: v.pipe(v.string(), v.minLength(3)),
+      password: F.secret(v.pipe(v.string(), v.minLength(8))),
+      phone: F.sensitive(v.pipe(v.string(), v.email())),
+    }),
+    output: v.object({}),
+    errors: [TaskErrors.NOT_FOUND],
+  });
+
+  class GuardTask extends UseCaseFromDef<typeof GuardedUcDef, Deps, Loaded> {
+    constructor() {
+      super(
+        GuardedUcDef,
+        { app: ctx.app, facades, tasks },
+        moduleOf(GuardedUcDef),
+      );
+    }
+    protected load(i: { taskId: string }) {
+      return loadTask(tasks, i);
+    }
+    protected async execute() {
+      return ok({});
+    }
+  }
+
+  const valid = {
+    taskId: TASK,
+    title: 'Задача',
+    password: 'long-enough-password',
+    phone: 'a@b.kz',
+  };
+
+  /** Проблемы входа: что в payload, что записано, что в тексте отказа. */
+  async function rejected(input: unknown) {
+    const res = await new GuardTask().handle(input as never, user(OWNER), REQ);
+    const error = expectErr(res, 'INPUT_VALIDATION');
+    return {
+      issues: error.payload.issues,
+      logged: JSON.stringify(ctx.oplog.records),
+      text: ErrorText.of(error).toString(),
+    };
+  }
+
+  function expectNoLeak(
+    seen: { issues: unknown; logged: string; text: string },
+    values: readonly string[],
+  ) {
+    const payload = JSON.stringify(seen.issues);
+    for (const value of values) {
+      expect(payload).not.toContain(value);
+      expect(seen.logged).not.toContain(value);
+      expect(seen.text).not.toContain(value);
+    }
+  }
+
+  test('F.secret и F.sensitive: текст нейтральный в payload, записи и тексте отказа; открытое поле — текст valibot', async () => {
+    const input = { ...valid, title: 'ab', password: PASSWORD, phone: PHONE };
+    const seen = await rejected(input);
+    const [title, ...closed] = seen.issues;
+    expect(seen.issues.map((i) => i.path)).toEqual([
+      'title',
+      'password',
+      'phone',
+    ]);
+    const [opened] = v.safeParse(GuardedUcDef.input, input).issues ?? [];
+    expect(title?.message).toBe(opened?.message);
+    for (const issue of closed) {
+      expect(issue.message.startsWith(PREFIX)).toBe(true);
+    }
+    expectNoLeak(seen, [PASSWORD, PHONE]);
+    expect(seen.text).toContain(PREFIX);
+  });
+
+  test('OUTPUT_VALIDATION: закрытое поле выхода неверного вида — нейтральный текст в payload и записи', async () => {
+    const WRONG = 'zq-sec';
+    const ClosedOutUcDef = UseCaseDef.define({
+      ...GuardedUcDef,
+      name: 'closedOut',
+      input: v.object({ taskId: v.string() }),
+      output: v.object({
+        echo: F.sensitive(v.pipe(v.string(), v.minLength(8))),
+      }),
+    });
+    class ClosedOut extends UseCaseFromDef<
+      typeof ClosedOutUcDef,
+      Deps,
+      Loaded
+    > {
+      constructor() {
+        super(
+          ClosedOutUcDef,
+          { app: ctx.app, facades, tasks },
+          moduleOf(ClosedOutUcDef),
+        );
+      }
+      protected load(i: { taskId: string }) {
+        return loadTask(tasks, i);
+      }
+      protected async execute() {
+        return ok({ echo: WRONG });
+      }
+    }
+    const res = await new ClosedOut().handle(
+      { taskId: TASK },
+      user(OWNER),
+      REQ,
+    );
+    const error = expectErr(res, 'OUTPUT_VALIDATION');
+    expect(error.payload.issues.map((i) => i.path)).toEqual(['echo']);
+    expect(error.payload.issues[0]?.message.startsWith(PREFIX)).toBe(true);
+    expect(JSON.stringify(error.payload)).not.toContain(WRONG);
+    expect(JSON.stringify(ctx.oplog.records)).not.toContain(WRONG);
+    expect(ErrorText.of(error).toString()).not.toContain(WRONG);
   });
 });
 

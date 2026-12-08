@@ -22,6 +22,17 @@ describe('SchemaMark(secret).contains', () => {
     expect(secret.contains(Personal)).toBe(false);
     expect(secret.contains(F.string('Ник'))).toBe(false);
   });
+
+  test('схема в хвосте pipe — метка в ней тоже найдена (fail-closed)', () => {
+    const tail = (token: v.GenericSchema<string>) =>
+      v.pipe(
+        v.string(),
+        v.transform((raw) => ({ token: raw })),
+        v.object({ token }),
+      );
+    expect(secret.contains(tail(F.secret(v.string())))).toBe(true);
+    expect(secret.contains(tail(v.string()))).toBe(false);
+  });
 });
 
 describe('SchemaMark(sensitive).contains', () => {

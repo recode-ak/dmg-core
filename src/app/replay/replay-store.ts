@@ -2,10 +2,10 @@ import type { Timestamp } from '#core/kernel/time/timestamp';
 import type { Clock } from '../context';
 
 /**
- * Итог `ReplayStore.claim` (D-56): `claimed` — ключ занят, команду можно
- * исполнять, `token` — владелец записи для `complete`/`release`; `answered`
- * — тот же вход уже исполнен, `answer` — сохранённый ответ; `conflict` —
- * `input`: тот же ключ с другим входом, `in_progress`: первый ещё идёт.
+ * Итог `ReplayStore.claim` (D-56): `claimed` — ключ занят, `token` — владелец
+ * записи для `complete`/`release`; `answered` — вход уже исполнен, `answer` —
+ * сохранённый ответ или маркер «исполнено»; `conflict` — `input`: тот же ключ
+ * с другим входом, `in_progress`: первый ещё идёт (`executed` — не порта).
  */
 export type ReplayClaim =
   | { readonly kind: 'claimed'; readonly token: string }
@@ -16,7 +16,8 @@ export type ReplayClaim =
  * Порт отсева повторов (D-56) — аналог inbox для входа транспорта. `claim`
  * проверяет и занимает ключ атомарно: два параллельных не займут его оба.
  * `complete` и `release` действуют только по токену владельца, чужую запись
- * не трогают. Ответ — JSON-данные, отдаётся копией.
+ * не трогают. Ответ — JSON-данные, отдаётся копией; у выхода с `F.secret`
+ * это маркер «исполнено» (JSON-объект) — хранилище значения не разбирает.
  * @see docs/reference/transport.md
  */
 export type ReplayStore = {

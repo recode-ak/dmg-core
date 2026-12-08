@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
+import * as v from 'valibot';
 import type { Command } from '#core/domain/contracts/command';
 import { JobDef } from '#core/domain/contracts/job-def';
 import { ModuleDef } from '#core/domain/contracts/module-def';
-import type {
-  OutputOf,
-  UseCaseErrorOf,
+import {
+  type OutputOf,
+  UseCaseDef,
+  type UseCaseErrorOf,
 } from '#core/domain/contracts/use-case-def';
 import {
   type Caller,
@@ -14,6 +16,7 @@ import {
   UserCaller,
 } from '#core/kernel/caller/caller';
 import { CoreErrors } from '#core/kernel/errors/core-errors';
+import { F } from '#core/kernel/fields/fields';
 import { ok, type Result } from '#core/kernel/result/result';
 import { Trace } from '#core/kernel/trace/trace';
 import { TEST_NOW, testAppContext } from '#core/testing/app-context';
@@ -29,9 +32,11 @@ import { UserEvents } from '#core/testing/example/platform/domain/users/index';
 import { expectErr, expectOk } from '#core/testing/index';
 import { MemoryBus } from '#core/testing/memory-bus';
 import { T0, TASK } from '../app.fixture';
-import type { ModuleDeps } from '../context';
+import type { AppContext, ModuleDeps } from '../context';
 import { ModuleFacades } from '../facade/module-facades';
 import { JobFromDef, type JobRun } from '../job/job-from-def';
+import { ConsoleLogger } from '../logger/console-logger';
+import type { LogConsole } from '../logger/console-logger.types';
 import { ReactionFromDef } from '../reaction/reaction-from-def';
 import {
   DEFAULT_REPLAY_TTL_MS,
@@ -303,6 +308,21 @@ describe('ModuleMap — полнота проверяется компилято
   });
 });
 
+/** Хранилище, у которого сбоит один метод; остальные — как у пустого. */
+function failingReplay(method: keyof ReplayStore): ReplayStore {
+  const store: ReplayStore = {
+    claim: async () => ({ kind: 'claimed', token: 't-1' }),
+    complete: async () => {},
+    release: async () => {},
+  };
+  return {
+    ...store,
+    [method]: async () => {
+      throw new Error('хранилище недоступно');
+    },
+  };
+}
+
 describe('ModuleFromDef.dispatch — отсев повторов command UC (D-56)', () => {
   const ReplayModuleDef = ModuleDef.define({
     name: 'replayed',
@@ -535,26 +555,28 @@ describe('ModuleFromDef.dispatch — отсев повторов command UC (D-5
     expect(rdeps.runs.createTask).toBe(2);
   });
 
-  test('повтор с сохранённым ответом — info в логгер', async () => {
+  test('повтор с сохранённым ответом — info без requestId в тексте, id в meta', async () => {
     await send();
     await send();
     expect(ctx.logs).toEqual([
       {
         level: 'info',
         source: 'replayed.createTask',
-        message: 'Повтор запроса r-1: сохранённый ответ',
+        message: 'Повтор запроса: сохранённый ответ',
+        meta: { requestId: 'r-1' },
       },
     ]);
   });
 
-  test('REQUEST_CONFLICT — info в логгер с причиной', async () => {
+  test('REQUEST_CONFLICT — info без requestId в тексте, id и причина в meta', async () => {
     await send();
     await replayed.dispatch(create('Другое'), owner, REQ);
     expect(ctx.logs).toEqual([
       {
         level: 'info',
         source: 'replayed.createTask',
-        message: 'Повтор запроса r-1 отклонён: input',
+        message: 'Повтор запроса отклонён',
+        meta: { requestId: 'r-1', reason: 'input' },
       },
     ]);
   });
@@ -576,6 +598,10 @@ describe('ModuleFromDef.dispatch — отсев повторов command UC (D-5
     expectErr(await send(), 'SERVER_INTERNAL');
     expect(rdeps.runs.createTask).toBe(0);
     expect(ctx.logs.map((r) => r.level)).toEqual(['error']);
+    expect(ctx.logs[0]).toMatchObject({
+      message: 'Не удалось занять запрос',
+      meta: { requestId: 'r-1', message: 'хранилище недоступно' },
+    });
   });
 
   test('сбой complete — Ok как есть и error в логгер', async () => {
@@ -590,6 +616,10 @@ describe('ModuleFromDef.dispatch — отсев повторов command UC (D-5
     );
     expectOk(await send());
     expect(ctx.logs.map((r) => r.level)).toEqual(['error']);
+    expect(ctx.logs[0]).toMatchObject({
+      message: 'Не удалось записать итог запроса',
+      meta: { requestId: 'r-1', message: 'хранилище недоступно' },
+    });
   });
 
   test('сбой release после Err — Err как есть и error в логгер', async () => {
@@ -624,19 +654,285 @@ describe('ModuleFromDef.dispatch — отсев повторов command UC (D-5
     await expect(send()).rejects.toThrow('сбой UC');
     expect(ctx.logs.map((r) => r.level)).toEqual(['error']);
   });
+});
 
-  /** Хранилище, у которого сбоит один метод; остальные — как у пустого. */
-  function failingReplay(method: keyof ReplayStore): ReplayStore {
-    const store: ReplayStore = {
-      claim: async () => ({ kind: 'claimed', token: 't-1' }),
-      complete: async () => {},
-      release: async () => {},
+describe('ModuleFromDef.dispatch — повтор UC с F.secret в выходе (D-56, D-116)', () => {
+  const TOKEN = 'tok-SECRET-42';
+  const MARKER_KEY = '~dmg-replay';
+  const TokenOut = v.object({ token: F.secret(v.string()) });
+  const owner = new UserCaller(user);
+  const AnyConflict = 'REQUEST_CONFLICT';
+
+  /** Счётчик и ответ UC: проверяется отсев, а не логика UC. */
+  type Probe = {
+    runs: number;
+    answer: () => Promise<Result<unknown, unknown>>;
+  };
+
+  /**
+   * Модуль `tokens` с одним command UC; `output` — схема выхода Def. Одно имя
+   * модуля и UC у всех сборок: общее хранилище видит их как «тот же» UC
+   * до и после смены схемы.
+   */
+  function build(app: AppContext, output: v.GenericSchema) {
+    const Def = UseCaseDef.define({
+      ...CreateTaskUcDef,
+      name: 'issueToken',
+      output,
+    });
+    const ModDef = ModuleDef.define({
+      name: 'tokens',
+      label: 'Токены',
+      description: 'Модуль для проверки повтора UC с секретом в выходе.',
+      dependsOn: [],
+      aggregates: [],
+      useCases: [Def],
+      reactions: [],
+      jobs: [],
+    });
+    const probe: Probe = {
+      runs: 0,
+      answer: async () => ok({ token: TOKEN }),
     };
-    return {
-      ...store,
-      [method]: async () => {
-        throw new Error('хранилище недоступно');
+    class Issue {
+      readonly def = Def;
+      readonly handle = async () => {
+        probe.runs += 1;
+        return probe.answer();
+      };
+    }
+    const module: AnyModuleFromDef<User> = new ModuleFromDef<
+      typeof ModDef,
+      ModuleDeps,
+      User
+    >(
+      ModDef,
+      { useCases: { issueToken: Issue }, reactions: {}, jobs: {} } as never,
+      { app, facades },
+    );
+    const send = (trace: Trace = REQ, title = 'Купить хлеб') =>
+      module.dispatch({ uc: 'issueToken', input: { title } }, owner, trace);
+    return { probe, send };
+  }
+
+  /** Хранилище-шпион: что именно уходит в `complete`. */
+  function spyOn(inner: ReplayStore) {
+    const completed: unknown[] = [];
+    const store: ReplayStore = {
+      claim: (key, input) => inner.claim(key, input),
+      complete: async (key, token, answer) => {
+        completed.push(answer);
+        await inner.complete(key, token, answer);
       },
+      release: (key, token) => inner.release(key, token),
+    };
+    return { store, completed };
+  }
+
+  /** Как `FileReplayStore`: ответ уходит в JSON и возвращается из JSON. */
+  function jsonRoundTrip(inner: ReplayStore): ReplayStore {
+    const through = (value: unknown): unknown =>
+      value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+    return {
+      claim: async (key, input) => {
+        const claim = await inner.claim(key, input);
+        return claim.kind === 'answered'
+          ? { kind: 'answered', answer: through(claim.answer) }
+          : claim;
+      },
+      complete: (key, token, answer) =>
+        inner.complete(key, token, through(answer)),
+      release: (key, token) => inner.release(key, token),
     };
   }
+
+  let ctx: ReturnType<typeof testAppContext>;
+  beforeEach(() => {
+    ctx = testAppContext();
+  });
+
+  test('повтор — REQUEST_CONFLICT executed: первый вызов отдал настоящий ответ, UC не исполнен заново', async () => {
+    const { probe, send } = build(ctx.app, TokenOut);
+    expect(expectOk(await send())).toEqual({ token: TOKEN });
+    const again = await send();
+    expect(expectErr(again, AnyConflict).payload).toEqual({
+      requestId: 'r-1',
+      reason: 'executed',
+    });
+    expect(probe.runs).toBe(1);
+  });
+
+  test('в хранилище уходит маркер — JSON-объект с ключом ~dmg-replay, секрета нет', async () => {
+    const spy = spyOn(ctx.app.replay);
+    const { send } = build({ ...ctx.app, replay: spy.store }, TokenOut);
+    await send();
+    expect(spy.completed).toHaveLength(1);
+    const [answer] = spy.completed;
+    expect(typeof answer).toBe('object');
+    expect(answer).not.toBeNull();
+    expect(Object.keys(answer as object)).toContain(MARKER_KEY);
+    expect(JSON.parse(JSON.stringify(answer))).toEqual(answer);
+    expect(JSON.stringify(spy.completed)).not.toContain(TOKEN);
+  });
+
+  const nested = [
+    [
+      'вложенный объект',
+      v.object({ auth: v.object({ token: F.secret(v.string()) }) }),
+      { auth: { token: TOKEN } },
+    ],
+    [
+      'массив',
+      v.object({ tokens: v.array(F.secret(v.string())) }),
+      { tokens: [TOKEN] },
+    ],
+    [
+      'ветка variant',
+      v.object({
+        result: v.variant('kind', [
+          v.object({ kind: v.literal('a'), token: F.secret(v.string()) }),
+          v.object({ kind: v.literal('b') }),
+        ]),
+      }),
+      { result: { kind: 'a', token: TOKEN } },
+    ],
+    [
+      'неразбираемый вид (lazy) — при сомнении выход не хранится',
+      v.object({ token: v.lazy(() => v.string()) }),
+      { token: TOKEN },
+    ],
+    [
+      'схема в хвосте pipe',
+      v.object({
+        auth: v.pipe(
+          v.string(),
+          v.transform((raw) => ({ token: raw })),
+          v.object({ token: F.secret(v.string()) }),
+        ),
+      }),
+      { auth: { token: TOKEN } },
+    ],
+  ] as const;
+
+  for (const [where, output, value] of nested) {
+    test(`секрет: ${where} — повтор executed, значение в хранилище не уходит`, async () => {
+      const spy = spyOn(ctx.app.replay);
+      const { probe, send } = build({ ...ctx.app, replay: spy.store }, output);
+      probe.answer = async () => ok(value);
+      expect(expectOk(await send())).toEqual(value);
+      expect(expectErr(await send(), AnyConflict).payload).toEqual({
+        requestId: 'r-1',
+        reason: 'executed',
+      });
+      expect(probe.runs).toBe(1);
+      expect(JSON.stringify(spy.completed)).not.toContain(TOKEN);
+    });
+  }
+
+  test('F.sensitive без секрета — повтор отдаёт сохранённый ответ', async () => {
+    const { probe, send } = build(
+      ctx.app,
+      v.object({ token: F.sensitive(v.string()) }),
+    );
+    const first = await send();
+    const again = await send();
+    expect(expectOk(again)).toEqual({ token: TOKEN });
+    expect(again).toEqual(first);
+    expect(probe.runs).toBe(1);
+  });
+
+  test('Err UC с секретным выходом — запись снята, повтор исполняется заново', async () => {
+    const { probe, send } = build(ctx.app, TokenOut);
+    probe.answer = async () =>
+      CoreErrors.VERSION_CONFLICT.err({ aggregate: 'task', uuid: TASK });
+    expectErr(await send(), 'VERSION_CONFLICT');
+    probe.answer = async () => ok({ token: TOKEN });
+    expect(expectOk(await send())).toEqual({ token: TOKEN });
+    expect(probe.runs).toBe(2);
+  });
+
+  test('хранилище с JSON-сериализацией ответа (как FileReplayStore) — маркер проходит, повтор executed', async () => {
+    const app = { ...ctx.app, replay: jsonRoundTrip(ctx.app.replay) };
+    const { probe, send } = build(app, TokenOut);
+    expectOk(await send());
+    expect(expectErr(await send(), AnyConflict).payload).toEqual({
+      requestId: 'r-1',
+      reason: 'executed',
+    });
+    expect(probe.runs).toBe(1);
+  });
+
+  test('метку сняли, маркер лежит — повтор executed, а не Ok(маркер)', async () => {
+    const secret = build(ctx.app, TokenOut);
+    expectOk(await secret.send());
+    const open = build(ctx.app, v.object({ token: v.string() }));
+    const again = await open.send();
+    expect(expectErr(again, AnyConflict).payload).toEqual({
+      requestId: 'r-1',
+      reason: 'executed',
+    });
+    expect(open.probe.runs).toBe(0);
+  });
+
+  test('ответ записан до появления метки — при новой схеме executed, секрет не уходит', async () => {
+    const before = build(ctx.app, v.object({ token: v.string() }));
+    expect(expectOk(await before.send())).toEqual({ token: TOKEN });
+    const after = build(ctx.app, TokenOut);
+    const again = await after.send();
+    expect(expectErr(again, AnyConflict).payload).toEqual({
+      requestId: 'r-1',
+      reason: 'executed',
+    });
+    expect(after.probe.runs).toBe(0);
+  });
+
+  test('executed — info без requestId в тексте, id и причина в meta', async () => {
+    const { send } = build(ctx.app, TokenOut);
+    await send();
+    await send();
+    expect(ctx.logs).toEqual([
+      {
+        level: 'info',
+        source: 'tokens.issueToken',
+        message: 'Повтор запроса отклонён',
+        meta: { requestId: 'r-1', reason: 'executed' },
+      },
+    ]);
+  });
+
+  test('сбой complete маркера — Ok как есть и error в логгер (ERR-07)', async () => {
+    const app = { ...ctx.app, replay: failingReplay('complete') };
+    const { send } = build(app, TokenOut);
+    expect(expectOk(await send())).toEqual({ token: TOKEN });
+    expect(ctx.logs.map((r) => r.level)).toEqual(['error']);
+    expect(ctx.logs[0]).toMatchObject({
+      message: 'Не удалось записать итог запроса',
+      meta: { requestId: 'r-1' },
+    });
+  });
+
+  test('requestId с переводом строки через ConsoleLogger — по одной строке на запись, в meta исходный id', async () => {
+    const FORGED = 'r-1\nforged\r[error] подмена';
+    const forged = Trace.fromRequest({ requestId: FORGED });
+    const lines: string[] = [];
+    const push = (line: string) => lines.push(line);
+    const out: LogConsole = {
+      debug: push,
+      info: push,
+      warn: push,
+      error: push,
+    };
+    const app = { ...ctx.app, logger: new ConsoleLogger({ console: out }) };
+    const { send } = build(app, v.object({ token: v.string() }));
+    await send(forged);
+    await send(forged);
+    await send(forged, 'Другое');
+    expect(lines).toHaveLength(2);
+    for (const line of lines) {
+      expect(line).not.toMatch(/[\r\n]/);
+      expect(JSON.parse(line.slice(line.indexOf('{')))).toMatchObject({
+        requestId: FORGED,
+      });
+    }
+  });
 });

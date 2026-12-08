@@ -110,9 +110,13 @@ describe('FieldDiff.between — изменённый агрегат', () => {
 });
 
 describe('FieldDiff.between — созданный агрегат', () => {
-  test('базы нет — поля верхнего уровня с from: undefined, кроме BaseEntityFields', () => {
+  test('базы нет — поля верхнего уровня с from: undefined, кроме BaseEntityFields; массив — поэлементная маска', () => {
     expect(changes(undefined, base())).toEqual([
-      { path: 'items', redacted: true },
+      {
+        path: 'items',
+        from: undefined,
+        to: [{ name: 'хлеб', code: '[redacted]' }],
+      },
       { path: 'owner', from: undefined, to: base().owner },
       { path: 'status', from: undefined, to: 'open' },
       { path: 'tags', from: undefined, to: ['a'] },
@@ -132,11 +136,18 @@ describe('FieldDiff.between — помеченные поля', () => {
     expect(JSON.stringify(change)).not.toContain('2222');
   });
 
-  test('массив VO с помеченным полем — redacted без значений', () => {
-    const after = { ...base(), items: [{ name: 'хлеб', code: '222' }] };
+  test('массив VO с помеченным полем — поэлементная маска: открытое видно, помеченное нет', () => {
+    const after = { ...base(), items: [{ name: 'молоко', code: '222' }] };
     const result = changes(base(), after);
-    expect(result).toEqual([{ path: 'items', redacted: true }]);
+    expect(result).toEqual([
+      {
+        path: 'items',
+        from: [{ name: 'хлеб', code: '[redacted]' }],
+        to: [{ name: 'молоко', code: '[redacted]' }],
+      },
+    ]);
     expect(JSON.stringify(result)).not.toContain('111');
+    expect(JSON.stringify(result)).not.toContain('222');
   });
 
   test('одинаковый помеченный лист не пишется', () => {
@@ -244,5 +255,92 @@ describe('FieldDiff.between — object_with_rest', () => {
   test('созданный — ключ вне entries redacted', () => {
     const result = restDiff.between(undefined, { ...head, extra: 'NEW' });
     expect(result).toEqual([{ path: 'extra', redacted: true }]);
+  });
+});
+
+describe('FieldDiff.between — массив поэлементно (D-86)', () => {
+  const Answer = v.variant('sensitive', [
+    v.object({
+      sensitive: v.literal(true),
+      value: F.sensitive(F.string('Значение')),
+    }),
+    v.object({ sensitive: v.literal(false), value: F.string('Значение') }),
+  ]);
+  const Form = v.object({ title: v.string(), answers: v.array(Answer) });
+  const formDiff = new FieldDiff(Form);
+
+  const before = {
+    title: 'Анкета',
+    answers: [
+      { sensitive: true, value: 'SEC-1' },
+      { sensitive: false, value: 'open-1' },
+    ],
+  };
+
+  test('массив variant: меняется открытый элемент — помеченный скрыт, открытый виден', () => {
+    const after = {
+      ...before,
+      answers: [
+        { sensitive: true, value: 'SEC-1' },
+        { sensitive: false, value: 'open-2' },
+      ],
+    };
+    const result = formDiff.between(before, after);
+    expect(result).toEqual([
+      {
+        path: 'answers',
+        from: [
+          { sensitive: true, value: '[redacted]' },
+          { sensitive: false, value: 'open-1' },
+        ],
+        to: [
+          { sensitive: true, value: '[redacted]' },
+          { sensitive: false, value: 'open-2' },
+        ],
+      },
+    ]);
+    expect(JSON.stringify(result)).not.toContain('SEC-1');
+  });
+
+  test('массив variant: меняется только скрытая часть элемента — redacted: изменение есть, значений нет', () => {
+    const after = {
+      ...before,
+      answers: [
+        { sensitive: true, value: 'SEC-2' },
+        { sensitive: false, value: 'open-1' },
+      ],
+    };
+    const result = formDiff.between(before, after);
+    expect(result).toEqual([{ path: 'answers', redacted: true }]);
+    expect(JSON.stringify(result)).not.toContain('SEC-1');
+    expect(JSON.stringify(result)).not.toContain('SEC-2');
+  });
+
+  test('массив целиком из помеченных элементов — redacted: счёт не раскрывается', () => {
+    const Codes = v.object({ codes: v.array(F.sensitive(F.string('Код'))) });
+    const codesDiff = new FieldDiff(Codes);
+    const changed = codesDiff.between(
+      { codes: ['AAA'] },
+      { codes: ['AAA', 'BBB'] },
+    );
+    expect(changed).toEqual([{ path: 'codes', redacted: true }]);
+    const created = codesDiff.between(undefined, { codes: ['AAA', 'BBB'] });
+    expect(created).toEqual([{ path: 'codes', redacted: true }]);
+  });
+
+  test('union в элементе массива — redacted: ветку по значению не выбрать', () => {
+    const Mixed = v.object({
+      parts: v.array(
+        v.union([
+          v.object({ a: F.sensitive(v.string()) }),
+          v.object({ b: v.string() }),
+        ]),
+      ),
+    });
+    const result = new FieldDiff(Mixed).between(
+      { parts: [{ b: 'open-1' }] },
+      { parts: [{ b: 'open-2' }] },
+    );
+    expect(result).toEqual([{ path: 'parts', redacted: true }]);
   });
 });

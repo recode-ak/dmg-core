@@ -4,18 +4,35 @@ import type { Caller } from '#core/kernel/caller/caller';
 import { type CoreError, CoreErrors } from '#core/kernel/errors/core-errors';
 import { serializeError } from '#core/kernel/errors/serialize-error';
 import { ok, type Result } from '#core/kernel/result/result';
+import { SchemaMark } from '#core/kernel/schema/schema-mark';
 import type { Trace } from '#core/kernel/trace/trace';
 import type { AppContext } from '../context';
 import type { ReplayClaim } from './replay-store';
 
 /**
+ * Обход метки секрета на процесс: кэш `contains` живёт в экземпляре.
+ * Неразбираемый вид выхода (`lazy`…) считается секретом: ответ не хранится,
+ * повтор — `executed`.
+ */
+const SECRET = new SchemaMark('secret');
+
+/**
  * Отсев повторов command UC модуля по `requestId` клиента (D-56) поверх
  * порта `app.replay`. Ключ — модуль, вызывающий и `requestId`; вход —
- * канонический JSON `{ uc, input }`. Кого отсеивает и что при сбоях —
+ * канонический JSON `{ uc, input }`; `requestId` в логе — только в `meta`.
+ * Кого отсеивает и что при сбоях —
  * @see docs/concepts/uc-path.md
  * @see src/app/module/module-from-def.test.ts
  */
 export class CommandReplay {
+  /**
+   * Маркер «исполнено» вместо ответа с `F.secret` (D-116): плоский JSON-объект
+   * `{ '~dmg-replay': 'executed' }`, переживает JSON-хранилище. Ключ с `~`
+   * у ответа UC по схемам `F.*` нереален — остаточная коллизия принята.
+   */
+  private static readonly MARKER = '~dmg-replay';
+  private static readonly EXECUTED = { [CommandReplay.MARKER]: 'executed' };
+
   constructor(
     private readonly module: string,
     private readonly app: Pick<AppContext, 'replay' | 'logger'>,
@@ -47,31 +64,28 @@ export class CommandReplay {
     try {
       claim = await this.app.replay.claim(key, input);
     } catch (error) {
-      this.app.logger.error(
-        source,
-        `Не удалось занять запрос ${requestId}`,
-        serializeError(error),
-      );
+      this.app.logger.error(source, 'Не удалось занять запрос', {
+        requestId,
+        ...serializeError(error),
+      });
       return CoreErrors.SERVER_INTERNAL.err();
     }
+    const secret = SECRET.contains(def.output);
     if (claim.kind === 'answered') {
-      this.app.logger.info(
-        source,
-        `Повтор запроса ${requestId}: сохранённый ответ`,
-      );
+      // На чтении решает схема, а не форма: ответ, записанный до появления
+      // метки, тоже не уходит; маркер при снятой метке не уходит как `O`.
+      if (secret || CommandReplay.isExecuted(claim.answer)) {
+        return this.conflict(source, requestId, 'executed');
+      }
+      this.app.logger.info(source, 'Повтор запроса: сохранённый ответ', {
+        requestId,
+      });
       // Ответ сохранён под тем же ключом и тем же `{ uc, input }`, а имя UC
       // в модуле уникально: это `Ok` того же UC, то есть его выход `O`.
       return ok(claim.answer as O);
     }
     if (claim.kind === 'conflict') {
-      this.app.logger.info(
-        source,
-        `Повтор запроса ${requestId} отклонён: ${claim.reason}`,
-      );
-      return CoreErrors.REQUEST_CONFLICT.err({
-        requestId,
-        reason: claim.reason,
-      });
+      return this.conflict(source, requestId, claim.reason);
     }
     const { token } = claim;
     let res: Result<O, E>;
@@ -85,10 +99,26 @@ export class CommandReplay {
     }
     await this.settle(source, requestId, () =>
       res.ok
-        ? this.app.replay.complete(key, token, res.value)
+        ? this.app.replay.complete(
+            key,
+            token,
+            secret ? CommandReplay.EXECUTED : res.value,
+          )
         : this.app.replay.release(key, token),
     );
     return res;
+  }
+
+  private conflict(
+    source: string,
+    requestId: string,
+    reason: 'input' | 'in_progress' | 'executed',
+  ): Result<never, CoreError> {
+    this.app.logger.info(source, 'Повтор запроса отклонён', {
+      requestId,
+      reason,
+    });
+    return CoreErrors.REQUEST_CONFLICT.err({ requestId, reason });
   }
 
   /** `complete` или `release`; сбой — `error` в логгер (ERR-07). */
@@ -100,12 +130,20 @@ export class CommandReplay {
     try {
       await write();
     } catch (error) {
-      this.app.logger.error(
-        source,
-        `Не удалось записать итог запроса ${requestId}`,
-        serializeError(error),
-      );
+      this.app.logger.error(source, 'Не удалось записать итог запроса', {
+        requestId,
+        ...serializeError(error),
+      });
     }
+  }
+
+  /** Сохранённый ответ — маркер «исполнено»: проверка формы, не ссылки. */
+  private static isExecuted(answer: unknown): boolean {
+    if (typeof answer !== 'object' || answer === null) return false;
+    return (
+      Object.keys(answer).length === 1 &&
+      (answer as Record<string, unknown>)[CommandReplay.MARKER] === 'executed'
+    );
   }
 
   /**

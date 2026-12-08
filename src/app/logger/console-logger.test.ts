@@ -53,6 +53,17 @@ describe('ConsoleLogger', () => {
     ]);
   });
 
+  test('перевод строки в значении meta экранирован — запись остаётся одной строкой', () => {
+    const out = new FakeConsole();
+    const requestId = 'r-1\nforged\r[error] подмена';
+    new ConsoleLogger({ console: out }).info('s', 'm', { requestId });
+    expect(out.lines).toHaveLength(1);
+    expect(out.lines[0]?.line).not.toMatch(/[\r\n]/);
+    expect(out.lines[0]?.line).toBe(
+      `[info] s: m ${JSON.stringify({ requestId })}`,
+    );
+  });
+
   test('несериализуемая meta не роняет запись', () => {
     const out = new FakeConsole();
     const meta: Record<string, unknown> = {};

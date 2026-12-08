@@ -75,6 +75,10 @@ export function unwrapped(node: Node): Node | undefined {
  * дочерними схемами, которые обход не разбирает (`lazy`, `intersect`…).
  */
 export function childSchemas(node: Node): readonly Node[] | undefined {
+  // У `pipe` — все схемы, не только первая: метка в схеме хвоста после
+  // `transform` иначе пропадает (fail-closed).
+  const pipe = node.pipe as readonly Node[] | undefined;
+  if (pipe !== undefined) return pipe.filter((item) => item.kind === 'schema');
   const inner = unwrapped(node);
   if (inner !== undefined) return [inner];
   const { type } = node;
