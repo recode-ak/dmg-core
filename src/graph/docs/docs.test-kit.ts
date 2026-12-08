@@ -7,8 +7,11 @@ import type { CodePaths } from './code-paths';
 import { type ShopOptions, shopApp } from './docs.fixture';
 import { StateDocs } from './state-docs';
 
-/** Маркер первой строки каждого сгенерированного файла (контракт брифа, п. 16). */
-export const MARKER =
+/** Маркер первой строки каждого сгенерированного файла (контракт вывода). */
+export const MARKER = '<!-- dmg-core docs gen — не править -->';
+
+/** Маркер дерева, собранного до сокращения формата: такие файлы по-прежнему свои. */
+export const LEGACY_MARKER =
   '<!-- Сгенерировано командой dmg-core docs gen из графа приложения — не править. -->';
 
 export type Files = ReadonlyMap<string, string>;
@@ -75,6 +78,40 @@ export function anchor(id: string): string {
 export function linkTo(target: string): RegExp {
   const escaped = target.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
   return new RegExp(`\\((?:\\./)?${escaped}\\)`);
+}
+
+/** Страница узла вида `order` с произвольными свойствами (`shop/food/<name>.md`). */
+export function orderPage(
+  props: Readonly<Record<string, unknown>>,
+  name = 'probe',
+): string {
+  const files = shopFilesWith({
+    extraNodes: [
+      {
+        kind: 'order',
+        id: `shop/food/${name}`,
+        label: 'Проба',
+        description: 'Заказ для проверки свойств.',
+        props,
+      },
+    ],
+  });
+  return page(files, `shop/food/${name}.md`);
+}
+
+/** Текст от строки-заголовка до следующего заголовка, без пустых краёв; нет заголовка — ошибка. */
+export function blockOf(text: string, heading: string): string {
+  const lines = text.split('\n');
+  const start = lines.indexOf(heading);
+  if (start < 0) throw new Error(`Нет заголовка «${heading}»`);
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => /^#{1,6} /.test(line));
+  return (end < 0 ? rest : rest.slice(0, end)).join('\n').trim();
+}
+
+/** Строки-заголовки второго уровня страницы по порядку. */
+export function sections(text: string): string[] {
+  return text.split('\n').filter((line) => /^## /.test(line));
 }
 
 /** Первая строка с подстрокой; нет строки — ошибка. */

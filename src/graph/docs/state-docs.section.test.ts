@@ -3,7 +3,6 @@ import type { GraphNode } from '../graph.types';
 import { SECTION_MARK } from './docs.fixture';
 import {
   anchor,
-  at,
   lineWith,
   linkTo,
   page,
@@ -28,17 +27,6 @@ const raw = (value: unknown) => value as readonly GraphDocsKind[];
 
 describe('StateDocs: раздел страницы от поставщика', () => {
   const bread = () => page(shopFiles(), 'shop/food/bread.md');
-
-  test('раздел стоит после шапки и перед свойствами и связями', () => {
-    const text = bread();
-    const header = at(text, 'Хлеб на каждый день.');
-    const section = at(text, SECTION_MARK);
-    const props = at(text, /^- .*\bprice\b/m);
-    const edges = at(text, 'Использует');
-    expect(header).toBeLessThan(section);
-    expect(section).toBeLessThan(props);
-    expect(section).toBeLessThan(edges);
-  });
 
   test('строки раздела выведены как есть, из контекста — граф', () => {
     expect(lineWith(bread(), SECTION_MARK)).toContain(`${SECTION_MARK}: 3`);

@@ -4,6 +4,8 @@
 // сравнения `args.kind === '…'` в `gen/validate.ts`: это проверка ввода CLI
 // для особых случаев (`module`, `aggregate` — «уже существует»), а не
 // поведение вида; поэтому для `.kind` шаблон ловит только `switch`.
+// Не ветвление по виду и распознавание сериализованной формы в её собственном
+// классе (константа `OP`/`DMG` в статическом `from`/`read`, `graph/docs`).
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

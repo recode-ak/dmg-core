@@ -5,6 +5,7 @@ import { shopApp } from './docs.fixture';
 import {
   anchor,
   at,
+  LEGACY_MARKER,
   linkTo,
   MARKER,
   page,
@@ -278,5 +279,21 @@ describe('StateDocs: пометки', () => {
     expect(page(files, 'example/todo/getTask.md')).not.toContain(
       'открыт человеку',
     );
+  });
+});
+
+describe('StateDocs.owns: свой файл — по первой строке, маркер нынешний или прежний', () => {
+  test('новый маркер и прежний — свои', () => {
+    expect(StateDocs.owns(`${MARKER}\n\nтекст\n`)).toBe(true);
+    expect(StateDocs.owns(`${LEGACY_MARKER}\n\nтекст\n`)).toBe(true);
+    expect(StateDocs.owns(MARKER)).toBe(true);
+  });
+
+  test.each([
+    ['без маркера', '# Заметка\n'],
+    ['маркер не первой строкой', `# Заметка\n${MARKER}\n`],
+    ['маркер с хвостом на строке', `${MARKER} правка\n`],
+  ])('не свой: %s', (_name, text) => {
+    expect(StateDocs.owns(text)).toBe(false);
   });
 });

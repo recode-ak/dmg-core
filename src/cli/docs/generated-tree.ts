@@ -14,7 +14,7 @@ import type { GeneratedDiff, GeneratedWrite } from './docs.types';
 
 /**
  * Каталог дерева состояния на диске (D-121): сверка с пересборкой и запись.
- * Свой файл — с маркером `StateDocs.MARKER` первой строкой: только такие
+ * Свой файл — с маркером первой строкой (`StateDocs.owns`): только такие
  * лишние файлы удаляются; файл без маркера по пути страницы — расхождение
  * «чужой файл», прочие чужие не видны. Совпавшие файлы не трогаются.
  * @see src/cli/main-docs-gen.test.ts
@@ -33,12 +33,12 @@ export class GeneratedTree {
     for (const [path, text] of expected) {
       const found = present.get(path);
       if (found === undefined) diffs.push({ kind: 'нет файла', path });
-      else if (!GeneratedTree.isOwn(found)) {
+      else if (!StateDocs.owns(found)) {
         diffs.push({ kind: 'чужой файл', path });
       } else if (found !== text) diffs.push({ kind: 'изменён', path });
     }
     for (const [path, text] of present) {
-      if (!expected.has(path) && GeneratedTree.isOwn(text)) {
+      if (!expected.has(path) && StateDocs.owns(text)) {
         diffs.push({ kind: 'лишний файл', path });
       }
     }
@@ -70,10 +70,6 @@ export class GeneratedTree {
       await writeFile(full, texts.get(path) ?? '');
     }
     return { written: fresh.length, removed: stale.length };
-  }
-
-  private static isOwn(text: string): boolean {
-    return text.split('\n', 1)[0] === StateDocs.MARKER;
   }
 
   /** Файлы каталога: путь от него → текст; нет каталога — пусто. */

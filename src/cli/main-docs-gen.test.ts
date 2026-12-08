@@ -23,8 +23,10 @@ const USAGE_GEN = 'dmg-core docs gen <файл> [--check]';
 const DIR = 'docs/state/';
 const CONFIG = '.dmg/config.json';
 const PAST = 1_600_000_000;
-/** Маркер первой строки сгенерированного файла (контракт брифа, п. 16). */
-const MARKER =
+/** Маркер первой строки сгенерированного файла. */
+const MARKER = '<!-- dmg-core docs gen — не править -->';
+/** Маркер дерева, собранного до сокращения формата: файлы с ним свои. */
+const LEGACY_MARKER =
   '<!-- Сгенерировано командой dmg-core docs gen из графа приложения — не править. -->';
 
 const EXAMPLE_DIR = join(import.meta.dir, '../testing/example');
@@ -190,6 +192,79 @@ describe('dmg-core docs gen: запись', () => {
     );
     expect(tree()).toEqual(
       new Map([...files, ['notes.md', 'заметка автора\n']]),
+    );
+  });
+});
+
+/** Дерево, как его оставила прежняя версия: маркер первой строки — прежний. */
+function downgradeTree(): void {
+  for (const [path, text] of tree()) {
+    writeFileSync(
+      join(temp().path, DIR, path),
+      text.replace(MARKER, LEGACY_MARKER),
+    );
+  }
+}
+
+describe('dmg-core docs gen: дерево со старым маркером', () => {
+  test('пересборка без отказа: каждый файл переписан, ничего не удалено, чужих нет; повтор — записано 0', async () => {
+    await project();
+    expect(run(EXAMPLE).code).toBe(0);
+    const fresh = tree();
+    downgradeTree();
+    for (const text of tree().values()) {
+      expect(text.startsWith(LEGACY_MARKER)).toBe(true);
+    }
+    const result = run(EXAMPLE);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(summary(result.stdout)).toBe(
+      `docs gen: ${DIR} — файлов ${fresh.size}, записано ${fresh.size}, удалено 0`,
+    );
+    expect(tree()).toEqual(fresh);
+    const again = run(EXAMPLE);
+    expect(summary(again.stdout)).toBe(
+      `docs gen: ${DIR} — файлов ${fresh.size}, записано 0, удалено 0`,
+    );
+  });
+
+  test('--check: «изменён» у каждого файла, итог по числу, код 1, без записи; после пересборки — код 0', async () => {
+    await project();
+    expect(run(EXAMPLE).code).toBe(0);
+    downgradeTree();
+    const before = tree();
+    const check = run(EXAMPLE, '--check');
+    expect(check.code).toBe(1);
+    expect(check.stdout).toBe('');
+    expect(check.stderr.trim().split('\n')).toEqual([
+      ...[...before.keys()].map((path) => `изменён: ${DIR}${path}`),
+      `docs gen --check: расхождений — ${before.size}; пересобери: dmg-core docs gen ${EXAMPLE}`,
+    ]);
+    expectNoStack(check.stderr);
+    expect(tree()).toEqual(before);
+    expect(run(EXAMPLE).code).toBe(0);
+    expect(run(EXAMPLE, '--check').code).toBe(0);
+  });
+
+  test('лишний файл: со старым маркером и с новым удаляются, без маркера остаётся', async () => {
+    await project();
+    expect(run(EXAMPLE).code).toBe(0);
+    const files = tree();
+    const dir = join(temp().path, DIR);
+    await put(temp().path, {
+      [`${DIR}gone/old.md`]: `${LEGACY_MARKER}\n\nпрежнее\n`,
+      [`${DIR}new.md`]: `${MARKER}\n\nновое\n`,
+      [`${DIR}notes.md`]: 'заметка автора\n',
+    });
+    const result = run(EXAMPLE);
+    expect(result.code).toBe(0);
+    expect(summary(result.stdout)).toBe(
+      `docs gen: ${DIR} — файлов ${files.size}, записано 0, удалено 2`,
+    );
+    expect(existsSync(join(dir, 'gone'))).toBe(false);
+    expect(existsSync(join(dir, 'new.md'))).toBe(false);
+    expect(readFileSync(join(dir, 'notes.md'), 'utf8')).toBe(
+      'заметка автора\n',
     );
   });
 });

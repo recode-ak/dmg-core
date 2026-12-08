@@ -2,8 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import {
   anchor,
   at,
+  blockOf,
   cellsOf,
   lineWith,
+  orderPage,
   page,
   rowWith,
   shopFiles,
@@ -45,20 +47,15 @@ describe('StateDocs: свойства узла', () => {
     expect(title[3]).toContain('Название задачи');
   });
 
-  test('вложенные поля — путями, массив объектов — через []', () => {
+  test('вложенное не раскрывается: объект и массив объектов — одна строка с пометкой «поля — в Def»', () => {
     const state = page(shopFiles(), 'example/todo/task.md');
-    expect(cellsOf(rowWith(state, 'assignment.assigneeId'))[0]).toContain(
-      'assignment.assigneeId',
-    );
-    expect(cellsOf(rowWith(combo(), 'lines[].sku'))[0]).toContain(
-      'lines[].sku',
-    );
-  });
-
-  test('глубина разворота ограничена: близкие уровни есть, шестой — нет', () => {
-    const text = combo();
-    expect(cellsOf(rowWith(text, 'deep.l2'))[0]).toContain('deep.l2');
-    expect(text).not.toContain('deep.l2.l3.l4.l5.l6');
+    const assignment = cellsOf(rowWith(state, '`assignment`'));
+    expect(assignment[1]).toBe('object (поля — в Def)');
+    expect(assignment[3]).toContain('Назначение задачи');
+    expect(state).not.toContain('assignment.assigneeId');
+    const lines = cellsOf(rowWith(combo(), '`lines`'));
+    expect(lines[1]).toBe('object[] (поля — в Def)');
+    expect(combo()).not.toContain('lines[].sku');
   });
 
   test('прочий объект — блок JSON, ключи в порядке графа', () => {
@@ -68,12 +65,6 @@ describe('StateDocs: свойства узла', () => {
     expect(page(shopFiles(), 'example/todo/task.md')).toContain(
       '"TASK_ALREADY_DONE"',
     );
-  });
-
-  test('политика UC — блок JSON с ключами в порядке графа', () => {
-    const text = page(shopFiles(), 'example/todo/assignTask.md');
-    expect(at(text, '"dmg"')).toBeLessThan(at(text, '"op"'));
-    expect(at(text, '"op"')).toBeLessThan(at(text, '"canManage"'));
   });
 
   test('объект-схема не дублируется блоком JSON', () => {
@@ -125,5 +116,43 @@ describe('StateDocs: свойства в строчной раскладке', (
     expect(row()).toContain('origin: string');
     expect(row()).not.toContain('meta');
     expect(row()).not.toContain('"x"');
+  });
+});
+
+describe('StateDocs: схема под заголовком свойства', () => {
+  const task = {
+    type: 'object',
+    required: ['id'],
+    properties: { id: { type: 'string', description: 'Идентификатор' } },
+  };
+  const user = {
+    type: 'object',
+    properties: { login: { type: 'string', description: 'Логин' } },
+  };
+
+  test('распознанный корень — вывод SchemaText под `### key`, без блока JSON', () => {
+    const block = blockOf(
+      orderPage({ either: { oneOf: [task, user] } }),
+      '### `either`',
+    );
+    expect(block.split('\n')[0]).toBe('Вариант 1:');
+    expect(block).toContain('| `login` | string | нет | Логин |');
+    expect(block).not.toContain('```json');
+  });
+
+  test('нераспознанное — прежний блок JSON, $schema не вырезается, исключения нет', () => {
+    const text = orderPage({
+      plain: {
+        $schema: 'http://json-schema.org/draft-07/schema#',
+        type: 'string',
+      },
+      mixed: { oneOf: [task, { type: 'string' }] },
+    });
+    const plain = blockOf(text, '### `plain`');
+    expect(plain).toContain('```json');
+    expect(plain).toContain('"$schema"');
+    const mixed = blockOf(text, '### `mixed`');
+    expect(mixed).toContain('```json');
+    expect(mixed).not.toContain('Вариант 1:');
   });
 });

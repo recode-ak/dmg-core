@@ -16,15 +16,23 @@ import type { NodeCode } from './state-docs.types';
 /**
  * Дерево состояния приложения из графа (D-121): `index.md` — карта корней,
  * страница на узел страничного вида, каталоги событий и ошибок. Общий рендер
- * любого узла — шапка с путями к коду, раздел поставщика, свойства, связи,
- * состав, узлы страницы по видам. Детерминирован: ни времени, ни версий, ни
+ * любого узла — шапка с путями к коду, раздел поставщика, связи, состав,
+ * узлы страницы по видам, свойства. Детерминирован: ни времени, ни версий, ни
  * абсолютных путей; файлы — по пути.
  * @see src/graph/docs/state-docs.test.ts
  */
 export class StateDocs {
   /** Первая строка каждого файла: по ней `docs gen` узнаёт свои файлы при уборке. */
-  static readonly MARKER =
-    '<!-- Сгенерировано командой dmg-core docs gen из графа приложения — не править. -->';
+  static readonly MARKER = '<!-- dmg-core docs gen — не править -->';
+
+  /**
+   * Прежние маркеры: дерево, собранное до их смены, остаётся своим —
+   * пересборка переписывает его, а не отказывает «чужим файлом». Держать,
+   * пока есть проекты со старым деревом.
+   */
+  static readonly LEGACY_MARKERS: readonly string[] = [
+    '<!-- Сгенерировано командой dmg-core docs gen из графа приложения — не править. -->',
+  ];
 
   private readonly graph: Graph;
   private readonly layout: DocsLayout;
@@ -81,6 +89,14 @@ export class StateDocs {
     };
   }
 
+  /** Файл собран `docs gen`: первая строка — маркер, нынешний или прежний. */
+  static owns(text: string): boolean {
+    const [first = ''] = text.split('\n', 1);
+    return (
+      first === StateDocs.MARKER || StateDocs.LEGACY_MARKERS.includes(first)
+    );
+  }
+
   private static file(path: string, lines: readonly string[]): DocsFile {
     return { path, text: `${[StateDocs.MARKER, '', ...lines].join('\n')}\n` };
   }
@@ -121,15 +137,19 @@ export class StateDocs {
     ]);
   }
 
-  /** Тело страницы или секции корня; `md` — уровень заголовков разделов. */
+  /**
+   * Тело страницы или секции корня; `md` — уровень заголовков разделов.
+   * Суть сверху, детали ниже: связи, состав и узлы страницы — обзор,
+   * «Свойства» (схемы, JSON) — последним.
+   */
   private body(node: GraphNode, links: DocsLinks, md: MarkdownText): string[] {
     return MarkdownText.blocks([
       this.text.meta(node, this.codeOf(node).paths),
       [...this.layout.section(node, links.context())],
-      new PropsText(node.props).lines(md),
       links.edgeLines(node, md),
       this.composition(node, links, md),
       ...this.hosted(node, links, md),
+      new PropsText(node.props).lines(md),
     ]);
   }
 

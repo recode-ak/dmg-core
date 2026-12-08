@@ -9,7 +9,6 @@ import { PropsText } from './props-text';
 
 /** Сторона ребра относительно узла страницы. */
 type Side = {
-  readonly title: string;
   readonly arrow: string;
   readonly edges: readonly GraphEdge[];
   readonly end: (edge: GraphEdge) => string;
@@ -60,44 +59,36 @@ export class DocsLinks {
     return { graph: this.graph, link: (id) => this.link(id) };
   }
 
-  /** Раздел «Связи» страницы на уровне `md`: стороны, в них группы по виду ребра. */
+  /** Раздел «Связи» страницы на уровне `md`: строка на вид и направление. */
   edgeLines(node: GraphNode, md: MarkdownText): string[] {
-    const [sideMd, groupMd] = [md.deeper(), md.deeper().deeper()];
-    const blocks = this.sides(node).map((side) => [
-      sideMd.heading(side.title),
-      ...this.groups(side).flatMap(([kind, edges]) => [
-        '',
-        groupMd.heading(this.text.edgeLabel(kind)),
-        '',
-        ...edges.map((edge) => `- ${this.end(side, edge)}`),
-      ]),
-    ]);
-    if (blocks.length === 0) return [];
-    return MarkdownText.blocks([[md.heading('Связи')], ...blocks]);
+    const texts = this.groupTexts(node);
+    if (texts.length === 0) return [];
+    return [md.heading('Связи'), '', ...texts.map((text) => `- ${text}`)];
   }
 
-  /** Связи в ячейку строки: `→ вид: концы` и `← вид: концы`. */
+  /** Связи в ячейку строки: те же тексты, что у раздела, через `<br>`. */
   edgeCell(node: GraphNode): string {
-    return this.sides(node)
-      .flatMap((side) =>
-        this.groups(side).map(
-          ([kind, edges]) =>
-            `${side.arrow} ${this.text.edgeLabel(kind)}: ${edges.map((edge) => this.end(side, edge)).join(', ')}`,
-        ),
-      )
-      .join('<br>');
+    return this.groupTexts(node).join('<br>');
+  }
+
+  /** `→ вид: концы` и `← вид: концы` — одна форма для раздела и ячейки. */
+  private groupTexts(node: GraphNode): string[] {
+    return this.sides(node).flatMap((side) =>
+      this.groups(side).map(
+        ([kind, edges]) =>
+          `${side.arrow} ${this.text.edgeLabel(kind)}: ${edges.map((edge) => this.end(side, edge)).join(', ')}`,
+      ),
+    );
   }
 
   private sides(node: GraphNode): Side[] {
     const sides: Side[] = [
       {
-        title: 'Исходящие',
         arrow: '→',
         edges: this.graph.outgoing(node.id),
         end: (edge) => edge.to,
       },
       {
-        title: 'Входящие',
         arrow: '←',
         edges: this.graph.incoming(node.id),
         end: (edge) => edge.from,
