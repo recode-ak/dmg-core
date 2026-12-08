@@ -221,6 +221,23 @@ describe('SensitiveMask.apply — варианты', () => {
     });
   });
 
+  test('дискриминатор отсутствует (optional) — открытая ветка: лежащие ответы без флага', () => {
+    const Answer = v.variant('sensitive', [
+      v.object({ sensitive: v.literal(true), value: F.sensitive(v.string()) }),
+      v.object({
+        sensitive: v.optional(v.literal(false)),
+        value: v.string(),
+      }),
+    ]);
+    const Answers = v.array(Answer);
+    expect(
+      mask.apply(Answers, [
+        { value: 'old' },
+        { sensitive: true, value: SECRET },
+      ]),
+    ).toEqual([{ value: 'old' }, { sensitive: true, value: '[redacted]' }]);
+  });
+
   test('union — пометка хотя бы в одной ветке: значение [redacted]', () => {
     const schema = v.object({
       code: v.union([F.sensitive(v.string()), v.number()]),
@@ -334,5 +351,18 @@ describe('SensitiveMask.isSensitive — путь через точку', () => {
 
   test('схема с withEntityDefaults — по её entries', () => {
     expect(mask.isSensitive(withEntityDefaults(State), 'title')).toBe(true);
+  });
+});
+
+describe('F.service (D-125): маска метку не видит', () => {
+  const Counter = () => v.object({ n: F.service(F.int('Счётчик')) });
+
+  test('apply не трогает служебное поле', () => {
+    expect(mask.apply(Counter(), { n: 5 })).toEqual({ n: 5 });
+  });
+
+  test('схема только со служебным полем не содержит чувствительного', () => {
+    expect(mask.containsSensitive(Counter())).toBe(false);
+    expect(mask.isSensitive(Counter(), 'n')).toBe(false);
   });
 });

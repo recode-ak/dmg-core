@@ -53,7 +53,8 @@ describe('CoreErrors', () => {
       reason: 'in_progress',
     });
     expect(error.payload).toEqual({ requestId: 'r-1', reason: 'in_progress' });
-    // @ts-expect-error причина — только input или in_progress
+    CoreErrors.REQUEST_CONFLICT.make({ requestId: 'r-1', reason: 'executed' });
+    // @ts-expect-error причина — только input, in_progress или executed
     CoreErrors.REQUEST_CONFLICT.make({ requestId: 'r-1', reason: 'other' });
   });
 

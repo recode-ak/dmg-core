@@ -274,6 +274,52 @@ describe('F.secret (D-116)', () => {
   });
 });
 
+describe('F.service (D-125)', () => {
+  it('разбор не меняется: те же значения и те же отказы', () => {
+    const plain = F.timestamp('x');
+    const schema = F.service(plain);
+    expect(v.parse(schema, 1)).toBe(1);
+    for (const bad of [-1, 'вчера']) {
+      expect(v.safeParse(schema, bad).success).toBe(
+        v.safeParse(plain, bad).success,
+      );
+    }
+  });
+
+  it('тип выхода — тип исходной схемы', () => {
+    const schema = F.service(F.int('Счётчик'));
+    expectTypeOf<v.InferOutput<typeof schema>>().toEqualTypeOf<number>();
+  });
+
+  it('JSON Schema поля несёт service, без sensitive и secret; описание сохраняется', () => {
+    const field = toJsonSchema(v.object({ n: F.service(F.int('Счётчик')) }))
+      .properties?.n;
+    expect(field).toMatchObject({ service: true, description: 'Счётчик' });
+    expect(field).not.toHaveProperty('sensitive');
+    expect(field).not.toHaveProperty('secret');
+  });
+
+  it.each([
+    [
+      'F.service(F.sensitive(x))',
+      () => F.service(F.sensitive(F.string('Поле'))),
+    ],
+    [
+      'F.sensitive(F.service(x))',
+      () => F.sensitive(F.service(F.string('Поле'))),
+    ],
+  ])('комбинация %s несёт оба ключа', (_, field) => {
+    expect(toJsonSchema(v.object({ f: field() })).properties?.f).toMatchObject({
+      service: true,
+      sensitive: true,
+    });
+  });
+
+  it('пример у служебного поля допустим (в отличие от F.sensitive)', () => {
+    expect(() => F.service(F.string('Поле', { example: 'a' }))).not.toThrow();
+  });
+});
+
 describe('F.sensitive и F.secret: примера у поля нет (D-119)', () => {
   const secretOrSensitive = [
     ['F.sensitive', F.sensitive],

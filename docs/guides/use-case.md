@@ -5,7 +5,7 @@ covers:
   - src/app/use-case/**
   - src/app/operation/**
   - src/gen/kinds/operation.ts
-verified: 06429f5
+verified: dabd26d
 ---
 
 # Use case — гайд
@@ -37,7 +37,7 @@ verified: 06429f5
 ## 3. Устройство реализации
 
 - Конструктор `(deps, module: typeof <M>ModuleDef)` → `super(<N>UcDef, deps, module)`: модуль передаёт себя, из него — `this.ref` для `SystemCaller` и лога операций.
-- Шаги базы — `protected`, порядок фиксирован: `checkCaller` → сужения для заместителя (приватный шаг, D-89) → `parseInput` → `load` → `checkPolicy` → `fetch` → `checkRules` → `execute` → `parseOutput` → фиксация (`uow.commit()`, публикация через outbox, запись в `OperationLog` — инвариант базы; поля `F.sensitive` в записи скрыты, [oplog.md](../reference/oplog.md)). Наследник пишет `load` и `execute` методами, при вызовах чужих модулей — и `fetch`; переопределение `checkPolicy` — только для системного вызова без субъекта или с человеком за ним, когда право на операцию уже решил вызывающий UC (D-58; образец — [get-user.uc.ts](../../src/testing/example/backend/users/user/uc/get-user.uc.ts)).
+- Шаги базы — `protected`, порядок фиксирован: `checkCaller` → сужения для заместителя (приватный шаг, D-89) → `parseInput` → `load` → `checkPolicy` → `fetch` → `checkRules` → `execute` → `parseOutput` → фиксация (`uow.commit()`, публикация через outbox, запись в `OperationLog` — инвариант базы; поля `F.sensitive` в записи скрыты, [oplog.md](../reference/oplog.md); проблемы схемы у помеченных полей — нейтральный текст, D-124). Наследник пишет `load` и `execute` методами, при вызовах чужих модулей — и `fetch`; переопределение `checkPolicy` — только для системного вызова без субъекта или с человеком за ним, когда право на операцию уже решил вызывающий UC (D-58; образец — [get-user.uc.ts](../../src/testing/example/backend/users/user/uc/get-user.uc.ts)).
 - `load(input, caller, trace)` собирает контекст Policy — обычно свои агрегаты из репозитория. `fetch(input, loaded, caller, trace)` — после права (D-58): вызовы чужих модулей (`this.call`) и всё, что нужно только правилам и операции; не переопределён — ничего. `execute(input, loaded, uow, caller, trace)` получает загруженное и добытое одним объектом (`Loaded & Fetched`) — домен и `uow.register`. `caller` и `trace` передаются в `this.call` как пришли.
 - `this.call` в `load` — ошибка lint (API-07): Policy проверяется после `load`, и до права не-владелец узнал бы ответ зависимости, а она получила бы лишний вызов. Вызов, ответ которого нужен самой Policy, остаётся в `load` с причиной: `// biome-ignore lint/plugin: <что из ответа нужно Policy>`.
 - Сигнатуры с типами (`ParsedInputOf` и `UnitOfWork` — из `dmg-core/app`, `Caller` и `Identified` — из `dmg-core`):

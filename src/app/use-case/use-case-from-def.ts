@@ -13,6 +13,7 @@ import type {
 import type { DomainRuleDef } from '#core/domain/rules/domain-rule-def';
 import type { Caller, Identified } from '#core/kernel/caller/caller';
 import { CoreErrors } from '#core/kernel/errors/core-errors';
+import { IssueText } from '#core/kernel/errors/issue-text';
 import { serializeError } from '#core/kernel/errors/serialize-error';
 import { ok, type Result } from '#core/kernel/result/result';
 import type { Trace } from '#core/kernel/trace/trace';
@@ -222,7 +223,9 @@ export abstract class UseCaseFromDef<
   ): Result<ParsedInputOf<D>, UseCaseErrorOf<D>> {
     const parsed = v.safeParse(this.def.input, input);
     if (!parsed.success) {
-      return CoreErrors.INPUT_VALIDATION.err({ issues: issues(parsed) });
+      return CoreErrors.INPUT_VALIDATION.err({
+        issues: issues(this.def.input, parsed),
+      });
     }
     return ok(parsed.output);
   }
@@ -286,7 +289,9 @@ export abstract class UseCaseFromDef<
   ): Result<OutputOf<D>, UseCaseErrorOf<D>> {
     const output = v.safeParse(this.def.output, raw);
     if (!output.success) {
-      return CoreErrors.OUTPUT_VALIDATION.err({ issues: issues(output) });
+      return CoreErrors.OUTPUT_VALIDATION.err({
+        issues: issues(this.def.output, output),
+      });
     }
     return ok(output.output);
   }
@@ -335,11 +340,12 @@ function merge<L, F>(loaded: L, fetched: F): L & F {
 
 type Issue = { readonly path: string; readonly message: string };
 
-function issues(failure: {
-  readonly issues: readonly v.BaseIssue<unknown>[];
-}): Issue[] {
+function issues(
+  schema: v.GenericSchema,
+  failure: { readonly issues: readonly v.BaseIssue<unknown>[] },
+): Issue[] {
   return failure.issues.map((issue) => ({
     path: v.getDotPath(issue) ?? '',
-    message: issue.message,
+    message: IssueText.of(schema, issue),
   }));
 }

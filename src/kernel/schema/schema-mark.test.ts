@@ -8,6 +8,7 @@ import { SchemaMark } from './schema-mark';
 
 const secret = new SchemaMark('secret');
 const sensitive = new SchemaMark('sensitive');
+const service = new SchemaMark('service');
 
 const Secret = F.secret(F.string('Пароль'));
 const Personal = F.sensitive(F.string('Телефон'));
@@ -21,6 +22,17 @@ describe('SchemaMark(secret).contains', () => {
   test('F.sensitive и обычное поле — нет', () => {
     expect(secret.contains(Personal)).toBe(false);
     expect(secret.contains(F.string('Ник'))).toBe(false);
+  });
+
+  test('схема в хвосте pipe — метка в ней тоже найдена (fail-closed)', () => {
+    const tail = (token: v.GenericSchema<string>) =>
+      v.pipe(
+        v.string(),
+        v.transform((raw) => ({ token: raw })),
+        v.object({ token }),
+      );
+    expect(secret.contains(tail(F.secret(v.string())))).toBe(true);
+    expect(secret.contains(tail(v.string()))).toBe(false);
   });
 });
 
@@ -55,5 +67,21 @@ describe('SchemaMark — разбор схемы по ключу', () => {
     expect(secret.branches(marked)).toEqual([marked]);
     const personal = F.sensitive(v.object({ a: v.string() }));
     expect(secret.isObject(personal)).toBe(true);
+  });
+});
+
+describe('SchemaMark(service) (D-125)', () => {
+  const Counter = () => F.service(F.int('Счётчик'));
+
+  test('marked: служебное — да; sensitive и обычное поле — нет', () => {
+    expect(service.marked(Counter())).toBe(true);
+    expect(service.marked(Personal)).toBe(false);
+    expect(service.marked(F.int('Число'))).toBe(false);
+  });
+
+  test('at: поле объекта по пути', () => {
+    const schema = v.object({ n: Counter(), nick: F.string('Ник') });
+    expect(service.at(schema, 'n')).toBe(true);
+    expect(service.at(schema, 'nick')).toBe(false);
   });
 });

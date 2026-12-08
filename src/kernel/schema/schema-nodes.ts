@@ -6,8 +6,11 @@ import type * as v from 'valibot';
  * обходу метки и маске лога.
  */
 
-/** Ключ метки: `sensitive` — персональные данные (D-86), `secret` — секрет (D-116). */
-export type MarkKey = 'sensitive' | 'secret';
+/**
+ * Ключ метки: `sensitive` — персональные данные (D-86), `secret` — секрет
+ * (D-116), `service` — служебное поле, ничего не скрывает (D-125).
+ */
+export type MarkKey = 'sensitive' | 'secret' | 'service';
 
 /** Схема valibot в обходе: вид и дочерние схемы читаются по `type`. */
 export type Node = v.GenericSchema & Readonly<Record<string, unknown>>;
@@ -75,6 +78,10 @@ export function unwrapped(node: Node): Node | undefined {
  * дочерними схемами, которые обход не разбирает (`lazy`, `intersect`…).
  */
 export function childSchemas(node: Node): readonly Node[] | undefined {
+  // У `pipe` — все схемы, не только первая: метка в схеме хвоста после
+  // `transform` иначе пропадает (fail-closed).
+  const pipe = node.pipe as readonly Node[] | undefined;
+  if (pipe !== undefined) return pipe.filter((item) => item.kind === 'schema');
   const inner = unwrapped(node);
   if (inner !== undefined) return [inner];
   const { type } = node;

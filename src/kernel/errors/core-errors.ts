@@ -90,12 +90,14 @@ export const CoreErrors = ErrorDef.define('', {
     kind: 'conflict',
     label: 'Запрос уже принят',
     description:
-      'Команда с этим `requestId` от того же вызывающего уже есть: `input` — с другим входом (нужен новый `requestId`), `in_progress` — первый запрос ещё исполняется (повторите позже).',
+      'Команда с этим `requestId` от того же вызывающего уже есть: `input` — с другим входом (нужен новый `requestId`), `in_progress` — первый запрос ещё исполняется (повторите позже), `executed` — запрос уже исполнен, ответ с секретом не сохраняется (повторять не нужно, клиент берёт актуальное состояние).',
     payload: v.object({
       requestId: v.pipe(v.string(), v.description('Id запроса клиента')),
       reason: v.pipe(
-        v.picklist(['input', 'in_progress']),
-        v.description('Другой вход или первый запрос ещё исполняется'),
+        v.picklist(['input', 'in_progress', 'executed']),
+        v.description(
+          'Другой вход, первый запрос ещё исполняется или запрос уже исполнен, ответ не хранится',
+        ),
       ),
     }),
   },

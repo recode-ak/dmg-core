@@ -1,6 +1,7 @@
 import type * as v from 'valibot';
 import { BaseEntityFields } from '#core/kernel/fields/fields';
-import { SensitiveMask } from '#core/kernel/schema/sensitive-mask';
+import { type Node, unwrapped } from '#core/kernel/schema/schema-nodes';
+import { REDACTED, SensitiveMask } from '#core/kernel/schema/sensitive-mask';
 import type { RedactedChange } from './operation-record';
 
 /**
@@ -21,7 +22,8 @@ const SKIPPED = new Set(Object.keys(BaseEntityFields));
  * Патч записи агрегата для лога операций (D-86): изменённые листы state.
  * Объекты разбираются по полям, массив и примитив — лист; созданный агрегат
  * (базы нет) — поля верхнего уровня. Чувствительный лист — `redacted` без
- * значений и хеша: хеш короткого секрета подбирается перебором.
+ * значений и хеша: хеш короткого секрета подбирается перебором; массив с
+ * меткой в элементе — поэлементно, помеченное — `'[redacted]'`.
  * @see src/app/oplog/field-diff.test.ts
  */
 export class FieldDiff {
@@ -94,11 +96,55 @@ export class FieldDiff {
     from: unknown,
     to: unknown,
   ): FieldChange | RedactedChange {
-    if (schemas.some((s) => this.mask.containsSensitive(s))) {
-      return { path, redacted: true };
+    if (!schemas.some((s) => this.mask.containsSensitive(s))) {
+      return { path, from, to };
     }
-    return { path, from, to };
+    const [schema] = schemas;
+    if (schemas.length === 1 && schema !== undefined) {
+      const masked = this.elementwise(schema, from, to);
+      if (masked !== undefined) return { path, ...masked };
+    }
+    return { path, redacted: true };
   }
+
+  /**
+   * Массив с меткой в элементе — копии с маской по элементам; не вышло —
+   * `undefined` (лист скрыт целиком). Скрыто всё (весь массив, каждый элемент
+   * или изменилась только скрытая часть) — тоже `undefined`: виден был бы
+   * счёт или сам факт смены помеченного.
+   */
+  private elementwise(
+    schema: v.GenericSchema,
+    from: unknown,
+    to: unknown,
+  ): { readonly from: unknown; readonly to: unknown } | undefined {
+    if (!isArraySchema(schema)) return undefined;
+    if (!isArrayOrAbsent(from) || !isArrayOrAbsent(to)) return undefined;
+    const masked = {
+      from: from === undefined ? undefined : this.mask.apply(schema, from),
+      to: to === undefined ? undefined : this.mask.apply(schema, to),
+    };
+    const elements = [masked.from, masked.to].flatMap((side) =>
+      Array.isArray(side) ? side : side === undefined ? [] : [REDACTED],
+    );
+    if (elements.every((element) => element === REDACTED)) return undefined;
+    if (same(masked.from, masked.to)) return undefined;
+    return masked;
+  }
+}
+
+/** Схема — массив под обёртками (`optional`, `nullable`…); кортеж — нет. */
+function isArraySchema(schema: v.GenericSchema): boolean {
+  let node: Node | undefined = schema as Node;
+  while (node !== undefined) {
+    if (node.type === 'array') return true;
+    node = unwrapped(node);
+  }
+  return false;
+}
+
+function isArrayOrAbsent(value: unknown): value is unknown[] | undefined {
+  return value === undefined || Array.isArray(value);
 }
 
 function keysOf(a: object, b: object): Set<string> {

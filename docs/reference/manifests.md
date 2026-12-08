@@ -42,8 +42,8 @@
 ## 3. Схемы
 
 - Базовые поля — только через `F.*` (core), `shared/` модуля домена и `kernel` приложения: `F.uuid('задачи')`, `F.timestamp('завершения')`, `BaseEntityFields`. Новые валидаторы для тех же полей не создаются.
-- Персональные данные — `F.sensitive(schema)` (маска лога, D-86), секрет — `F.secret(schema)` (D-116); метку выбирает вопрос «читает ли значение кто-то обратно» (D-117) — что скрывает каждая, [oplog.md](./oplog.md) §2.
-- Смысл поля для человека — последним аргументом `F.*` или `F.meaning(schema, смысл)` (D-119); читает его `FieldMeaning`, в JSON Schema он идёт ключами `title`, `hint`, `examples` — нужен `@valibot/to-json-schema` ≥ 1.8.0, иначе `hint` и метки `sensitive`/`secret` теряются. Тексты — по DOM-20.
+- Персональные данные — `F.sensitive(schema)` (маска лога, D-86), секрет — `F.secret(schema)` (D-116); метку выбирает вопрос «читает ли значение кто-то обратно» (D-117) — что скрывает каждая и принцип открытых данных (D-124), [oplog.md](./oplog.md) §2. Служебное поле, которое ничего не скрывает, — `F.service(schema)` (D-125): метка `service: true` в схеме и в JSON Schema, в состоянии показывается подразделом.
+- Смысл поля для человека — последним аргументом `F.*` или `F.meaning(schema, смысл)` (D-119); читает его `FieldMeaning`, в JSON Schema он идёт ключами `title`, `hint`, `examples` — нужен `@valibot/to-json-schema` ≥ 1.8.0, иначе `hint` и метки `sensitive`/`secret`/`service` теряются. Тексты — по DOM-20.
 - Схемы input/output/payload **конвертируются в JSON Schema** (`@valibot/to-json-schema`): без непереводимых `transform`/`custom` либо с явным fallback; проверки-уточнения (`v.check`, `v.forward`, `v.rawCheck`, `v.checkItems`) в неё не попадают — их проверяет сервер разбором схемы (D-115). Основа OPTIONS и MCP.
 - DTO-схемы выводятся из схемы entity (`v.pick`, `Schema.entries.x`), а не пишутся заново.
 
