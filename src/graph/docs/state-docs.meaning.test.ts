@@ -50,8 +50,6 @@ describe('StateDocs: смысл страниц сохраняется', () => {
     }
   });
 
-  // Схемы узлов-строк (`payload` события, данные ошибки) — одной строкой; их описания
-  // полей проверяет docs-catalog.test.ts, здесь — страницы.
   test('описание каждого поля верхнего уровня каждой схемы страницы есть в дереве', () => {
     let checked = 0;
     for (const node of graph.nodes().filter(hasPage)) {
@@ -65,6 +63,25 @@ describe('StateDocs: смысл страниц сохраняется', () => {
       }
     }
     expect(checked).toBeGreaterThan(20);
+  });
+
+  // Узлы-строки каталогов: `payload` события и данные ошибки — «поле: тип — описание».
+  test('описание каждого поля верхнего уровня payload событий и ошибок есть в дереве', () => {
+    let checked = 0;
+    const rows = graph
+      .nodes()
+      .filter((node) => node.kind === 'event' || node.kind === 'error');
+    for (const node of rows) {
+      for (const schema of topSchemas(node)) {
+        for (const [name, field] of Object.entries(schema.properties as Json)) {
+          const description = isObject(field) ? field.description : undefined;
+          if (typeof description !== 'string' || description === '') continue;
+          expect(text, `${node.id}.${name}`).toContain(description);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(10);
   });
 
   test('подпись вида каждого ребра графа есть в дереве', () => {

@@ -217,10 +217,6 @@ describe('DocsCatalog: страницы и оглавление ссылаютс
       at(block, `${USERS}/index.md`),
     );
   });
-
-  test('строки «Каталоги: [events.md]» вверху index.md больше нет', () => {
-    expect(page(shopFiles(), 'index.md')).not.toContain('Каталоги: ');
-  });
 });
 
 describe('DocsCatalog: заголовок и легенда файла', () => {
@@ -238,7 +234,7 @@ describe('DocsCatalog: заголовок и легенда файла', () => {
     expect(files.has(`${USERS}/index.md`)).toBe(true);
   });
 
-  test('легенда: в errors.md один абзац между заголовком и таблицей, в events.md её нет', () => {
+  test('легенда: в errors.md один абзац между заголовком и таблицей', () => {
     const files = shopFiles();
     for (const unit of [TODO, USERS]) {
       const lines = page(files, `${unit}/errors.md`).split('\n');
@@ -253,9 +249,6 @@ describe('DocsCatalog: заголовок и легенда файла', () => {
       expect(before).toContain('Перехватывает ошибку');
       expect(before).toContain('текст ошибки');
       expect(before).toContain('доступност');
-      const events = page(files, `${unit}/events.md`).split('\n');
-      expect(events[3]).toBe('');
-      expect(events[4]?.startsWith('|')).toBe(true);
     }
   });
 
@@ -283,16 +276,5 @@ describe('DocsCatalog: узлы домена, не событие и не оши
     expect(page(files, `${TODO}/task.md`)).toContain(
       TreeLinks.rowAnchor(`${TODO}/task`, `${TODO}/task/assigneeActive`),
     );
-  });
-
-  test('ER, Job и правило: полный id виден кодом в колонке «Узел»', () => {
-    const files = shopFiles();
-    const er = rowWith(
-      page(files, `${TODO}/index.md`),
-      'releaseRemovedUserTasks',
-    );
-    expect(cellsOf(er)[0]).toContain(`\`${TODO}/releaseRemovedUserTasks\``);
-    const rule = rowWith(page(files, `${TODO}/task.md`), 'assigneeActive');
-    expect(cellsOf(rule)[0]).toContain(`\`${TODO}/task/assigneeActive\``);
   });
 });

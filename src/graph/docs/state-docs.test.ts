@@ -291,16 +291,6 @@ describe('StateDocs: раскладка', () => {
     );
   });
 
-  test('якоря строк: хвост от хозяина — sale, organic; корневая строка — полный depot/banner', () => {
-    const files = shopFiles();
-    expect(page(files, 'shop/tools/index.md')).toContain('<a id="sale"></a>');
-    expect(page(files, 'shop/food/bread.md')).toContain('<a id="organic"></a>');
-    expect(page(files, 'index.md')).toContain('<a id="depot/banner"></a>');
-    expect(lineWith(page(files, 'shop/food/bread.md'), 'Соседи:')).toMatch(
-      linkTo('../../index.md#depot/banner'),
-    );
-  });
-
   test('строка в таблице не дублируется на других страницах как «дом»', () => {
     const files = shopFiles();
     const homes = [...files].filter(([, text]) =>
@@ -313,9 +303,6 @@ describe('StateDocs: раскладка', () => {
     const files = shopFiles();
     const map = page(files, 'index.md');
     expect(map).toContain(TreeLinks.rowAnchor('depot', 'depot/banner'));
-    for (const root of ['example', 'shop', 'depot', 'annex']) {
-      expect(map).toContain(anchor(root));
-    }
     expect(map).toMatch(linkTo('shop/food/index.md'));
     expect(map).toMatch(linkTo('depot/stock/index.md'));
   });

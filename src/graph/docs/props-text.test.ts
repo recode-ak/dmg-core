@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { MarkdownText } from './markdown-text';
 import { PropsText } from './props-text';
 
-/** Свойства ребра идут через `inline()`: умолчания отсеиваются и там. */
 const PAYLOAD = {
   type: 'object',
   properties: {
@@ -50,6 +49,7 @@ describe('PropsText: исключаемые ключи', () => {
   });
 });
 
+/** Свойства ребра идут через `inline()`: умолчания отсеиваются и там. */
 describe('PropsText: значения по умолчанию', () => {
   test('inline: false, [] и {} опущены, ненулевое и 0 — на месте', () => {
     expect(

@@ -45,6 +45,7 @@ export class DocsLayout {
     this.rank = new Map(declarations.map((d, i) => [d.kind, i]));
     this.byKind = new Map(catalogs.map((c) => [c.kind, c]));
     this.paths = this.pagePaths();
+    // До `hosts`: `units()` читает лишь `byKind`, а сверка идёт по `paths`.
     this.catalogPaths = this.catalogPathsOf();
     this.checkDirs([DocsLayout.INDEX, ...this.catalogPaths]);
     this.hosts = this.hostsOf();
@@ -300,27 +301,23 @@ export class DocsLayout {
   }
 
   // Файл каталога единицы и страница узла с тем же последним сегментом
-  // (`<единица>/events`) ложатся в один путь; так же файлы единиц, равных без
-  // учёта регистра (`a/B`, `a/b`). Регистр не различается, как у страниц.
+  // (`<единица>/events`) ложатся в один путь; регистр не различается, как у
+  // страниц. Единицы — страницы модулей: их столкновения ловит `pagePaths`.
   private catalogPathsOf(): readonly string[] {
-    const owners = new Map<string, string>();
-    for (const [id, path] of this.paths) {
-      owners.set(path.toLowerCase(), `страница «${id}» (${path})`);
-    }
+    const pages = new Map(
+      [...this.paths].map(([id, path]) => [path.toLowerCase(), { id, path }]),
+    );
     const paths = [...this.byKind.values()]
       .flatMap((catalog) =>
         catalog.units(this.graph, this).map((unit) => catalog.pathOf(unit)),
       )
       .sort(DocsLayout.compareText);
     for (const path of paths) {
-      const key = path.toLowerCase();
-      const other = owners.get(key);
-      if (other !== undefined) {
-        throw new DocsGenError(
-          `${other} и файл каталога ${path} ложатся в один путь (регистр не различается)`,
-        );
-      }
-      owners.set(key, `файл каталога ${path}`);
+      const page = pages.get(path.toLowerCase());
+      if (page === undefined) continue;
+      throw new DocsGenError(
+        `страница «${page.id}» (${page.path}) и файл каталога ${path} ложатся в один путь (регистр не различается)`,
+      );
     }
     return paths;
   }
@@ -328,7 +325,8 @@ export class DocsLayout {
   // Файл и каталог с одним путём: сегмент `id` допускает `.`, поэтому
   // страница `x` (`x.md`) и страница под узлом `x.md` (каталог `x.md/`)
   // сталкиваются; так же файлы дерева (`index.md`, файлы каталогов) с
-  // каталогами страниц и файлов каталогов. Регистр не различается.
+  // каталогами страниц. Папки файлов каталогов — папки страниц модулей:
+  // их проверяет обход страниц. Регистр не различается.
   private checkDirs(treeFiles: readonly string[]): void {
     const files = new Map<string, string>(
       treeFiles.map((path) => [path.toLowerCase(), `файл дерева ${path}`]),
@@ -336,24 +334,14 @@ export class DocsLayout {
     for (const [id, path] of this.paths) {
       files.set(path.toLowerCase(), `страница «${id}» (${path})`);
     }
-    const owners = [
-      ...[...this.paths].map(([id, path]) => ({
-        path,
-        whose: `страницы «${id}» (${path})`,
-      })),
-      ...this.catalogPaths.map((path) => ({
-        path,
-        whose: `файла каталога ${path}`,
-      })),
-    ];
-    for (const { path, whose } of owners) {
+    for (const [id, path] of this.paths) {
       const segments = path.toLowerCase().split('/').slice(0, -1);
       for (let end = 1; end <= segments.length; end++) {
         const dir = segments.slice(0, end).join('/');
         const file = files.get(dir);
         if (file === undefined) continue;
         throw new DocsGenError(
-          `${file} и каталог ${dir}/ ${whose} ложатся в один путь (регистр не различается)`,
+          `${file} и каталог ${dir}/ страницы «${id}» (${path}) ложатся в один путь (регистр не различается)`,
         );
       }
     }

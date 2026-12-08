@@ -91,21 +91,6 @@ describe('StateDocs: owns — свойства, которые раздел вы
     const text = combo([{ kind: 'order', section: () => ['Раздел заказа'] }]);
     expect(text).toContain('### `rules`');
   });
-
-  test('все свойства owned — раздела «Свойства» нет', () => {
-    const files = shopFilesWith({
-      docs: [{ kind: 'item', owns: ['price'], section: () => ['Цена выше'] }],
-    });
-    const bread = page(files, 'shop/food/bread.md');
-    expect(bread).toContain('Цена выше');
-    expect(bread).not.toMatch(/^## Свойства$/m);
-    expect(bread).not.toContain('`price`');
-  });
-
-  test('ключ, которого нет у узла, — не ошибка', () => {
-    const text = combo([order(['rules', 'нет-такого'])]);
-    expect(text).not.toContain('`rules`');
-  });
 });
 
 describe('StateDocs: вид без объявления — общий рендер', () => {

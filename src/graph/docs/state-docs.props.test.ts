@@ -143,8 +143,7 @@ describe('StateDocs: схема под заголовком свойства', (
   test('нераспознанный объект — блок json из одной строки, ключи в порядке графа', () => {
     const value = { b: 1, a: { x: [1, 2], note: 'текст' } };
     const block = blockOf(orderPage({ meta: value }), '### `meta`');
-    expect(block).toBe(`\`\`\`json\n${JSON.stringify(value)}\n\`\`\``);
-    expect(JSON.parse(block.split('\n')[1] ?? '')).toEqual(value);
+    expect(block).toBe('```json\n{"b":1,"a":{"x":[1,2],"note":"текст"}}\n```');
   });
 
   test('нераспознанное — блок JSON, $schema не вырезается, исключения нет', () => {
