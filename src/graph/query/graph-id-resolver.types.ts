@@ -2,7 +2,7 @@ import type { GraphNode } from '../graph.types';
 import type { QueryRef } from './graph-query.types';
 
 /**
- * Разрешение `id` из ввода (D-92): `found` — полным `id` или хвостом из
+ * Разрешение `id` из ввода (D-123): `found` — полным `id` или хвостом из
  * последних сегментов; `ambiguous` — хвост у нескольких узлов, `more` — сколько
  * не показано; `unknown` — ближайшие; `invalid` — ввод не по правилу `id`.
  */

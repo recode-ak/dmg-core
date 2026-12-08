@@ -4,7 +4,7 @@ import type { GraphEdgeImpact } from '../kind-registry.types';
 import type { QueryEdge, QueryRef } from './graph-query.types';
 
 /**
- * Подписи и пометки видов из `Graph.providers` для запросов (D-92) —
+ * Подписи и пометки видов из `Graph.providers` для запросов (D-123) —
  * единственное место их чтения. Вид дают две версии поставщика — берётся
  * последняя по тексту версии: записи отсортированы по `name, version`.
  * Пометка вне перечисления (поставщик новее ядра) читается как «нет поля».

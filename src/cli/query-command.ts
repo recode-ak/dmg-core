@@ -18,7 +18,7 @@ import { QueryText } from './query-text';
 class QueryArgsError extends Error {}
 
 /**
- * Команды `dmg-core show | who-calls | impact <id> [<файл>] [--json]` (D-96):
+ * Команды `dmg-core show | who-calls | impact <id> [<файл>] [--json]` (D-123):
  * граф собирается на лету из файла приложения (аргумент или `graph.app`),
  * пути к коду — по раскладке `gen`. Найдено — `out`, код 0; `id` не найден
  * или неоднозначен — код 1; ошибка ввода — `usage: true` (код 2).

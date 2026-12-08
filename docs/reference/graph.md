@@ -2,18 +2,18 @@
 covers:
   - src/graph/**
   - src/cli/graph-command.ts
-verified: fee8277
+verified: f8d4576
 ---
 
 # Граф приложения
 
-**Назначение:** формат графа — ядро (`Graph`, поставщики, `id`, документ `.dmg/graph.json`), поставщик домена (дерево `id`, виды узлов и рёбер, внешние `id`) и команда `dmg-core graph`; состояние из графа — [state.md](./state.md). Экспорт — `dmg-core/graph`. Решения — D-92, D-95, D-96, D-97, D-121 ([decisions.md](../decisions.md)). Правила проверок графа — MAN-15, MAN-16, ARC-13 ([rules.md](./rules.md)).
+**Назначение:** формат графа — ядро (`Graph`, поставщики, `id`, документ `.dmg/graph.json`), поставщик домена (дерево `id`, виды узлов и рёбер, внешние `id`) и команда `dmg-core graph`; состояние из графа — [state.md](./state.md), запросы — [graph-query.md](./graph-query.md). Экспорт — `dmg-core/graph`. Решения — D-92, D-95, D-96, D-97, D-121, D-123 ([decisions.md](../decisions.md)). Правила проверок графа — MAN-15, MAN-16, ARC-13 ([rules.md](./rules.md)).
 
 ---
 
 ## 1. Ядро
 
-- **Поставщик** — порт `GraphProvider`: `name` (непустая строка), `version`, `kinds()` — виды узлов и рёбер (`GraphKinds`: `nodes`, `edges`; вид — `GraphKindSpec`: `kind`, `label`, `description`, необязательная схема `props` — valibot `v.GenericSchema<Record<string, unknown>>`), `contribute()` — вклад `GraphContribution` (`nodes`, `edges`), необязательный `rules?()` — правила для `arch:check` (ядро их не читает, в документ они не пишутся), необязательный `layers?()` — слои исходников `SourceLayer` для `arch:check` (D-107; ядро не читает), необязательный `docs?()` — раскладка видов поставщика для `docs gen` (`GraphDocsKind[]`: `kind`, `layout?`, `section?`, `owns?`, `code?`, [state.md](./state.md); D-121, D-122; ядро не читает).
+- **Поставщик** — порт `GraphProvider`: `name` (непустая строка), `version`, `kinds()` — виды узлов и рёбер (`GraphKinds`: `nodes`, `edges`; вид — `GraphKindSpec`: `kind`, `label`, `description`, необязательная схема `props` — valibot `v.GenericSchema<Record<string, unknown>>`; пометки для запросов (D-123, [graph-query.md](./graph-query.md) §4): у вида связи — `impact` (`calls`, `depends`, `launches`, `launchedBy`), у вида узла — `partOfParent`), `contribute()` — вклад `GraphContribution` (`nodes`, `edges`), необязательный `rules?()` — правила для `arch:check` (ядро их не читает, в документ они не пишутся), необязательный `layers?()` — слои исходников `SourceLayer` для `arch:check` (D-107; ядро не читает), необязательный `docs?()` — раскладка видов поставщика для `docs gen` (`GraphDocsKind[]`: `kind`, `layout?`, `section?`, `owns?`, `code?`, [state.md](./state.md); D-121, D-122; ядро не читает).
 - **Вклад.** Узел — `GraphNodeInput`: `kind`, `id`, `label`, `description`, `visible?`, `props?`; ребро — `GraphEdgeInput`: `kind`, `from`, `to`, `props?`. `parent` не передаётся — его выводит ядро из `id` (§2); `provider` не передаётся — его ставит сборщик по поставщику вклада.
 - **Сборка** — `new GraphBuilder().add(p1).add(p2).build()`: двухфазная (сначала виды всех поставщиков, затем вклад), порядок `add` на результат не влияет; падает на первой ошибке (`GraphError`, §6).
 - **Виды.** Вид регистрирует один поставщик; пространства видов узлов и рёбер раздельные; имя вида — по правилу сегмента `id` (§2). Элемент вида ставит любой поставщик: `provider` элемента — кто его поставил, а не кто объявил вид.
@@ -36,7 +36,7 @@ verified: fee8277
 |---|---|
 | `format` | `1` (`GRAPH_FORMAT`) |
 | `app` | `{ name, version }` — данные вызывающего, с корнями графа не сверяются |
-| `providers` | `[{ name, version, nodeKinds, edgeKinds }]` — запись на пару `(name, version)`; виды — `{ kind, label, description }`, оба списка есть всегда; схем свойств в документе нет |
+| `providers` | `[{ name, version, nodeKinds, edgeKinds }]` — запись на пару `(name, version)`; виды — `{ kind, label, description }`, оба списка есть всегда; схем свойств и пометок запросов в документе нет |
 | `externals` | внешние ссылки — концы рёбер, которые не узлы |
 | `nodes` | узлы |
 | `edges` | рёбра |
@@ -116,7 +116,7 @@ Policy, `RulesDef`, статусы и переходы узлами не ста�
 |---|---|
 | `duplicate-provider` | второй поставщик с тем же `name` в одном `GraphBuilder` (в том числе `dmg-core` в `providers` `AppGraph`) |
 | `duplicate-kind` | вид повторён в своём пространстве в одном `GraphBuilder` — тем же или другим поставщиком |
-| `kind-conflict` | при соединении графов (`mount`) и при создании `Graph` конструктором из записей поставщиков: одноимённый вид у поставщиков с разными `name`; одинаковые `(name, version)` с разными списками или описаниями видов. Через `GraphBuilder` недостижим — раньше срабатывают `duplicate-provider` и `duplicate-kind` |
+| `kind-conflict` | при соединении графов (`mount`) и при создании `Graph` конструктором из записей поставщиков: одноимённый вид у поставщиков с разными `name`; одинаковые `(name, version)` с разными списками, описаниями или пометками (`impact`, `partOfParent`) видов. Через `GraphBuilder` недостижим — раньше срабатывают `duplicate-provider` и `duplicate-kind` |
 | `unknown-kind` | элемент вида, который никто не зарегистрировал |
 | `invalid-props` | свойства не по схеме вида; непустые свойства у вида без схемы |
 | `invalid-id` | сегмент `id` или имя вида не по правилу §2; пустое имя поставщика |
@@ -132,16 +132,16 @@ Policy, `RulesDef`, статусы и переходы узлами не ста�
 ## 7. Команда `dmg-core graph`
 
 ```sh
-dmg-core graph <файл> [--out <путь>]
+dmg-core graph [<файл>] [--out <путь>]
 ```
 
-- **Файл** — `export default { def, providers? } satisfies GraphApp`: `AppDef` и поставщики сверх домена (поставщика домена добавляет `AppGraph`). Образцы — `src/testing/example/example.graph.ts` (`ExampleGraph` в `dmg-core/testing`) и `src/testing/example/screen/screen.graph.ts`; в каркасе `init` — `scripts/<имя>.graph.ts`, скрипт `bun run graph`.
+- **Файл** — без аргумента из `graph.app` в `.dmg/config.json` (путь от корня проекта; секция строгая: `app` обязателен, лишнее поле или путь вне проекта — отказ, код 1; D-123), аргумент перекрывает и конфиг не читается. Содержимое — `export default { def, providers? } satisfies GraphApp`: `AppDef` и поставщики сверх домена (поставщика домена добавляет `AppGraph`). Образцы — `src/testing/example/example.graph.ts` (`ExampleGraph` в `dmg-core/testing`) и `src/testing/example/screen/screen.graph.ts`; в каркасе `init` — `scripts/<имя>.graph.ts`, скрипт `bun run graph`.
 - **Вывод** — `.dmg/graph.json` в каталоге запуска или путь `--out` (каталоги создаются); `--out=путь` — неизвестный флаг. Версия в `app` — `version` из `package.json` каталога запуска. `.dmg/graph.json` — артефакт сборки, в git не хранится.
 
 | Выход | Сообщение |
 |---|---|
 | 0 | `Записан: <путь> (узлов — N, рёбер — M, внешних ссылок — K)`; `<путь>` — как в `--out` |
-| 2 (и справка `USAGE`) | `graph: не указан файл приложения`, `graph: неизвестный флаг <флаг>`, `graph: лишний аргумент <аргумент>`, `graph: у флага --out нет значения` |
+| 2 (и справка `USAGE`) | `graph: не указан файл приложения (аргумент или graph.app в .dmg/config.json)`, `graph: неизвестный флаг <флаг>`, `graph: лишний аргумент <аргумент>`, `graph: у флага --out нет значения` |
 | 1 | `graph: нет файла <файл>`; `graph: <файл> — нужен export default { def: AppDef, providers?: GraphProvider[] }`; `graph: в package.json проекта нет version`; `graph: <текст GraphError>` (без стека) |
 
 Пример — образец расширения из корня пакета:

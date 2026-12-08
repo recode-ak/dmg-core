@@ -14,7 +14,7 @@ type GraphArgs = { readonly file?: string; readonly out: string };
 class GraphArgsError extends Error {}
 
 /**
- * Команда `dmg-core graph [<файл>] [--out <путь>]` (D-96): документ графа
+ * Команда `dmg-core graph [<файл>] [--out <путь>]` (D-96, D-123): документ графа
  * приложения формата 1 — в `.dmg/graph.json` корня проекта или в `--out`. Файл —
  * `export default` вида `GraphApp`, без аргумента — `graph.app` конфига;
  * версия — из `package.json` корня. Ошибка ввода — `usage: true` (код 2).
