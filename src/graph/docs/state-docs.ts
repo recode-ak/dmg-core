@@ -26,15 +26,6 @@ export class StateDocs {
   /** Первая строка каждого файла: по ней `docs gen` узнаёт свои файлы при уборке. */
   static readonly MARKER = '<!-- dmg-core docs gen — не править -->';
 
-  /**
-   * Прежние маркеры: дерево, собранное до их смены, остаётся своим —
-   * пересборка переписывает его, а не отказывает «чужим файлом». Держать,
-   * пока есть проекты со старым деревом.
-   */
-  static readonly LEGACY_MARKERS: readonly string[] = [
-    '<!-- Сгенерировано командой dmg-core docs gen из графа приложения — не править. -->',
-  ];
-
   private readonly graph: Graph;
   private readonly layout: DocsLayout;
   private readonly text: NodeText;
@@ -96,12 +87,10 @@ export class StateDocs {
     };
   }
 
-  /** Файл собран `docs gen`: первая строка — маркер, нынешний или прежний. */
+  /** Файл собран `docs gen`: первая строка — маркер. */
   static owns(text: string): boolean {
     const [first = ''] = text.split('\n', 1);
-    return (
-      first === StateDocs.MARKER || StateDocs.LEGACY_MARKERS.includes(first)
-    );
+    return first === StateDocs.MARKER;
   }
 
   private static file(path: string, lines: readonly string[]): DocsFile {

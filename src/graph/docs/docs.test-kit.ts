@@ -11,10 +11,6 @@ import { StateDocs } from './state-docs';
 /** Маркер первой строки каждого сгенерированного файла (контракт вывода). */
 export const MARKER = '<!-- dmg-core docs gen — не править -->';
 
-/** Маркер дерева, собранного до сокращения формата: такие файлы по-прежнему свои. */
-export const LEGACY_MARKER =
-  '<!-- Сгенерировано командой dmg-core docs gen из графа приложения — не править. -->';
-
 export type Files = ReadonlyMap<string, string>;
 
 /** Файлы `StateDocs`: путь → текст; `codePaths` — индекс файлов кода, нет — без «Кода». */

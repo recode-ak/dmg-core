@@ -25,7 +25,7 @@ const CONFIG = '.dmg/config.json';
 const PAST = 1_600_000_000;
 /** Маркер первой строки сгенерированного файла. */
 const MARKER = '<!-- dmg-core docs gen — не править -->';
-/** Маркер дерева, собранного до сокращения формата: файлы с ним свои. */
+/** Маркер дерева, собранного до 0.16.0: файл с ним — чужой. */
 const LEGACY_MARKER =
   '<!-- Сгенерировано командой dmg-core docs gen из графа приложения — не править. -->';
 
@@ -237,57 +237,30 @@ describe('dmg-core docs gen: дерево с корневыми каталога
   });
 });
 
-/** Дерево, как его оставила прежняя версия: маркер первой строки — прежний. */
-function downgradeTree(): void {
-  for (const [path, text] of tree()) {
-    writeFileSync(
-      join(temp().path, DIR, path),
-      text.replace(MARKER, LEGACY_MARKER),
-    );
-  }
-}
-
-describe('dmg-core docs gen: дерево со старым маркером', () => {
-  test('пересборка без отказа: каждый файл переписан, ничего не удалено, чужих нет; повтор — записано 0', async () => {
+describe('dmg-core docs gen: дерево с прежним маркером — чужое', () => {
+  test('запись: отказ «чужой файл» по каждому файлу, код 1, ничего не записано и не удалено', async () => {
     await project();
     expect(run(EXAMPLE).code).toBe(0);
-    const fresh = tree();
-    downgradeTree();
-    for (const text of tree().values()) {
-      expect(text.startsWith(LEGACY_MARKER)).toBe(true);
+    const old = new Map<string, string>();
+    for (const [path, text] of tree()) {
+      const legacy = text.replace(MARKER, LEGACY_MARKER);
+      writeFileSync(join(temp().path, DIR, path), legacy);
+      old.set(path, legacy);
     }
     const result = run(EXAMPLE);
-    expect(result.code).toBe(0);
-    expect(result.stderr).toBe('');
-    expect(summary(result.stdout)).toBe(
-      `docs gen: ${DIR} — файлов ${fresh.size}, записано ${fresh.size}, удалено 0`,
-    );
-    expect(tree()).toEqual(fresh);
-    const again = run(EXAMPLE);
-    expect(summary(again.stdout)).toBe(
-      `docs gen: ${DIR} — файлов ${fresh.size}, записано 0, удалено 0`,
-    );
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe('');
+    const lines = result.stderr.split('\n');
+    for (const path of old.keys()) {
+      expect(lines, path).toContain(`чужой файл: ${DIR}${path}`);
+    }
+    expectNoStack(result.stderr);
+    expect(tree()).toEqual(old);
   });
+});
 
-  test('--check: «изменён» у каждого файла, итог по числу, код 1, без записи; после пересборки — код 0', async () => {
-    await project();
-    expect(run(EXAMPLE).code).toBe(0);
-    downgradeTree();
-    const before = tree();
-    const check = run(EXAMPLE, '--check');
-    expect(check.code).toBe(1);
-    expect(check.stdout).toBe('');
-    expect(check.stderr.trim().split('\n')).toEqual([
-      ...[...before.keys()].map((path) => `изменён: ${DIR}${path}`),
-      `docs gen --check: расхождений — ${before.size}; пересобери: dmg-core docs gen ${EXAMPLE}`,
-    ]);
-    expectNoStack(check.stderr);
-    expect(tree()).toEqual(before);
-    expect(run(EXAMPLE).code).toBe(0);
-    expect(run(EXAMPLE, '--check').code).toBe(0);
-  });
-
-  test('лишний файл: со старым маркером и с новым удаляются, без маркера остаётся', async () => {
+describe('dmg-core docs gen: лишний файл вне путей страниц', () => {
+  test('с маркером удаляется, без маркера и со старым маркером остаётся', async () => {
     await project();
     expect(run(EXAMPLE).code).toBe(0);
     const files = tree();
@@ -300,10 +273,12 @@ describe('dmg-core docs gen: дерево со старым маркером', (
     const result = run(EXAMPLE);
     expect(result.code).toBe(0);
     expect(summary(result.stdout)).toBe(
-      `docs gen: ${DIR} — файлов ${files.size}, записано 0, удалено 2`,
+      `docs gen: ${DIR} — файлов ${files.size}, записано 0, удалено 1`,
     );
-    expect(existsSync(join(dir, 'gone'))).toBe(false);
     expect(existsSync(join(dir, 'new.md'))).toBe(false);
+    expect(readFileSync(join(dir, 'gone/old.md'), 'utf8')).toBe(
+      `${LEGACY_MARKER}\n\nпрежнее\n`,
+    );
     expect(readFileSync(join(dir, 'notes.md'), 'utf8')).toBe(
       'заметка автора\n',
     );

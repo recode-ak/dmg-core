@@ -5,7 +5,6 @@ import { shopApp } from './docs.fixture';
 import {
   anchor,
   at,
-  LEGACY_MARKER,
   lineWith,
   linkTo,
   MARKER,
@@ -343,16 +342,20 @@ describe('StateDocs: пометки', () => {
   });
 });
 
-describe('StateDocs.owns: свой файл — по первой строке, маркер нынешний или прежний', () => {
-  test('новый маркер и прежний — свои', () => {
+/** Маркер до 0.16.0. */
+const LEGACY =
+  '<!-- Сгенерировано командой dmg-core docs gen из графа приложения — не править. -->';
+
+describe('StateDocs.owns: свой файл — по первой строке, только нынешний маркер', () => {
+  test('нынешний маркер — свой', () => {
     expect(StateDocs.owns(`${MARKER}\n\nтекст\n`)).toBe(true);
-    expect(StateDocs.owns(`${LEGACY_MARKER}\n\nтекст\n`)).toBe(true);
     expect(StateDocs.owns(MARKER)).toBe(true);
   });
 
   test.each([
     ['без маркера', '# Заметка\n'],
     ['маркер не первой строкой', `# Заметка\n${MARKER}\n`],
+    ['прежний маркер первой строкой', `${LEGACY}\n\nтекст\n`],
     ['маркер с хвостом на строке', `${MARKER} правка\n`],
   ])('не свой: %s', (_name, text) => {
     expect(StateDocs.owns(text)).toBe(false);
