@@ -1,7 +1,7 @@
 ---
 covers:
   - agents/**
-verified: fee8277
+verified: fe7b77e
 ---
 
 # Процесс разработки на DMG
