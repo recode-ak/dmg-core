@@ -41,8 +41,8 @@ export class NodeText {
       : node.description;
   }
 
-  /** Строки страницы под заголовком: вид, `id`, поставщик, пометки, описание. */
-  meta(node: GraphNode, source: string | undefined): string[] {
+  /** Строки страницы под заголовком: вид, `id`, поставщик, пометки, описание, код. */
+  meta(node: GraphNode, code: readonly string[]): string[] {
     const facts = [
       `Вид: ${this.kindLabel(node.kind)} (\`${node.kind}\`)`,
       `id: \`${node.id}\``,
@@ -51,23 +51,40 @@ export class NodeText {
     ];
     return [
       facts.join(' · '),
-      ...(source === undefined ? [] : ['', `Def: \`${source}\``]),
       '',
       this.description(node),
+      ...(code.length === 0 ? [] : ['', `Код: ${NodeText.paths(code)}`]),
     ];
   }
 
-  /** Таблица строчных узлов: якорь по `id`, описание, свойства, связи. */
-  rows(nodes: readonly GraphNode[], links: DocsLinks): string[] {
+  /**
+   * Таблица строчных узлов: якорь по `id`, описание, свойства, связи; колонка
+   * «Код» — последней, если путь есть хотя бы у одной строки.
+   */
+  rows(
+    nodes: readonly GraphNode[],
+    links: DocsLinks,
+    codes: (node: GraphNode) => readonly string[] = () => [],
+  ): string[] {
+    const code = nodes.map((node) => codes(node));
+    const withCode = code.some((paths) => paths.length > 0);
+    const columns = [
+      'Узел',
+      'Описание',
+      'Свойства',
+      'Связи',
+      ...(withCode ? ['Код'] : []),
+    ];
     return [
-      '| Узел | Описание | Свойства | Связи |',
-      '|---|---|---|---|',
-      ...nodes.map((node) =>
+      `| ${columns.join(' | ')} |`,
+      `|${columns.map(() => '---').join('|')}|`,
+      ...nodes.map((node, i) =>
         MarkdownText.row([
           `${MarkdownText.anchor(node.id)}${node.label} ${NodeText.segment(node)}`,
           this.description(node),
           new PropsText(node.props).inline(),
           links.edgeCell(node),
+          ...(withCode ? [NodeText.paths(code[i] ?? [])] : []),
         ]),
       ),
     ];
@@ -86,6 +103,11 @@ export class NodeText {
         ]),
       ),
     ];
+  }
+
+  /** Пути в обратных кавычках через `, `. */
+  private static paths(paths: readonly string[]): string {
+    return paths.map((path) => `\`${path}\``).join(', ');
   }
 
   private static segment(node: GraphNode): string {

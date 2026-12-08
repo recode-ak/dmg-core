@@ -2,6 +2,8 @@ import { AppGraph } from '../domain/app-graph';
 import type { GraphApp } from '../domain/graph-app.types';
 import type { Graph } from '../graph';
 import type { GraphNode } from '../graph.types';
+import { CodePaths } from './code-paths';
+import type { CodeCoverage, CodeMiss } from './code-paths.types';
 import { DocsCatalog } from './docs-catalog';
 import { DocsLayout } from './docs-layout';
 import { DocsLinks } from './docs-links';
@@ -9,16 +11,14 @@ import type { DocsFile } from './graph-docs.types';
 import { MarkdownText } from './markdown-text';
 import { NodeText } from './node-text';
 import { PropsText } from './props-text';
-
-/** Источник Def узла (путь от корня проекта); `undefined` — ссылки нет. */
-type SourceOf = (node: GraphNode) => string | undefined;
+import type { NodeCode } from './state-docs.types';
 
 /**
  * Дерево состояния приложения из графа (D-121): `index.md` — карта корней,
  * страница на узел страничного вида, каталоги событий и ошибок. Общий рендер
- * любого узла — шапка, раздел поставщика, свойства, связи, состав, узлы
- * страницы по видам. Детерминирован: ни времени, ни версий, ни абсолютных
- * путей; файлы — по пути.
+ * любого узла — шапка с путями к коду, раздел поставщика, свойства, связи,
+ * состав, узлы страницы по видам. Детерминирован: ни времени, ни версий, ни
+ * абсолютных путей; файлы — по пути.
  * @see src/graph/docs/state-docs.test.ts
  */
 export class StateDocs {
@@ -26,18 +26,15 @@ export class StateDocs {
   static readonly MARKER =
     '<!-- Сгенерировано командой dmg-core docs gen из графа приложения — не править. -->';
 
-  /** Виды, чей Def известен по раскладке `gen`: ссылка на исходник только у них. */
-  private static readonly SOURCE_KINDS: ReadonlySet<string> = new Set([
-    'module',
-  ]);
-
   private readonly graph: Graph;
   private readonly layout: DocsLayout;
   private readonly text: NodeText;
+  private readonly codes = new Map<string, NodeCode>();
 
+  /** Без `codePaths` файлы кода не читались: «Кода» нет, искомые узлы — промахи. */
   constructor(
     app: GraphApp,
-    private readonly sourceOf: SourceOf = () => undefined,
+    private readonly codePaths: CodePaths = CodePaths.empty(),
   ) {
     const appGraph = new AppGraph(app);
     this.graph = appGraph.build();
@@ -63,6 +60,25 @@ export class StateDocs {
     return files.sort((a, b) =>
       a.path === b.path ? 0 : a.path < b.path ? -1 : 1,
     );
+  }
+
+  /**
+   * Покрытие путями к коду: узлы, которые ищет `code` их вида; промах —
+   * узел, у которого хоть один обязательный слот не дал ровно один файл.
+   * Промахи — по `id`.
+   */
+  codeCoverage(): CodeCoverage {
+    const searched = this.graph
+      .nodes()
+      .filter((node) => this.codeOf(node).searched);
+    const misses: CodeMiss[] = searched.flatMap((node) => {
+      const { reasons } = this.codeOf(node);
+      return reasons.length === 0 ? [] : [{ id: node.id, reasons }];
+    });
+    return {
+      total: searched.length,
+      misses: misses.sort((a, b) => (a.id === b.id ? 0 : a.id < b.id ? -1 : 1)),
+    };
   }
 
   private static file(path: string, lines: readonly string[]): DocsFile {
@@ -108,7 +124,7 @@ export class StateDocs {
   /** Тело страницы или секции корня; `md` — уровень заголовков разделов. */
   private body(node: GraphNode, links: DocsLinks, md: MarkdownText): string[] {
     return MarkdownText.blocks([
-      this.text.meta(node, this.source(node)),
+      this.text.meta(node, this.codeOf(node).paths),
       [...this.layout.section(node, links.context())],
       new PropsText(node.props).lines(md),
       links.edgeLines(node, md),
@@ -117,10 +133,22 @@ export class StateDocs {
     ]);
   }
 
-  private source(node: GraphNode): string | undefined {
-    return StateDocs.SOURCE_KINDS.has(node.kind)
-      ? this.sourceOf(node)
-      : undefined;
+  // Один вызов `code` на узел: поставщик вправе быть дорогим, а промахи
+  // `lookup` копятся по вызовам.
+  private codeOf(node: GraphNode): NodeCode {
+    const known = this.codes.get(node.id);
+    if (known !== undefined) return known;
+    const lookup = this.codePaths.lookup();
+    const found = this.layout.code(node, lookup);
+    const code: NodeCode = {
+      searched: found !== undefined,
+      paths: [
+        ...new Set((found ?? []).filter((path) => typeof path === 'string')),
+      ],
+      reasons: lookup.misses(),
+    };
+    this.codes.set(node.id, code);
+    return code;
   }
 
   /** Состав: потомки по видам; вид каталога — ссылкой на его секцию. */
@@ -171,7 +199,12 @@ export class StateDocs {
         return [
           md.heading(this.text.kindLabel(kind)),
           ...(pages.length > 0 ? ['', ...this.text.pages(pages, links)] : []),
-          ...(rows.length > 0 ? ['', ...this.text.rows(rows, links)] : []),
+          ...(rows.length > 0
+            ? [
+                '',
+                ...this.text.rows(rows, links, (row) => this.codeOf(row).paths),
+              ]
+            : []),
         ];
       });
   }

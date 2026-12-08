@@ -105,6 +105,23 @@ describe('StateDocs: проверка объявлений docs()', () => {
     expect(run).toThrow(/useCase/);
   });
 
+  test('вид не из kinds() с объявленным code — та же ошибка с видом', () => {
+    const run = () =>
+      shopFilesWith({ docs: [{ kind: 'useCase', code: () => [] }] });
+    expect(run).toThrow(DocsGenError);
+    expect(run).toThrow(/useCase/);
+  });
+
+  test.each([
+    ['страничного вида', { kind: 'item', code: () => [] }],
+    ['строчного вида', { kind: 'tag', layout: 'row', code: () => [] }],
+  ] satisfies [string, GraphDocsKind][])(
+    'code у %s разрешён',
+    (_name, declaration) => {
+      expect(() => shopFilesWith({ docs: [declaration] })).not.toThrow();
+    },
+  );
+
   test('повтор объявления вида — DocsGenError с видом', () => {
     const run = () =>
       shopFilesWith({ docs: [{ kind: 'item' }, { kind: 'item' }] });
@@ -128,6 +145,7 @@ describe('StateDocs: проверка объявлений docs()', () => {
       raw([{ kind: 'tag', layout: 'row', section: () => [] }]),
       /tag/,
     ],
+    ['code не функция', raw([{ kind: 'item', code: 'путь' }]), /code/],
     ['docs() вернул не массив', raw({ kind: 'item' }), /массив/],
     ['элемент docs() — null', raw([null]), /объявлени/],
   ])('%s — DocsGenError, а не TypeError', (_name, docs, fragment) => {

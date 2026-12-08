@@ -1,5 +1,6 @@
 // Порт раздела страницы состояния (D-121): поставщик графа объявляет, как
-// генератор `docs gen` раскладывает узлы его видов. Типы без классов, как порт.
+// генератор `docs gen` раскладывает узлы его видов и где лежит их код. Типы
+// без классов, как порт.
 import type { Graph } from '../graph';
 import type { GraphNode } from '../graph.types';
 
@@ -13,6 +14,33 @@ export type GraphDocsContext = {
   link(id: string): string;
 };
 
+/** Место поиска файла: каталог модуля домена, реализации или слоя поставщика (`layers`). */
+export type GraphDocsPlace = 'domain' | 'backend' | { readonly layer: string };
+
+/**
+ * Слот кода узла: файл `<база>.<suffix>.ts` под каталогом места модуля, где
+ * база — имя узла как есть или его kebab-форма.
+ */
+export type GraphDocsCodeQuery = {
+  readonly place: GraphDocsPlace;
+  /** Подставляется в `{m}` каталога места. */
+  readonly module: string;
+  /** Последний сегмент `id` узла. */
+  readonly name: string;
+  /** Без точек по краям: `uc`, `ui-module`. */
+  readonly suffix: string;
+  /** Подпапка каталога места. */
+  readonly within?: string;
+  /** Отсутствие файла — не промах; несколько файлов — промах всегда. */
+  readonly optional?: boolean;
+};
+
+/** Поиск файлов кода для одного узла; промахи копит сам. */
+export interface GraphDocsCode {
+  /** Путь от корня репозитория, если файл ровно один; иначе пусто. */
+  find(query: GraphDocsCodeQuery): readonly string[];
+}
+
 /** Объявление вида поставщика; не объявленный вид — страница общим рендером. */
 export type GraphDocsKind = {
   readonly kind: string;
@@ -20,6 +48,11 @@ export type GraphDocsKind = {
   readonly layout?: GraphDocsLayout;
   /** Строки Markdown после шапки страницы, перед свойствами и связями; только для `'page'`. */
   section?(node: GraphNode, context: GraphDocsContext): readonly string[];
+  /**
+   * Пути к коду узла в порядке вывода (Def раньше реализации); у `'page'` и
+   * `'row'`. `undefined` — узел не ищется: ни во «всего», ни в промахах.
+   */
+  code?(node: GraphNode, lookup: GraphDocsCode): readonly string[] | undefined;
 };
 
 /** Файл дерева состояния: путь от его каталога через `/` и текст. */

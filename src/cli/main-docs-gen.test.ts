@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { useTempDir } from '#core/testing/index';
+import { TODO_CODE } from '../graph/docs/docs.test-kit';
 import { put } from './cli.test-kit';
 
 const MAIN = join(import.meta.dir, 'main.ts');
@@ -25,6 +26,9 @@ const PAST = 1_600_000_000;
 /** Маркер первой строки сгенерированного файла (контракт брифа, п. 16). */
 const MARKER =
   '<!-- Сгенерировано командой dmg-core docs gen из графа приложения — не править. -->';
+
+const EXAMPLE_DIR = join(import.meta.dir, '../testing/example');
+const MISSES_HEAD = 'docs gen: путь к коду найден не у всех узлов — ';
 
 const temp = useTempDir('dmg-core-docs-gen-cli-');
 
@@ -65,6 +69,38 @@ function expectNoStack(stderr: string): void {
   expect(stderr).not.toMatch(/^error:/m);
 }
 
+/** Строки вывода без пустого хвоста. */
+function lines(stdout: string): string[] {
+  return stdout.trim().split('\n');
+}
+
+/** Первая строка вывода — прежний итог, как до списка промахов. */
+function summary(stdout: string): string {
+  return lines(stdout)[0] ?? '';
+}
+
+/**
+ * Файлы учебного примера под раскладкой по умолчанию: Def и реализация
+ * модулей, UC, ER, Job и Ar — по одному на каждый узел примера.
+ */
+function exampleCode(): Record<string, string> {
+  const files: Record<string, string> = {};
+  const kinds = /\.(module|ar|uc|er|job)\.ts$/;
+  for (const { from, to } of [
+    { from: 'platform/domain', to: 'src/platform/domain' },
+    { from: 'backend', to: 'src/backend' },
+  ]) {
+    const root = join(EXAMPLE_DIR, from);
+    for (const path of readdirSync(root, {
+      recursive: true,
+      encoding: 'utf8',
+    })) {
+      if (kinds.test(path)) files[`${to}/${path}`] = 'export {};\n';
+    }
+  }
+  return files;
+}
+
 /** Файл-вход с поставщиком над учебным доменом; `extra` — поля поставщика. */
 function writeEntry(extra: string, kinds = ''): string {
   const file = join(temp().path, 'entry.ts');
@@ -98,7 +134,7 @@ describe('dmg-core docs gen: запись', () => {
     const files = tree();
     expect(files.size).toBeGreaterThan(1);
     expect(files.has('index.md')).toBe(true);
-    expect(result.stdout.trim()).toBe(
+    expect(summary(result.stdout)).toBe(
       `docs gen: ${DIR} — файлов ${files.size}, записано ${files.size}, удалено 0`,
     );
     for (const text of files.values())
@@ -111,7 +147,7 @@ describe('dmg-core docs gen: запись', () => {
     const first = tree();
     const again = run(EXAMPLE);
     expect(again.code).toBe(0);
-    expect(again.stdout.trim()).toBe(
+    expect(summary(again.stdout)).toBe(
       `docs gen: ${DIR} — файлов ${first.size}, записано 0, удалено 0`,
     );
     expect(tree()).toEqual(first);
@@ -145,7 +181,7 @@ describe('dmg-core docs gen: запись', () => {
     writeFileSync(join(dir, 'notes.md'), 'заметка автора\n');
     const result = run(EXAMPLE);
     expect(result.code).toBe(0);
-    expect(result.stdout.trim()).toBe(
+    expect(summary(result.stdout)).toBe(
       `docs gen: ${DIR} — файлов ${files.size}, записано 1, удалено 1`,
     );
     expect(existsSync(join(dir, 'old.md'))).toBe(false);
@@ -158,15 +194,103 @@ describe('dmg-core docs gen: запись', () => {
   });
 });
 
-describe('dmg-core docs gen: исходник Def модуля', () => {
-  test('модуль с файлом <m>.module.ts по раскладке gen — строка Def: с путём от корня через /', async () => {
+describe('dmg-core docs gen: пути к коду узлов', () => {
+  const NO_BACKEND = 'нет `*.uc.ts` для «createTask» под src/backend/todo';
+  const NO_DOMAIN =
+    'нет `*.uc.ts` для «createTask» под src/platform/domain/todo';
+  const code = (...paths: string[]) =>
+    Object.fromEntries(paths.map((path) => [path, 'export {};\n']));
+
+  test('модуль, UC и Ar с файлами: «Код:» на их страницах, у модуля без файлов — нет, код 0', async () => {
     await project();
-    const source = 'src/platform/domain/todo/todo.module.ts';
-    await put(temp().path, { [source]: 'export {};\n' });
-    expect(run(EXAMPLE).code).toBe(0);
+    await put(
+      temp().path,
+      code(
+        TODO_CODE.moduleDomain,
+        TODO_CODE.moduleBackend,
+        TODO_CODE.ucDomain,
+        TODO_CODE.ucBackend,
+        TODO_CODE.arDomain,
+      ),
+    );
+    const result = run(EXAMPLE);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe('');
     const files = tree();
-    expect(files.get('example/todo/index.md')).toContain(`Def: \`${source}\``);
-    expect(files.get('example/users/index.md')).not.toContain('Def:');
+    expect(files.get('example/todo/index.md')).toContain(
+      `Код: \`${TODO_CODE.moduleDomain}\`, \`${TODO_CODE.moduleBackend}\``,
+    );
+    expect(files.get('example/todo/createTask.md')).toContain(
+      `Код: \`${TODO_CODE.ucDomain}\`, \`${TODO_CODE.ucBackend}\``,
+    );
+    expect(files.get('example/todo/task.md')).toContain(
+      `Код: \`${TODO_CODE.arDomain}\``,
+    );
+    expect(files.get('example/users/index.md')).not.toContain('Код:');
+    expect(files.get('example/todo/index.md')).not.toContain('Def: `');
+  });
+
+  test('без файлов кода: первая строка прежняя, затем блок «Без пути…» по узлам, код 0', async () => {
+    await project();
+    const result = run(EXAMPLE);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe('');
+    const out = lines(result.stdout);
+    const files = tree();
+    expect(out[0]).toBe(
+      `docs gen: ${DIR} — файлов ${files.size}, записано ${files.size}, удалено 0`,
+    );
+    expect(out[1]).toBe(`${MISSES_HEAD}16 из 16`);
+    expect(out).toHaveLength(2 + 16);
+    const line = out.find((l) => l.startsWith('  example/todo/createTask — '));
+    expect(line).toContain(NO_DOMAIN);
+    expect(line).toContain(NO_BACKEND);
+    for (const text of files.values()) expect(text).not.toContain('Код:');
+  });
+
+  test('полное покрытие учебного примера: одна строка итога, блока нет', async () => {
+    await project();
+    await put(temp().path, exampleCode());
+    const result = run(EXAMPLE);
+    expect(result.code).toBe(0);
+    expect(lines(result.stdout)).toHaveLength(1);
+    expect(result.stdout).not.toContain(MISSES_HEAD);
+  });
+
+  test('--check: код 0, блок «Без пути…» идёт после итога сверки', async () => {
+    await project();
+    expect(run(EXAMPLE).code).toBe(0);
+    const check = run(EXAMPLE, '--check');
+    expect(check.code).toBe(0);
+    expect(check.stderr).toBe('');
+    const out = lines(check.stdout);
+    expect(out[0]).toMatch(/^docs gen --check: расхождений нет/);
+    expect(out[1]).toBe(`${MISSES_HEAD}16 из 16`);
+    expect(out).toHaveLength(2 + 16);
+  });
+
+  test('повтор с файлами кода: дерево побайтно то же, записано 0', async () => {
+    await project();
+    await put(temp().path, code(TODO_CODE.ucDomain, TODO_CODE.ucBackend));
+    expect(run(EXAMPLE).code).toBe(0);
+    const first = tree();
+    const again = run(EXAMPLE);
+    expect(again.code).toBe(0);
+    expect(summary(again.stdout)).toBe(
+      `docs gen: ${DIR} — файлов ${first.size}, записано 0, удалено 0`,
+    );
+    expect(tree()).toEqual(first);
+    expect(run(EXAMPLE, '--check').code).toBe(0);
+  });
+
+  test('появился файл кода — страница пересобрана, записан один файл', async () => {
+    await project();
+    expect(run(EXAMPLE).code).toBe(0);
+    await put(temp().path, code(TODO_CODE.arDomain));
+    const result = run(EXAMPLE);
+    expect(result.code).toBe(0);
+    expect(summary(result.stdout)).toContain('записано 1, удалено 0');
+    expect(tree().get('example/todo/task.md')).toContain('Код:');
   });
 });
 

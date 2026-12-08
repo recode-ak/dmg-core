@@ -4,12 +4,22 @@
 // индекс Def для проверок архитектуры и дерево состояния (D-121, `./docs`).
 
 export { type AnyOperationDef, DefIndex } from './def-index';
+export { CodePaths } from './docs/code-paths';
+export type {
+  CodeCoverage,
+  CodeLayout,
+  CodeMiss,
+  CodeSearch,
+} from './docs/code-paths.types';
 export { DocsGenError } from './docs/docs-gen-error';
 export type {
   DocsFile,
+  GraphDocsCode,
+  GraphDocsCodeQuery,
   GraphDocsContext,
   GraphDocsKind,
   GraphDocsLayout,
+  GraphDocsPlace,
 } from './docs/graph-docs.types';
 export { StateDocs } from './docs/state-docs';
 export { AppGraph } from './domain/app-graph';

@@ -8,7 +8,6 @@ import {
   linkTo,
   MARKER,
   page,
-  render,
   rowWith,
   shopFiles,
   shopFilesWith,
@@ -270,7 +269,7 @@ describe('StateDocs: раскладка', () => {
   });
 });
 
-describe('StateDocs: пометки и ссылка на Def', () => {
+describe('StateDocs: пометки', () => {
   test('visible: true — пометка «открыт человеку» в шапке, у остальных её нет', () => {
     const files = shopFiles();
     expect(page(files, 'example/todo/createTask.md')).toContain(
@@ -279,17 +278,5 @@ describe('StateDocs: пометки и ссылка на Def', () => {
     expect(page(files, 'example/todo/getTask.md')).not.toContain(
       'открыт человеку',
     );
-  });
-
-  test('ссылка на Def исходником — только у module, и только если sourceOf её дал', () => {
-    const source = 'platform/domain/todo/todo.module.ts';
-    const withSource = render(shopApp(), () => source);
-    expect(page(withSource, 'example/todo/index.md')).toContain(source);
-    expect(page(withSource, 'example/todo/createTask.md')).not.toContain(
-      source,
-    );
-    expect(page(withSource, 'shop/food/index.md')).not.toContain(source);
-    const without = render(shopApp(), () => undefined);
-    expect(page(without, 'example/todo/index.md')).not.toContain('.module.ts');
   });
 });

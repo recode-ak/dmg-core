@@ -5,6 +5,7 @@ import type { GraphProvider } from '../graph-provider';
 import type { DocsCatalog } from './docs-catalog';
 import { DocsGenError } from './docs-gen-error';
 import type {
+  GraphDocsCode,
   GraphDocsContext,
   GraphDocsKind,
   GraphDocsLayout,
@@ -88,7 +89,7 @@ export class DocsLayout {
     if (typeof item !== 'object' || item === null) {
       throw new DocsGenError(`${where}: объявление — не объект`);
     }
-    const { kind, layout, section } = item as Record<string, unknown>;
+    const { kind, layout, section, code } = item as Record<string, unknown>;
     if (typeof kind !== 'string') {
       throw new DocsGenError(`${where}: у объявления нет строки kind`);
     }
@@ -99,6 +100,9 @@ export class DocsLayout {
     }
     if (section !== undefined && typeof section !== 'function') {
       throw new DocsGenError(`${where}: у вида «${kind}» section — не функция`);
+    }
+    if (code !== undefined && typeof code !== 'function') {
+      throw new DocsGenError(`${where}: у вида «${kind}» code — не функция`);
     }
     if (section !== undefined && layout === 'row') {
       throw new DocsGenError(
@@ -156,6 +160,15 @@ export class DocsLayout {
   section(node: GraphNode, context: GraphDocsContext): readonly string[] {
     if (!this.isPage(node)) return [];
     return this.declared.get(node.kind)?.section?.(node, context) ?? [];
+  }
+
+  /**
+   * Пути к коду узла от объявления его вида, у страниц и строк; вид без
+   * `code` или узел, который поставщик не ищет, — `undefined`. Вызов —
+   * методом объявления, как `section`.
+   */
+  code(node: GraphNode, lookup: GraphDocsCode): readonly string[] | undefined {
+    return this.declared.get(node.kind)?.code?.(node, lookup);
   }
 
   /** Дом узла: страница, строка страницы-хозяина или каталога; не узел — `undefined`. */

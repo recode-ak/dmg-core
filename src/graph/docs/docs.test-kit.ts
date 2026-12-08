@@ -1,6 +1,9 @@
 // Помощники тестов генератора состояния: рендер фикстуры и разбор Markdown.
+import { GenLayout } from '../../gen/layout';
+import { ProjectConfig } from '../../gen/project-config';
+import type { LayerPlace } from '../../gen/project-config.types';
 import type { GraphApp } from '../domain/graph-app.types';
-import type { GraphNode } from '../graph.types';
+import type { CodePaths } from './code-paths';
 import { type ShopOptions, shopApp } from './docs.fixture';
 import { StateDocs } from './state-docs';
 
@@ -10,13 +13,10 @@ export const MARKER =
 
 export type Files = ReadonlyMap<string, string>;
 
-/** Файлы `StateDocs`: путь → текст. */
-export function render(
-  app: GraphApp,
-  sourceOf?: (node: GraphNode) => string | undefined,
-): Files {
+/** Файлы `StateDocs`: путь → текст; `codePaths` — индекс файлов кода, нет — без «Кода». */
+export function render(app: GraphApp, codePaths?: CodePaths): Files {
   return new Map(
-    new StateDocs(app, sourceOf).files().map((f) => [f.path, f.text]),
+    new StateDocs(app, codePaths).files().map((f) => [f.path, f.text]),
   );
 }
 
@@ -28,8 +28,36 @@ export function shopFiles(): Files {
   return cached;
 }
 
-export function shopFilesWith(options: ShopOptions): Files {
-  return render(shopApp(options));
+export function shopFilesWith(
+  options: ShopOptions,
+  codePaths?: CodePaths,
+): Files {
+  return render(shopApp(options), codePaths);
+}
+
+/** Раскладка по умолчанию, как у `docs gen` без конфига (`dmg-core-cli.ts`); `layers` — слои поставщиков. */
+export function defaultLayout(
+  layers: Readonly<Record<string, LayerPlace>> = {},
+): GenLayout {
+  return new GenLayout({ ...ProjectConfig.genDefaults }, '.', layers);
+}
+
+/** Файлы учебного модуля `todo` под раскладкой по умолчанию (образец — `src/testing/example`). */
+export const TODO_CODE = {
+  moduleDomain: 'src/platform/domain/todo/todo.module.ts',
+  moduleBackend: 'src/backend/todo/todo.module.ts',
+  arDomain: 'src/platform/domain/todo/task/task.ar.ts',
+  ucDomain: 'src/platform/domain/todo/task/uc/create-task.uc.ts',
+  ucBackend: 'src/backend/todo/task/uc/create-task.uc.ts',
+  erDomain: 'src/platform/domain/todo/task/er/release-removed-user-tasks.er.ts',
+  erBackend: 'src/backend/todo/task/er/release-removed-user-tasks.er.ts',
+  jobDomain: 'src/platform/domain/todo/task/job/archive-done-tasks.job.ts',
+  jobBackend: 'src/backend/todo/task/job/archive-done-tasks.job.ts',
+} as const;
+
+/** Строка «Код:» страницы: пути в обратных кавычках через `, `. */
+export function codeLine(...paths: readonly string[]): string {
+  return `Код: ${paths.map((path) => `\`${path}\``).join(', ')}`;
 }
 
 /** Текст файла; нет файла — ошибка с путём. */

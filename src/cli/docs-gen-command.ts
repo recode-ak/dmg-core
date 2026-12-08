@@ -1,14 +1,12 @@
-import { join, relative, resolve, sep } from 'node:path';
 import { GenLayout } from '../gen/layout';
 import { ProjectConfig, ProjectConfigError } from '../gen/project-config';
-import { DefIndex } from '../graph/def-index';
+import type { CodeCoverage } from '../graph/docs/code-paths.types';
 import { DocsGenError } from '../graph/docs/docs-gen-error';
 import type { DocsFile } from '../graph/docs/graph-docs.types';
 import { StateDocs } from '../graph/docs/state-docs';
-import { DomainIds } from '../graph/domain/domain-ids';
-import type { GraphApp } from '../graph/domain/graph-app.types';
 import { GraphError } from '../graph/graph-error';
 import { AppLoadError, AppLoader } from './app-loader';
+import { CodeScan } from './docs/code-scan';
 import type { GeneratedDiff } from './docs/docs.types';
 import { DocsSettings } from './docs/docs-settings';
 import { GeneratedTree } from './docs/generated-tree';
@@ -27,7 +25,8 @@ class DocsGenStateError extends Error {}
  * Команда `dmg-core docs gen <файл> [--check]` (D-121): дерево состояния из
  * графа приложения — в единственный каталог `docs.generated`. Без `--check`
  * пишет изменившиеся файлы и удаляет устаревшие с маркером; с `--check`
- * только сверяет. Ошибка ввода — `usage: true` (код 2), отказ — код 1.
+ * только сверяет; пути к коду узлов — по файлам раскладки `gen`. Ошибка
+ * ввода — `usage: true` (код 2), отказ — код 1.
  * @see src/cli/main-docs-gen.test.ts
  */
 export class DocsGenCommand {
@@ -40,12 +39,17 @@ export class DocsGenCommand {
         await ProjectConfig.read(this.root),
       );
       const app = await new AppLoader(this.root, 'docs gen').load(args.file);
-      const sources = await this.sources(app, config);
-      const files = new StateDocs(app, (node) => sources.get(node.id)).files();
+      const code = await new CodeScan(this.root).read(
+        GenLayout.from(config, '.'),
+      );
+      const docs = new StateDocs(app, code);
+      const files = docs.files();
       const tree = new GeneratedTree(this.root, dir);
       const diffs = await tree.diff(files);
-      if (args.check) return DocsGenCommand.check(dir, files, diffs, args.file);
-      return await DocsGenCommand.write(tree, dir, files, diffs);
+      const result = args.check
+        ? DocsGenCommand.check(dir, files, diffs, args.file)
+        : await DocsGenCommand.write(tree, dir, files, diffs);
+      return DocsGenCommand.withCoverage(result, docs.codeCoverage());
     } catch (error) {
       if (error instanceof DocsGenArgsError) {
         return { ok: false, usage: true, messages: [error.message] };
@@ -86,6 +90,25 @@ export class DocsGenCommand {
       ok: true,
       messages: [
         `docs gen: ${dir} — файлов ${files.length}, записано ${written}, удалено ${removed}`,
+      ],
+    };
+  }
+
+  /**
+   * Узлы без полного набора путей к коду — после итога успешного прогона;
+   * на код выхода список не влияет: это подсказка, а не расхождение.
+   */
+  private static withCoverage(
+    result: DocsResult,
+    { total, misses }: CodeCoverage,
+  ): DocsResult {
+    if (!result.ok || misses.length === 0) return result;
+    return {
+      ...result,
+      messages: [
+        ...result.messages,
+        `docs gen: путь к коду найден не у всех узлов — ${misses.length} из ${total}`,
+        ...misses.map(({ id, reasons }) => `  ${id} — ${reasons.join('; ')}`),
       ],
     };
   }
@@ -155,31 +178,5 @@ export class DocsGenCommand {
     throw new DocsGenStateError(
       `docs gen: в ${where} каталогов ${dirs.length} (${dirs.join(', ')}) — docs gen пишет ровно в один`,
     );
-  }
-
-  /**
-   * Исходники Def модулей по раскладке `gen`: `<domainDir>/<m>.module.ts` от
-   * корня проекта, только существующие. Ключ — `id` узла модуля.
-   */
-  private async sources(
-    app: GraphApp,
-    config: ProjectConfig,
-  ): Promise<ReadonlyMap<string, string>> {
-    const layout = GenLayout.from(config, '.');
-    const ids = new DomainIds(app.def);
-    const found = new Map<string, string>();
-    for (const module of DefIndex.from(app.def.modules).modules) {
-      const path = join(
-        layout.domainDir(module.name),
-        `${module.name}.module.ts`,
-      );
-      const full = resolve(this.root, path);
-      if (!(await Bun.file(full).exists())) continue;
-      found.set(
-        ids.module(module),
-        relative(this.root, full).split(sep).join('/'),
-      );
-    }
-    return found;
   }
 }

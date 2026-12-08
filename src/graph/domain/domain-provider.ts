@@ -6,14 +6,16 @@ import type { AnyUseCaseDef } from '../../domain/contracts/use-case-def';
 import type { AnyDomainRule } from '../../domain/rules/domain-rule-def';
 import type { Def } from '../../kernel/def/def';
 import { type AnyOperationDef, DefIndex } from '../def-index';
-import type { GraphDocsKind } from '../docs/graph-docs.types';
+import type { GraphDocsCode, GraphDocsKind } from '../docs/graph-docs.types';
 import type {
   GraphEdgeInput,
+  GraphNode,
   GraphNodeInput,
   GraphProps,
 } from '../graph.types';
 import type { GraphContribution, GraphProvider } from '../graph-provider';
 import type { GraphKinds } from '../kind-registry.types';
+import { DomainCode } from './domain-code';
 import { DomainIds } from './domain-ids';
 import { DOMAIN_KINDS, DOMAIN_PROVIDER } from './domain-kinds';
 
@@ -42,14 +44,24 @@ export class DomainProvider implements GraphProvider {
    * Раскладка видов домена для `docs gen` (D-121): страница — у вида со
    * средним числом связей на узел от 4, иначе строка. Корень `app` — секция
    * карты по месту в дереве; события и ошибки — строки сквозных каталогов.
+   * Пути к коду — у модуля, агрегата и операций (`DomainCode`).
    */
   docs(): readonly GraphDocsKind[] {
+    const domainCode = new DomainCode(
+      new Set(
+        this.index.modules
+          .filter((m) => m.external)
+          .map((m) => this.ids.module(m)),
+      ),
+    );
+    const code = (node: GraphNode, lookup: GraphDocsCode) =>
+      domainCode.of(node, lookup);
     return [
-      { kind: 'module' },
-      { kind: 'aggregate' },
-      { kind: 'useCase' },
-      { kind: 'eventReaction', layout: 'row' },
-      { kind: 'job', layout: 'row' },
+      { kind: 'module', code },
+      { kind: 'aggregate', code },
+      { kind: 'useCase', code },
+      { kind: 'eventReaction', layout: 'row', code },
+      { kind: 'job', layout: 'row', code },
       { kind: 'domainRule', layout: 'row' },
       { kind: 'event', layout: 'row' },
       { kind: 'error', layout: 'row' },
