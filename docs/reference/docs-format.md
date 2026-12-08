@@ -3,7 +3,7 @@ covers:
   - src/cli/docs/**
   - src/cli/docs-command.ts
   - src/cli/docs-gen-command.ts
-verified: 422a0b4
+verified: f8d4576
 ---
 # Формат документации
 
@@ -107,6 +107,8 @@ verified: 422a0b4
 - `path` в `exempt` и элементы `entries`, `generated` — путь файла или каталога от корня проекта в нормальной форме (без `./` и `..`; каталог — с `/` на конце, всё внутри), без повторов; glob не поддерживается.
 
 Без секции — вход `llms.txt` и бюджеты по умолчанию. Секцию читает `ProjectConfig` (D-113): неизвестное поле — отказ с путём поля.
+
+Другие секции файла — `gen`, `layers`, `providers`, `skills`, `roles`, `instructions` и `graph`: `graph.app` — путь файла приложения для `graph`, `docs gen` и запросов, к документации не относится ([graph.md](./graph.md) §7, D-123).
 
 ## 8. Роль и скил (DOC-09)
 

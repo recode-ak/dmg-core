@@ -1,5 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { useTempDir } from '#core/testing/index';
 import pkg from '../../package.json';
@@ -7,7 +13,7 @@ import pkg from '../../package.json';
 const MAIN = join(import.meta.dir, 'main.ts');
 const EXAMPLE = join(import.meta.dir, '../testing/example/example.graph.ts');
 const VALIBOT = join(import.meta.dir, '../../node_modules/valibot');
-const USAGE_GRAPH = 'dmg-core graph <файл> [--out <путь>]';
+const USAGE_GRAPH = 'dmg-core graph [<файл>] [--out <путь>]';
 
 const temp = useTempDir('dmg-core-graph-cli-');
 
@@ -202,5 +208,50 @@ export default {
     expect(result.stderr).toContain('Вид узла «module» уже зарегистрирован');
     expectNoStack(result.stderr);
     expect(existsSync(join(temp().path, '.dmg/graph.json'))).toBe(false);
+  });
+});
+
+describe('dmg-core graph: файл из graph.app', () => {
+  const config = (json: unknown) =>
+    writeFileSync(join(temp().path, '.dmg/config.json'), JSON.stringify(json));
+
+  test('graph.app без аргумента — файл побайтно равен выводу с аргументом', () => {
+    writeProject();
+    mkdirSync(join(temp().path, '.dmg'), { recursive: true });
+    writeFileSync(
+      join(temp().path, 'app.graph.ts'),
+      `export { default } from '${EXAMPLE}';\n`,
+    );
+    config({ graph: { app: 'app.graph.ts' } });
+    const out = join(temp().path, '.dmg/graph.json');
+    expect(run(EXAMPLE).code).toBe(0);
+    const byArgument = readFileSync(out);
+    rmSync(out);
+    expect(run().code).toBe(0);
+    expect(readFileSync(out).equals(byArgument)).toBe(true);
+  });
+
+  test('graph.app на несуществующий файл: без аргумента — код 1, путь назван; с аргументом — успех', () => {
+    writeProject();
+    mkdirSync(join(temp().path, '.dmg'), { recursive: true });
+    config({ graph: { app: 'нет-такого.ts' } });
+    const missing = run();
+    expect(missing.code).toBe(1);
+    expect(missing.stderr).toContain('нет-такого.ts');
+    expectNoStack(missing.stderr);
+    expect(run(EXAMPLE).code).toBe(0);
+  });
+
+  test('битый конфиг: без аргумента — код 1 с префиксом; с аргументом конфиг не читается', () => {
+    writeProject();
+    mkdirSync(join(temp().path, '.dmg'), { recursive: true });
+    config({ graph: { app: 'x.ts', out: 'g.json' } });
+    const broken = run();
+    expect(broken.code).toBe(1);
+    expect(broken.stderr).toContain(
+      'graph: .dmg/config.json: неизвестное поле «graph.out»',
+    );
+    expectNoStack(broken.stderr);
+    expect(run(EXAMPLE).code).toBe(0);
   });
 });

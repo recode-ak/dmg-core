@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import {
   contributor,
+  MarkedToyKinds,
   ToyKinds,
   ToyProvider,
   toyContribution,
@@ -57,6 +58,16 @@ describe('GraphDocument', () => {
       expect(Object.keys(kind)).toEqual(['kind', 'label', 'description']);
     }
     expect(JSON.stringify(info)).not.toContain('price');
+  });
+
+  it('виды с пометками пишутся без пометок: документ побайтно как у неразмеченных', () => {
+    const marked = new GraphBuilder()
+      .add(new ToyProvider('toy', '1.0.0', MarkedToyKinds, toyContribution()))
+      .build();
+    const text = GraphDocument.of(marked, { app: APP }).serialize();
+    expect(text).toBe(document().serialize());
+    expect(text).not.toContain('impact');
+    expect(text).not.toContain('partOfParent');
   });
 
   it('visible есть у каждого узла, включая false', () => {

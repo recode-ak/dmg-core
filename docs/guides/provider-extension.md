@@ -17,7 +17,7 @@ covers:
   - src/cli/role-refs.ts
   - src/cli/dmg-core-cli.ts
   - src/testing/example-provider/**
-verified: e941de8
+verified: f8d4576
 ---
 
 # Расширение `gen` и `sync` пакетом-поставщиком — гайд

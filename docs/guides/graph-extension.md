@@ -19,7 +19,7 @@ covers:
   - src/testing/example/screen-code/**
   - src/testing/example/screen.arch.ts
   - src/testing/example/screen.test.ts
-verified: e941de8
+verified: f8d4576
 ---
 
 # Расширение графа и проверок — гайд
@@ -36,12 +36,12 @@ verified: e941de8
 
 ## 2. Команда
 
-Генератора каркаса нет: файлы пишутся по образцу. Проверка — `dmg-core graph <вход графа> --out <путь>` (документ собирается, код 0), `bun run arch:check` (правила поставщика в отчёте) и `dmg-core docs gen <вход графа>` (состояние из графа, в том числе твои виды; [state.md](../reference/state.md)).
+Генератора каркаса нет: файлы пишутся по образцу. Проверка — `dmg-core graph <вход графа> --out <путь>` (документ собирается, код 0), `bun run arch:check` (правила поставщика в отчёте), `dmg-core docs gen <вход графа>` (состояние из графа, в том числе твои виды; [state.md](../reference/state.md)) и `dmg-core impact <id> <вход графа>` (размеченные связи обходятся: [graph-query.md](../reference/graph-query.md)).
 
 ## 3. Шаги
 
 1. **Вид Def** — наследник `Def` (корень `dmg-core`): свой `dmg`, свои поля, `static define` (у базы его нет), `normalize()` — `{ dmg, ...texts(), visible, свои поля }`, ссылки на Def — именами. Структурный тип `Any<Вид>Def` и спека — в `*.types.ts`.
-2. **Виды** — данные `GraphKinds`, как `DOMAIN_KINDS`: свои имена видов узлов и рёбер, схема `props` (valibot) необязательна (без неё `props` — `{}`).
+2. **Виды** — данные `GraphKinds`, как `DOMAIN_KINDS`: свои имена видов узлов и рёбер, схема `props` (valibot) необязательна (без неё `props` — `{}`). Пометки для запросов `dmg-core impact | who-calls | show` (D-123, [graph-query.md](../reference/graph-query.md) §4) — у вида связи `impact`: `'calls'` (начало обращается к концу, входит в `who-calls`), `'depends'`, `'launches'`, `'launchedBy'`; у вида узла `partOfParent: true` — изменение узла затрагивает хозяина. Нет поля — запросы связь не обходят: размечай каждый свой вид, у которого есть смысл «изменишь конец — заденешь начало». Образец — `SCREEN_KINDS`: `uses` — `calls`, `listens` — `launchedBy`, `screen` — часть хозяина.
 3. **Поставщик** — `implements GraphProvider`: `name` уникален (имя пакета), `version` — версия пакета; `AppDef` и Def — в конструктор, `contribute()` без аргументов. Свой корень (приложение UI — не часть доменного приложения), узлы — под ним; `label`, `description`, `visible` — из Def. Форма вклада (`GraphNodeInput`, `GraphEdgeInput`; `parent` и `provider` не передаются) — [graph.md](../reference/graph.md) §1. Ссылки на узлы домена — только `new DomainIds(appDef)`: `operation(uc)`, `event(e)` и др.
 4. **Раскладка состояния** — `docs?()` у поставщика необязателен: `GraphDocsKind { kind, layout?, section?, owns?, code? }` для своих видов (`dmg-core docs gen`, D-121). `layout`: `'page'` (по умолчанию — свой файл) или `'row'` (строка таблицы на странице предка); `section(node, { graph, link })` — строки Markdown после шапки страницы, `link(id)` — ссылка на узел. Вид без объявления рисуется общим рендером (шапка, свойства, связи) — раздел нужен, только если общего мало. `owns` — ключи свойств, которые `section` вывел сам: «Свойства» страницы их пропускают, иначе значение окажется дважды; только у `'page'` вместе с `section`. `code(node, lookup)` — пути к коду узла для строки «Код:» и колонки «Код»: `lookup.find({ place, module, name, suffix, within?, optional? })` ищет файл `<имя>.<suffix>.ts` в каталоге места модуля (`'domain'`, `'backend'` или `{ layer }` слоя поставщика) и отдаёт путь, если файл ровно один; `undefined` — узел не ищется. Умолчания (`false`, пусто) общий рендер не пишет: если `false` у твоего вида несёт смысл, выводи его в `section` и объяви в `owns`. Образец — `ScreenProvider.docs()`: `{ kind: 'screen', layout: 'page' }`. Вид не из твоих `kinds()`, повтор или `section` у `row` — `DocsGenError`; порядок страницы и пример `section` — [state.md](../reference/state.md) §1.
 5. **Правило** — `GraphRule = { id, debt?, check(graph) }`: `check` возвращает сообщения без ID — строки или `GraphFinding { message, node }` (id узла, о котором сообщение); ID приписывает `arch:check`. `debt: true` — нарушение с узлом снимается записью долга с полем «Узел» (D-120); строка без узла не снимается. ID — `<ПРЕФИКС>-<NN>` (`^[A-Z][A-Z0-9]+-\d{2}$`), префикс — свой (ARC-13). Отбор узлов по `kind` и `graph.outgoing(id, kind)` — запрос к графу, не ветвление по виду Def (D-48). `rules?()` у поставщика необязателен.

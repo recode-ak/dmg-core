@@ -8,9 +8,16 @@ import type {
 } from './graph.types';
 import { GraphError } from './graph-error';
 import { GraphId } from './graph-id';
-import type { GraphKindInfo } from './kind-registry.types';
+import type {
+  GraphEdgeKindInfo,
+  GraphKindInfo,
+  GraphNodeKindInfo,
+} from './kind-registry.types';
 
 type Link = { kind: string; from: string; to: string };
+
+/** Вид узла или ребра с пометками: общая форма сверки. */
+type MarkedKind = GraphNodeKindInfo & GraphEdgeKindInfo;
 
 /**
  * Неизменяемый граф (D-92): дерево узлов по `id`, рёбра между ними, внешние
@@ -38,9 +45,9 @@ export class Graph {
     this.externalIds = [...new Set(external)].sort(GraphId.compare);
   }
 
-  // Запись на пару (name, version); описания вида — три поля, без схемы
-  // свойств. Версии одного поставщика между собой не сверяются: вид
-  // принадлежит имени поставщика.
+  // Запись на пару (name, version); описания вида — три поля и заданные
+  // пометки, без схемы свойств. Версии одного поставщика между собой не
+  // сверяются: вид принадлежит имени поставщика.
   private static providersOf(
     providers: readonly GraphProviderInfo[],
   ): readonly GraphProviderInfo[] {
@@ -48,8 +55,8 @@ export class Graph {
       .map(({ name, version, nodeKinds, edgeKinds }) => ({
         name,
         version,
-        nodeKinds: Graph.kindsOf(nodeKinds),
-        edgeKinds: Graph.kindsOf(edgeKinds),
+        nodeKinds: Graph.nodeKindsOf(nodeKinds),
+        edgeKinds: Graph.edgeKindsOf(edgeKinds),
       }))
       .sort(
         (a, b) =>
@@ -75,28 +82,53 @@ export class Graph {
     return merged;
   }
 
-  private static kindsOf(
-    kinds: readonly GraphKindInfo[],
-  ): readonly GraphKindInfo[] {
-    return kinds
-      .map(({ kind, label, description }) => ({ kind, label, description }))
-      .sort((a, b) => Graph.compareText(a.kind, b.kind));
+  // Пометка копируется, только если задана: у неразмеченного вида ключей три.
+  private static nodeKindsOf(
+    kinds: readonly GraphNodeKindInfo[],
+  ): readonly GraphNodeKindInfo[] {
+    return Graph.sortedKinds(
+      kinds.map(({ kind, label, description, partOfParent }) => ({
+        kind,
+        label,
+        description,
+        ...(partOfParent === undefined ? {} : { partOfParent }),
+      })),
+    );
+  }
+
+  private static edgeKindsOf(
+    kinds: readonly GraphEdgeKindInfo[],
+  ): readonly GraphEdgeKindInfo[] {
+    return Graph.sortedKinds(
+      kinds.map(({ kind, label, description, impact }) => ({
+        kind,
+        label,
+        description,
+        ...(impact === undefined ? {} : { impact }),
+      })),
+    );
+  }
+
+  private static sortedKinds<T extends GraphKindInfo>(kinds: T[]): T[] {
+    return kinds.sort((a, b) => Graph.compareText(a.kind, b.kind));
   }
 
   // Списки отсортированы по `kind`: на первом расхождении меньший вид либо
-  // отсутствует во втором списке, либо описан в нём иначе.
+  // отсутствует во втором списке, либо описан в нём иначе — текстом или пометкой.
   private static sameKinds(
     element: string,
     who: string,
-    a: readonly GraphKindInfo[],
-    b: readonly GraphKindInfo[],
+    a: readonly MarkedKind[],
+    b: readonly MarkedKind[],
   ): void {
     for (let i = 0; i < Math.max(a.length, b.length); i++) {
       const [x, y] = [a[i], b[i]];
       if (
         x?.kind === y?.kind &&
         x?.label === y?.label &&
-        x?.description === y?.description
+        x?.description === y?.description &&
+        x?.impact === y?.impact &&
+        x?.partOfParent === y?.partOfParent
       ) {
         continue;
       }

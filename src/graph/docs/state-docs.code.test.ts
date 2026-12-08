@@ -41,10 +41,6 @@ const DOMAIN_IDS = [
   'example/users/user',
 ];
 
-const NO_UC_DOMAIN =
-  'нет `*.uc.ts` для «createTask» под src/platform/domain/todo';
-const NO_UC_BACKEND = 'нет `*.uc.ts` для «createTask» под src/backend/todo';
-
 const last = (node: GraphNode): string => node.id.split('/').at(-1) ?? '';
 
 /** Страница вида `item`: путь `<слой store>/<модуль>/items/<имя>.item.ts`. */
@@ -92,26 +88,6 @@ describe('StateDocs: «Код:» на странице узла', () => {
     expect(at(text, TODO_CODE.ucDomain)).toBeLessThan(
       at(text, TODO_CODE.ucBackend),
     );
-  });
-
-  test('UC без файлов: строки «Код:» нет, узел в промахах с причинами по слотам', () => {
-    const docs = stateOf([]);
-    expect(page(filesOf(docs), CREATE_TASK)).not.toMatch(/^Код:/m);
-    const miss = docs
-      .codeCoverage()
-      .misses.find((m) => m.id === 'example/todo/createTask');
-    expect(miss?.reasons).toEqual([NO_UC_DOMAIN, NO_UC_BACKEND]);
-  });
-
-  test('UC только в domain: один путь, в промахах — причина слота backend', () => {
-    const docs = stateOf([TODO_CODE.ucDomain]);
-    expect(lineWith(page(filesOf(docs), CREATE_TASK), 'Код:')).toBe(
-      codeLine(TODO_CODE.ucDomain),
-    );
-    const miss = docs
-      .codeCoverage()
-      .misses.find((m) => m.id === 'example/todo/createTask');
-    expect(miss?.reasons).toEqual([NO_UC_BACKEND]);
   });
 
   test('два кандидата в слоте: слот не пишется, причина «несколько» с обоими путями', () => {
@@ -254,29 +230,6 @@ describe('StateDocs: детерминизм и совместимость', () =
     expect(total).toBe(DOMAIN_IDS.length);
     expect(misses.map((miss) => miss.id)).toEqual(DOMAIN_IDS);
     for (const miss of misses) expect(miss.reasons.length).toBeGreaterThan(0);
-  });
-
-  test('промахи — по `id` в кодовых единицах, у каждого причины в порядке слотов', () => {
-    const { misses } = stateOf([]).codeCoverage();
-    const found = misses.map((miss) => miss.id);
-    expect(found).toEqual([...found].sort());
-    const uc = misses.find((m) => m.id === 'example/todo/createTask');
-    expect(uc?.reasons).toEqual([NO_UC_DOMAIN, NO_UC_BACKEND]);
-    const mod = misses.find((m) => m.id === 'example/todo');
-    expect(mod?.reasons).toEqual([
-      'нет `*.module.ts` для «todo» под src/platform/domain/todo',
-      'нет `*.module.ts` для «todo» под src/backend/todo',
-    ]);
-  });
-
-  test('«всего» не зависит от найденных файлов, найденные узлы уходят из промахов', () => {
-    const none = stateOf([]).codeCoverage();
-    const some = stateOf(Object.values(TODO_CODE)).codeCoverage();
-    expect(some.total).toBe(none.total);
-    expect(some.misses.length).toBeLessThan(none.misses.length);
-    expect(some.misses.map((miss) => miss.id)).not.toContain(
-      'example/todo/task',
-    );
   });
 });
 

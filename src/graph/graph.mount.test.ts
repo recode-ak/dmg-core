@@ -5,6 +5,7 @@ import {
   graphErrorCode,
   hostGraph,
   hostProvider,
+  MarkedToyKinds,
   rivalKinds,
   rivalProvider,
   ToyKinds,
@@ -274,6 +275,60 @@ describe('Graph.mount: сверка видов поставщиков', () => {
     expect(graphErrorCode(() => hostGraph().mount(child, UNDER))).toBe(
       'kind-conflict',
     );
+  });
+
+  it('одинаковые (name, version) и тексты, но пометка только у вида узла — kind-conflict', () => {
+    const child = new GraphBuilder()
+      .add(
+        new ToyProvider(
+          'toy',
+          '1.0.0',
+          { nodes: MarkedToyKinds.nodes, edges: ToyKinds.edges },
+          { nodes: [], edges: [] },
+        ),
+      )
+      .build();
+    expect(graphErrorCode(() => hostGraph().mount(child, UNDER))).toBe(
+      'kind-conflict',
+    );
+  });
+
+  it('одинаковые (name, version) и тексты, но пометка только у вида ребра — kind-conflict', () => {
+    const child = new GraphBuilder()
+      .add(
+        new ToyProvider(
+          'toy',
+          '1.0.0',
+          { nodes: ToyKinds.nodes, edges: MarkedToyKinds.edges },
+          { nodes: [], edges: [] },
+        ),
+      )
+      .build();
+    expect(graphErrorCode(() => hostGraph().mount(child, UNDER))).toBe(
+      'kind-conflict',
+    );
+  });
+
+  it('одинаковые пометки у одинаковых (name, version) — одна запись с пометками', () => {
+    const host = new GraphBuilder()
+      .add(
+        new ToyProvider('toy', '1.0.0', MarkedToyKinds, {
+          nodes: [toyNode('shop', 'chain'), toyNode('dept', 'chain/branches')],
+          edges: [],
+        }),
+      )
+      .build();
+    const child = new GraphBuilder()
+      .add(
+        new ToyProvider('toy', '1.0.0', MarkedToyKinds, {
+          nodes: [],
+          edges: [],
+        }),
+      )
+      .build();
+    const [info, ...rest] = host.mount(child, UNDER).providers;
+    expect(rest).toEqual([]);
+    expect(info?.edgeKinds.map((k) => k.impact)).toEqual(['launches', 'calls']);
   });
 
   it('один name, разные version — две записи, не конфликт, даже при других видах', () => {

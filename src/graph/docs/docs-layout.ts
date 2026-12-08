@@ -1,22 +1,17 @@
 import type { Graph } from '../graph';
 import type { GraphNode } from '../graph.types';
 import { GraphId } from '../graph-id';
-import type { GraphProvider } from '../graph-provider';
 import { DocsCatalog } from './docs-catalog';
+import type { DocsDeclarations } from './docs-declarations';
 import { DocsGenError } from './docs-gen-error';
-import type {
-  GraphDocsCode,
-  GraphDocsContext,
-  GraphDocsKind,
-  GraphDocsLayout,
-} from './graph-docs.types';
+import type { GraphDocsContext, GraphDocsLayout } from './graph-docs.types';
 
 /** Где живёт узел: файл и фрагмент строки; у страницы фрагмента нет. */
 type DocsHome = { readonly path: string; readonly fragment?: string };
 
 /**
- * Раскладка дерева состояния (D-121): объявления `docs()` поставщиков,
- * проверенные по их `kinds()`, и пути, зеркалящие `id`. Корень — секция
+ * Раскладка дерева состояния (D-121): объявления `docs()` поставщиков
+ * (`DocsDeclarations`) и пути, зеркалящие `id`. Корень — секция
  * `index.md`; узел глубины 2 страничного вида — `<id>/index.md`, глубже —
  * `<id>.md`; строчный — строка на странице ближайшего предка со страницей;
  * вид каталога — строка файла каталога своей единицы. Фрагмент строки — `id`
@@ -28,7 +23,6 @@ export class DocsLayout {
   /** Страница L0: карта корней. */
   static readonly INDEX = 'index.md';
 
-  private readonly declared: ReadonlyMap<string, GraphDocsKind>;
   private readonly rank: ReadonlyMap<string, number>;
   private readonly byKind: ReadonlyMap<string, DocsCatalog>;
   private readonly paths: ReadonlyMap<string, string>;
@@ -37,114 +31,16 @@ export class DocsLayout {
 
   constructor(
     private readonly graph: Graph,
-    providers: readonly GraphProvider[],
+    private readonly declared: DocsDeclarations,
     catalogs: readonly DocsCatalog[],
   ) {
-    const declarations = DocsLayout.declarations(providers);
-    this.declared = new Map(declarations.map((d) => [d.kind, d]));
-    this.rank = new Map(declarations.map((d, i) => [d.kind, i]));
+    this.rank = new Map(declared.list().map((d, i) => [d.kind, i]));
     this.byKind = new Map(catalogs.map((c) => [c.kind, c]));
     this.paths = this.pagePaths();
     // До `hosts`: `units()` читает лишь `byKind`, а сверка идёт по `paths`.
     this.catalogPaths = this.catalogPathsOf();
     this.checkDirs([DocsLayout.INDEX, ...this.catalogPaths]);
     this.hosts = this.hostsOf();
-  }
-
-  // Поставщики — по имени: порядок `providers` приложения на вывод не влияет.
-  // Форма объявления сверяется: поставщик другой версии пакета мог прислать
-  // иной контракт (утиная проверка вместо `instanceof`).
-  private static declarations(
-    providers: readonly GraphProvider[],
-  ): GraphDocsKind[] {
-    const sorted = [...providers].sort((a, b) =>
-      DocsLayout.compareText(a.name, b.name),
-    );
-    return sorted.flatMap((provider) => {
-      if (typeof provider.docs !== 'function') return [];
-      const own = new Set(provider.kinds().nodes.map((spec) => spec.kind));
-      const seen = new Set<string>();
-      const where = `docs() поставщика «${provider.name}»`;
-      const items: unknown = provider.docs();
-      if (!Array.isArray(items)) {
-        throw new DocsGenError(`${where}: вернул не массив объявлений`);
-      }
-      return items.map((item: unknown) => {
-        DocsLayout.checkShape(item, where);
-        if (!own.has(item.kind)) {
-          throw new DocsGenError(
-            `${where}: вид «${item.kind}» не объявлен в его kinds().nodes`,
-          );
-        }
-        if (seen.has(item.kind)) {
-          throw new DocsGenError(
-            `${where}: вид «${item.kind}» объявлен дважды`,
-          );
-        }
-        seen.add(item.kind);
-        return item;
-      });
-    });
-  }
-
-  private static checkShape(
-    item: unknown,
-    where: string,
-  ): asserts item is GraphDocsKind {
-    if (typeof item !== 'object' || item === null) {
-      throw new DocsGenError(`${where}: объявление — не объект`);
-    }
-    const { kind, layout, section, code, owns } = item as Record<
-      string,
-      unknown
-    >;
-    if (typeof kind !== 'string') {
-      throw new DocsGenError(`${where}: у объявления нет строки kind`);
-    }
-    if (layout !== undefined && layout !== 'page' && layout !== 'row') {
-      throw new DocsGenError(
-        `${where}: у вида «${kind}» layout «${String(layout)}» — нужен 'page' или 'row'`,
-      );
-    }
-    if (section !== undefined && typeof section !== 'function') {
-      throw new DocsGenError(`${where}: у вида «${kind}» section — не функция`);
-    }
-    if (code !== undefined && typeof code !== 'function') {
-      throw new DocsGenError(`${where}: у вида «${kind}» code — не функция`);
-    }
-    if (section !== undefined && layout === 'row') {
-      throw new DocsGenError(
-        `${where}: у вида «${kind}» section при layout 'row' — раздел есть только у страницы`,
-      );
-    }
-    DocsLayout.checkOwns(kind, owns, layout, section, where);
-  }
-
-  // `owns` без раздела или у строки молча убрал бы свойство из вывода:
-  // вывести его некому.
-  private static checkOwns(
-    kind: string,
-    owns: unknown,
-    layout: unknown,
-    section: unknown,
-    where: string,
-  ): void {
-    if (owns === undefined) return;
-    if (!Array.isArray(owns) || !owns.every((k) => typeof k === 'string')) {
-      throw new DocsGenError(
-        `${where}: у вида «${kind}» owns — не массив строк`,
-      );
-    }
-    if (layout === 'row') {
-      throw new DocsGenError(
-        `${where}: у вида «${kind}» owns при layout 'row' — свойства пропускает только страница`,
-      );
-    }
-    if (section === undefined) {
-      throw new DocsGenError(
-        `${where}: у вида «${kind}» owns без section — пропущенные свойства некому вывести`,
-      );
-    }
   }
 
   // По кодовым единицам, не `localeCompare`: порядок не зависит от локали.
@@ -212,15 +108,6 @@ export class DocsLayout {
   section(node: GraphNode, context: GraphDocsContext): readonly string[] {
     if (!this.isPage(node)) return [];
     return this.declared.get(node.kind)?.section?.(node, context) ?? [];
-  }
-
-  /**
-   * Пути к коду узла от объявления его вида, у страниц и строк; вид без
-   * `code` или узел, который поставщик не ищет, — `undefined`. Вызов —
-   * методом объявления, как `section`.
-   */
-  code(node: GraphNode, lookup: GraphDocsCode): readonly string[] | undefined {
-    return this.declared.get(node.kind)?.code?.(node, lookup);
   }
 
   /**

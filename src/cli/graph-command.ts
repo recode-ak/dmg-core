@@ -1,22 +1,23 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { ProjectConfig } from '../gen/project-config';
+import { ProjectConfig, ProjectConfigError } from '../gen/project-config';
 import { AppGraph } from '../graph/domain/app-graph';
 import { GraphError } from '../graph/graph-error';
+import { AppFile, AppFileError } from './app-file';
 import { AppLoadError, AppLoader } from './app-loader';
 import type { CliResult } from './dmg-core-cli';
 
-/** Разобранные аргументы `graph`. */
-type GraphArgs = { readonly file: string; readonly out: string };
+/** Разобранные аргументы `graph`; `file` нет — берётся `graph.app`. */
+type GraphArgs = { readonly file?: string; readonly out: string };
 
 /** Ошибка ввода `graph`: сообщение — пользователю, код 2. */
 class GraphArgsError extends Error {}
 
 /**
- * Команда `dmg-core graph <файл> [--out <путь>]` (D-96): документ графа
+ * Команда `dmg-core graph [<файл>] [--out <путь>]` (D-96, D-123): документ графа
  * приложения формата 1 — в `.dmg/graph.json` корня проекта или в `--out`. Файл —
- * `export default` вида `GraphApp`; версия приложения — из `package.json`
- * корня. Ошибка ввода — `usage: true` (код 2 и `USAGE` у вызывающего).
+ * `export default` вида `GraphApp`, без аргумента — `graph.app` конфига;
+ * версия — из `package.json` корня. Ошибка ввода — `usage: true` (код 2).
  * @see src/cli/main-graph.test.ts
  */
 export class GraphCommand {
@@ -31,7 +32,14 @@ export class GraphCommand {
   ): Promise<CliResult & { readonly usage?: true }> {
     try {
       const args = this.parse(argv);
-      const app = await this.loader.load(args.file);
+      // С аргументом конфиг не читается: прежнее поведение и при битом конфиге.
+      const config =
+        args.file === undefined
+          ? await ProjectConfig.read(this.root)
+          : undefined;
+      const app = await this.loader.load(
+        new AppFile('graph').pick(args.file, config),
+      );
       const document = new AppGraph(app).document(await this.loader.version());
       const out = resolve(this.root, args.out);
       await mkdir(dirname(out), { recursive: true });
@@ -40,13 +48,13 @@ export class GraphCommand {
       const counts = `узлов — ${nodes.length}, рёбер — ${edges.length}, внешних ссылок — ${externals.length}`;
       return { ok: true, messages: [`Записан: ${args.out} (${counts})`] };
     } catch (error) {
-      if (error instanceof GraphArgsError) {
+      if (error instanceof GraphArgsError || error instanceof AppFileError) {
         return { ok: false, usage: true, messages: [error.message] };
       }
       if (error instanceof AppLoadError) {
         return { ok: false, messages: [error.message] };
       }
-      if (error instanceof GraphError) {
+      if (error instanceof GraphError || error instanceof ProjectConfigError) {
         return { ok: false, messages: [`graph: ${error.message}`] };
       }
       throw error;
@@ -72,9 +80,6 @@ export class GraphCommand {
         file = arg;
       }
     }
-    if (file === undefined) {
-      throw new GraphArgsError('graph: не указан файл приложения');
-    }
-    return { file, out };
+    return file === undefined ? { out } : { file, out };
   }
 }

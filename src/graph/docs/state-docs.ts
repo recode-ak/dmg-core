@@ -4,15 +4,16 @@ import type { Graph } from '../graph';
 import type { GraphNode } from '../graph.types';
 import { GraphId } from '../graph-id';
 import { CodePaths } from './code-paths';
-import type { CodeCoverage, CodeMiss } from './code-paths.types';
+import type { CodeCoverage } from './code-paths.types';
 import { DocsCatalog } from './docs-catalog';
+import { DocsDeclarations } from './docs-declarations';
 import { DocsLayout } from './docs-layout';
 import { DocsLinks } from './docs-links';
 import type { DocsFile } from './graph-docs.types';
 import { MarkdownText } from './markdown-text';
+import { NodeCodeResolver } from './node-code-resolver';
 import { NodeText } from './node-text';
 import { PropsText } from './props-text';
-import type { NodeCode } from './state-docs.types';
 
 /**
  * Дерево состояния приложения из графа (D-121): `index.md` — карта корней,
@@ -34,20 +35,15 @@ export class StateDocs {
   private readonly graph: Graph;
   private readonly layout: DocsLayout;
   private readonly text: NodeText;
-  private readonly codes = new Map<string, NodeCode>();
+  private readonly codes: NodeCodeResolver;
 
   /** Без `codePaths` файлы кода не читались: «Кода» нет, искомые узлы — промахи. */
-  constructor(
-    app: GraphApp,
-    private readonly codePaths: CodePaths = CodePaths.empty(),
-  ) {
+  constructor(app: GraphApp, codePaths: CodePaths = CodePaths.empty()) {
     const appGraph = new AppGraph(app);
     this.graph = appGraph.build();
-    this.layout = new DocsLayout(
-      this.graph,
-      appGraph.providers(),
-      DocsCatalog.DOMAIN,
-    );
+    const declarations = DocsDeclarations.of(appGraph.providers());
+    this.layout = new DocsLayout(this.graph, declarations, DocsCatalog.DOMAIN);
+    this.codes = new NodeCodeResolver(declarations, codePaths);
     this.text = new NodeText(this.graph);
   }
 
@@ -73,23 +69,9 @@ export class StateDocs {
     );
   }
 
-  /**
-   * Покрытие путями к коду: узлы, которые ищет `code` их вида; промах —
-   * узел, у которого хоть один обязательный слот не дал ровно один файл.
-   * Промахи — по `id`.
-   */
+  /** Покрытие путями к коду узлов графа — `NodeCodeResolver.coverage`. */
   codeCoverage(): CodeCoverage {
-    const searched = this.graph
-      .nodes()
-      .filter((node) => this.codeOf(node).searched);
-    const misses: CodeMiss[] = searched.flatMap((node) => {
-      const { reasons } = this.codeOf(node);
-      return reasons.length === 0 ? [] : [{ id: node.id, reasons }];
-    });
-    return {
-      total: searched.length,
-      misses: misses.sort((a, b) => (a.id === b.id ? 0 : a.id < b.id ? -1 : 1)),
-    };
+    return this.codes.coverage(this.graph.nodes());
   }
 
   /** Файл собран `docs gen`: первая строка — маркер. */
@@ -151,31 +133,13 @@ export class StateDocs {
    */
   private body(node: GraphNode, links: DocsLinks, md: MarkdownText): string[] {
     return MarkdownText.blocks([
-      this.text.meta(node, this.codeOf(node).paths),
+      this.text.meta(node, this.codes.resolve(node).paths),
       [...this.layout.section(node, links.context())],
       links.edgeLines(node, md),
       this.composition(node, links, md),
       ...this.hosted(node, links, md),
       new PropsText(node.props, this.layout.owned(node)).lines(md),
     ]);
-  }
-
-  // Один вызов `code` на узел: поставщик вправе быть дорогим, а промахи
-  // `lookup` копятся по вызовам.
-  private codeOf(node: GraphNode): NodeCode {
-    const known = this.codes.get(node.id);
-    if (known !== undefined) return known;
-    const lookup = this.codePaths.lookup();
-    const found = this.layout.code(node, lookup);
-    const code: NodeCode = {
-      searched: found !== undefined,
-      paths: [
-        ...new Set((found ?? []).filter((path) => typeof path === 'string')),
-      ],
-      reasons: lookup.misses(),
-    };
-    this.codes.set(node.id, code);
-    return code;
   }
 
   /**
@@ -232,7 +196,7 @@ export class StateDocs {
             ? [
                 '',
                 ...this.text.rows(rows, links, {
-                  codes: (row) => this.codeOf(row).paths,
+                  codes: (row) => this.codes.resolve(row).paths,
                 }),
               ]
             : []),

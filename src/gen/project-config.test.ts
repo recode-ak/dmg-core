@@ -101,6 +101,7 @@ describe('parse: общая форма', () => {
     expect(config.roles).toBe(undefined);
     expect(config.instructions).toBe(undefined);
     expect(config.docs).toBe(undefined);
+    expect(config.graph).toBe(undefined);
   });
 
   test('не объект — отказ с полем', () => {
@@ -695,5 +696,72 @@ describe('parse: docs', () => {
     const message = docsRefusal({ entries: ['llms.txt', 'a.md', 'llms.txt'] });
     expect(message).toStartWith(`${PREFIX}docs.entries[2]`);
     expect(message).toContain('llms.txt');
+  });
+});
+
+describe('parse: graph', () => {
+  const graphRefusal = (json: unknown) => refusal({ graph: json });
+
+  test('форма {app} — как есть', () => {
+    const graph = { app: 'scripts/x.graph.ts' };
+    expect(ProjectConfig.parse({ graph }).graph).toEqual(graph);
+  });
+
+  test('секция читается из файла вместе с прочими', async () => {
+    put(
+      '.dmg/config.json',
+      JSON.stringify({
+        providers: ['acme-ui'],
+        graph: { app: 'scripts/x.graph.ts' },
+      }),
+    );
+    const config = await ProjectConfig.read(root);
+    expect(config?.graph).toEqual({ app: 'scripts/x.graph.ts' });
+    expect(config?.providers).toEqual(['acme-ui']);
+  });
+
+  test('отказы по таблице — тексты отказов', () => {
+    const rows: [string, unknown, string][] = [
+      ['не объект', 1, 'graph — объект'],
+      ['массив', ['a.ts'], 'graph — объект'],
+      ['null', null, 'graph — объект'],
+      ['пустая секция', {}, 'graph.app — непустой путь файла приложения'],
+      ['app пуст', { app: '' }, 'graph.app — непустой путь файла приложения'],
+      ['app — число', { app: 1 }, 'graph.app — непустой путь файла приложения'],
+      [
+        'каталог на конце',
+        { app: 'dir/' },
+        'graph.app — файл, не каталог (убери «/» в конце)',
+      ],
+      [
+        'абсолютный путь',
+        { app: '/abs/x.ts' },
+        'graph.app — путь внутри проекта, от его корня',
+      ],
+      [
+        'выход за корень',
+        { app: '../x.ts' },
+        'graph.app — путь внутри проекта, от его корня',
+      ],
+      [
+        'путь с ./',
+        { app: './x.ts' },
+        'graph.app — путь в нормальной форме: x.ts',
+      ],
+      [
+        'двойной слеш',
+        { app: 'a//b.ts' },
+        'graph.app — путь в нормальной форме: a/b.ts',
+      ],
+      [
+        'неизвестное поле',
+        { app: 'x.ts', out: 'g.json' },
+        'неизвестное поле «graph.out»',
+      ],
+    ];
+    const actual = rows.map(([name, json]) => [name, graphRefusal(json)]);
+    expect(actual).toEqual(
+      rows.map(([name, , text]) => [name, `${PREFIX}${text}`]),
+    );
   });
 });

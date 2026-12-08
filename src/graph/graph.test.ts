@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 import {
   contributor,
+  MarkedToyKinds,
   ToyKinds,
   ToyProvider,
+  toyContribution,
   toyEdge,
   toyGraph,
   toyInfo,
@@ -140,6 +142,59 @@ describe('Graph: чтение', () => {
     expect(graph.providers).toEqual([
       { name: 'empty', version: '1.0.0', nodeKinds: [], edgeKinds: [] },
     ]);
+  });
+});
+
+describe('Graph: пометки видов', () => {
+  const marked = () =>
+    new GraphBuilder()
+      .add(new ToyProvider('toy', '1.0.0', MarkedToyKinds, toyContribution()))
+      .build();
+
+  it('providers: пометка идёт после kind, label, description', () => {
+    const [info] = marked().providers;
+    const dept = info?.nodeKinds.find((k) => k.kind === 'dept');
+    const ships = info?.edgeKinds.find((k) => k.kind === 'ships');
+    expect(Object.keys(dept ?? {})).toEqual([
+      'kind',
+      'label',
+      'description',
+      'partOfParent',
+    ]);
+    expect(dept).toMatchObject({ partOfParent: true });
+    expect(Object.keys(ships ?? {})).toEqual([
+      'kind',
+      'label',
+      'description',
+      'impact',
+    ]);
+    expect(ships).toMatchObject({ impact: 'launches' });
+  });
+
+  it('providers: partOfParent: false — заданная пометка, остаётся в записи', () => {
+    const provider = new ToyProvider(
+      'toy',
+      '1.0.0',
+      {
+        nodes: [
+          {
+            kind: 'shop',
+            label: 'Магазин',
+            description: 'Корень набора.',
+            partOfParent: false,
+          },
+        ],
+        edges: [],
+      },
+      { nodes: [], edges: [] },
+    );
+    const [info] = new GraphBuilder().add(provider).build().providers;
+    expect(info?.nodeKinds[0]).toEqual({
+      kind: 'shop',
+      label: 'Магазин',
+      description: 'Корень набора.',
+      partOfParent: false,
+    });
   });
 });
 
