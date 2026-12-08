@@ -3,7 +3,7 @@ covers:
   - src/cli/docs/**
   - src/cli/docs-command.ts
   - src/cli/docs-gen-command.ts
-verified: e6d2521
+verified: 422a0b4
 ---
 # Формат документации
 
