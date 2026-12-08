@@ -353,3 +353,16 @@ describe('SensitiveMask.isSensitive — путь через точку', () => {
     expect(mask.isSensitive(withEntityDefaults(State), 'title')).toBe(true);
   });
 });
+
+describe('F.service (D-125): маска метку не видит', () => {
+  const Counter = () => v.object({ n: F.service(F.int('Счётчик')) });
+
+  test('apply не трогает служебное поле', () => {
+    expect(mask.apply(Counter(), { n: 5 })).toEqual({ n: 5 });
+  });
+
+  test('схема только со служебным полем не содержит чувствительного', () => {
+    expect(mask.containsSensitive(Counter())).toBe(false);
+    expect(mask.isSensitive(Counter(), 'n')).toBe(false);
+  });
+});

@@ -344,3 +344,31 @@ describe('FieldDiff.between — массив поэлементно (D-86)', () 
     expect(result).toEqual([{ path: 'parts', redacted: true }]);
   });
 });
+
+describe('FieldDiff.between — служебное поле (D-125)', () => {
+  const Counted = () =>
+    v.object({
+      ...BaseEntityFields,
+      sent: F.service(F.int('Отправлено')),
+      pin: F.sensitive(F.string('Пин')),
+    });
+  const head = {
+    uuid: '7b0c1f5e-4a5b-4c8e-9a51-2f6d3e8b9c10',
+    createdAt: T0,
+    updatedAt: T0,
+    version: 1,
+  };
+
+  test('служебное — { path, from, to }, не redacted; помеченное рядом скрыто', () => {
+    const result = [
+      ...new FieldDiff(Counted()).between(
+        { ...head, sent: 1, pin: '1111' },
+        { ...head, sent: 2, pin: '2222' },
+      ),
+    ].sort((a, b) => a.path.localeCompare(b.path));
+    expect(result).toEqual([
+      { path: 'pin', redacted: true },
+      { path: 'sent', from: 1, to: 2 },
+    ]);
+  });
+});

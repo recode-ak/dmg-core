@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import * as v from 'valibot';
+import { F } from '../../kernel/fields/fields';
+import { toJsonSchema } from '../../kernel/schema/json-schema';
 import { SchemaText } from './schema-text';
 
 const HEAD = ['| Поле | Тип | Обязательное | Описание |', '|---|---|---|---|'];
@@ -194,5 +197,122 @@ describe('SchemaText.summary: «поле: тип» для строки табл�
       SchemaText.summary({ type: 'array', items: { type: 'string' } }),
     ).toBeUndefined();
     expect(SchemaText.summary('text')).toBeUndefined();
+  });
+});
+
+describe('SchemaText: метки полей (D-125)', () => {
+  const MARKED_HEAD = [
+    '| Поле | Тип | Обязательное | Описание | Метка |',
+    '|---|---|---|---|---|',
+  ];
+  const SERVICE_NOTE =
+    'Служебные поля (нужны приложению, предмет не описывают):';
+
+  /** Таблица строится из настоящего `toJsonSchema`: закрепляет цепочку `F.*` → показ. */
+  const linesOf = (schema: v.GenericSchema) => lines(toJsonSchema(schema));
+
+  test('колонка «Метка» последняя; подраздел служебных — отдельной таблицей', () => {
+    const schema = v.object({
+      title: F.sensitive(F.string('Название')),
+      token: F.secret(F.string('Токен')),
+      sessions: v.optional(
+        v.array(v.object({ sent: F.service(F.int('Отправлено')) })),
+      ),
+      sent: F.service(F.int('Отправлено напоминаний')),
+    });
+    expect(linesOf(schema)).toEqual([
+      ...MARKED_HEAD,
+      '| `title` | string | да | Название | чувствительное |',
+      '| `token` | string | да | Токен | секрет |',
+      '| `sessions` | object[] (поля — в Def) | нет |  | внутри: служебное |',
+      '',
+      SERVICE_NOTE,
+      '',
+      ...MARKED_HEAD,
+      '| `sent` | integer | да | Отправлено напоминаний |  |',
+    ]);
+  });
+
+  test('без меток — прежний заголовок из четырёх колонок и нет подраздела', () => {
+    const result = linesOf(
+      v.object({ id: F.uuid('записи'), n: F.int('Счётчик') }),
+    );
+    expect(result?.slice(0, 2)).toEqual(HEAD);
+    expect(result?.join('\n')).not.toContain('Метка');
+    expect(result?.join('\n')).not.toContain('Служебные');
+  });
+
+  test('все поля служебные — основной таблицы нет, только подраздел', () => {
+    expect(linesOf(v.object({ n: F.service(F.int('Счётчик')) }))).toEqual([
+      SERVICE_NOTE,
+      '',
+      ...MARKED_HEAD,
+      '| `n` | integer | да | Счётчик |  |',
+    ]);
+  });
+
+  test('служебное и чувствительное сразу — в подразделе, с меткой «чувствительное»', () => {
+    const schema = v.object({
+      id: F.string('Ключ'),
+      hash: F.service(F.sensitive(F.string('Хэш'))),
+    });
+    expect(linesOf(schema)).toEqual([
+      ...MARKED_HEAD,
+      '| `id` | string | да | Ключ |  |',
+      '',
+      SERVICE_NOTE,
+      '',
+      ...MARKED_HEAD,
+      '| `hash` | string | да | Хэш | чувствительное |',
+    ]);
+  });
+
+  test('nullable/nullish: метка поля под обёрткой — метка самого поля', () => {
+    const schema = v.object({
+      key: v.nullish(F.sensitive(F.string('Ключ'))),
+      sent: v.nullable(F.service(F.int('Отправлено'))),
+    });
+    expect(linesOf(schema)).toEqual([
+      ...MARKED_HEAD,
+      '| `key` | string \\| null | нет |  | чувствительное |',
+      '',
+      SERVICE_NOTE,
+      '',
+      ...MARKED_HEAD,
+      '| `sent` | integer \\| null | да |  |  |',
+    ]);
+  });
+
+  test('объединение объектов: у каждого варианта своя раскладка', () => {
+    const schema = v.union([
+      v.object({ a: F.service(F.int('Счётчик')), b: F.string('Имя') }),
+      v.object({ c: F.string('Код') }),
+    ]);
+    expect(linesOf(schema)).toEqual([
+      'Вариант 1:',
+      '',
+      ...MARKED_HEAD,
+      '| `b` | string | да | Имя |  |',
+      '',
+      SERVICE_NOTE,
+      '',
+      ...MARKED_HEAD,
+      '| `a` | integer | да | Счётчик |  |',
+      '',
+      'Вариант 2:',
+      '',
+      ...HEAD,
+      '| `c` | string | да | Код |',
+    ]);
+  });
+
+  test('строка таблицы узлов (summary) метки не показывает', () => {
+    const json = toJsonSchema(
+      v.object({
+        t: F.sensitive(F.string('Название')),
+        n: F.service(F.int('Счётчик')),
+      }),
+    );
+    expect(SchemaText.summary(json)).toEqual(['t: string', 'n: integer']);
   });
 });

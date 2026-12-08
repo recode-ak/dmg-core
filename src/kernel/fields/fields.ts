@@ -98,6 +98,15 @@ function secret<S extends v.GenericSchema>(schema: S) {
 }
 
 /**
+ * Служебное поле (D-125): нужно приложению, предмет не описывает. Разбор и
+ * тип выхода — как у `schema`; метка ничего не маскирует, пример допустим.
+ * Метка — в схеме, поэтому переживает `v.pick` и перенос поля.
+ */
+function service<S extends v.GenericSchema>(schema: S) {
+  return v.pipe(schema, v.metadata({ service: true }));
+}
+
+/**
  * Смысл поля для человека (D-119) на любой схеме: разбор и типы — как у
  * `schema`. Внешний слой уточняет смысл по ключам; ставится до `transform`,
  * иначе JSON Schema его не видит.
@@ -140,6 +149,7 @@ export const F = {
   expectedVersion,
   sensitive,
   secret,
+  service,
   meaning,
 };
 

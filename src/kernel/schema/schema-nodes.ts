@@ -6,8 +6,11 @@ import type * as v from 'valibot';
  * обходу метки и маске лога.
  */
 
-/** Ключ метки: `sensitive` — персональные данные (D-86), `secret` — секрет (D-116). */
-export type MarkKey = 'sensitive' | 'secret';
+/**
+ * Ключ метки: `sensitive` — персональные данные (D-86), `secret` — секрет
+ * (D-116), `service` — служебное поле, ничего не скрывает (D-125).
+ */
+export type MarkKey = 'sensitive' | 'secret' | 'service';
 
 /** Схема valibot в обходе: вид и дочерние схемы читаются по `type`. */
 export type Node = v.GenericSchema & Readonly<Record<string, unknown>>;

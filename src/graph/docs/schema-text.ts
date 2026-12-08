@@ -1,5 +1,6 @@
+import { MarkText } from './mark-text';
 import { MarkdownText } from './markdown-text';
-import type { JsonObject } from './schema-text.types';
+import type { FieldRow, JsonObject } from './schema-text.types';
 
 /**
  * Схема JSON в разделе «Свойства» (D-121): корень выбирается по форме —
@@ -100,31 +101,68 @@ export abstract class SchemaText {
   }
 }
 
-/** Объект с `properties`: таблица полей верхнего уровня. */
+/**
+ * Объект с `properties`: таблица полей верхнего уровня, с метками полей (D-125).
+ * Колонка «Метка» — последняя и только при метке хоть у одного поля; служебные
+ * поля — второй таблицей под подписью, с той же раскладкой колонок.
+ */
 class ObjectSchema extends SchemaText {
+  private static readonly SERVICE_NOTE =
+    'Служебные поля (нужны приложению, предмет не описывают):';
+
   constructor(private readonly schema: JsonObject) {
     super();
   }
 
   lines(): string[] {
+    const fields = Object.entries(SchemaText.properties(this.schema));
+    if (fields.length === 0) return ['_Полей нет._'];
+    const main: FieldRow[] = [];
+    const service: FieldRow[] = [];
+    for (const [name, field] of fields) {
+      const marks = new MarkText(field);
+      (marks.isService() ? service : main).push({
+        cells: this.cells(name, field),
+        mark: marks.cell(),
+      });
+    }
+    const marked = service.length > 0 || main.some((row) => row.mark !== '');
+    const table = (rows: FieldRow[]) =>
+      rows.length === 0 ? [] : ObjectSchema.table(rows, marked);
+    const extra = table(service);
+    return MarkdownText.blocks([
+      table(main),
+      extra.length === 0 ? [] : [ObjectSchema.SERVICE_NOTE, '', ...extra],
+    ]);
+  }
+
+  /** Поле, тип, обязательность, описание. */
+  private cells(name: string, field: JsonObject): string[] {
     const required = Array.isArray(this.schema.required)
       ? this.schema.required
       : [];
-    const rows = Object.entries(SchemaText.properties(this.schema)).map(
-      ([name, field]) => [
-        `\`${name}\``,
-        ObjectSchema.hasFields(field)
-          ? `${SchemaText.typeOf(field)} (поля — в Def)`
-          : SchemaText.typeOf(field),
-        required.includes(name) ? 'да' : 'нет',
-        SchemaText.descriptionOf(field),
-      ],
-    );
-    if (rows.length === 0) return ['_Полей нет._'];
     return [
-      '| Поле | Тип | Обязательное | Описание |',
-      '|---|---|---|---|',
-      ...rows.map(MarkdownText.row),
+      `\`${name}\``,
+      ObjectSchema.hasFields(field)
+        ? `${SchemaText.typeOf(field)} (поля — в Def)`
+        : SchemaText.typeOf(field),
+      required.includes(name) ? 'да' : 'нет',
+      SchemaText.descriptionOf(field),
+    ];
+  }
+
+  private static table(rows: FieldRow[], marked: boolean): string[] {
+    if (!marked) {
+      return [
+        '| Поле | Тип | Обязательное | Описание |',
+        '|---|---|---|---|',
+        ...rows.map((row) => MarkdownText.row(row.cells)),
+      ];
+    }
+    return [
+      '| Поле | Тип | Обязательное | Описание | Метка |',
+      '|---|---|---|---|---|',
+      ...rows.map((row) => MarkdownText.row([...row.cells, row.mark])),
     ];
   }
 
