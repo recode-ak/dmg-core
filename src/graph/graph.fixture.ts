@@ -48,6 +48,44 @@ export const ToyKinds: GraphKinds = {
   ],
 };
 
+/**
+ * `ToyKinds` с пометками: `dept` — часть хозяина, `uses` — обращение, `ships` —
+ * запуск. Ключи `impact` и `partOfParent` стоят первыми намеренно: порядок
+ * ключей записи `Graph.providers` задаёт сам граф.
+ */
+export const MarkedToyKinds: GraphKinds = {
+  nodes: [
+    { kind: 'shop', label: 'Магазин', description: 'Корень набора.' },
+    {
+      partOfParent: true,
+      kind: 'dept',
+      label: 'Отдел',
+      description: 'Группа товаров.',
+    },
+    {
+      kind: 'item',
+      label: 'Товар',
+      description: 'Позиция с ценой.',
+      props: v.strictObject({ price: v.number() }),
+    },
+  ],
+  edges: [
+    {
+      impact: 'calls',
+      kind: 'uses',
+      label: 'Использует',
+      description: 'Связь без свойств.',
+    },
+    {
+      impact: 'launches',
+      kind: 'ships',
+      label: 'Поставляет',
+      description: 'Связь со сроком.',
+      props: v.strictObject({ days: v.number() }),
+    },
+  ],
+};
+
 /** Описания видов `ToyKinds` в записи поставщика: по `kind`, без схем. */
 export const ToyNodeKindInfos: readonly GraphKindInfo[] = [
   { kind: 'dept', label: 'Отдел', description: 'Группа товаров.' },

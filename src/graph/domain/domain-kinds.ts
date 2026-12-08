@@ -99,32 +99,38 @@ export const DOMAIN_KINDS: GraphKinds = {
       label: 'Работает с агрегатом',
       description:
         'UC управляет агрегатом, реакция трогает, задание просматривает.',
+      impact: 'depends',
     },
     {
       kind: 'calls',
       label: 'Вызывает UC',
       description: 'Операция вызывает UC другого модуля.',
+      impact: 'calls',
     },
     {
       kind: 'emits',
       label: 'Публикует',
       description: 'Операция публикует событие.',
+      impact: 'launches',
     },
     {
       kind: 'subscribes',
       label: 'Подписана на',
       description: 'Реакция подписана на событие.',
+      impact: 'launchedBy',
     },
     {
       kind: 'failsWith',
       label: 'Отказывает ошибкой',
       description:
         'UC объявил ошибку; доменное правило отказывает своей ошибкой.',
+      impact: 'depends',
     },
     {
       kind: 'checks',
       label: 'Проверяет правило',
       description: 'UC проверяет доменное правило.',
+      impact: 'depends',
     },
   ],
 };

@@ -140,6 +140,23 @@ describe('экран: граф', () => {
     expect(graph.externals()).toEqual([]);
   });
 
+  it('виды поставщика размечены для запросов: uses — calls, listens — launchedBy, screen — часть хозяина', () => {
+    const graph = new AppGraph(ScreenGraph).build();
+    const provider = graph.providers.find((p) => p.name === SCREEN_PROVIDER);
+    expect(
+      provider?.edgeKinds.map((k) => ('impact' in k ? k.impact : 'нет')),
+    ).toEqual(['launchedBy', 'calls']);
+    expect(
+      provider?.nodeKinds.map((k) => [
+        k.kind,
+        'partOfParent' in k ? k.partOfParent : 'нет',
+      ]),
+    ).toEqual([
+      ['screen', true],
+      ['uiApp', 'нет'],
+    ]);
+  });
+
   it('документ графа детерминирован, поставщики — dmg-core и расширение', () => {
     const first = new AppGraph(ScreenGraph).document('1.0.0');
     const again = new AppGraph({

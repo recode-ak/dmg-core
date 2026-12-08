@@ -1,7 +1,8 @@
 // dmg-core/graph — ядро графа (D-92): узлы и рёбра от поставщиков, подъём,
 // монтирование, документ формата 1; о слоях и домене ядро не знает. Рядом —
 // поставщик домена и граф приложения (D-95, `./domain`), нормализация Def,
-// индекс Def для проверок архитектуры и дерево состояния (D-121, `./docs`).
+// индекс Def для проверок архитектуры, дерево состояния (D-121, `./docs`) и
+// запросы к графу по пометкам видов (`./query`).
 
 export { type AnyOperationDef, DefIndex } from './def-index';
 export { CodePaths } from './docs/code-paths';
@@ -11,6 +12,7 @@ export type {
   CodeMiss,
   CodeSearch,
 } from './docs/code-paths.types';
+export { DocsDeclarations } from './docs/docs-declarations';
 export { DocsGenError } from './docs/docs-gen-error';
 export type {
   DocsFile,
@@ -21,6 +23,8 @@ export type {
   GraphDocsLayout,
   GraphDocsPlace,
 } from './docs/graph-docs.types';
+export { NodeCodeResolver } from './docs/node-code-resolver';
+export type { NodeCode } from './docs/node-code-resolver.types';
 export { StateDocs } from './docs/state-docs';
 export { AppGraph } from './domain/app-graph';
 export { DomainIds } from './domain/domain-ids';
@@ -48,9 +52,14 @@ export type { GraphContribution, GraphProvider } from './graph-provider';
 export type { GraphFinding, GraphRule } from './graph-rule.types';
 export { KindRegistry } from './kind-registry';
 export type {
+  GraphEdgeImpact,
+  GraphEdgeKindInfo,
+  GraphEdgeKindSpec,
   GraphKindInfo,
   GraphKindSpec,
   GraphKinds,
+  GraphNodeKindInfo,
+  GraphNodeKindSpec,
   RegisteredKind,
 } from './kind-registry.types';
 export {
@@ -70,6 +79,23 @@ export {
   type NormalizedUseCase,
   normalize,
 } from './normalize';
+export { GraphIdResolver } from './query/graph-id-resolver';
+export type { IdResolution } from './query/graph-id-resolver.types';
+export { GraphQuery } from './query/graph-query';
+export type {
+  EdgeEnd,
+  EdgeGroup,
+  ImpactResult,
+  ImpactRow,
+  ImpactTotal,
+  QueryEdge,
+  QueryNode,
+  QueryRef,
+  ShowOptions,
+  ShowResult,
+  WhoCallsGroup,
+  WhoCallsResult,
+} from './query/graph-query.types';
 export type {
   LayerAccess,
   LayerAxis,

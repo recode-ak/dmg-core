@@ -79,6 +79,25 @@ describe('DomainProvider: корень и поставщик', () => {
   });
 });
 
+describe('DomainProvider: разметка видов для запросов', () => {
+  it('семь видов связи размечены, dependsOn — без пометки, виды узлов — без partOfParent', () => {
+    const kinds = new DomainProvider(ExampleAppDef).kinds();
+    const marks = Object.fromEntries(
+      kinds.edges.map((k) => [k.kind, 'impact' in k ? k.impact : 'нет']),
+    );
+    expect(marks).toEqual({
+      calls: 'calls',
+      touches: 'depends',
+      checks: 'depends',
+      failsWith: 'depends',
+      emits: 'launches',
+      subscribes: 'launchedBy',
+      dependsOn: 'нет',
+    });
+    expect(kinds.nodes.filter((k) => 'partOfParent' in k)).toEqual([]);
+  });
+});
+
 describe('DomainProvider: состав', () => {
   it('модули — дети корня: замыкание состава по dependsOn', () => {
     const graph = domainGraph(TodoOnlyAppDef);

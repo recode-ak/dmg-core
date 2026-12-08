@@ -1,6 +1,9 @@
 // Типы ядра графа (D-92). `id` — строка без брендов. Поля `readonly`: граф
 // неизменяем, элементы из его чтений не правятся.
-import type { GraphKindInfo } from './kind-registry.types';
+import type {
+  GraphEdgeKindInfo,
+  GraphNodeKindInfo,
+} from './kind-registry.types';
 
 export type GraphProps = Readonly<Record<string, unknown>>;
 
@@ -50,8 +53,8 @@ export type GraphAppInfo = {
 export type GraphProviderInfo = {
   readonly name: string;
   readonly version: string;
-  readonly nodeKinds: readonly GraphKindInfo[];
-  readonly edgeKinds: readonly GraphKindInfo[];
+  readonly nodeKinds: readonly GraphNodeKindInfo[];
+  readonly edgeKinds: readonly GraphEdgeKindInfo[];
 };
 
 export type LiftedEdge = {
