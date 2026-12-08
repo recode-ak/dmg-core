@@ -48,6 +48,11 @@ export type DocsSection = {
   readonly limits?: Partial<DocsLimits>;
 };
 
+/** Секция `graph`: файл приложения `GraphApp` от корня проекта — вход запросов, `graph` и `docs gen` без аргумента */
+export type GraphSection = {
+  readonly app: string;
+};
+
 /** Разобранные секции конфига проекта — поля `ProjectConfig` */
 export type ProjectSections = {
   readonly providers: readonly string[];
@@ -57,4 +62,5 @@ export type ProjectSections = {
   readonly roles?: RolesSection;
   readonly instructions?: string | null;
   readonly docs?: DocsSection;
+  readonly graph?: GraphSection;
 };

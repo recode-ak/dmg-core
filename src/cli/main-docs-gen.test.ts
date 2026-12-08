@@ -3,6 +3,7 @@ import {
   existsSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   utimesSync,
   writeFileSync,
@@ -19,7 +20,7 @@ const EXAMPLE_APP = join(
   import.meta.dir,
   '../testing/example/platform/domain/example.app.ts',
 );
-const USAGE_GEN = 'dmg-core docs gen <файл> [--check]';
+const USAGE_GEN = 'dmg-core docs gen [<файл>] [--check]';
 const DIR = 'docs/state/';
 const CONFIG = '.dmg/config.json';
 const PAST = 1_600_000_000;
@@ -548,5 +549,53 @@ describe('dmg-core docs gen: ошибки ввода — код 2 и справ�
     expect(result.stderr).toContain(USAGE_GEN);
     expect(result.stdout).toBe('');
     expect(existsSync(join(temp().path, DIR))).toBe(false);
+  });
+
+  test('без аргумента, без graph.app и без docs.generated — код 2: файл выбирается до каталога', () => {
+    const result = run();
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain('docs gen: не указан файл приложения');
+    expect(result.stderr).not.toContain('docs.generated');
+    expect(result.stderr).toContain(USAGE_GEN);
+  });
+});
+
+describe('dmg-core docs gen: файл из graph.app', () => {
+  const withApp = async (app: string): Promise<void> => {
+    await put(temp().path, {
+      [CONFIG]: JSON.stringify({ docs: { generated: [DIR] }, graph: { app } }),
+      'app.graph.ts': `export { default } from '${EXAMPLE}';\n`,
+    });
+  };
+
+  test('без аргумента — то же дерево, что с аргументом', async () => {
+    await withApp('app.graph.ts');
+    expect(run(EXAMPLE).code).toBe(0);
+    const byArgument = tree();
+    rmSync(join(temp().path, DIR), { recursive: true });
+    const result = run();
+    expect(result.code).toBe(0);
+    expect(tree()).toEqual(byArgument);
+  });
+
+  test('graph.app на несуществующий файл и аргумент — успех', async () => {
+    await withApp('нет-такого.ts');
+    expect(run(EXAMPLE).code).toBe(0);
+    const missing = run();
+    expect(missing.code).toBe(1);
+    expect(missing.stderr).toContain('нет-такого.ts');
+  });
+
+  test('--check без аргумента: последняя строка без файла; с аргументом — с файлом', async () => {
+    await withApp('app.graph.ts');
+    const bare = run('--check');
+    expect(bare.code).toBe(1);
+    expect(lines(bare.stderr).at(-1)).toEndWith(
+      '; пересобери: dmg-core docs gen',
+    );
+    const named = run(EXAMPLE, '--check');
+    expect(lines(named.stderr).at(-1)).toEndWith(
+      `; пересобери: dmg-core docs gen ${EXAMPLE}`,
+    );
   });
 });

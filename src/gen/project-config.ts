@@ -5,6 +5,7 @@ import type {
   DocsExempt,
   DocsLimits,
   DocsSection,
+  GraphSection,
   LayerPlace,
   ProjectSections,
   RolesSection,
@@ -26,6 +27,7 @@ const SECTIONS = [
   'instructions',
   'gen',
   'docs',
+  'graph',
 ];
 
 /** Ключи секции `docs` и её бюджетов (`docs-format.md` § 7). */
@@ -97,6 +99,8 @@ export class ProjectConfig {
   readonly instructions?: string | null;
   /** Дерево документации для `docs --check`; нет — умолчания `DocsSettings` */
   readonly docs?: DocsSection;
+  /** Файл приложения для команд графа без аргумента; нет — файл только аргументом */
+  readonly graph?: GraphSection;
 
   private constructor(sections: ProjectSections) {
     this.providers = sections.providers;
@@ -106,6 +110,7 @@ export class ProjectConfig {
     this.roles = sections.roles;
     this.instructions = sections.instructions;
     this.docs = sections.docs;
+    this.graph = sections.graph;
   }
 
   /** Конфиг из корня проекта; нет файла — undefined; бросает `ProjectConfigError` */
@@ -141,6 +146,7 @@ export class ProjectConfig {
       providers: ProjectConfig.providers(data.providers),
       layers: ProjectConfig.layers(data.layers),
       docs: ProjectConfig.docsSection(data.docs),
+      graph: ProjectConfig.graphSection(data.graph),
     });
   }
 
@@ -419,6 +425,27 @@ export class ProjectConfig {
       docs.limits = parsed;
     }
     return docs;
+  }
+
+  /**
+   * Секция `graph` (D-96): `app` обязателен — пустая секция ничего не задаёт.
+   * Путь — файл внутри корня в нормальной форме; аргумент команды так не
+   * проверяется.
+   */
+  private static graphSection(json: unknown): GraphSection | undefined {
+    if (json === undefined) return undefined;
+    const data = ProjectConfig.object(json, 'graph');
+    ProjectConfig.known(data, ['app'], 'graph.');
+    const { app } = data;
+    if (typeof app !== 'string' || app === '') {
+      return ProjectConfig.fail('graph.app — непустой путь файла приложения');
+    }
+    if (app.endsWith('/')) {
+      ProjectConfig.fail('graph.app — файл, не каталог (убери «/» в конце)');
+    }
+    const place = ProjectConfig.pathProblem(app);
+    if (place) ProjectConfig.fail(`graph.app — ${place}`);
+    return { app };
   }
 
   /** Исключение: путь внутри корня и причина (DOC-05) */

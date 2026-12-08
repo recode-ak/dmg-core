@@ -5,6 +5,7 @@ import { DocsGenError } from '../graph/docs/docs-gen-error';
 import type { DocsFile } from '../graph/docs/graph-docs.types';
 import { StateDocs } from '../graph/docs/state-docs';
 import { GraphError } from '../graph/graph-error';
+import { AppFile, AppFileError } from './app-file';
 import { AppLoadError, AppLoader } from './app-loader';
 import { CodeScan } from './docs/code-scan';
 import type { GeneratedDiff } from './docs/docs.types';
@@ -12,8 +13,8 @@ import { DocsSettings } from './docs/docs-settings';
 import { GeneratedTree } from './docs/generated-tree';
 import type { DocsResult } from './docs-command.types';
 
-/** Разобранные аргументы `docs gen`. */
-type DocsGenArgs = { readonly file: string; readonly check: boolean };
+/** Разобранные аргументы `docs gen`; `file` нет — берётся `graph.app`. */
+type DocsGenArgs = { readonly file?: string; readonly check: boolean };
 
 /** Ошибка ввода `docs gen`: сообщение — пользователю, код 2. */
 class DocsGenArgsError extends Error {}
@@ -22,11 +23,11 @@ class DocsGenArgsError extends Error {}
 class DocsGenStateError extends Error {}
 
 /**
- * Команда `dmg-core docs gen <файл> [--check]` (D-121): дерево состояния из
- * графа приложения — в единственный каталог `docs.generated`. Без `--check`
- * пишет изменившиеся файлы и удаляет устаревшие с маркером; с `--check`
- * только сверяет; пути к коду узлов — по файлам раскладки `gen`. Ошибка
- * ввода — `usage: true` (код 2), отказ — код 1.
+ * Команда `dmg-core docs gen [<файл>] [--check]` (D-121): дерево состояния из
+ * графа приложения (без аргумента — `graph.app`) — в единственный каталог
+ * `docs.generated`. Без `--check` пишет изменившиеся и удаляет устаревшие
+ * файлы с маркером, с `--check` — сверяет; пути к коду — по раскладке `gen`.
+ * Ошибка ввода — `usage: true` (код 2), отказ — код 1.
  * @see src/cli/main-docs-gen.test.ts
  */
 export class DocsGenCommand {
@@ -35,10 +36,11 @@ export class DocsGenCommand {
   async run(argv: readonly string[]): Promise<DocsResult> {
     try {
       const args = DocsGenCommand.parse(argv);
-      const { config, dir } = DocsGenCommand.place(
-        await ProjectConfig.read(this.root),
-      );
-      const app = await new AppLoader(this.root, 'docs gen').load(args.file);
+      const read = await ProjectConfig.read(this.root);
+      // Файл — до каталога: без файла код 2, а не отказ по `docs.generated`.
+      const file = new AppFile('docs gen').pick(args.file, read);
+      const { config, dir } = DocsGenCommand.place(read);
+      const app = await new AppLoader(this.root, 'docs gen').load(file);
       const code = await new CodeScan(this.root).read(
         GenLayout.from(config, '.'),
       );
@@ -51,7 +53,7 @@ export class DocsGenCommand {
         : await DocsGenCommand.write(tree, dir, files, diffs);
       return DocsGenCommand.withCoverage(result, docs.codeCoverage());
     } catch (error) {
-      if (error instanceof DocsGenArgsError) {
+      if (error instanceof DocsGenArgsError || error instanceof AppFileError) {
         return { ok: false, usage: true, messages: [error.message] };
       }
       if (error instanceof AppLoadError || error instanceof DocsGenStateError) {
@@ -113,13 +115,17 @@ export class DocsGenCommand {
     };
   }
 
-  /** Сверка без записи: расхождения по пути и итог с командой пересборки. */
+  /** Сверка без записи: расхождения по пути и итог с командой пересборки; файл в ней — только из аргумента. */
   private static check(
     dir: string,
     files: readonly DocsFile[],
     diffs: readonly GeneratedDiff[],
-    file: string,
+    file: string | undefined,
   ): DocsResult {
+    const rebuild = [
+      'dmg-core docs gen',
+      ...(file === undefined ? [] : [file]),
+    ];
     if (diffs.length === 0) {
       return {
         ok: true,
@@ -132,7 +138,7 @@ export class DocsGenCommand {
       ok: false,
       messages: [
         ...diffs.map(({ kind, path }) => `${kind}: ${dir}${path}`),
-        `docs gen --check: расхождений — ${diffs.length}; пересобери: dmg-core docs gen ${file}`,
+        `docs gen --check: расхождений — ${diffs.length}; пересобери: ${rebuild.join(' ')}`,
       ],
     };
   }
@@ -152,10 +158,7 @@ export class DocsGenCommand {
         file = arg;
       }
     }
-    if (file === undefined) {
-      throw new DocsGenArgsError('docs gen: не указан файл приложения');
-    }
-    return { file, check };
+    return file === undefined ? { check } : { file, check };
   }
 
   // Второе место (`docs:llm`) выберет флаг, когда появится второй генератор:
