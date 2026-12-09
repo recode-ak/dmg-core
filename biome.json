@@ -250,6 +250,7 @@
         "!**/*.json-repo.ts",
         "!**/*.memory-repo.ts",
         "!src/app/app.fixture.ts",
+        "!src/testing/repo-contract.ts",
         "!src/domain/aggregate/aggregate.ts"
       ],
       "plugins": ["./biome-plugins/dom-17-snapshot-repo-only.grit"]

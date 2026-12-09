@@ -105,8 +105,8 @@ describe('MemoryRepo', () => {
 
   test('метод порта без ответа — исключение с понятным текстом', async () => {
     const repo = new TaskRepoFake();
-    await expect(repo.findActiveByOwner(OWNER)).rejects.toThrow(
-      'MemoryRepo task: нет ответа для findActiveByOwner',
+    await expect(repo.findActiveByParticipant(OWNER)).rejects.toThrow(
+      'MemoryRepo task: нет ответа для findActiveByParticipant',
     );
   });
 

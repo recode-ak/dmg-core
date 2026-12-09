@@ -150,62 +150,45 @@ ${findById('  async ', ' {')}
 }
 `;
 
-  const newRepo = list(
-    '    ',
-    `const repo = new ${P}JsonRepo(`,
-    [`join(dir, '${a}.json')`],
-    ');',
+  const contract = list(
+    '',
+    'new RepoContract<',
+    [`${P}Ar`, `StateOf<typeof ${P}ArDef>`, `${P}Repo`],
+    '>({',
+    { comma: false },
   );
-  const createAr = list(
-    '    ',
-    'const ar = expectOk(',
-    [`${P}Ar.create(createInput, T0)`],
-    ');',
+  const create = `${P}Ar.create({ ...createInput, uuid }, T0)`;
+  const sample = fit(
+    `  sample: (uuid) => expectOk(${create}),`,
+    `  sample: (uuid) =>\n    expectOk(${create}),`,
+    `  sample: (uuid) =>\n    expectOk(\n      ${create},\n    ),`,
   );
 
   const testSrc = `${sortImports([
-    "import { afterEach, beforeEach, describe, expect, it } from 'bun:test';",
-    "import { mkdtempSync, rmSync } from 'node:fs';",
-    "import { tmpdir } from 'node:os';",
-    "import { join } from 'node:path';",
-    namedImport(sortNames([`type Create${P}`, `${P}Ar`]), domain('infra')),
-    "import { VersionConflict } from 'dmg-core/app';",
-    "import { expectOk } from 'dmg-core/testing';",
+    namedImport(
+      sortNames([`type Create${P}`, `${P}Ar`, `${P}ArDef`]),
+      domain('infra'),
+    ),
+    "import type { StateOf } from 'dmg-core';",
+    "import { expectOk, RepoContract } from 'dmg-core/testing';",
+    `import type { ${P}Repo } from '../${a}/${a}.repo';`,
+    `import { ${P}RepoFake } from '../${a}/${a}.repo.fake';`,
     `import { ${P}JsonRepo } from './${a}.json-repo';`,
   ])}
 
 const ID = '0b6f2c1e-8a4d-4f3b-9c2e-1d5a7b9e3f10';
 const T0 = Date.UTC(2026, 9, 1);
-const OTHER = '5e3d1c2b-7a6f-4e8d-b9c0-a1f2e3d4c5b6';
 ${createInputConst(P)}
 
-let dir: string;
-beforeEach(() => {
-${list('  ', 'dir = mkdtempSync(', [`join(tmpdir(), '${a}-repo-')`], ');')}
-});
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
-
-describe('${P}JsonRepo', () => {
-  it('сохраняет агрегат и находит его по uuid', async () => {
-${newRepo}
-${createAr}
-    await repo.save(ar);
-    expect((await repo.findById(ID))?.snapshot()).toEqual(ar.snapshot());
-  });
-
-  it('запись по устаревшей версии — VersionConflict', async () => {
-${newRepo}
-${createAr}
-    await repo.save(ar);
-${list('    ', `const stale = ${P}Ar.restore({`, ['...ar.snapshot()', 'version: 1'], '});', { space: true })}
-    await expect(repo.save(stale)).rejects.toBeInstanceOf(VersionConflict);
-  });
-
-  it('нет записи — undefined', async () => {
-${newRepo}
-    expect(await repo.findById(OTHER)).toBeUndefined();
-  });
-});
+// Выборку порта (\`find*\`) — сценарием в \`queries\`:
+// node_modules/dmg-core/docs/reference/repo-contract.md
+${contract}
+  name: '${P}JsonRepo',
+  real: (path) => new ${P}JsonRepo(path),
+  fake: () => new ${P}RepoFake(),
+${sample}
+  restore: ${P}Ar.restore,
+}).describe();
 `;
 
   return {

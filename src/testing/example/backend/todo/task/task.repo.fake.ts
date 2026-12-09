@@ -8,8 +8,9 @@ import type { TaskRepo } from './task.repo';
 
 /**
  * Фейк порта `TaskRepo` для тестов UC/ER/Job: запись — память базы,
- * `findById` — по uuid из памяти, выборки (`find*`) — ответ, который задаёт
- * тест присваиванием поля.
+ * выборки — `where` по ключам снимка и вопрос Ar, как у `TaskJsonRepo`
+ * (сверяет `RepoContract`, D-128). `findActiveByParticipant` — ответ задаёт
+ * тест присваиванием поля; присваивание заменяет и реализованную выборку.
  */
 export class TaskRepoFake
   extends MemoryRepo<TaskAr, StateOf<typeof TaskArDef>>
@@ -20,14 +21,14 @@ export class TaskRepoFake
   }
 
   findById = async (uuid: string) => this.restored(uuid);
-  findActiveByOwner = this.unanswered<[ownerId: string], TaskAr[]>(
-    'findActiveByOwner',
-  );
+  findActiveByOwner = async (ownerId: string) =>
+    this.where((s) => s.ownerId === ownerId).filter((t) => t.isActive());
   findActiveByParticipant = this.unanswered<[userId: string], TaskAr[]>(
     'findActiveByParticipant',
   );
-  findActiveByAssignee = this.unanswered<[userId: string], TaskAr[]>(
-    'findActiveByAssignee',
-  );
-  findDone = this.unanswered<[], TaskAr[]>('findDone');
+  findActiveByAssignee = async (userId: string) =>
+    this.where((s) => s.assignment?.assigneeId === userId).filter((t) =>
+      t.isActive(),
+    );
+  findDone = async () => this.where(() => true).filter((t) => t.isDone());
 }

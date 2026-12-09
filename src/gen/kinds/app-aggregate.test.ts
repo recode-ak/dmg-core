@@ -118,16 +118,29 @@ test('тест репозитория: вход создания — одна к
   expect(src).toContain(
     'const createInput: CreateStudent = {\n  uuid: ID,\n};',
   );
-  expect(src).toContain('StudentAr.create(createInput, T0)');
-  expect(src).toContain(
-    "import { type CreateStudent, StudentAr } from '@acme/domain/stream';",
-  );
+  expect(src).toContain('StudentAr.create({ ...createInput, uuid }, T0)');
+  expect(src).toContain(`import {
+  type CreateStudent,
+  StudentAr,
+  StudentArDef,
+} from '@acme/domain/stream';`);
 });
 
-test('тест репозитория: сохранить и найти', () => {
-  expect(file('infra/student.json-repo.test.ts')).toContain(
-    "describe('StudentJsonRepo'",
+test('тест репозитория: контрактный набор на порту, фейке и restore Ar', () => {
+  const src = file('infra/student.json-repo.test.ts');
+  expect(src).toContain(
+    "import { expectOk, RepoContract } from 'dmg-core/testing';",
   );
+  expect(src).toContain(
+    'new RepoContract<StudentAr, StateOf<typeof StudentArDef>, StudentRepo>({',
+  );
+  expect(src).toContain("name: 'StudentJsonRepo',");
+  expect(src).toContain('real: (path) => new StudentJsonRepo(path),');
+  expect(src).toContain('fake: () => new StudentRepoFake(),');
+  expect(src).toContain('restore: StudentAr.restore,');
+  expect(src).toContain('}).describe();');
+  expect(src).not.toContain('VersionConflict');
+  expect(src).not.toContain('mkdtemp');
 });
 
 test('правки: порт попадает в Deps модуля, репозиторий — во вход пакета', () => {
