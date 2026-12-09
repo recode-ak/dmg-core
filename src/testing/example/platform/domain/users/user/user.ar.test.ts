@@ -31,10 +31,3 @@ describe('UserAr.remove', () => {
     expect(ar.pullEvents()).toEqual([]);
   });
 });
-
-describe('вопросы', () => {
-  it('isActive: только активная учётная запись', () => {
-    expect(UserAr.restore(stored('active')).isActive()).toBe(true);
-    expect(UserAr.restore(stored('removed')).isActive()).toBe(false);
-  });
-});

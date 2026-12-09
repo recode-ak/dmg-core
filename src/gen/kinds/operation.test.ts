@@ -16,11 +16,11 @@ const plan = (kind: 'uc' | 'er' | 'job', name: string) =>
 const content = (p: ReturnType<typeof plan>, path: string) =>
   p.files.find((f) => f.path === path)?.content ?? '';
 
-test('uc: пара контракт ↔ реализация с одинаковым относительным путём; нет фейка порта — он тоже', () => {
+// Тест контракта не генерируется: Def держат тип, arch:check и снимок (D-126).
+test('uc: пара контракт ↔ реализация с одинаковым относительным путём, тест реализации; нет фейка порта — он тоже', () => {
   const p = plan('uc', 'complete-student');
   expect(p.files.map((f) => f.path)).toEqual([
     '/d/stream/student/uc/complete-student.uc.ts',
-    '/d/stream/student/uc/complete-student.uc.test.ts',
     '/p/stream/src/student/uc/complete-student.uc.ts',
     '/p/stream/src/student/uc/complete-student.uc.test.ts',
     '/p/stream/src/student/student.repo.fake.ts',
@@ -52,9 +52,13 @@ test('uc: фейк порта уже есть — не создаётся зан
   }
 });
 
-test('er и job: фейк порта не нужен — не создаётся', () => {
+// У заготовки ER и Job нет своего сценария (react и run — TODO): теста нет.
+test('er и job: только пара контракт ↔ реализация — без фейка порта и тестов', () => {
   for (const kind of ['er', 'job'] as const) {
-    expect(plan(kind, 'fulfill-wish').files).toHaveLength(4);
+    expect(plan(kind, 'fulfill-wish').files.map((f) => f.path)).toEqual([
+      `/d/stream/student/${kind}/fulfill-wish.${kind}.ts`,
+      `/p/stream/src/student/${kind}/fulfill-wish.${kind}.ts`,
+    ]);
   }
 });
 
@@ -99,7 +103,7 @@ test('uc: тест реализации — модуль, пустые фаса�
     '/p/stream/src/student/uc/complete-student.uc.test.ts',
   );
   expect(src).toContain(
-    "import {\n  type CompleteStudentUcDef,\n  type CreateStudent,\n  StreamModuleDef,\n  StudentAr,\n} from '@acme/domain/stream';",
+    "import {\n  type CompleteStudentUcDef,\n  StreamModuleDef,\n} from '@acme/domain/stream';",
   );
   expect(src).toContain('facades: new ModuleFacades()');
   expect(src).toContain('new CompleteStudentUc(deps, StreamModuleDef)');
@@ -138,12 +142,6 @@ test('uc: правки домена (module, index) и пакета реализ
 
 test('er: контракт EventReactionDef на событие агрегата, реализация ReactionFromDef', () => {
   const p = plan('er', 'fulfill-wish');
-  expect(p.files.map((f) => f.path)).toEqual([
-    '/d/stream/student/er/fulfill-wish.er.ts',
-    '/d/stream/student/er/fulfill-wish.er.test.ts',
-    '/p/stream/src/student/er/fulfill-wish.er.ts',
-    '/p/stream/src/student/er/fulfill-wish.er.test.ts',
-  ]);
   const def = content(p, '/d/stream/student/er/fulfill-wish.er.ts');
   expect(def).toContain(
     'export const FulfillWishErDef = EventReactionDef.define({',
@@ -259,7 +257,9 @@ test('uc не create: emits пуст с TODO про событие, загруз
   expect(impl).toContain('uow.register(student, this.resolve.studentRepo);');
 });
 
-test('uc не create: тест реализации — успех на сохранённом агрегате и код NOT_FOUND', () => {
+// Один сценарий — собственная ошибка `load` (testing.md §3 «UC»); успех
+// пишется вместе с операцией домена, которой в заготовке нет (TODO).
+test('uc не create: тест реализации — один сценарий, код NOT_FOUND и ничего не записано', () => {
   const src = content(
     plan('uc', 'complete-student'),
     '/p/stream/src/student/uc/complete-student.uc.test.ts',
@@ -267,9 +267,7 @@ test('uc не create: тест реализации — успех на сохр
   expect(src).toContain(
     "import { StudentRepoFake } from '../student.repo.fake';",
   );
-  expect(src).toContain('repo.seed(ar.snapshot());');
-  expect(src).not.toContain('repo.save(');
-  expect(src).toContain('expect(repo.saved.map((s) => s.uuid)).toEqual([ID]);');
+  expect(src.match(/\bit\(/g)).toHaveLength(1);
   expect(src).toContain("expectErr(res, 'STUDENT_NOT_FOUND')");
   expect(src).toContain('expect(repo.saved).toEqual([]);');
   for (const gone of [
@@ -284,19 +282,15 @@ test('uc не create: тест реализации — успех на сохр
   expect(src).not.toContain('TODO');
 });
 
-test('uc не create: вход создания агрегата — одна константа Create<A>', () => {
+test('uc не create: вход теста — одна типизированная константа по контракту', () => {
   const src = content(
     plan('uc', 'complete-student'),
     '/p/stream/src/student/uc/complete-student.uc.test.ts',
   );
   expect(src).toContain(
-    'const createInput: CreateStudent = {\n  uuid: ID,\n};',
-  );
-  expect(src).toContain('StudentAr.create(createInput, T0)');
-  expect(src).toContain(
     'const input: InputOf<typeof CompleteStudentUcDef> = { studentId: ID };',
   );
-  expect(src).toContain('type CreateStudent');
+  expect(src).not.toContain('createInput');
 });
 
 test('uc: callers — пользователь, с подсказкой про --user раннера каркаса', () => {
@@ -321,18 +315,8 @@ test('er и job: пустой emits с подсказкой про MAN-06', () =
   }
 });
 
-test('тест контракта: длинное имя разбито по строкам, как требует biome', () => {
-  const src = content(
-    plan('uc', 'complete-student'),
-    '/d/stream/student/uc/complete-student.uc.test.ts',
-  );
-  expect(src).toContain(
-    "toMatchObject({\n      name: 'completeStudent',\n    });",
-  );
-});
-
 const FAKE_NOTE =
-  'Фейк порта для тестов UC создан: student/student.repo.fake.ts; выборки порта (find*) — допиши через this.unanswered';
+  "Фейк порта для тестов UC создан: student/student.repo.fake.ts; выборка порта (find*) — сценарий в queries теста json-repo и this.where в фейке, без сценария на фейке (on: 'real') — this.unanswered (D-128)";
 
 const NOTE =
   'Событие created публикует UC создания (MAN-06): dmg-core gen uc stream.student create';

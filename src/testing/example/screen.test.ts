@@ -1,12 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { describe, expect, it } from 'bun:test';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { relative } from 'node:path';
 import { Trace } from '#core/app/index';
 import { ArchChecker, type ArchDebt, reportArchCheck } from '#core/arch/index';
 import { AppGraph } from '#core/graph/index';
 import { UserCaller } from '#core/index';
-import { AwaitingBus, expectOk, MemoryLogger } from '#core/testing/index';
+import {
+  AwaitingBus,
+  expectOk,
+  MemoryLogger,
+  useTempDir,
+} from '#core/testing/index';
 import { ExampleAppDef } from './platform/domain/example.app';
 import {
   CompleteTaskUcDef,
@@ -41,17 +45,13 @@ const AboutScreenDef = ScreenDef.define({
   uses: [],
 });
 
-let dir: string;
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'screen-'));
-});
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+const dir = useTempDir('screen-');
 
 function makeApp() {
   const bus = new AwaitingBus();
   const logger = new MemoryLogger();
   const example = new ExampleApp(
-    { mode: 'test', dataDir: dir, users: [OWNER, OTHER] },
+    { mode: 'test', dataDir: dir().path, users: [OWNER, OTHER] },
     { bus, logger, clock: () => T0 },
   );
   const session = new ScreenSession(
@@ -84,7 +84,7 @@ async function createTask(app: App, uuid: string, requestId: string) {
 }
 
 function listTasksTraces() {
-  return readFileSync(join(dir, 'oplog', '2026-10-01.jsonl'), 'utf8')
+  return readFileSync(dir().file('oplog', '2026-10-01.jsonl'), 'utf8')
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line))
@@ -205,7 +205,7 @@ describe('экран: проверки архитектуры', () => {
 describe('экран: отступление от SCR-01 записью долга с Узлом (D-120)', () => {
   /** Реестр долга кода во временном каталоге: запись DEBT-1 — Узел и Правило SCR-01. */
   function debtFor(node: string): ArchDebt {
-    const path = join(dir, 'debt.md');
+    const path = dir().file('debt.md');
     writeFileSync(
       path,
       [

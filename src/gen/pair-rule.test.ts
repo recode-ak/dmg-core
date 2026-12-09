@@ -15,16 +15,13 @@ test.each(['uc', 'er', 'job'] as const)(
     const plan = planOperation(
       parseArgs([kind, 'stream.student', 'do-thing'], layout),
     );
-    // Фейк порта (`gen uc` у агрегата без него) — не часть пары.
+    // Фейк порта (`gen uc` у агрегата без него) и тесты — не часть пары.
     const rels = (root: string) =>
       plan.files
         .filter((f) => f.path.startsWith(`${root}/`))
-        .filter((f) => !f.path.endsWith('.repo.fake.ts'))
+        .filter((f) => !/\.(repo\.fake|test)\.ts$/.test(f.path))
         .map((f) => relative(root, f.path));
-    expect(rels(DOMAIN)).toEqual([
-      `student/${kind}/do-thing.${kind}.ts`,
-      `student/${kind}/do-thing.${kind}.test.ts`,
-    ]);
+    expect(rels(DOMAIN)).toEqual([`student/${kind}/do-thing.${kind}.ts`]);
     expect(rels(APP)).toEqual(rels(DOMAIN));
   },
 );
@@ -33,7 +30,7 @@ test('имена пары: контракт — XxxDef, реализация —
   const plan = planOperation(
     parseArgs(['uc', 'stream.student', 'do-thing'], layout),
   );
-  const [contract, , impl] = plan.files;
+  const [contract, impl] = plan.files;
   expect(contract?.content).toContain('export const DoThingUcDef =');
   expect(impl?.content).toContain('export class DoThingUc ');
 });

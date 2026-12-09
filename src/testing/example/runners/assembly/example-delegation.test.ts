@@ -1,7 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, expect, it } from 'bun:test';
 import type {
   DelegationClaim,
   DelegationRecord,
@@ -17,7 +14,12 @@ import {
   RemoveUserUcDef,
   UsersModuleDef,
 } from '#core/testing/example/platform/domain/users/contract';
-import { expectErr, expectOk, MemoryLogger } from '#core/testing/index';
+import {
+  expectErr,
+  expectOk,
+  MemoryLogger,
+  useTempDir,
+} from '#core/testing/index';
 import type { ExampleUser } from '../../platform/kernel/app-user';
 import { ExampleApp } from './example-app';
 import { ExampleDelegationStore } from './example-delegation-store';
@@ -49,11 +51,7 @@ const CLAIM: DelegationClaim = {
   delegationId: 'del-1',
 };
 
-let dir: string;
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'example-delegation-'));
-});
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+const dir = useTempDir('example-delegation-');
 
 /** Порт на записях образца; считает обращения. */
 function countingStore(records: DelegationRecord[]) {
@@ -73,7 +71,7 @@ function makeApp(
   users: string[] = [PRINCIPAL, ACTOR],
 ) {
   return new ExampleApp(
-    { mode: 'test', dataDir: dir, users },
+    { mode: 'test', dataDir: dir().path, users },
     { logger: new MemoryLogger(), clock: () => T0, delegations },
   );
 }

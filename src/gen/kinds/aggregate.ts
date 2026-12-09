@@ -159,14 +159,9 @@ ${createInput}
 describe('${P}Ar.create', () => {
   it('активный агрегат и событие created', () => {
 ${list('    ', 'const ar = expectOk(', [`${P}Ar.create(createInput, T0)`], ');', { comma: true })}
-    // toMatchObject: новое поле state проверяется отдельно и не ломает эту.
-    expect(ar.snapshot()).toMatchObject({
-      uuid: ID,
-      status: 'active',
-      createdAt: T0,
-      updatedAt: T0,
-      version: 0,
-    });
+    // toMatchObject: новое поле state проверяется отдельно и не ломает эту;
+    // поля фреймворка (BaseEntityFields) проверяет пакет, не заготовка.
+    expect(ar.snapshot()).toMatchObject({ uuid: ID, status: 'active' });
     expect(ar.pullEvents()).toEqual([
 ${list('      ', '{', [`name: '${m}.${a}.created'`, `payload: { ${idField}: ID }`], '},', { space: true })}
     ]);
@@ -174,31 +169,8 @@ ${list('      ', '{', [`name: '${m}.${a}.created'`, `payload: { ${idField}: ID }
 });
 `;
 
-  const policyTestSrc = `import { describe, expect, it } from 'bun:test';
-import { allowed } from 'dmg-core';
-import { expectOk } from 'dmg-core/testing';
-${namedImport(sortNames([`type Create${P}`, `${P}Ar`]), `./${a}.ar`)}
-${namedImport([`type ${P}Ctx`, `${P}Policy`], `./${a}.policy`)}
-
-type User = { uuid: string };
-
-const ID = '0b6f2c1e-8a4d-4f3b-9c2e-1d5a7b9e3f10';
-const T0 = Date.UTC(2026, 9, 1);
-${createInput}
-
-const user: User = { uuid: ID };
-
-// Агрегат — через create, а не литерал state: новое поле его не ломает.
-const ctx: ${P}Ctx = {
-${list('  ', `${toCamel(a)}: expectOk(`, [`${P}Ar.create(createInput, T0)`], '),')}
-};
-
-describe('${P}Policy.canView', () => {
-  it('пользователь — allowed', () => {
-${expectEqual('    ', `${P}Policy.rules.canView.evaluate(user, ctx)`, 'allowed')}
-  });
-});
-`;
+  // Теста Policy нет: правило — заглушка `() => true` (TODO); тест — с
+  // настоящим правилом: allowed и denied по ролям (testing.md §3 «Policy»).
 
   const file = (name: string, content: string) => ({
     path: join(dir, name),
@@ -218,7 +190,6 @@ ${expectEqual('    ', `${P}Policy.rules.canView.evaluate(user, ctx)`, 'allowed')
       file(`${a}.ar.ts`, arSrc),
       file(`${a}.policy.ts`, policySrc),
       file(`${a}.ar.test.ts`, arTestSrc),
-      file(`${a}.policy.test.ts`, policyTestSrc),
     ],
     edits: [
       {
@@ -258,7 +229,7 @@ function stateNote(a: string): string {
   return (
     `Новое поле state: из входа создания — в Create${P} (${a}.ar.ts) и в ` +
     `константу createInput тестов заготовок (${a}.ar.test.ts, ` +
-    `${a}.policy.test.ts, ${a}.json-repo.test.ts, тест UC не create), ` +
+    `${a}.json-repo.test.ts), ` +
     `иначе — значение в ${P}Ar.create; статус нового агрегата задаёт ${P}Ar.create.`
   );
 }
@@ -281,17 +252,5 @@ function defineWithKey(
   return fit(
     `${head}(${key}, {\n${lines('  ')}\n});`,
     `${head}(\n  ${key},\n  {\n${lines('    ')}\n  },\n);`,
-  );
-}
-
-/**
- * \`expect(<actual>).toEqual(<expected>);\` в форме biome: в строку; иначе
- * переносится аргумент последнего вызова, а если и так не влезает — первого.
- */
-function expectEqual(pad: string, actual: string, expected: string): string {
-  return fit(
-    `${pad}expect(${actual}).toEqual(${expected});`,
-    `${pad}expect(${actual}).toEqual(\n${pad}  ${expected},\n${pad});`,
-    `${pad}expect(\n${pad}  ${actual},\n${pad}).toEqual(${expected});`,
   );
 }

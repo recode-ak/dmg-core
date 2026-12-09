@@ -1,8 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { MemoryLogger } from '#core/testing/index';
+import { describe, expect, it } from 'bun:test';
+import { existsSync, readFileSync } from 'node:fs';
+import { MemoryLogger, useTempDir } from '#core/testing/index';
 import { ExampleApp } from '../assembly/example-app';
 import { ExampleCli } from './example-cli';
 import type { CliIo } from './example-cli.types';
@@ -15,11 +13,7 @@ const T0 = Date.UTC(2026, 9, 1);
 const CREATE_BREAD = ['create-task', '--title', 'Хлеб'];
 const TASK_ID = expect.any(String);
 
-let dir: string;
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'example-cli-'));
-});
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+const dir = useTempDir('example-cli-');
 
 /** Буфер вывода: строки stdout и stderr. */
 class BufferIo implements CliIo {
@@ -35,7 +29,7 @@ class BufferIo implements CliIo {
 
 function makeCli() {
   const app = new ExampleApp(
-    { mode: 'test', dataDir: dir, users: [OWNER] },
+    { mode: 'test', dataDir: dir().path, users: [OWNER] },
     { logger: new MemoryLogger(), clock: () => T0 },
   );
   return new ExampleCli(app);
@@ -48,7 +42,7 @@ async function run(cli: ExampleCli, ...argv: string[]) {
 }
 
 function oplog(): { op: string; trace: { cause: { requestId: string } } }[] {
-  const file = join(dir, 'oplog', '2026-10-01.jsonl');
+  const file = dir().file('oplog', '2026-10-01.jsonl');
   if (!existsSync(file)) return [];
   return readFileSync(file, 'utf8')
     .trim()

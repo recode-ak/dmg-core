@@ -31,6 +31,13 @@ export {
   expectIdempotentReaction,
   type ReactionIdempotencySpec,
 } from './reaction-idempotency';
+export {
+  type ContractRepo,
+  RepoContract,
+  type RepoContractKit,
+  type RepoQuery,
+  type RepoScenario,
+} from './repo-contract';
 export { type StubCall, StubFacade } from './stub-facade';
 export { TempDir, useTempDir } from './temp-dir';
 export { TEST_TRACE, testTrace } from './test-trace';

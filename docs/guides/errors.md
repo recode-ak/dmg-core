@@ -23,7 +23,7 @@ verified: dabd26d
 ## 3. Образец
 
 - [task.errors.ts](../../src/testing/example/platform/domain/todo/task/task.errors.ts): отказы переходов (`conflict`), `NOT_FOUND` (`not_found`), ошибки доменных правил (`TOO_MANY_OPEN`, `ASSIGNEE_INACTIVE`); payload через `F.*`.
-- [task.errors.test.ts](../../src/testing/example/platform/domain/todo/task/task.errors.test.ts): коды с префиксом `TASK_`, `kind`, разбор payload, `make`.
+- Отказы проверяются у владельца по `code`: Ar — [task.ar.test.ts](../../src/testing/example/platform/domain/todo/task/task.ar.test.ts), правило с payload — [task.rules.test.ts](../../src/testing/example/platform/domain/todo/task/task.rules.test.ts); своего теста у группы нет (§6).
 - [assign-task.uc.ts](../../src/testing/example/platform/domain/todo/task/uc/assign-task.uc.ts): `errors` UC — свои ошибки и `UserErrors.NOT_FOUND` по ссылке (ERR-03).
 - [user.errors.ts](../../src/testing/example/platform/domain/users/user/user.errors.ts): группа модуля-владельца, на которую ссылается зависимый модуль.
 
@@ -48,4 +48,4 @@ verified: dabd26d
 
 ## 6. Как тестировать
 
-Группа: префикс и `kind` каждого кода, разбор payload. Ar: каждый отказ из `rejects` — конкретный `code` (TST-01). UC: тест на каждую собственную ошибку по `code` и `kind`, а не по факту отказа ([errors-result.md](../reference/errors-result.md) §4, [testing.md](../reference/testing.md)).
+Отказ проверяется по `code`, а не по факту отказа ([errors-result.md](../reference/errors-result.md) §4). Что и сколько у каждого владельца — Ar, доменное правило, UC — строки пирамиды ([testing.md](../reference/testing.md) §3, TST-01, TST-03). Группа ошибок — объявление: префикс, `kind`, разбор payload не тестируются — их держат тип (ERR-02), `arch:check` (ERR-04) и снимок состояния; тексты — снимок примера UI (`dmg-ui`, TST-09).

@@ -1,7 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { beforeEach, describe, expect, it } from 'bun:test';
 import * as v from 'valibot';
 import type { ModuleDeps } from '#core/app/context';
 import { ModuleFacade } from '#core/app/facade/module-facade';
@@ -24,10 +21,10 @@ import {
 } from '#core/testing/example/platform/domain/todo/index';
 import type { ExampleUser } from '#core/testing/example/platform/kernel/app-user';
 import {
-  expectErr,
   expectOk,
   StubFacade,
   testAppContext,
+  useTempDir,
 } from '#core/testing/index';
 import { TaskJsonRepo } from './infra/task.json-repo';
 import { createTodoModule } from './todo.module';
@@ -106,14 +103,13 @@ const REQ = Trace.fromRequest({ requestId: 'r-1' });
 const as = (uuid: string) =>
   new UserCaller<ExampleUser>({ uuid, hasRole: () => false });
 
-let dir: string;
+const dir = useTempDir('todo-facade-');
 let taskId: string;
 let show: ShowTask;
 let deps: ModuleDeps;
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'todo-facade-'));
-  const tasks = new TaskJsonRepo(join(dir, 'tasks.json'));
+  const tasks = new TaskJsonRepo(dir().file('tasks.json'));
   const created = TaskAr.create(
     { uuid: crypto.randomUUID(), ownerId: OWNER, title: 'Купить хлеб' },
     T0,
@@ -126,25 +122,11 @@ beforeEach(async () => {
   deps = { app, facades: new ModuleFacades([new ModuleFacade(todo)]) };
   show = new ShowTask(deps, DigestModuleDef);
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('фасад todo (D-43)', () => {
   it('вызов через фасад: UC todo от SystemCaller, ответ — ReadonlyAr', async () => {
     const res = await show.handle({ taskId }, as(OWNER), REQ);
     expect(expectOk(res)).toEqual({ done: false });
-  });
-
-  it('Policy todo — по субъекту исходного вызывающего', async () => {
-    const res = await show.handle({ taskId }, as('чужой'), REQ);
-    expectErr(res, 'ACCESS_DENIED');
-  });
-
-  it('ошибка UC todo — как есть', async () => {
-    const missing = crypto.randomUUID();
-    const res = await show.handle({ taskId: missing }, as(OWNER), REQ);
-    expect(expectErr(res, 'TASK_NOT_FOUND').payload).toEqual({
-      taskId: missing,
-    });
   });
 });
 

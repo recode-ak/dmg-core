@@ -44,8 +44,8 @@ complete(at: Timestamp): Result<void, RejectOf<typeof TaskArDef, 'complete'>> {
 ## 3. Образец
 
 - [task.ar.ts](../../src/testing/example/platform/domain/todo/task/task.ar.ts): `TaskArDef` (3 статуса, 2 перехода, `rejects` для каждого статуса вне `from`); `TaskAr` — `create`/`restore`, переходы `complete`/`archive` через `this.transition`, мутации без смены статуса `assign`/`unassign` через `this.change`; отказы метода — `RejectOf<…, 'complete'>`, а не вся группа.
-- [task.ar.test.ts](../../src/testing/example/platform/domain/todo/task/task.ar.test.ts): `create`, round trip `snapshot`, запись не по схеме — исключение, успех и каждый отказ перехода, повтор без изменений, методы-вопросы.
-- [user.ar.ts](../../src/testing/example/platform/domain/users/user/user.ar.ts) и [тест](../../src/testing/example/platform/domain/users/user/user.ar.test.ts): минимальный агрегат — один переход `remove` и метод-вопрос `isActive`.
+- [task.ar.test.ts](../../src/testing/example/platform/domain/todo/task/task.ar.test.ts): `create` (поля и событие), запись не по схеме — исключение (подключение схемы); на метод — успех (поля, событие) и один отказ по статусу, ветки своего стража `assign`/`unassign` (тот же исполнитель, смена, без назначения). Методы-вопросы — через потребителей: Policy, правило, DCS, выборки репозитория.
+- [user.ar.ts](../../src/testing/example/platform/domain/users/user/user.ar.ts) и [тест](../../src/testing/example/platform/domain/users/user/user.ar.test.ts): минимальный агрегат — один переход `remove` (успех и один отказ) и метод-вопрос `isActive`, проверенный через UC `getUser`.
 - [task.errors.ts](../../src/testing/example/platform/domain/todo/task/task.errors.ts) и [task.events.ts](../../src/testing/example/platform/domain/todo/task/task.events.ts): группы, на которые ссылаются `rejects` и `emit`.
 
 ## 4. Чеклист правил
@@ -74,4 +74,4 @@ complete(at: Timestamp): Result<void, RejectOf<typeof TaskArDef, 'complete'>> {
 
 ## 6. Как тестировать
 
-На каждый переход — тест успеха (статус `to`, `updatedAt = at`, `version + 1`, событие) и тест каждого отказа из `rejects` по `code` (TST-01). Для `create` — каждая ветка, для `restore` — round trip `snapshot` и запись не по схеме. Мутации без перехода — версия растёт, статус прежний; повтор — без изменений и событий. Описания и `rejects` проверяет `ArchChecker` по паспорту модуля. Тесты — 10–20 строк ([testing.md](../reference/testing.md), TST-04).
+Что и сколько — строка «Ar» пирамиды ([testing.md](../reference/testing.md) §3, TST-01). Как: успех перехода — статус `to`, свои поля и событие на настоящем Ar, момент — константой аргументом; отказ по статусу — вызов метода из статуса, где переход запрещён, проверка по `code` (`expectErr` из `dmg-core/testing`); ветки своего стража — каждая своим `it`; мутация без перехода — свои поля и событие, повтор — без изменений и событий. Образец — §3.

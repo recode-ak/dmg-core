@@ -47,8 +47,8 @@ verified: c2cf28c
 ## 4. Образец
 
 - [task.policy.ts](../../src/testing/example/platform/domain/todo/task/task.policy.ts): `Rule.of` `isOwner` с `label`/`denyMessage`, композиция `canManage` (`Rule.anyOf` с `Rule.hasRole`); контекст — `ReadonlyAr<TaskAr>`, правило спрашивает Ar (`isOwnedBy`), а не читает поля.
-- [task.policy.test.ts](../../src/testing/example/platform/domain/todo/task/task.policy.test.ts): владелец и администратор — разрешено, чужой — отказ с `denyMessage`.
-- [user.policy.ts](../../src/testing/example/platform/domain/users/user/user.policy.ts) и [тест](../../src/testing/example/platform/domain/users/user/user.policy.test.ts): второй образец — `canView` (`Rule.anyOf` из `isSelf` и `Rule.hasRole('admin')`), контекст `{ user: ReadonlyAr<UserAr> }`; сам и администратор — разрешено, чужой и без субъекта — отказ.
+- [task.policy.test.ts](../../src/testing/example/platform/domain/todo/task/task.policy.test.ts): субъект — `ExampleUser` приложения; владелец и администратор — разрешено, чужой — отказ с именем правила (`rule`); набор задач — чужая в наборе и пустой набор (своё правило `hasTasks`).
+- [user.policy.ts](../../src/testing/example/platform/domain/users/user/user.policy.ts) и [тест](../../src/testing/example/platform/domain/users/user/user.policy.test.ts): второй образец — `canView` (`Rule.anyOf` из `isSelf` и `Rule.hasRole('admin')`), контекст `{ user: ReadonlyAr<UserAr> }`; сам и администратор — разрешено, чужой — отказ. Отказ без субъекта и текст `denyMessage` не проверяются: первое — фреймворк, второе — текст (testing.md §3 «Policy»).
 - [task.rules.ts](../../src/testing/example/platform/domain/todo/task/task.rules.ts) и [тест](../../src/testing/example/platform/domain/todo/task/task.rules.test.ts): `withinOpenLimit` над задачами владельца (порог — экспортируемая константа `OPEN_TASKS_LIMIT`) и `assigneeActive` над ответом чужого модуля (`UserActivity` из контракта `users`).
 
 ## 5. Чеклист правил
@@ -73,4 +73,4 @@ verified: c2cf28c
 
 ## 7. Как тестировать
 
-Каждое правило Policy — разрешение и отказ (TST-02), проверяются `allowed` и `denyMessage`. Доменное правило — граница порога (под пределом, на пределе), неоткрытые задачи не считаются; в отказе — `code` и payload; плюс тест UC на эту ошибку (TST-03). Ar — каждый метод-вопрос по всем статусам ([testing.md](../reference/testing.md)).
+Что и сколько — строки «Policy» и «Доменное правило» пирамиды ([testing.md](../reference/testing.md) §3, TST-02). Как: решение правила — `evaluate(субъект, ctx)` против `allowed`/`denied` на готовом Ar (`restore`); субъект чужого модуля — фикстура владельца из его входа `testing` ([testing.md](../reference/testing.md) §4); отказ доменного правила — `code` и payload через `expectErr` из `dmg-core/testing`. Образец — §4.

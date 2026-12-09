@@ -52,25 +52,12 @@ export * from './contract';
 // gen:exports
 `;
 
-  const testSrc = `import { describe, expect, it } from 'bun:test';
-import { normalize } from 'dmg-core/graph';
-import { ${P}ModuleDef } from './${m}.module';
-
-describe('${P}ModuleDef', () => {
-  it('паспорт нормализуется', () => {
-    expect(normalize(${P}ModuleDef)).toMatchObject({
-      name: '${m}',
-    });
-  });
-});
-`;
-
+  // Теста паспорта нет: декларацию держат тип, arch:check и снимок (D-126).
   return {
     files: [
       { path: join(dir, `${m}.module.ts`), content: moduleSrc },
       { path: join(dir, 'contract.ts'), content: contractSrc },
       { path: join(dir, 'index.ts'), content: indexSrc },
-      { path: join(dir, `${m}.module.test.ts`), content: testSrc },
     ],
     edits: [],
   };

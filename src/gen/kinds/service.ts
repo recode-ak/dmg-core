@@ -21,21 +21,10 @@ export function planDomainService(args: GenArgs): GenPlan {
 }
 `;
 
-  const testSrc = `import { describe, expect, it } from 'bun:test';
-import { ${className} } from './${base}';
-
-describe('${className}', () => {
-  it('создаётся', () => {
-    expect(new ${className}()).toBeInstanceOf(${className});
-  });
-});
-`;
-
+  // Теста-заготовки нет: у пустого класса нет сценария; тест пишется с
+  // первой веткой решения (testing.md §3 «DCS / DQS»).
   return {
-    files: [
-      { path: join(dir, fileName), content: src },
-      { path: join(dir, `${base}.test.ts`), content: testSrc },
-    ],
+    files: [{ path: join(dir, fileName), content: src }],
     edits: [
       {
         path: join(dir, 'index.ts'),

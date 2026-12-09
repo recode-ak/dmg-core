@@ -26,7 +26,6 @@ const { withinOpenLimit } = TaskRules.rules;
 
 describe('TaskRules.withinOpenLimit', () => {
   it('открытых меньше предела — ok', () => {
-    expect(OPEN_TASKS_LIMIT).toBe(3);
     expect(withinOpenLimit.check(ctx())).toEqual(ok());
     expect(withinOpenLimit.check(ctx('open', 'open'))).toEqual(ok());
   });

@@ -25,7 +25,7 @@ covers:
 ## 3. Образец
 
 - [task.state.ts](../../src/testing/example/platform/domain/todo/task/task.state.ts): `TaskState`, `TaskStatus` и `TaskAssignmentVo` — у каждого одно имя и для схемы, и для типа; необязательные поля (`completedAt`, `assignment`) — `v.optional` с описанием.
-- [task.state.test.ts](../../src/testing/example/platform/domain/todo/task/task.state.test.ts): «принимает / отклоняет» для VO и статуса, даты — числами, описания у всех полей.
+- Своего теста у `task.state.ts` нет: в схеме нет `refine`/`transform` (§6); подключение схемы к Ar — тест «запись не по схеме» в [task.ar.test.ts](../../src/testing/example/platform/domain/todo/task/task.ar.test.ts).
 - [state.ts](../../src/testing/example/platform/domain/todo/state.ts): реэкспорт схем state для своего прикладного слоя (репозиторий, выход query). Наружу модуля state не выходит: остальной код получает форму данных из контракта (D-45).
 
 ## 4. Чеклист правил
@@ -47,4 +47,4 @@ covers:
 
 ## 6. Как тестировать
 
-Для каждого VO и статуса проверь через `v.safeParse`, что допустимое значение принимается, а недопустимое отклоняется. Тесты — 10–20 строк ([testing.md](../reference/testing.md), TST-04). Описания полей проверяет `ArchChecker` по паспорту модуля ([todo.module.test.ts](../../src/testing/example/platform/domain/todo/todo.module.test.ts)). Фолбэк `updatedAt` проверяй разбором через `<A>ArDef.state`, а не `<A>State`. Логику переходов тестируй в Ar, а не в state.
+Строка «Схемы» пирамиды ([testing.md](../reference/testing.md) §3): через `v.safeParse` проверяется только своя логика схемы — `refine`/`transform`, инварианты, отказ прежней формы записи. Схему state, которую разбирает хранилище, проверяй через `<A>ArDef.state`, а не `<A>State`. Приём и отказ полей, значения `picklist`/`variant`, фолбэки базовых полей и описания полей не тестируются: их держат фреймворк, `arch:check` и снимок состояния (TST-09). Логику переходов тестируй в Ar, а не в state.

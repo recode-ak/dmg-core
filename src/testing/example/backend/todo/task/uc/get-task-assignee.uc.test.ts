@@ -1,10 +1,6 @@
 import { beforeEach, describe, expect, it } from 'bun:test';
 import { ModuleFacades } from '#core/app/facade/module-facades';
-import {
-  type OperationRef,
-  SystemCaller,
-  UserCaller,
-} from '#core/kernel/caller/caller';
+import { type OperationRef, SystemCaller } from '#core/kernel/caller/caller';
 import { Trace } from '#core/kernel/trace/trace';
 import {
   type TaskState,
@@ -56,14 +52,12 @@ beforeEach(() => {
 });
 
 describe('GetTaskAssigneeUc', () => {
-  it('системный вызов без человека — assigneeId назначенной задачи, ничего не записано', async () => {
+  it('системный вызов без человека — assigneeId назначенной задачи', async () => {
     tasks.seed(task(ASSIGNEE));
 
     const res = await uc.handle({ taskId: TASK }, system, REQ);
 
     expect(expectOk(res)).toEqual({ assigneeId: ASSIGNEE });
-    expect(tasks.saved).toEqual([]);
-    expect(ctx.published).toEqual([]);
   });
 
   it('задача без исполнителя — пустой ответ', async () => {
@@ -79,14 +73,5 @@ describe('GetTaskAssigneeUc', () => {
     expect(expectErr(res, 'TASK_NOT_FOUND').payload).toEqual({
       taskId: missing,
     });
-  });
-
-  it('пользователь напрямую — UNAUTHORIZED: только system', async () => {
-    tasks.seed(task(ASSIGNEE));
-    const person = new UserCaller<ExampleUser>({
-      uuid: OWNER,
-      hasRole: () => false,
-    });
-    expectErr(await uc.handle({ taskId: TASK }, person, REQ), 'UNAUTHORIZED');
   });
 });

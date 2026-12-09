@@ -12,12 +12,12 @@ const plan = planDomainModule(parseArgs(['module', 'stream'], layout));
 const file = (path: string) =>
   plan.files.find((f) => f.path === `/d/stream/${path}`)?.content ?? '';
 
-test('паспорт, контракт, публичный API и тест — по naming.md §2; фасада нет (D-42)', () => {
+// Теста паспорта нет: декларацию держат тип, arch:check и снимок (D-126).
+test('паспорт, контракт и публичный API — по naming.md §2; фасада и теста нет (D-42)', () => {
   expect(plan.files.map((f) => f.path)).toEqual([
     '/d/stream/stream.module.ts',
     '/d/stream/contract.ts',
     '/d/stream/index.ts',
-    '/d/stream/stream.module.test.ts',
   ]);
   expect(plan.edits).toEqual([]);
   for (const f of plan.files) expect(f.content).not.toContain('acade');
@@ -45,13 +45,6 @@ test('index: контракт целиком, маркер для остальн
   expect(src).toContain("export * from './contract';");
   expect(src).not.toContain("from './stream.module'");
   expect(src).toContain('// gen:exports');
-});
-
-test('заготовка теста: паспорт нормализуется', () => {
-  const src = file('stream.module.test.ts');
-  expect(src).toContain("import { normalize } from 'dmg-core/graph';");
-  expect(src).toContain('normalize(StreamModuleDef)');
-  expect(src).toContain("name: 'stream'");
 });
 
 test('TODO только там, где автор заполняет текст', () => {

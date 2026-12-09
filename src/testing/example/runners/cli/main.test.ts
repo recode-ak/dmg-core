@@ -1,7 +1,6 @@
-import { afterEach, beforeEach, expect, it } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { expect, it } from 'bun:test';
 import { join } from 'node:path';
+import { useTempDir } from '#core/testing/index';
 import { EXIT_CONFIG } from './example-cli';
 
 // Точка входа целиком: окружение процесса → приложение → код выхода.
@@ -9,14 +8,10 @@ import { EXIT_CONFIG } from './example-cli';
 const MAIN = join(import.meta.dir, 'main.ts');
 const OWNER = '5e3d1c2b-7a6f-4e8d-b9c0-a1f2e3d4c5b6';
 
-let dir: string;
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'example-main-'));
-});
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+const dir = useTempDir('example-main-');
 
 function main(...args: string[]) {
-  return run({ EXAMPLE_DATA_DIR: dir, EXAMPLE_USERS: OWNER }, args);
+  return run({ EXAMPLE_DATA_DIR: dir().path, EXAMPLE_USERS: OWNER }, args);
 }
 
 function run(vars: Record<string, string>, args: readonly string[]) {
@@ -46,7 +41,7 @@ it('ошибка ввода — код 1 у процесса', () => {
 });
 
 it('ошибка окружения — код EXIT_CONFIG, сообщение без стека в stderr', () => {
-  const res = run({ EXAMPLE_DATA_DIR: dir, EXAMPLE_USERS: 'bob' }, [
+  const res = run({ EXAMPLE_DATA_DIR: dir().path, EXAMPLE_USERS: 'bob' }, [
     'list-tasks',
   ]);
   expect(EXIT_CONFIG).toBe(3);

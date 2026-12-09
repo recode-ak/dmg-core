@@ -23,7 +23,7 @@ verified: 06429f5
 
 ## 2. Команда
 
-`dmg-core gen module <m> --write` — паспорт, контракт (только паспорт, D-45) и тест в домене, карта и тест в пакете реализации модуля. Строки в `useCases`/`reactions`/`jobs` и в карте дописывают `dmg-core gen uc|er|job` по маркерам `// gen:defs:*`; руками — только `dependsOn`, `label`, `description`.
+`dmg-core gen module <m> --write` — паспорт и контракт (только паспорт, D-45) в домене, карта в пакете реализации модуля; тестов нет — что тестировать и когда, §6. Строки в `useCases`/`reactions`/`jobs` и в карте дописывают `dmg-core gen uc|er|job` по маркерам `// gen:defs:*`; руками — только `dependsOn`, `label`, `description`.
 
 ## 3. Образец
 
@@ -53,4 +53,4 @@ verified: 06429f5
 
 ## 6. Как тестировать
 
-Домен — `normalize(<M>ModuleDef)` (состав паспорта) и `ArchChecker.defsOf([…]).report()` без нарушений ([todo.module.test.ts](../../src/testing/example/platform/domain/todo/todo.module.test.ts), [users.module.test.ts](../../src/testing/example/platform/domain/users/users.module.test.ts)). Пакет реализации — модуль на настоящем репозитории во временном каталоге (в тестах UC/ER/Job — фейк порта, [testing.md](../reference/testing.md) §4), фасады — `StubFacade` по Def, вызовы через `dispatch` команды, `runJob`, доставка события через `subscribe` ([todo.module.test.ts](../../src/testing/example/backend/todo/todo.module.test.ts)).
+Что и сколько — строки «Декларации» и «Модуль» пирамиды ([testing.md](../reference/testing.md) §3, TST-04, TST-09). Как: проект без `docs.generated` — тест состава через `normalize(<M>ModuleDef)`; smoke пакета реализации — модуль на настоящем репозитории во временном каталоге (`useTempDir` из `dmg-core/testing`), фасады — `StubFacade` по Def, доставка события — `AwaitingBus.delivered()`, без таймеров ([testing.md](../reference/testing.md) §1). Образец — [todo.module.test.ts](../../src/testing/example/backend/todo/todo.module.test.ts): одна команда (`dispatch` пишет задачу на диск — читает её новый экземпляр репозитория), одна доставка события (`subscribe`), один `runJob`. `gen module` теста не кладёт: smoke пишется, когда у карты есть команда и репозиторий.

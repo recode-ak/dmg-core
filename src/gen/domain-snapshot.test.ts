@@ -39,17 +39,13 @@ test('дерево домена совпадает с naming.md §2', () => {
   expect(files).toEqual([
     'stream/contract.ts',
     'stream/index.ts',
-    'stream/stream-navigation.dqs.test.ts',
     'stream/stream-navigation.dqs.ts',
-    'stream/stream-progress.dcs.test.ts',
     'stream/stream-progress.dcs.ts',
-    'stream/stream.module.test.ts',
     'stream/stream.module.ts',
     'stream/student/student.ar.test.ts',
     'stream/student/student.ar.ts',
     'stream/student/student.errors.ts',
     'stream/student/student.events.ts',
-    'stream/student/student.policy.test.ts',
     'stream/student/student.policy.ts',
     'stream/student/student.state.ts',
   ]);

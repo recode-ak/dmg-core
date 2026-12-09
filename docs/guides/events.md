@@ -26,7 +26,7 @@ verified: c2cf28c
 
 - [task.events.ts](../../src/testing/example/platform/domain/todo/task/task.events.ts): пять событий; общие поля payload вынесены в константу, поля — через `F.*`; `assigned`/`unassigned` — без смены статуса.
 - [task.ar.ts](../../src/testing/example/platform/domain/todo/task/task.ar.ts): `complete` порождает `completed` через `emit` в `transition`; `assign` — `unassigned` прежнего и `assigned` нового в одной `change`.
-- [task.events.test.ts](../../src/testing/example/platform/domain/todo/task/task.events.test.ts): FQN, допустимый и недопустимый payload.
+- Событие в тесте — у перехода: [task.ar.test.ts](../../src/testing/example/platform/domain/todo/task/task.ar.test.ts) (`pullEvents()` после успеха, пусто после отказа); своего теста у группы нет (§6).
 - Подписчик из другого модуля: [release-removed-user-tasks.er.ts](../../src/testing/example/platform/domain/todo/task/er/release-removed-user-tasks.er.ts) — `on: [UserEvents.removed]` из контракта `users`.
 
 ## 4. Чеклист правил
@@ -48,4 +48,4 @@ verified: c2cf28c
 
 ## 6. Как тестировать
 
-Ar: событие в результате успешной операции и отсутствие событий при отказе и повторе. Def: имя-FQN, разбор допустимого и отказ недопустимого payload (по ветке на `variant`). Публикация из UC/ER — по имени и payload, без литерала полного конверта (TST-04, [testing.md](../reference/testing.md)).
+Событие — часть перехода Ar: в тесте успеха — событие в результате, при отказе и повторе — событий нет (строка «Ar» [testing.md](../reference/testing.md) §3). Def события — объявление: FQN, разбор payload и ветки `variant` не тестируются (TST-09); своя логика схемы payload (`refine`/`transform`) — строка «Схемы». Публикация из UC/ER — по имени и payload, без литерала полного конверта.
