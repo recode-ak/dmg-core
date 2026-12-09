@@ -48,4 +48,4 @@ verified: dabd26d
 
 ## 6. Как тестировать
 
-Группа: префикс и `kind` каждого кода, разбор payload. Ar: каждый отказ из `rejects` — конкретный `code` (TST-01). UC: тест на каждую собственную ошибку по `code` и `kind`, а не по факту отказа ([errors-result.md](../reference/errors-result.md) §4, [testing.md](../reference/testing.md)).
+Отказ проверяется по `code`, а не по факту отказа ([errors-result.md](../reference/errors-result.md) §4). Тестирует его владелец по строке пирамиды ([testing.md](../reference/testing.md) §3): Ar — один отказ на мутирующий метод и ветки своего стража (TST-01); доменное правило — `code` и payload; UC — каждая собственная ошибка (TST-03). Группа ошибок — объявление: префикс, `kind`, разбор payload не тестируются — их держат тип (ERR-02), `arch:check` (ERR-04) и снимок состояния; тексты `label` — тесты UI (TST-09).
