@@ -1,23 +1,17 @@
 import { describe, expect, it } from 'bun:test';
 import { ModuleFacades } from '#core/app/facade/module-facades';
 import { UserCaller } from '#core/kernel/caller/caller';
-import { ok } from '#core/kernel/result/result';
 import { Trace } from '#core/kernel/trace/trace';
 import {
   ArchiveDoneTasksJobDef,
   CompleteTaskUcDef,
   CreateTaskUcDef,
 } from '#core/testing/example/platform/domain/todo/index';
-import {
-  GetUserUcDef,
-  UserEvents,
-  UsersModuleDef,
-} from '#core/testing/example/platform/domain/users/contract';
+import { UserEvents } from '#core/testing/example/platform/domain/users/contract';
 import type { ExampleUser } from '#core/testing/example/platform/kernel/app-user';
 import {
   AwaitingBus,
   expectOk,
-  StubFacade,
   testAppContext,
   testTrace,
   useTempDir,
@@ -40,13 +34,9 @@ const dir = useTempDir('todo-module-');
 function makeModule() {
   const bus = new AwaitingBus();
   const { app } = testAppContext({ at: Date.UTC(2026, 9, 1) });
-  const users = new StubFacade(UsersModuleDef).answer(
-    GetUserUcDef,
-    ({ userId }) => ok({ userId, active: true }),
-  );
   const module = createTodoModule({
     app: { ...app, bus },
-    facades: new ModuleFacades([users]),
+    facades: new ModuleFacades(),
     tasks: new TaskJsonRepo(dir().file('tasks.json')),
   });
   return { module, bus };

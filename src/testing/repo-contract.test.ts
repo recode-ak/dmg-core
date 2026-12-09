@@ -175,6 +175,17 @@ class WriteLosesField extends Mutant {
   }
 }
 
+/**
+ * М-9б: `findById` отдаёт снимок с другим допустимым значением поля — ловит
+ * только сверка прочитанного снимка с записанным (С-1): С-4 читает файл.
+ */
+class FindByIdDistortsField extends Mutant {
+  override async findById(uuid: string) {
+    const found = (await this.allRows()).find((r) => r.uuid === uuid);
+    return found && TaskAr.restore({ ...found, title: 'Чужое' });
+  }
+}
+
 /** М-10: `findById` игнорирует uuid. */
 class FindByIdIgnoresUuid extends Mutant {
   override async findById(_uuid: string) {
@@ -224,30 +235,71 @@ class FakeOwnerQueryWrongPredicate extends TaskRepoFake {
     this.where(() => true).filter((task) => task.isActive());
 }
 
-const versionMutants: readonly [string, (path: string) => TaskRepo][] = [
-  ['М-2: stored отдаёт запись без version', (p) => new StoredWithoutVersion(p)],
-  ['М-4: write дописывает без удаления прежней', (p) => new WriteAppends(p)],
-  ['М-5: write пишет только текущий агрегат', (p) => new WriteOnlyCurrent(p)],
-  ['М-6: save не проверяет версию', (p) => new SaveWithoutCheck(p)],
+/** Мутант версионной части → сценарии, которые он роняет (номера С-n). */
+const versionMutants: readonly [
+  string,
+  (path: string) => TaskRepo,
+  readonly string[],
+][] = [
+  [
+    'М-2: stored отдаёт запись без version',
+    (p) => new StoredWithoutVersion(p),
+    ['С-4'],
+  ],
+  [
+    'М-4: write дописывает без удаления прежней',
+    (p) => new WriteAppends(p),
+    ['С-4'],
+  ],
+  [
+    'М-5: write пишет только текущий агрегат',
+    (p) => new WriteOnlyCurrent(p),
+    ['С-4'],
+  ],
+  [
+    'М-6: save не проверяет версию',
+    (p) => new SaveWithoutCheck(p),
+    ['С-2', 'С-3', 'С-5'],
+  ],
   [
     'М-7: findById отбрасывает невалидные записи',
     (p) => new FindByIdSkipsBroken(p),
+    ['С-6'],
   ],
   [
     'М-7б: save читает и пишет только валидные записи',
     (p) => new SaveOverBroken(p),
+    ['С-6'],
   ],
   [
     'М-8: save сначала пишет, потом сверяет',
     (p) => new SaveWritesThenChecks(p),
+    ['С-2', 'С-3', 'С-5'],
   ],
-  ['М-9: write теряет поле снимка', (p) => new WriteLosesField(p)],
-  ['М-10: findById игнорирует uuid', (p) => new FindByIdIgnoresUuid(p)],
+  [
+    'М-9: write теряет поле снимка',
+    (p) => new WriteLosesField(p),
+    ['С-1', 'С-4'],
+  ],
+  [
+    'М-9б: findById искажает поле допустимым значением',
+    (p) => new FindByIdDistortsField(p),
+    ['С-1'],
+  ],
+  [
+    'М-10: findById игнорирует uuid',
+    (p) => new FindByIdIgnoresUuid(p),
+    ['С-1'],
+  ],
   [
     'М-11: save нового агрегата перезаписывает занятый uuid',
     (p) => new SaveNewOverwrites(p),
+    ['С-2'],
   ],
 ];
+
+/** Номер сценария из имени: `С-4 …` → `С-4`. */
+const numberOf = (name: string) => name.slice(0, name.indexOf(' '));
 
 describe('RepoContract — эталон', () => {
   const reference = new RepoContract(kit());
@@ -259,7 +311,6 @@ describe('RepoContract — эталон', () => {
   });
 
   it('TaskJsonRepo и TaskRepoFake проходят все сценарии', async () => {
-    expect(reference.scenarios().length).toBeGreaterThan(0);
     expect(await failures(reference)).toEqual([]);
   });
 
@@ -282,11 +333,10 @@ describe('RepoContract — эталон', () => {
 });
 
 describe('RepoContract — мутанты наследника', () => {
-  for (const [name, real] of versionMutants) {
-    it(`ловит: ${name}`, async () => {
+  for (const [name, real, expected] of versionMutants) {
+    it(`ловит: ${name} — ${expected.join(', ')}`, async () => {
       const contract = new RepoContract(mutantKit(real));
-      expect(contract.scenarios().length).toBeGreaterThan(0);
-      expect((await failures(contract)).length).toBeGreaterThan(0);
+      expect((await failures(contract)).map(numberOf)).toEqual([...expected]);
     });
   }
 
@@ -294,31 +344,25 @@ describe('RepoContract — мутанты наследника', () => {
     const contract = new RepoContract(
       kit({ real: (p) => new OwnerQueryKeepsArchived(p), fake: undefined }),
     );
-    const failed = await failures(contract);
-    expect(failed.length).toBeGreaterThan(0);
-    expect(failed.every((n) => n.includes('findActiveByOwner'))).toBe(true);
+    expect(await failures(contract)).toEqual([
+      'С-7 findActiveByOwner — настоящий',
+    ]);
   });
 
   it('ловит М-13: выборка фейка с неверным предикатом', async () => {
     const contract = new RepoContract(
       kit({ fake: () => new FakeOwnerQueryWrongPredicate() }),
     );
-    const failed = await failures(contract);
-    expect(failed.some((n) => n.includes('findActiveByOwner'))).toBe(true);
+    expect(await failures(contract)).toEqual(['С-7 findActiveByOwner — фейк']);
   });
 
-  it('каждый базовый сценарий (не выборка) роняется хотя бы одним мутантом', async () => {
-    const all = new RepoContract(kit()).scenarios();
-    const base = all
-      .map((s) => s.name)
-      .filter((n) => !queries.some((q) => n.includes(q.name)));
-    expect(base.length).toBeGreaterThan(0);
-    const caught = new Set<string>();
-    for (const [, real] of versionMutants) {
-      for (const n of await failures(new RepoContract(mutantKit(real)))) {
-        caught.add(n);
-      }
-    }
+  it('каждый базовый сценарий (не выборка) роняется хотя бы одним мутантом', () => {
+    const base = new RepoContract(mutantKit((p) => new TaskJsonRepo(p)))
+      .scenarios()
+      .map((s) => numberOf(s.name));
+    const caught = new Set(
+      versionMutants.flatMap(([, , expected]) => expected),
+    );
     expect(base.filter((n) => !caught.has(n))).toEqual([]);
   });
 });

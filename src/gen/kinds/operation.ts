@@ -581,7 +581,7 @@ function repoFake(args: GenArgs, kind: OpKind): PlannedFile[] {
 
 /** Подсказка: фейк порта создан при генерации UC. */
 const fakeNote = (a: string): string =>
-  `Фейк порта для тестов UC создан: ${repoFakeRel(a)}; выборки порта (find*) — допиши через this.unanswered`;
+  `Фейк порта для тестов UC создан: ${repoFakeRel(a)}; выборка порта (find*) — сценарий в queries теста json-repo и this.where в фейке, без сценария на фейке (on: 'real') — this.unanswered (D-128)`;
 
 /** Подсказка: событие `created` публикует UC создания (MAN-06). */
 export const createdNote = (m: string, a: string): string =>

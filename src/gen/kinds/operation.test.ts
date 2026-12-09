@@ -316,7 +316,7 @@ test('er и job: пустой emits с подсказкой про MAN-06', () =
 });
 
 const FAKE_NOTE =
-  'Фейк порта для тестов UC создан: student/student.repo.fake.ts; выборки порта (find*) — допиши через this.unanswered';
+  "Фейк порта для тестов UC создан: student/student.repo.fake.ts; выборка порта (find*) — сценарий в queries теста json-repo и this.where в фейке, без сценария на фейке (on: 'real') — this.unanswered (D-128)";
 
 const NOTE =
   'Событие created публикует UC создания (MAN-06): dmg-core gen uc stream.student create';

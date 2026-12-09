@@ -1,9 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, expect, it } from 'bun:test';
 import type { DelegationRecord } from '#core/app/index';
-import { MemoryLogger } from '#core/testing/index';
+import { MemoryLogger, useTempDir } from '#core/testing/index';
 import { ExampleApp } from '../assembly/example-app';
 import { ExampleDelegationStore } from '../assembly/example-delegation-store';
 import { EXIT_REJECTED, EXIT_USAGE, ExampleCli, USAGE } from './example-cli';
@@ -25,11 +22,7 @@ const REVOKED: DelegationRecord = {
   readOnly: false,
 };
 
-let dir: string;
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'example-cli-delegation-'));
-});
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+const dir = useTempDir('example-cli-delegation-');
 
 class BufferIo implements CliIo {
   readonly stdout: string[] = [];
@@ -44,7 +37,7 @@ class BufferIo implements CliIo {
 
 async function run(...argv: string[]) {
   const app = new ExampleApp(
-    { mode: 'test', dataDir: dir, users: [PRINCIPAL, ACTOR] },
+    { mode: 'test', dataDir: dir().path, users: [PRINCIPAL, ACTOR] },
     {
       logger: new MemoryLogger(),
       clock: () => T0,

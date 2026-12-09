@@ -21,7 +21,7 @@ covers:
 
 ## 2. Команда
 
-`dmg-core gen aggregate <m>.<a> --write` создаёт порт, фейк `<a>.repo.fake.ts`, `infra/<a>.json-repo.ts` и тест (вызов `RepoContract`); в порт добавь `find*` под потребителей, в тест — сценарий в `queries`, в фейк — тот же метод: `this.where(s => …)` по ключам и вопрос Ar, а нетривиальный — `this.unanswered(...)` и сценарий `on: 'real'` ([testing.md](../reference/testing.md) §4). `dmg-core gen dcs|dqs <m> <topic> --write` — заготовка сервиса с тестом.
+`dmg-core gen aggregate <m>.<a> --write` создаёт порт, фейк `<a>.repo.fake.ts`, `infra/<a>.json-repo.ts` и тест (вызов `RepoContract`); в порт добавь `find*` под потребителей, в тест — сценарий в `queries`, в фейк — тот же метод: `this.where(s => …)` по ключам и вопрос Ar, а нетривиальный — `this.unanswered(...)` и сценарий `on: 'real'` ([testing.md](../reference/testing.md) §4). `dmg-core gen dcs|dqs <m> <topic> --write` — заготовка сервиса без теста: тест пишется с первой веткой решения.
 
 ## 3. Образец
 

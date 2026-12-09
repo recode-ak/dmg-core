@@ -138,4 +138,12 @@ describe('CompleteTasksUc — граница набора', () => {
     expect(issues.map((i) => i.path)).toEqual(['taskIds']);
     expectNothingWritten();
   });
+
+  // Снимка у примера нет: `v.minLength(1)` входа иначе не держит никто;
+  // Policy `hasTasks` на пустом наборе отвечает другим кодом.
+  it('пустой набор — INPUT_VALIDATION по полю taskIds', async () => {
+    const res = await complete([]);
+    const issues = expectErr(res, 'INPUT_VALIDATION').payload.issues;
+    expect(issues.map((i) => i.path)).toEqual(['taskIds']);
+  });
 });

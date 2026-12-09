@@ -55,8 +55,9 @@ export function planRepoFake(args: GenArgs): PlannedFile {
 
 /**
  * Фейк порта \`${P}Repo\` для тестов UC/ER/Job: запись — память базы,
- * \`findById\` — по uuid из памяти. Выборки порта (\`find*\`) — через
- * \`this.unanswered\`: ответ задаёт тест присваиванием поля.
+ * \`findById\` — по uuid из памяти. Выборка порта (\`find*\`) со сценарием
+ * в \`queries\` теста json-repo — \`this.where\` по ключам снимка и вопрос Ar,
+ * как у настоящего; без сценария на фейке (\`on: 'real'\`) — \`this.unanswered\`.
  */
 ${header}
   constructor() {

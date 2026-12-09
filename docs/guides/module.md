@@ -23,7 +23,7 @@ verified: 06429f5
 
 ## 2. Команда
 
-`dmg-core gen module <m> --write` — паспорт, контракт (только паспорт, D-45) и тест в домене, карта и тест в пакете реализации модуля. Строки в `useCases`/`reactions`/`jobs` и в карте дописывают `dmg-core gen uc|er|job` по маркерам `// gen:defs:*`; руками — только `dependsOn`, `label`, `description`.
+`dmg-core gen module <m> --write` — паспорт и контракт (только паспорт, D-45) в домене, карта в пакете реализации модуля; тестов нет — что тестировать и когда, §6. Строки в `useCases`/`reactions`/`jobs` и в карте дописывают `dmg-core gen uc|er|job` по маркерам `// gen:defs:*`; руками — только `dependsOn`, `label`, `description`.
 
 ## 3. Образец
 
