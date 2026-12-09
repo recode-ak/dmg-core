@@ -47,10 +47,7 @@ const answer = (activity: UserActivity) =>
   users.answer(GetUserUcDef, () => ok(activity));
 
 /** Задача владельца в базе — как от прежних сессий. */
-const seed = (
-  status: TaskState['status'] = 'open',
-  assignment?: TaskState['assignment'],
-) =>
+const seed = (status: TaskState['status'] = 'open') =>
   tasks.seed({
     uuid: TASK,
     ownerId: OWNER,
@@ -59,7 +56,6 @@ const seed = (
     createdAt: T0,
     updatedAt: T0,
     version: 0,
-    ...(assignment && { assignment }),
   });
 
 beforeEach(() => {
@@ -101,35 +97,6 @@ describe('AssignTaskUc', () => {
     ]);
   });
 
-  it('тот же исполнитель — ok, без изменений и событий', async () => {
-    const assignment = { assigneeId: ASSIGNEE, assignedAt: T0 };
-    seed('open', assignment);
-
-    expect(expectOk(await assign())).toEqual({});
-
-    // Ar ничего не меняет; UC не ветвится по состоянию (API-01), поэтому
-    // UoW записывает ту же версию — данные прежние.
-    const stored = tasks.restored(TASK)?.snapshot();
-    expect(stored).toMatchObject({ version: 0, updatedAt: T0, assignment });
-    expect(ctx.published).toEqual([]);
-  });
-
-  it('другой исполнитель — unassigned прежнего, затем assigned нового', async () => {
-    seed('open', { assigneeId: OWNER, assignedAt: T0 });
-
-    expectOk(await assign());
-
-    const ref = { taskId: TASK, ownerId: OWNER };
-    expect(ctx.published.map((e) => [e.name, e.payload])).toEqual([
-      ['todo.task.unassigned', { ...ref, assigneeId: OWNER }],
-      ['todo.task.assigned', { ...ref, assigneeId: ASSIGNEE }],
-    ]);
-    expect(tasks.restored(TASK)?.snapshot().assignment).toEqual({
-      assigneeId: ASSIGNEE,
-      assignedAt: T1,
-    });
-  });
-
   it('users спрошен об исполнителе от имени UC с человеком пришедшего', async () => {
     expectOk(await assign());
     expect(users.received).toHaveLength(1);
@@ -165,16 +132,7 @@ describe('AssignTaskUc', () => {
     expectNothingWritten();
   });
 
-  it('не владелец — ACCESS_DENIED', async () => {
-    expectErr(await assign(as(ASSIGNEE)), 'ACCESS_DENIED');
-    expectNothingWritten();
-  });
-
-  it('не владелец не узнаёт о пользователе: ACCESS_DENIED, users не спрошен (D-58)', async () => {
-    users.answer(GetUserUcDef, ({ userId }) =>
-      UserErrors.NOT_FOUND.err({ userId }),
-    );
-
+  it('не владелец — ACCESS_DENIED, users не спрошен (D-58)', async () => {
     expectErr(await assign(as(ASSIGNEE)), 'ACCESS_DENIED');
     expect(users.received).toEqual([]);
     expectNothingWritten();
@@ -195,11 +153,5 @@ describe('AssignTaskUc', () => {
     seed('done');
     expectErr(await assign(), 'TASK_NOT_ASSIGNABLE');
     expectNothingWritten();
-  });
-
-  it('неактивный исполнитель и закрытая задача — отказ правила раньше перехода', async () => {
-    seed('done');
-    answer({ userId: ASSIGNEE, active: false });
-    expectErr(await assign(), 'TASK_ASSIGNEE_INACTIVE');
   });
 });

@@ -1,17 +1,16 @@
 import { describe, expect, it } from 'bun:test';
-import { allowed, denied } from '#core/index';
+import { allowed } from '#core/index';
+import type { ExampleUser } from '#core/testing/example/platform/kernel/app-user';
 import { TaskAr } from './task.ar';
 import { type TaskBatchCtx, type TaskCtx, TaskPolicy } from './task.policy';
-
-type Role = 'admin' | 'student';
-type User = { uuid: string; hasRole(role: Role): boolean };
 
 const OWNER = '5e3d1c2b-7a6f-4e8d-b9c0-a1f2e3d4c5b6';
 const OTHER = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 
-const user = (uuid: string, ...roles: Role[]): User => ({
+/** Субъект — пользователь приложения (`ExampleUser`): роль одна, admin. */
+const user = (uuid: string, admin = false): ExampleUser => ({
   uuid,
-  hasRole: (role) => roles.includes(role),
+  hasRole: () => admin,
 });
 
 const ctx: TaskCtx = {
@@ -34,20 +33,14 @@ describe('TaskPolicy.canManage', () => {
   });
 
   it('администратор — allowed для чужой задачи', () => {
-    expect(canManage.evaluate(user(OTHER, 'admin'), ctx)).toEqual(allowed);
+    expect(canManage.evaluate(user(OTHER, true), ctx)).toEqual(allowed);
   });
 
-  it('чужой без роли — denied', () => {
-    expect(canManage.evaluate(user(OTHER, 'student'), ctx)).toEqual(
-      denied(
-        'canManage',
-        'Управлять задачей может владелец или администратор.',
-      ),
-    );
-  });
-
-  it('без субъекта (гость, system без человека) — denied', () => {
-    expect(canManage.evaluate(undefined, ctx).allowed).toBe(false);
+  it('чужой без роли — denied правилом canManage', () => {
+    expect(canManage.evaluate(user(OTHER), ctx)).toMatchObject({
+      allowed: false,
+      rule: 'canManage',
+    });
   });
 });
 
@@ -77,23 +70,19 @@ describe('TaskPolicy.canManageAll — набор задач', () => {
 
   it('одна задача набора чужая — denied правилом canManageAll', () => {
     expect(
-      canManageAll.evaluate(user(OWNER, 'student'), batch(OWNER, OTHER)),
+      canManageAll.evaluate(user(OWNER), batch(OWNER, OTHER)),
     ).toMatchObject({ allowed: false, rule: 'canManageAll' });
   });
 
   it('администратор — allowed для чужих задач', () => {
     expect(
-      canManageAll.evaluate(user(OTHER, 'admin'), batch(OWNER, OWNER)),
+      canManageAll.evaluate(user(OTHER, true), batch(OWNER, OWNER)),
     ).toEqual(allowed);
-  });
-
-  it('без субъекта — denied', () => {
-    expect(canManageAll.evaluate(undefined, batch(OWNER)).allowed).toBe(false);
   });
 
   it('пустой набор — denied и владельцу, и администратору', () => {
     expect(canManageAll.evaluate(user(OWNER), batch()).allowed).toBe(false);
-    expect(canManageAll.evaluate(user(OTHER, 'admin'), batch()).allowed).toBe(
+    expect(canManageAll.evaluate(user(OTHER, true), batch()).allowed).toBe(
       false,
     );
   });

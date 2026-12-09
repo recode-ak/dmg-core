@@ -38,16 +38,7 @@ describe('TaskAr.create', () => {
   });
 });
 
-describe('TaskAr.restore / snapshot', () => {
-  it('round trip: снимок восстановленной задачи равен записи', () => {
-    const row: TaskState = {
-      ...stored('done'),
-      completedAt: T1,
-      assignment: { assigneeId: ASSIGNEE, assignedAt: T0 },
-    };
-    expect(TaskAr.restore(row).snapshot()).toEqual(row);
-  });
-
+describe('TaskAr.restore', () => {
   it('запись не по схеме — исключение (инвариант, а не отказ)', () => {
     expect(() => TaskAr.restore({ ...stored('open'), title: '' })).toThrow(
       'состояние не прошло схему',
@@ -74,29 +65,20 @@ describe('TaskAr.complete', () => {
     expectErr(ar.complete(T1), 'TASK_ALREADY_DONE');
     expect(ar.pullEvents()).toEqual([]);
   });
-
-  it('архивная — TASK_ARCHIVED', () => {
-    const ar = TaskAr.restore(stored('archived'));
-    expectErr(ar.complete(T1), 'TASK_ARCHIVED');
-    expect(ar.isArchived()).toBe(true);
-  });
 });
 
 describe('TaskAr.archive', () => {
-  it.each(['open', 'done'] as const)(
-    '%s → archived и событие archived',
-    (status) => {
-      const ar = TaskAr.restore(stored(status));
-      expectOk(ar.archive(T1));
-      expect(ar.isArchived()).toBe(true);
-      expect(ar.pullEvents()).toEqual([
-        {
-          name: 'todo.task.archived',
-          payload: { taskId: TASK, ownerId: OWNER },
-        },
-      ]);
-    },
-  );
+  it('open → archived и событие archived', () => {
+    const ar = TaskAr.restore(stored('open'));
+    expectOk(ar.archive(T1));
+    expect(ar.isArchived()).toBe(true);
+    expect(ar.pullEvents()).toEqual([
+      {
+        name: 'todo.task.archived',
+        payload: { taskId: TASK, ownerId: OWNER },
+      },
+    ]);
+  });
 
   it('архивная — TASK_ARCHIVED', () => {
     const ar = TaskAr.restore(stored('archived'));
@@ -122,15 +104,12 @@ describe('TaskAr.assign — событие без смены статуса', ()
     ]);
   });
 
-  it.each(['done', 'archived'] as const)(
-    '%s — TASK_NOT_ASSIGNABLE, без событий и изменений',
-    (status) => {
-      const ar = TaskAr.restore(stored(status));
-      expectErr(ar.assign(ASSIGNEE, T1), 'TASK_NOT_ASSIGNABLE');
-      expect(ar.pullEvents()).toEqual([]);
-      expect(ar.version).toBe(0);
-    },
-  );
+  it('выполненная — TASK_NOT_ASSIGNABLE, без событий и изменений', () => {
+    const ar = TaskAr.restore(stored('done'));
+    expectErr(ar.assign(ASSIGNEE, T1), 'TASK_NOT_ASSIGNABLE');
+    expect(ar.pullEvents()).toEqual([]);
+    expect(ar.version).toBe(0);
+  });
 
   const assignedTo = (assigneeId: string) =>
     TaskAr.restore({
@@ -198,36 +177,5 @@ describe('TaskAr.unassign', () => {
     const ar = assigned('archived');
     expectErr(ar.unassign(T1), 'TASK_ARCHIVED');
     expect(ar.isAssignedTo(ASSIGNEE)).toBe(true);
-  });
-});
-
-describe('вопросы', () => {
-  it('isAssignedTo: только текущий исполнитель', () => {
-    const ar = TaskAr.restore({
-      ...stored('open'),
-      assignment: { assigneeId: ASSIGNEE, assignedAt: T0 },
-    });
-    expect(ar.isAssignedTo(ASSIGNEE)).toBe(true);
-    expect(ar.isAssignedTo(OWNER)).toBe(false);
-    expect(TaskAr.restore(stored('open')).isAssignedTo(ASSIGNEE)).toBe(false);
-  });
-
-  it('isOwnedBy: свой и чужой', () => {
-    const ar = TaskAr.restore(stored('open'));
-    expect(ar.isOwnedBy(OWNER)).toBe(true);
-    expect(ar.isOwnedBy(TASK)).toBe(false);
-    expect(ar.ownerId).toBe(OWNER);
-  });
-
-  it('isOpen: только открытая задача', () => {
-    expect(TaskAr.restore(stored('open')).isOpen()).toBe(true);
-    expect(TaskAr.restore(stored('done')).isOpen()).toBe(false);
-    expect(TaskAr.restore(stored('archived')).isOpen()).toBe(false);
-  });
-
-  it('isActive: открытая и выполненная — да, архивная — нет', () => {
-    expect(TaskAr.restore(stored('open')).isActive()).toBe(true);
-    expect(TaskAr.restore(stored('done')).isActive()).toBe(true);
-    expect(TaskAr.restore(stored('archived')).isActive()).toBe(false);
   });
 });

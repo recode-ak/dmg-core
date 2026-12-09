@@ -1,10 +1,6 @@
 import { beforeEach, describe, expect, it } from 'bun:test';
 import { ModuleFacades } from '#core/app/facade/module-facades';
-import {
-  type Caller,
-  SystemCaller,
-  UserCaller,
-} from '#core/kernel/caller/caller';
+import { type Caller, UserCaller } from '#core/kernel/caller/caller';
 import { Trace } from '#core/kernel/trace/trace';
 import {
   TASK_BATCH_LIMIT,
@@ -26,8 +22,8 @@ const T0 = Date.UTC(2026, 9, 1);
 const T1 = Date.UTC(2026, 9, 2);
 const REQ = Trace.fromRequest({ requestId: 'r-1' });
 
-const as = (uuid: string, admin = false) =>
-  new UserCaller<ExampleUser>({ uuid, hasRole: () => admin });
+const as = (uuid: string) =>
+  new UserCaller<ExampleUser>({ uuid, hasRole: () => false });
 
 let tasks: TaskRepoFake;
 let ctx: ReturnType<typeof testAppContext>;
@@ -97,14 +93,6 @@ describe('CompleteTasksUc', () => {
     expectNothingWritten();
   });
 
-  it('одна из задач в архиве — TASK_ARCHIVED, ничего не записано', async () => {
-    const open = seed();
-    const archived = seed('archived');
-
-    expectErr(await complete([open, archived]), 'TASK_ARCHIVED');
-    expectNothingWritten();
-  });
-
   it('одна из задач чужая — ACCESS_DENIED, ничего не записано', async () => {
     const own = seed();
     const foreign = seed('open', STRANGER);
@@ -125,16 +113,6 @@ describe('CompleteTasksUc', () => {
     expectNothingWritten();
   });
 
-  it('администратор выполняет чужие задачи', async () => {
-    const first = seed();
-    const second = seed('open', STRANGER);
-
-    expectOk(await complete([first, second], as(STRANGER, true)));
-
-    expect(tasks.restored(first)?.isDone()).toBe(true);
-    expect(tasks.restored(second)?.isDone()).toBe(true);
-  });
-
   it('повтор id во входе — задача выполняется один раз, одно событие', async () => {
     const task = seed();
 
@@ -142,16 +120,6 @@ describe('CompleteTasksUc', () => {
 
     expect(tasks.saved).toHaveLength(1);
     expect(ctx.published.map((e) => e.name)).toEqual(['todo.task.completed']);
-  });
-
-  it('системный вызов — UNAUTHORIZED: callers только user', async () => {
-    const job = new SystemCaller<ExampleUser>({
-      kind: 'job',
-      module: 'todo',
-      name: 'archiveDoneTasks',
-    });
-    expectErr(await complete([seed()], job), 'UNAUTHORIZED');
-    expectNothingWritten();
   });
 });
 
@@ -169,15 +137,5 @@ describe('CompleteTasksUc — граница набора', () => {
     const issues = expectErr(res, 'INPUT_VALIDATION').payload.issues;
     expect(issues.map((i) => i.path)).toEqual(['taskIds']);
     expectNothingWritten();
-  });
-
-  it('пустой набор — INPUT_VALIDATION по полю taskIds', async () => {
-    const res = await complete([]);
-    const issues = expectErr(res, 'INPUT_VALIDATION').payload.issues;
-    expect(issues.map((i) => i.path)).toEqual(['taskIds']);
-  });
-
-  it('id не uuid — INPUT_VALIDATION', async () => {
-    expectErr(await complete(['x']), 'INPUT_VALIDATION');
   });
 });

@@ -23,7 +23,7 @@ verified: dabd26d
 ## 3. Образец
 
 - [task.errors.ts](../../src/testing/example/platform/domain/todo/task/task.errors.ts): отказы переходов (`conflict`), `NOT_FOUND` (`not_found`), ошибки доменных правил (`TOO_MANY_OPEN`, `ASSIGNEE_INACTIVE`); payload через `F.*`.
-- [task.errors.test.ts](../../src/testing/example/platform/domain/todo/task/task.errors.test.ts): коды с префиксом `TASK_`, `kind`, разбор payload, `make`.
+- Отказы проверяются у владельца по `code`: Ar — [task.ar.test.ts](../../src/testing/example/platform/domain/todo/task/task.ar.test.ts), правило с payload — [task.rules.test.ts](../../src/testing/example/platform/domain/todo/task/task.rules.test.ts); своего теста у группы нет (§6).
 - [assign-task.uc.ts](../../src/testing/example/platform/domain/todo/task/uc/assign-task.uc.ts): `errors` UC — свои ошибки и `UserErrors.NOT_FOUND` по ссылке (ERR-03).
 - [user.errors.ts](../../src/testing/example/platform/domain/users/user/user.errors.ts): группа модуля-владельца, на которую ссылается зависимый модуль.
 

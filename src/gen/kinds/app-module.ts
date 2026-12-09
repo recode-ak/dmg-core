@@ -1,12 +1,12 @@
 /**
  * `gen module <m>` — прикладной слой модуля (naming.md §3, D-52): карта
- * модуля, её тест и вход `index.ts` для корня сборки. Пакет workspaces —
+ * модуля и вход `index.ts` для корня сборки. Пакет workspaces —
  * `module-package` (только при `gen.package`). К приложению модуль
  * подключается по маркерам каркаса — `AppWiring`.
  */
 import { join } from 'node:path';
 import type { GenArgs } from '../cli';
-import { namedExport, namedImport, sortImports } from '../import-order';
+import { namedExport, sortImports } from '../import-order';
 import { toCamel, toPascal } from '../naming';
 import type { GenPlan } from '../plan';
 import { fit, list } from '../wrap';
@@ -58,19 +58,8 @@ ${fit(
 }
 `;
 
-  const testSrc = `import { describe, expect, it } from 'bun:test';
-import { ModuleFacades } from 'dmg-core/app';
-import { testAppContext } from 'dmg-core/testing';
-${namedImport(factory, `./${m}.module`)}
-
-describe('create${P}Module', () => {
-  it('собирает модуль по карте Def', () => {
-    const { app } = testAppContext();
-${list('    ', 'const deps = {', ['app', 'facades: new ModuleFacades()'], `} as ${P}Deps;`, { space: true })}
-${list('    ', `expect(create${P}Module(deps).def.name).toBe(`, [`'${m}'`], ');')}
-  });
-});
-`;
+  // Теста-заготовки нет: smoke модуля (testing.md §3 «Модуль», D-127)
+  // пишется, когда у карты есть команда и репозиторий.
 
   // Вход пополняет `gen aggregate` (репозитории) по маркеру.
   const indexSrc = `// Вход пакета реализации ${m} для корня сборки (ARC-07, D-52): фабрика
@@ -82,7 +71,6 @@ ${namedExport(factory, `./${m}.module`)}
   return {
     files: [
       { path: join(src, `${m}.module.ts`), content: moduleSrc },
-      { path: join(src, `${m}.module.test.ts`), content: testSrc },
       { path: join(src, 'index.ts'), content: indexSrc },
     ],
     edits: wiring.moduleEdits(),

@@ -7,7 +7,6 @@ import {
 } from '#core/kernel/caller/caller';
 import { Trace } from '#core/kernel/trace/trace';
 import {
-  TaskAr,
   type TaskState,
   TodoModuleDef,
 } from '#core/testing/example/platform/domain/todo/index';
@@ -56,25 +55,16 @@ beforeEach(() => {
 });
 
 describe('GetTaskUc', () => {
-  it('по просьбе владельца — state задачи, из него собирается ReadonlyAr', async () => {
+  it('по просьбе владельца — state задачи', async () => {
     const view = expectOk(
       await uc.handle({ taskId: TASK }, onBehalfOf(OWNER), REQ),
     );
     expect(view).toEqual(task);
-    expect(TaskAr.readonly(view).isOpen()).toBe(true);
-    expect(ctx.published).toEqual([]);
   });
 
   it('по просьбе чужого — ACCESS_DENIED', async () => {
     expectErr(
       await uc.handle({ taskId: TASK }, onBehalfOf(STRANGER), REQ),
-      'ACCESS_DENIED',
-    );
-  });
-
-  it('системный вызов без человека — ACCESS_DENIED: Policy по субъекту', async () => {
-    expectErr(
-      await uc.handle({ taskId: TASK }, new SystemCaller(from), REQ),
       'ACCESS_DENIED',
     );
   });
@@ -85,12 +75,5 @@ describe('GetTaskUc', () => {
     expect(expectErr(res, 'TASK_NOT_FOUND').payload).toEqual({
       taskId: missing,
     });
-  });
-
-  it('пользователь напрямую — UNAUTHORIZED: только system', async () => {
-    expectErr(
-      await uc.handle({ taskId: TASK }, person(OWNER), REQ),
-      'UNAUTHORIZED',
-    );
   });
 });

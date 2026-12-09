@@ -24,10 +24,11 @@ const plan = (
 const content = (p: ReturnType<typeof plan>, rel: string) =>
   p.files.find((f) => f.path === join(root, 'stream', rel))?.content ?? '';
 
-test('исходники модуля и вход пакета реализации (пакет — module-package)', () => {
+// Smoke модуля (D-127) пишется, когда есть команда и репозиторий; у пустой
+// карты сценария нет — теста-заготовки нет.
+test('исходники модуля и вход пакета реализации (пакет — module-package), без теста', () => {
   expect(plan().files.map((f) => f.path.slice(root.length + 1))).toEqual([
     'stream/src/stream.module.ts',
-    'stream/src/stream.module.test.ts',
     'stream/src/index.ts',
   ]);
 });
@@ -188,10 +189,4 @@ test('module: карта Def → класс с маркерами и фабри�
     'satisfies ModuleMap<typeof StreamModuleDef, StreamDeps, Identified>',
   );
   expect(src).toContain('export function createStreamModule(deps: StreamDeps)');
-});
-
-test('тест модуля: резолвер с пустыми фасадами (ModuleDeps, D-43)', () => {
-  const src = content(plan(), 'src/stream.module.test.ts');
-  expect(src).toContain("import { ModuleFacades } from 'dmg-core/app';");
-  expect(src).toContain('facades: new ModuleFacades()');
 });

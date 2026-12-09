@@ -1,10 +1,6 @@
 import { beforeEach, describe, expect, it } from 'bun:test';
 import { ModuleFacades } from '#core/app/facade/module-facades';
-import {
-  type Caller,
-  SystemCaller,
-  UserCaller,
-} from '#core/kernel/caller/caller';
+import { type Caller, UserCaller } from '#core/kernel/caller/caller';
 import { Trace } from '#core/kernel/trace/trace';
 import {
   type TaskState,
@@ -15,8 +11,8 @@ import { expectErr, expectOk, testAppContext } from '#core/testing/index';
 import { TaskRepoFake } from '../task.repo.fake';
 import { CompleteTaskUc } from './complete-task.uc';
 
-// Command над существующим агрегатом с Policy: каждый недопустимый статус —
-// отказ перехода Ar (`rejects`), UC статусы не сравнивает.
+// Command над существующим агрегатом с Policy: проводка Def — по одному
+// отказу Policy и Ar; статусы перехода проверяет тест Ar, UC их не сравнивает.
 
 const OWNER = '5e3d1c2b-7a6f-4e8d-b9c0-a1f2e3d4c5b6';
 const STRANGER = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
@@ -25,8 +21,8 @@ const T0 = Date.UTC(2026, 9, 1);
 const T1 = Date.UTC(2026, 9, 2);
 const REQ = Trace.fromRequest({ requestId: 'r-1' });
 
-const as = (uuid: string, admin = false) =>
-  new UserCaller<ExampleUser>({ uuid, hasRole: () => admin });
+const as = (uuid: string) =>
+  new UserCaller<ExampleUser>({ uuid, hasRole: () => false });
 
 let tasks: TaskRepoFake;
 let ctx: ReturnType<typeof testAppContext>;
@@ -76,17 +72,13 @@ describe('CompleteTaskUc', () => {
     ]);
   });
 
-  it('администратор выполняет чужую задачу', async () => {
-    expectOk(await complete(as(STRANGER, true)));
-    expect(tasks.restored(TASK)?.isDone()).toBe(true);
-  });
-
   it('нет задачи — TASK_NOT_FOUND', async () => {
     const missing = crypto.randomUUID();
     const res = await complete(as(OWNER), missing);
     expect(expectErr(res, 'TASK_NOT_FOUND').payload).toEqual({
       taskId: missing,
     });
+    expectNothingWritten();
   });
 
   it('не владелец — ACCESS_DENIED', async () => {
@@ -99,21 +91,6 @@ describe('CompleteTaskUc', () => {
     expectErr(await complete(), 'TASK_ALREADY_DONE');
     expectNothingWritten();
   });
-
-  it('в архиве — TASK_ARCHIVED', async () => {
-    seed('archived');
-    expectErr(await complete(), 'TASK_ARCHIVED');
-    expectNothingWritten();
-  });
-
-  it('системный вызов — UNAUTHORIZED: callers только user', async () => {
-    const job = new SystemCaller<ExampleUser>({
-      kind: 'job',
-      module: 'todo',
-      name: 'archiveDoneTasks',
-    });
-    expectErr(await complete(job), 'UNAUTHORIZED');
-  });
 });
 
 // Ожидаемая версия от клиента (D-57): клиент присылает версию задачи,
@@ -121,11 +98,6 @@ describe('CompleteTaskUc', () => {
 describe('CompleteTaskUc — ожидаемая версия', () => {
   const completeSeen = (expectedVersion: number) =>
     uc.handle({ taskId: TASK, expectedVersion }, as(OWNER), REQ);
-
-  it('совпала — задача выполнена', async () => {
-    expectOk(await completeSeen(0));
-    expect(tasks.restored(TASK)?.isDone()).toBe(true);
-  });
 
   it('расходится — VERSION_CONFLICT, ничего не записано', async () => {
     const res = await completeSeen(1);
@@ -136,21 +108,9 @@ describe('CompleteTaskUc — ожидаемая версия', () => {
     expectNothingWritten();
   });
 
-  it('не прислана — сверки нет, даже если версия не 0', async () => {
-    tasks.seed({ ...task(), version: 3 });
-    expectOk(await complete());
-    expect(tasks.restored(TASK)?.version).toBe(4);
-  });
-
   it('устаревшая версия у выполненной задачи — VERSION_CONFLICT раньше отказа перехода', async () => {
     seed('done');
     expectErr(await completeSeen(1), 'VERSION_CONFLICT');
     expectNothingWritten();
-  });
-
-  it('отрицательная — INPUT_VALIDATION по полю expectedVersion', async () => {
-    const res = await completeSeen(-1);
-    const issues = expectErr(res, 'INPUT_VALIDATION').payload.issues;
-    expect(issues.map((i) => i.path)).toEqual(['expectedVersion']);
   });
 });

@@ -12,7 +12,8 @@ import { ArchiveDoneTasksJob } from './archive-done-tasks.job';
 
 // Обход выполненных задач: у каждой своя UoW, сбой одной записи не
 // прерывает обход; повторный прогон ничего не находит (идемпотентность).
-// Репозиторий — фейк в памяти; выборку выполненных задаёт тест (`seed`).
+// Репозиторий — фейк порта: выборку `findDone` он отвечает как настоящий
+// (сверяет `RepoContract` в `task.json-repo.test.ts`).
 
 const OWNER = '5e3d1c2b-7a6f-4e8d-b9c0-a1f2e3d4c5b6';
 const T0 = Date.UTC(2026, 9, 1);
@@ -37,18 +38,6 @@ beforeEach(() => {
   ctx = testAppContext({ at: T1 });
 });
 
-/**
- * Задачи в базе и ответ выборки выполненных: из этих задач — те, что
- * сейчас выполнены (свежие Ar из текущего состояния базы).
- */
-const seed = (...rows: TaskState[]) => {
-  tasks.seed(...rows);
-  tasks.findDone = async () =>
-    rows
-      .map((r) => tasks.restoredOrThrow(r.uuid))
-      .filter((task) => task.isDone());
-};
-
 const makeJob = () =>
   new ArchiveDoneTasksJob(
     { app: ctx.app, facades: new ModuleFacades(), tasks },
@@ -63,7 +52,7 @@ describe('ArchiveDoneTasksJob', () => {
     const done1 = row('done');
     const done2 = row('done');
     const open = row('open');
-    seed(done1, open, done2);
+    tasks.seed(done1, open, done2);
 
     const report = expectOk(await run(makeJob()));
 
@@ -78,7 +67,7 @@ describe('ArchiveDoneTasksJob', () => {
   });
 
   it('повторный прогон — ничего не находит и не пишет', async () => {
-    seed(row('done'));
+    tasks.seed(row('done'));
     const job = makeJob();
     expectOk(await run(job));
     const before = [...tasks.saved];
@@ -92,7 +81,7 @@ describe('ArchiveDoneTasksJob', () => {
   it('сбой записи одной задачи — остальные архивированы, сбой в логе', async () => {
     const broken = row('done');
     const fine = row('done');
-    seed(broken, fine);
+    tasks.seed(broken, fine);
     tasks.failOn(broken.uuid);
 
     const report = expectOk(await run(makeJob()));

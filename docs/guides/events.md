@@ -26,7 +26,7 @@ verified: c2cf28c
 
 - [task.events.ts](../../src/testing/example/platform/domain/todo/task/task.events.ts): пять событий; общие поля payload вынесены в константу, поля — через `F.*`; `assigned`/`unassigned` — без смены статуса.
 - [task.ar.ts](../../src/testing/example/platform/domain/todo/task/task.ar.ts): `complete` порождает `completed` через `emit` в `transition`; `assign` — `unassigned` прежнего и `assigned` нового в одной `change`.
-- [task.events.test.ts](../../src/testing/example/platform/domain/todo/task/task.events.test.ts): FQN, допустимый и недопустимый payload.
+- Событие в тесте — у перехода: [task.ar.test.ts](../../src/testing/example/platform/domain/todo/task/task.ar.test.ts) (`pullEvents()` после успеха, пусто после отказа); своего теста у группы нет (§6).
 - Подписчик из другого модуля: [release-removed-user-tasks.er.ts](../../src/testing/example/platform/domain/todo/task/er/release-removed-user-tasks.er.ts) — `on: [UserEvents.removed]` из контракта `users`.
 
 ## 4. Чеклист правил

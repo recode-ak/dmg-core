@@ -11,7 +11,6 @@ import {
 import { kindNames, toCamel, toPascal, toUpperSnake } from '../naming';
 import type { GenPlan, PlannedFile } from '../plan';
 import { fit, list } from '../wrap';
-import { createInputConst } from './aggregate';
 import { planRepoFake, repoFakeRel } from './app-aggregate';
 
 type OpKind = 'uc' | 'er' | 'job';
@@ -55,8 +54,9 @@ function defineObject(
 
 /**
  * Шаблоны файлов операции одного вида: контракт в домене, реализация в
- * прикладном слое и их тесты. Вид — строка CLI (`uc|er|job`): шаблон
- * выбирается таблицей `TEMPLATES`, а не `switch`.
+ * прикладном слое и тест реализации — один сценарий вида или ничего
+ * (D-127). Теста контракта нет: Def держат тип, arch:check и снимок (D-126).
+ * Вид — строка CLI (`uc|er|job`): шаблон выбирается таблицей `TEMPLATES`.
  */
 abstract class OperationTemplate {
   constructor(protected readonly c: Ctx) {}
@@ -68,23 +68,8 @@ abstract class OperationTemplate {
 
   abstract implementation(): string;
 
-  abstract implementationTest(): string;
-
-  contractTest(): string {
-    const c = this.c;
-    return `import { describe, expect, it } from 'bun:test';
-import { normalize } from 'dmg-core/graph';
-import { ${c.defName} } from './${c.base}';
-
-describe('${c.defName}', () => {
-  it('нормализуется', () => {
-${list('    ', 'expect(', [`normalize(${c.defName})`], ').toMatchObject({')}
-      name: '${toCamel(c.name)}',
-    });
-  });
-});
-`;
-  }
+  /** Тест реализации; `undefined` — у заготовки вида нет своего сценария. */
+  abstract implementationTest(): string | undefined;
 
   protected get moduleDef(): string {
     return `${toPascal(this.c.m)}ModuleDef`;
@@ -142,25 +127,6 @@ ${list('    ', 'expect(', [`normalize(${c.defName})`], ').toMatchObject({')}
       ...lines,
       `import type { ${this.c.deps} } from '../../${this.c.m}.module';`,
     ]);
-  }
-
-  /** Импорты теста реализации. */
-  protected testImports(test: string, ...lines: string[]): string {
-    const c = this.c;
-    return sortImports([
-      `import { ${test} } from 'bun:test';`,
-      `import { ${this.moduleDef} } from '${c.domain}';`,
-      ...lines,
-      `import type { ${c.deps} } from '../../${c.m}.module';`,
-      `import { ${c.className} } from './${c.base}';`,
-    ]);
-  }
-
-  /** Заготовка `deps` в тесте реализации. */
-  protected get testDeps(): string {
-    return `    const { app } = testAppContext();
-    // TODO: подставьте репозитории и фасады, которые нужны операции
-${list('    ', 'const deps = {', ['app', 'facades: new ModuleFacades()'], `} as ${this.c.deps};`, { space: true })}`;
   }
 }
 
@@ -436,31 +402,25 @@ ${list('    ', 'expect(', [`repo.restored(out.${this.idField})`], ').toBeDefined
 `;
   }
 
+  /**
+   * Один сценарий — собственная ошибка \`load\`; успех пишется вместе с
+   * операцией домена, которой в заготовке нет (TODO в \`execute\`).
+   */
   private updateTest(): string {
     const c = this.c;
-    const A = c.agg;
     const code = `${toUpperSnake(c.a)}_NOT_FOUND`;
     return `${this.repoTestImports(
       'beforeEach, describe, expect, it',
-      [`type ${c.defName}`, `type Create${A}`, `${A}Ar`],
-      'expectErr, expectOk, testAppContext',
+      [`type ${c.defName}`],
+      'expectErr, testAppContext',
     )}
 
 const ID = '0b6f2c1e-8a4d-4f3b-9c2e-1d5a7b9e3f10';
-const T0 = Date.UTC(2026, 9, 1);
-${createInputConst(A)}
 ${this.inputConst(`${this.idField}: ID`)}
 ${this.repoSetup}
 
 describe('${c.className}', () => {
-  it('загружает агрегат и сохраняет его', async () => {
-${list('    ', 'const ar = expectOk(', [`${A}Ar.create(createInput, T0)`], ');')}
-    repo.seed(ar.snapshot());
-    expectOk(await uc.handle(input, user, trace));
-    expect(repo.saved.map((s) => s.uuid)).toEqual([ID]);
-  });
-
-  it('нет агрегата — ${code}', async () => {
+  it('нет агрегата — ${code}, ничего не записано', async () => {
     const res = await uc.handle(input, user, trace);
 ${list('    ', 'const error = expectErr(', ['res', `'${code}'`], ');')}
     expect(error.payload).toEqual(input);
@@ -513,22 +473,9 @@ ${this.constructorBlock}
 `;
   }
 
-  implementationTest(): string {
-    const c = this.c;
-    return `${this.testImports(
-      'describe, expect, it',
-      "import { ModuleFacades } from 'dmg-core/app';",
-      "import { testAppContext } from 'dmg-core/testing';",
-    )}
-
-describe('${c.className}', () => {
-  it('привязана к своему Def', () => {
-${this.testDeps}
-${this.newImpl('    ', 'const er = ')}
-    expect(er.def.name).toBe('${toCamel(c.name)}');
-  });
-});
-`;
+  /** Теста нет: \`react\` — TODO, своего сценария у заготовки нет. */
+  implementationTest(): undefined {
+    return undefined;
   }
 }
 
@@ -583,23 +530,9 @@ ${this.constructorBlock}
 `;
   }
 
-  implementationTest(): string {
-    const c = this.c;
-    return `${this.testImports(
-      'describe, expect, it',
-      "import { ModuleFacades, Trace } from 'dmg-core/app';",
-      "import { expectOk, testAppContext } from 'dmg-core/testing';",
-    )}
-
-describe('${c.className}', () => {
-  it('пустой прогон', async () => {
-${this.testDeps}
-${this.newImpl('    ', 'const job = ')}
-    const res = expectOk(await job.handle(Trace.forJob(job.def)));
-    expect(res).toEqual({ processed: 0, failed: 0 });
-  });
-});
-`;
+  /** Теста нет: \`run\` — TODO, своего сценария у заготовки нет. */
+  implementationTest(): undefined {
+    return undefined;
   }
 }
 
@@ -674,6 +607,7 @@ export function planOperation(args: GenArgs): GenPlan {
   };
   const t = new TEMPLATES[kind](c);
   const fake = repoFake(args, kind);
+  const test = t.implementationTest();
 
   const rel = join(a, kind, names.fileName);
   const relBase = `./${a}/${kind}/${c.base}`;
@@ -692,9 +626,8 @@ export function planOperation(args: GenArgs): GenPlan {
   return {
     files: [
       file(domainDir, '', t.contract()),
-      file(domainDir, '.test', t.contractTest()),
       file(backendDir, '', t.implementation()),
-      file(backendDir, '.test', t.implementationTest()),
+      ...(test === undefined ? [] : [file(backendDir, '.test', test)]),
       ...fake,
     ],
     edits: [

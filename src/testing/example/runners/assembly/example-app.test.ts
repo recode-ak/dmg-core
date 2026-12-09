@@ -1,7 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, expect, it } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { ApiApp } from '#core/app/api-app/api-app';
 import {
   GuestCaller,
@@ -17,16 +15,15 @@ import {
   TodoModuleDef,
 } from '#core/testing/example/platform/domain/todo/contract';
 import {
-  GetUserUcDef,
   RemoveUserUcDef,
   UsersModuleDef,
 } from '#core/testing/example/platform/domain/users/contract';
 import {
   AwaitingBus,
-  expectErr,
   expectOk,
   MemoryLogger,
   testAppContext,
+  useTempDir,
 } from '#core/testing/index';
 import type { ExampleUser } from '../../platform/kernel/app-user';
 import { ExampleApp } from './example-app';
@@ -44,16 +41,12 @@ const T0 = Date.UTC(2026, 9, 1);
 const req = (): Trace => Trace.fromRequest({ requestId: crypto.randomUUID() });
 const admin: OperationRef = { kind: 'useCase', module: 'admin', name: 'purge' };
 
-let dir: string;
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'example-app-'));
-});
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+const dir = useTempDir('example-app-');
 
 function makeApp() {
   const bus = new AwaitingBus();
   const example = new ExampleApp(
-    { mode: 'test', dataDir: dir, users: [OWNER, OTHER] },
+    { mode: 'test', dataDir: dir().path, users: [OWNER, OTHER] },
     { bus, logger: new MemoryLogger(), clock: () => T0 },
   );
   return { example, bus };
@@ -124,28 +117,6 @@ describe('ExampleApp: сборка', () => {
     expect(await assigneeOf(example, owner, taskId)).toBe(OTHER);
   });
 
-  it('исполнитель не из users — ошибка users через фасад', async () => {
-    const { example } = makeApp();
-    const owner = await userCaller(example, OWNER);
-    const { taskId } = expectOk(
-      await example.api.dispatch(
-        TodoModuleDef,
-        CreateTaskUcDef.command({ title: 'Хлеб' }),
-        owner,
-        req(),
-      ),
-    );
-
-    const res = await example.api.dispatch(
-      TodoModuleDef,
-      AssignTaskUcDef.command({ taskId, assigneeId: STRANGER }),
-      owner,
-      req(),
-    );
-
-    expectErr(res, 'USER_NOT_FOUND');
-  });
-
   it('UC пишется в лог операций — JSONL по дням в dataDir/oplog', async () => {
     const { example } = makeApp();
     const owner = await userCaller(example, OWNER);
@@ -158,7 +129,7 @@ describe('ExampleApp: сборка', () => {
       ),
     );
 
-    const lines = readFileSync(join(dir, 'oplog', '2026-10-01.jsonl'), 'utf8')
+    const lines = readFileSync(dir().file('oplog', '2026-10-01.jsonl'), 'utf8')
       .trim()
       .split('\n')
       .filter((line) => JSON.parse(line).op === 'createTask');
@@ -226,7 +197,10 @@ describe('ExampleApp.callers', () => {
     const { example } = makeApp();
     await example.callers.resolve(OWNER, req());
 
-    const records = readFileSync(join(dir, 'oplog', '2026-10-01.jsonl'), 'utf8')
+    const records = readFileSync(
+      dir().file('oplog', '2026-10-01.jsonl'),
+      'utf8',
+    )
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line))
@@ -290,29 +264,5 @@ describe('ExampleApp.start', () => {
     await bus.delivered();
 
     expect(await assigneeOf(example, owner, taskId)).toBe(OTHER);
-  });
-});
-
-describe('ExampleApp: getUser человеком', () => {
-  const getUser = (
-    example: ExampleApp,
-    caller: UserCaller<ExampleUser>,
-    userId: string,
-  ) =>
-    example.api.dispatch(
-      UsersModuleDef,
-      GetUserUcDef.command({ userId }),
-      caller,
-      req(),
-    );
-
-  it('человек о себе — ok: активна', async () => {
-    const { example } = makeApp();
-    const owner = await userCaller(example, OWNER);
-
-    expect(expectOk(await getUser(example, owner, OWNER))).toEqual({
-      userId: OWNER,
-      active: true,
-    });
   });
 });

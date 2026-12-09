@@ -21,7 +21,7 @@ covers:
 
 ## 2. Команда
 
-`dmg-core gen er <m>.<a> <имя> --write` — пара Def + реализация с тестами, строка в `<M>ModuleDef.reactions` и в карте модуля. Заполнить: `label`/`description`, `on`, `touches`, `calls`, `emits`.
+`dmg-core gen er <m>.<a> <имя> --write` — пара Def + реализация (теста-заготовки нет: у пустого `react` нет сценария), строка в `<M>ModuleDef.reactions` и в карте модуля. Заполнить: `label`/`description`, `on`, `touches`, `calls`, `emits`.
 
 ## 3. Устройство реализации
 
@@ -38,7 +38,7 @@ covers:
 - [release-removed-user-tasks.er.ts (Def)](../../src/testing/example/platform/domain/todo/task/er/release-removed-user-tasks.er.ts): `on: [UserEvents.removed]` (событие модуля `users` из его контракта), `touches: [TaskArDef]`, `emits` — `archived` и `unassigned`.
 - [release-removed-user-tasks.er.ts (реализация)](../../src/testing/example/backend/todo/task/er/release-removed-user-tasks.er.ts): одна выборка `findActiveByParticipant` → `TaskReleaseDcs.release(this.now())` → `uow.register` каждой изменённой задачи.
 - [task-release.dcs.ts](../../src/testing/example/platform/domain/todo/task-release.dcs.ts): решение по каждой задаче принимает её Ar; повтор ничего не меняет.
-- [release-removed-user-tasks.er.test.ts](../../src/testing/example/backend/todo/task/er/release-removed-user-tasks.er.test.ts): обе группы задач, «своя и назначена себе», пусто, `expectIdempotentReaction` (`dmg-core/testing`).
+- [release-removed-user-tasks.er.test.ts](../../src/testing/example/backend/todo/task/er/release-removed-user-tasks.er.test.ts): один сквозной сценарий через DCS — обе группы задач (выборка по удалённому пользователю, записано и опубликовано) и повтор события (`expectIdempotentReaction` из `dmg-core/testing`); ветки решения — в тесте DCS.
 
 ## 5. Чеклист правил
 

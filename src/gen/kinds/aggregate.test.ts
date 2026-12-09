@@ -22,7 +22,6 @@ test('файлы агрегата по naming.md §2', () => {
     '/d/stream/student/student.ar.ts',
     '/d/stream/student/student.policy.ts',
     '/d/stream/student/student.ar.test.ts',
-    '/d/stream/student/student.policy.test.ts',
   ]);
 });
 
@@ -69,29 +68,27 @@ test('policy: Def и правило', () => {
   expect(src).toContain('canView');
 });
 
-test('тесты: вход создания — одна константа Create<A> на файл, без литерала state', () => {
-  const decl = 'const createInput: CreateStudent = {\n  uuid: ID,\n};';
+test('тест Ar: вход создания — одна константа Create<A>, без литерала state', () => {
   const ar = file('student.ar.test.ts');
-  expect(ar).toContain(decl);
+  expect(ar).toContain('const createInput: CreateStudent = {\n  uuid: ID,\n};');
   expect(ar).toContain(
     "import { type CreateStudent, StudentAr } from './student.ar';",
   );
   expect(ar).toContain('StudentAr.create(createInput, T0)');
   // Новое поле state не ломает проверку снапшота.
   expect(ar).toContain('expect(ar.snapshot()).toMatchObject({');
-  const policy = file('student.policy.test.ts');
-  expect(policy).toContain(decl);
-  expect(policy).toContain(
-    'student: expectOk(StudentAr.create(createInput, T0)),',
-  );
-  expect(policy).not.toContain('restore(');
 });
 
-test('тесты: создание агрегата и правило политики', () => {
-  expect(file('student.ar.test.ts')).toContain("describe('StudentAr.create'");
-  expect(file('student.policy.test.ts')).toContain(
-    "describe('StudentPolicy.canView'",
-  );
+// Заготовка — один сценарий вида (testing.md §3 «Ar»): create — свои поля и
+// событие; поля фреймворка (BaseEntityFields) и правило-заглушку Policy
+// заготовка не проверяет.
+test('тест Ar: create — статус и событие created, без полей фреймворка', () => {
+  const ar = file('student.ar.test.ts');
+  expect(ar).toContain("describe('StudentAr.create'");
+  expect(ar).toContain("status: 'active'");
+  expect(ar).toContain("name: 'stream.student.created'");
+  expect(ar).not.toContain('version:');
+  expect(ar).not.toContain('createdAt:');
 });
 
 test('правки: Def в паспорт модуля и экспорты в index', () => {
@@ -130,6 +127,6 @@ test('правки: Def в паспорт модуля и экспорты в in
 test('подсказки: created публикует UC создания (MAN-06); новое поле state', () => {
   expect(plan.notes).toEqual([
     'Событие created публикует UC создания (MAN-06): dmg-core gen uc stream.student create',
-    'Новое поле state: из входа создания — в CreateStudent (student.ar.ts) и в константу createInput тестов заготовок (student.ar.test.ts, student.policy.test.ts, student.json-repo.test.ts, тест UC не create), иначе — значение в StudentAr.create; статус нового агрегата задаёт StudentAr.create.',
+    'Новое поле state: из входа создания — в CreateStudent (student.ar.ts) и в константу createInput тестов заготовок (student.ar.test.ts, student.json-repo.test.ts), иначе — значение в StudentAr.create; статус нового агрегата задаёт StudentAr.create.',
   ]);
 });
