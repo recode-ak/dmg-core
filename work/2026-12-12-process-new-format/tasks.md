@@ -31,9 +31,9 @@
 
 Хвосты Ф1 для брифа Ф2: TDD (`process.md` § 1 п. 3) — в `development.md`; поле `owns` у всех специалистов основы — пусто, свои листы продукт называет в «Дополнительно к «Что правишь сам»»; «один вопрос — одна роль» (п. 1) — проверить, сказано ли в `common.md`/`development.md`. Брать добавления, помеченные У в `~/dev/kalki/u7-school/work/2026-12-12-legacy-u7/journal.md` как «общее»; помеченное «слой пакета» — сверить с навыком слоя в Ф4. Ф1 кончилась раньше снимка — написать координатору: ждать или начать Ф2 с частей, которые У не трогает.
 - [x] Бриф → tech-lead: [briefs/2-base.md](./briefs/2-base.md)
-- [ ] Восемь процессов, одиннадцать специалистов в `docs/product/` (без школьного, без сред) → задания пачками, Sonnet medium
-- [ ] `u7-split.md`: «лист u7 → что остаётся в u7, что уходит треку UI» (если ответ на вопрос — A или B)
-- [ ] Гейт, ревью (ничего школьного, ни слова о средах, ссылки живые) → reviewer, коммит
+- [x] Восемь процессов, одиннадцать специалистов в `docs/product/` (без школьного, без сред) → задания пачками, Sonnet medium
+- [x] `u7-split.md`: «лист u7 → что остаётся в u7, что уходит треку UI» (ответ — A): [u7-split.md](./u7-split.md)
+- [x] Гейт, ревью (ничего школьного, ни слова о средах, ссылки живые) → reviewer, коммит
 
 ### Ф3. Контур платформы и очереди — крит. 6, 8
 - [ ] Бриф → tech-lead, keeper
@@ -42,6 +42,8 @@
 - [ ] Гейт, ревью, коммит
 
 ### Ф4. Навык слоя — крит. 7, 1
+
+Вход из Ф2: списки «Слой → Ф4» обеих пачек — [briefs/2-base.md](./briefs/2-base.md) § 13 (security-auditor, data-keeper, developer, test-designer, reviewer; `agents/common.md` «Если роль меняет код»; ID TST-05/08/09, CODE-04/05); путь кодом `docs/guides/layer-review.md` в `security-auditor.md` — превратить в ссылку.
 - [ ] Бриф → tech-lead
 - [ ] `docs/guides/index.md`, `layer-code.md`, `layer-review.md`; точечно `testing.md`, `project.md`
 - [ ] Чек-лист безопасности старой роли `dmg-security-auditor` (`Caller`, Policy, ER/Job, `F.sensitive`, `oplog`) — в навык слоя (в `layer-review.md` или свой лист — решает бриф); источник — u7 `docs/product/people/security-auditor.md` после трека У; специалист security-auditor основы ссылается на навык
