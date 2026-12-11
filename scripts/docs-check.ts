@@ -17,7 +17,7 @@ export interface DocFile {
   text: string;
 }
 
-const DOC_DIRS = ['docs', 'skills', 'agents'];
+const DOC_DIRS = ['docs'];
 const DOC_FILES = ['llms.txt', 'README.md'];
 const SOURCE_GLOB = 'src/**/*.ts';
 const SEE_RE = /@see\s+(\S+?)[.,;:)]*(?=\s|$)/g;
@@ -34,8 +34,8 @@ type Kind =
 
 /**
  * Куда может ссылаться документ своего типа. Типы без записи —
- * `decisions.md`, корень `docs/`, `llms.txt`, README, скилы и роли — не
- * ограничены.
+ * `decisions.md`, корень `docs/`, `docs/product/`, `docs/roadmap/`, `llms.txt`,
+ * README — не ограничены.
  */
 const ALLOWED: Partial<Record<Kind, ReadonlySet<Kind>>> = {
   concepts: new Set([

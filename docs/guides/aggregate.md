@@ -19,7 +19,7 @@ verified: c2cf28c
 
 ## 2. Команда
 
-`dmg-core gen aggregate <m>.<a> --write` создаёт state, events, errors, Ar, Policy и repo; в корне сборки — репозиторий в фабрике модуля ([project.md](./project.md) §4). Заполни TODO в Def (`statuses`, `transitions` с `from`/`to`/`rejects`) и методы Ar. Генератору нужен паспорт `<m>.module.ts`. Событие `created` публикует UC создания — `gen uc <m>.<a> create`; каждое объявленное событие должен эмитить какой-то UC/ER/Job (MAN-06), иначе `arch:check` красный.
+`dmg-core gen aggregate <m>.<a> --write` создаёт state, events, errors, Ar, тест Ar (`create`: статус и событие `created`), Policy и repo; в корне сборки — репозиторий в фабрике модуля ([project.md](./project.md) §4). Заполни TODO в Def (`statuses`, `transitions` с `from`/`to`/`rejects`) и методы Ar. Генератору нужен паспорт `<m>.module.ts`. Событие `created` публикует UC создания — `gen uc <m>.<a> create`; каждое объявленное событие должен эмитить какой-то UC/ER/Job (MAN-06), иначе `arch:check` красный.
 
 Переход — в Def, метод — в Ar ([task.ar.ts](../../src/testing/example/platform/domain/todo/task/task.ar.ts)):
 

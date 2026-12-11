@@ -66,9 +66,9 @@
 Хвосты Ф4: `reference/testing.md` § 6 «Агент-исполнитель … эскалацию», `docs/index.md` шапка «для агента» — язык основы; `rules.md` TST-09 перечисляет объявленное уже, чем D-126 и `testing.md` § 3 (нет `policy`, `type`, `dependsOn`) — кандидат в обсуждение; `guides/aggregate.md` § 2 не называет тест Ar среди созданного `gen aggregate` (`gen.md` называет) — кандидат в долг.
 
 - [x] Бриф → tech-lead: [briefs/6-removal.md](./briefs/6-removal.md)
-- [ ] Удалить `agents/`, `skills/`, `docs/process.md`; `llms.txt`, README, `docs/index.md`, `writing-docs.md`, `docs-format.md`, DOC-09; `docs-check.ts`, `jsdoc-check.ts`, `package.json` `files`, tarball в `consumer-e2e.sh`; DISC-6 (переписать), DISC-10, DISC-22 → Sonnet low–medium
-- [ ] Поиск: имён сред, каталогов, `dmg-core sync`, `roles.`, шести ролей — нет (кроме `work/`, истории `decisions.md`, текста отказа CLI)
-- [ ] Гейт + `e2e`, ревью, коммит
+- [x] Удалить `agents/`, `skills/`, `docs/process.md`; `llms.txt`, README, `docs/index.md`, `writing-docs.md`, `docs-format.md`, DOC-09; `docs-check.ts`, `jsdoc-check.ts`, `package.json` `files`, tarball в `consumer-e2e.sh`; DISC-6 (переписать), DISC-10, DISC-22 → Sonnet low–medium
+- [x] Поиск: имён сред, каталогов, `dmg-core sync`, `roles.`, шести ролей — нет (кроме `work/`, истории `decisions.md`, текста отказа CLI)
+- [x] Гейт + `e2e`, ревью, коммит
 
 ### Ф7. Выпуск `0.20.0`
 

@@ -69,11 +69,11 @@ describe('checkDocs: направление ссылок', () => {
     ]);
   });
 
-  it('смешанные документы в корне docs/, llms.txt, skills — не ограничены', () => {
+  it('смешанные документы в корне docs/, docs/product/, llms.txt — не ограничены', () => {
     const files = [
       at('docs/transport.md', './decisions.md', '../src/app/index.ts'),
       at('llms.txt', 'docs/concepts/uc-path.md', 'src/index.ts'),
-      at('skills/dmg-architecture/SKILL.md', '../../docs/decisions.md'),
+      at('docs/product/index.md', '../decisions.md', '../../src/index.ts'),
     ];
     expect(checkDocs(files)).toEqual([]);
   });
@@ -132,8 +132,8 @@ describe('документация пакета (контракт)', () => {
     const paths = files.map((f) => f.path);
     expect(paths).toContain('llms.txt');
     expect(paths).toContain('docs/guides/use-case.md');
-    expect(paths).toContain('skills/dmg-architecture/SKILL.md');
-    expect(paths).toContain('agents/roles/dmg-reviewer.md');
+    expect(paths).toContain('docs/product/index.md');
+    expect(paths).toContain('docs/product/people/reviewer.md');
     expect(checkDocs(files)).toEqual([]);
   });
 

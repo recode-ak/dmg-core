@@ -109,7 +109,7 @@ bunx dmg-core init
 
 ## Документация
 
-Вход — [`llms.txt`](llms.txt): оглавление документации, скил и роли. Агентам: сначала скил [`dmg-architecture`](skills/dmg-architecture/SKILL.md).
+Вход — [`llms.txt`](llms.txt): процесс продукта, навык слоя, справочник.
 
 ## Лицензия
 
