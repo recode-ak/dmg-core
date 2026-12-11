@@ -65,6 +65,7 @@
 Хвосты Ф5: `docs/roadmap/discussion.md` (стр. 41, 47) называет `Delivery.apply` и разбор секций доставки как «Сейчас» — переписать вместе с DISC-6/10/22; `docs-format.md` строка 10 «роль и скил», строка «лист» § 1 с ролями; `scripts/docs-check.ts` `DOC_DIRS`.
 Хвосты Ф4: `reference/testing.md` § 6 «Агент-исполнитель … эскалацию», `docs/index.md` шапка «для агента» — язык основы; `rules.md` TST-09 перечисляет объявленное уже, чем D-126 и `testing.md` § 3 (нет `policy`, `type`, `dependsOn`) — кандидат в обсуждение; `guides/aggregate.md` § 2 не называет тест Ar среди созданного `gen aggregate` (`gen.md` называет) — кандидат в долг.
 
+- [x] Бриф → tech-lead: [briefs/6-removal.md](./briefs/6-removal.md)
 - [ ] Удалить `agents/`, `skills/`, `docs/process.md`; `llms.txt`, README, `docs/index.md`, `writing-docs.md`, `docs-format.md`, DOC-09; `docs-check.ts`, `jsdoc-check.ts`, `package.json` `files`, tarball в `consumer-e2e.sh`; DISC-6 (переписать), DISC-10, DISC-22 → Sonnet low–medium
 - [ ] Поиск: имён сред, каталогов, `dmg-core sync`, `roles.`, шести ролей — нет (кроме `work/`, истории `decisions.md`, текста отказа CLI)
 - [ ] Гейт + `e2e`, ревью, коммит
