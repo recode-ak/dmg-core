@@ -21,11 +21,15 @@
 
 ### Ф1. Правило и эталон — крит. 2, 1
 - [x] Бриф → tech-lead, platform-architect (Opus high): [briefs/1-rule.md](./briefs/1-rule.md)
-- [ ] D-129 (вместо D-62, уточнения D-113, D-114); `docs/product/`: `index.md`, `extending.md`, `manager.md`, `people/index.md`, `people/common.md`, `people/tech-lead.md`, `processes/shared/design.md`; строки в `llms.txt`, `docs/index.md` → developer
-- [ ] Проверка читателем: оба примера § 3.2 во временном проекте, `docs --check` зелёный, переименованный раздел — красный → проверка, Opus high
-- [ ] Гейт, ревью → reviewer (Opus high), коммит
+- [x] D-129 (вместо D-62, уточнения D-113, D-114); `docs/product/`: `index.md`, `extending.md`, `manager.md`, `people/index.md`, `people/common.md`, `people/tech-lead.md`, `processes/shared/design.md`; строки в `llms.txt`, `docs/index.md` → developer
+- [x] Проверка читателем: оба примера § 3.2 во временном проекте, `docs --check` зелёный, переименованный раздел — красный → проверка, Opus high
+- [x] Гейт, ревью → reviewer (Opus high), коммит
 
 ### Ф2. Основа: процессы и специалисты — крит. 1, 7
+
+Снимок u7 — **свежий** (договорённость с треком У, согласована Нурболатом 2026-12-12): Ф1 — на `ac3beaf5e`; Ф2 — с main u7 **`7aa9f3850`** (слияние У на `71396c741`). Разметка дельты «общее / школьное / слой пакета» — `~/dev/kalki/u7-school/work/2026-12-12-legacy-u7/docs-product-delta.md` (коммит пришлёт координатор); до неё — `git diff ac3beaf5e 7aa9f3850 -- docs/product/`. Дельта задевает и листы Ф1 (`manager.md`, `people/index.md` — признаки стратегического и «Как спрашивать», `tech-lead.md` — слой UI в фазах, `design.md` — «Спайк», «Случаи» без кода): Блок «Листы Ф1 К» разметки взят в Ф1 (раунд правок по ревью); Ф2 берёт остальное.
+
+Хвосты Ф1 для брифа Ф2: TDD (`process.md` § 1 п. 3) — в `development.md`; поле `owns` у всех специалистов основы — пусто, свои листы продукт называет в «Дополнительно к «Что правишь сам»»; «один вопрос — одна роль» (п. 1) — проверить, сказано ли в `common.md`/`development.md`. Брать добавления, помеченные У в `~/dev/kalki/u7-school/work/2026-12-12-legacy-u7/journal.md` как «общее»; помеченное «слой пакета» — сверить с навыком слоя в Ф4. Ф1 кончилась раньше снимка — написать координатору: ждать или начать Ф2 с частей, которые У не трогает.
 - [ ] Бриф → tech-lead
 - [ ] Восемь процессов, одиннадцать специалистов в `docs/product/` (без школьного, без сред) → задания пачками, Sonnet medium
 - [ ] `u7-split.md`: «лист u7 → что остаётся в u7, что уходит треку UI» (если ответ на вопрос — A или B)
@@ -51,6 +55,8 @@
 - [ ] Гейт + `e2e`, ревью, коммит
 
 ### Ф6. Удаление и вход — крит. 5, 1, 8
+
+Хвосты Ф1: одна строка входа на контур продукта (сейчас `llms.txt` и `docs/index.md` оба ведут на `docs/product/index.md`, DOC-03); `writing-docs.md` «Направления ссылок» — назвать `docs/product/`.
 - [ ] Удалить `agents/`, `skills/`, `docs/process.md`; `llms.txt`, README, `docs/index.md`, `writing-docs.md`, `docs-format.md`, DOC-09; `docs-check.ts`, `jsdoc-check.ts`, `package.json` `files`, tarball в `consumer-e2e.sh`; DISC-6 (переписать), DISC-10, DISC-22 → Sonnet low–medium
 - [ ] Поиск: имён сред, каталогов, `dmg-core sync`, `roles.`, шести ролей — нет (кроме `work/`, истории `decisions.md`, текста отказа CLI)
 - [ ] Гейт + `e2e`, ревью, коммит
