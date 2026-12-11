@@ -8,9 +8,6 @@ import type {
   GraphSection,
   LayerPlace,
   ProjectSections,
-  RolesSection,
-  RoleTarget,
-  SkillsSection,
 } from './project-config.types';
 
 /** Ошибка конфига проекта: сообщение — пользователю, без стека и «Ошибка:». */
@@ -19,16 +16,7 @@ export class ProjectConfigError extends Error {}
 type Json = Record<string, unknown>;
 
 /** Прочие ключи верхнего уровня — отказ: опечатка не должна молча оставлять значение по умолчанию. */
-const SECTIONS = [
-  'providers',
-  'layers',
-  'skills',
-  'roles',
-  'instructions',
-  'gen',
-  'docs',
-  'graph',
-];
+const SECTIONS = ['providers', 'layers', 'gen', 'docs', 'graph'];
 
 /** Ключи секции `docs` и её бюджетов (`docs-format.md` § 7). */
 const DOCS_FIELDS = ['entries', 'exempt', 'generated', 'limits'];
@@ -56,10 +44,8 @@ const RENAMED: Readonly<Record<string, string>> = {
   compositionRoot: 'assembly',
 };
 
-const FORMATS: readonly RoleTarget['format'][] = ['neutral', 'claude', 'pi'];
-
-/** Знаки, которым не место в пути из промпта: служебные и разделители Unicode, бэктик. */
-const UNSAFE = /[\p{C}\p{Z}`]/u;
+/** Снятые секции доставки (D-129): присутствие ключа — отказ, в этом порядке. */
+const REMOVED = ['skills', 'roles', 'instructions'];
 
 /** Поставщик графа и слоёв, который подключён всегда — в `providers` не перечисляется. */
 const CORE = 'dmg-core';
@@ -69,8 +55,8 @@ const SRC = '/src';
 
 /**
  * Конфиг проекта `.dmg/config.json`: форма всех секций, строго на каждом
- * уровне; смысл по пакету (есть ли скил и роль) — у `CliConfig`. Прежний
- * `dmg-core.json` — отказ с подсказкой переноса, даже рядом с новым.
+ * уровне. Снятые секции доставки (D-129) и прежний
+ * `dmg-core.json` — отказ с подсказкой, даже рядом с новым.
  * @see src/gen/project-config.test.ts
  */
 export class ProjectConfig {
@@ -93,10 +79,6 @@ export class ProjectConfig {
   readonly layers: Readonly<Record<string, LayerPlace>>;
   /** Раскладка модулей; нет секции — `genDefaults` */
   readonly gen: GenLayoutSettings;
-  readonly skills?: SkillsSection;
-  readonly roles?: RolesSection;
-  /** Файл инструкций агентов для вставки; null — не вставлять */
-  readonly instructions?: string | null;
   /** Дерево документации для `docs --check`; нет — умолчания `DocsSettings` */
   readonly docs?: DocsSection;
   /** Файл приложения для команд графа без аргумента; нет — файл только аргументом */
@@ -106,9 +88,6 @@ export class ProjectConfig {
     this.providers = sections.providers;
     this.layers = sections.layers;
     this.gen = sections.gen;
-    this.skills = sections.skills;
-    this.roles = sections.roles;
-    this.instructions = sections.instructions;
     this.docs = sections.docs;
     this.graph = sections.graph;
   }
@@ -137,11 +116,9 @@ export class ProjectConfig {
   /** Разбирает форму конфига; бросает `ProjectConfigError` с полем */
   static parse(json: unknown): ProjectConfig {
     const data = ProjectConfig.object(json, 'конфиг');
+    ProjectConfig.removed(data);
     ProjectConfig.known(data, SECTIONS, '');
     return new ProjectConfig({
-      skills: ProjectConfig.skills(data.skills),
-      roles: ProjectConfig.roles(data.roles),
-      instructions: ProjectConfig.instructions(data.instructions),
       gen: ProjectConfig.genSettings(data.gen),
       providers: ProjectConfig.providers(data.providers),
       layers: ProjectConfig.layers(data.layers),
@@ -204,111 +181,17 @@ export class ProjectConfig {
     return { dir, package: name };
   }
 
-  private static skills(json: unknown): SkillsSection | undefined {
-    if (json === undefined) return undefined;
-    const data = ProjectConfig.object(json, 'skills');
-    ProjectConfig.known(data, ['names', 'dirs'], 'skills.');
-    const skills: { names?: string[]; dirs?: string[] } = {};
-    if (data.names !== undefined) {
-      skills.names = ProjectConfig.strings(data.names, 'skills.names');
-    }
-    if (data.dirs !== undefined) {
-      skills.dirs = ProjectConfig.strings(data.dirs, 'skills.dirs');
-    }
-    return skills;
-  }
-
-  private static roles(json: unknown): RolesSection | undefined {
-    if (json === undefined) return undefined;
-    const data = ProjectConfig.object(json, 'roles');
-    ProjectConfig.known(data, ['names', 'targets', 'refs'], 'roles.');
-    const roles: {
-      names?: string[];
-      targets?: RoleTarget[];
-      refs?: ReadonlyMap<string, readonly string[]>;
-    } = {};
-    if (data.names !== undefined) {
-      roles.names = ProjectConfig.strings(data.names, 'roles.names');
-    }
-    if (data.targets !== undefined) {
-      if (!Array.isArray(data.targets)) {
-        ProjectConfig.fail('roles.targets — массив целей');
-      }
-      roles.targets = (data.targets as unknown[]).map((item, i) =>
-        ProjectConfig.target(item, `roles.targets[${i}]`),
-      );
-    }
-    if (data.refs !== undefined) roles.refs = ProjectConfig.refs(data.refs);
-    return roles;
-  }
-
-  /**
-   * `roles.refs`: роль → пути файлов знаний. `Object.entries` в `Map`, а не
-   * присваивание в `{}`: ключ `__proto__` из `JSON.parse` не теряется.
-   */
-  private static refs(json: unknown): ReadonlyMap<string, readonly string[]> {
-    if (typeof json !== 'object' || json === null || Array.isArray(json)) {
-      return ProjectConfig.fail('roles.refs — объект «роль → список путей»');
-    }
-    const refs = new Map<string, readonly string[]>();
-    for (const [role, value] of Object.entries(json)) {
-      const field = `roles.refs.${role}`;
-      if (!Array.isArray(value) || value.length === 0) {
-        ProjectConfig.fail(
-          `${field} — непустой массив путей (нет ссылок — убери ключ)`,
-        );
-      }
-      const paths = ProjectConfig.paths(value as unknown[], field);
-      paths.forEach((path, i) => {
-        const problem = ProjectConfig.refProblem(path);
-        if (problem) ProjectConfig.fail(`${field}[${i}] — ${problem}`);
-        if (paths.indexOf(path) !== i) {
-          ProjectConfig.fail(`${field}[${i}] — путь повторяется: ${path}`);
-        }
-      });
-      refs.set(role, paths);
-    }
-    return refs;
-  }
-
-  /**
-   * Сверх `pathProblem`: ссылка — файл целиком, путь безопасен для текста
-   * промпта — без управляющих, невидимых и пробельных знаков, кроме пробела.
-   */
-  private static refProblem(path: string): string | undefined {
-    if (path === '.') return 'файл, не каталог: это корень проекта';
-    if (path.endsWith('/')) return 'файл, не каталог (убери «/» в конце)';
-    if (path.includes('#')) return 'без якоря: лист целиком (DOC-03)';
-    if (UNSAFE.test(path.replaceAll(' ', ''))) {
-      return 'без управляющих знаков и «`» (путь попадает в промпт)';
-    }
-    return undefined;
-  }
-
-  private static target(json: unknown, field: string): RoleTarget {
-    const data = ProjectConfig.object(json, field);
-    ProjectConfig.known(data, ['dir', 'format', 'common'], `${field}.`);
-    if (typeof data.dir !== 'string') {
-      ProjectConfig.fail(`${field}.dir — каталог ролей`);
-    }
-    const dir = data.dir as string;
-    if (!FORMATS.includes(data.format as RoleTarget['format'])) {
-      ProjectConfig.fail(`${field}.format — neutral, claude или pi`);
-    }
-    if (data.format !== 'neutral') {
-      return { dir, format: data.format as 'claude' | 'pi' };
-    }
-    if (typeof data.common !== 'string') {
-      ProjectConfig.fail(`${field}.common — путь общего блока для neutral`);
-    }
-    return { dir, format: 'neutral', common: data.common as string };
-  }
-
-  private static instructions(json: unknown): string | null | undefined {
-    if (json !== undefined && json !== null && typeof json !== 'string') {
-      ProjectConfig.fail('instructions — путь файла или null');
-    }
-    return json as string | null | undefined;
+  /** Снятые секции доставки: одно сообщение со всеми найденными (D-129) */
+  private static removed(data: Json): void {
+    const found = REMOVED.filter((key) => Object.hasOwn(data, key));
+    if (found.length === 0) return;
+    const hint =
+      'шаги подъёма — D-129 в node_modules/dmg-core/docs/decisions.md';
+    ProjectConfig.fail(
+      found.length === 1
+        ? `секция ${found[0]} снята (D-129) — удали её; ${hint}`
+        : `секции ${found.join(', ')} сняты (D-129) — удали их; ${hint}`,
+    );
   }
 
   /** Секция `gen`: шаблоны с `{m}` поверх значений по умолчанию */
@@ -506,13 +389,6 @@ export class ProjectConfig {
         ProjectConfig.fail(`неизвестное поле «${prefix}${key}»`);
       }
     }
-  }
-
-  private static strings(json: unknown, field: string): string[] {
-    if (!Array.isArray(json) || json.some((item) => typeof item !== 'string')) {
-      ProjectConfig.fail(`${field} — массив строк`);
-    }
-    return json as string[];
   }
 
   private static fail(message: string): never {

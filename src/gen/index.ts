@@ -21,7 +21,4 @@ export type {
   DocsLimits,
   DocsSection,
   LayerPlace,
-  RolesSection,
-  RoleTarget,
-  SkillsSection,
 } from './project-config.types';

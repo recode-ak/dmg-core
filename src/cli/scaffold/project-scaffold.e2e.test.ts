@@ -1,7 +1,7 @@
 /**
  * Приёмка каркасов `single` и `monorepo` во временных проектах (как `gen/e2e.test.ts`:
  * `dmg-core`, `valibot` и типы — ссылками в `node_modules` проекта;
- * `dmg-core sync` и установку tarball проверяет `consumer-e2e.sh`):
+ * установку tarball проверяет `consumer-e2e.sh`):
  *
  * - чистый каркас проходит biome (по своему biome.json с плагинами пакета),
  *   tsc, `arch:check` и свои тесты без ручных правок;

@@ -12,8 +12,6 @@ import { join } from 'node:path';
 import { applyPlan } from '../../gen/apply';
 import type { GenPlan } from '../../gen/plan';
 import { ProjectConfig } from '../../gen/project-config';
-import { CliConfig } from '../cli-config';
-import { PackageSet } from '../package-set';
 import { PackageSource } from '../package-source';
 import { ProjectScaffold } from './project-scaffold';
 
@@ -29,6 +27,7 @@ const MONOREPO_FILES = [
   'tsconfig.json',
   'biome.json',
   '.dmg/config.json',
+  'AGENTS.md',
   'scripts/arch-check.ts',
   'scripts/acme.graph.ts',
   'platform/kernel/package.json',
@@ -122,7 +121,7 @@ describe('ProjectScaffold monorepo: package.json', () => {
         'arch:check': 'bun scripts/arch-check.ts',
         graph: 'dmg-core graph scripts/acme.graph.ts',
         check:
-          'dmg-core sync --check && biome check . && tsc --noEmit && bun run arch:check && bun test',
+          'biome check . && tsc --noEmit && bun run arch:check && bun test',
         lint: 'biome check .',
         format: 'biome check . --write',
       },
@@ -244,8 +243,7 @@ describe('ProjectScaffold monorepo: tsconfig', () => {
 });
 
 describe('ProjectScaffold monorepo: прочие конфиги', () => {
-  it('.dmg/config.json — все ключи осей gen в порядке полей (пакет be-{m}), разбирается ProjectConfig и CliConfig', () => {
-    const config = new CliConfig(new PackageSet(pkg));
+  it('.dmg/config.json — все ключи осей gen в порядке полей (пакет be-{m}), только секция gen, разбирается ProjectConfig', () => {
     const data = json('.dmg/config.json');
     const gen = {
       domain: 'platform/domain/src/{m}',
@@ -257,9 +255,13 @@ describe('ProjectScaffold monorepo: прочие конфиги', () => {
       appDef: 'platform/domain/src/acme.app.ts',
     };
 
-    expect(data).toEqual({ ...config.defaults(), gen });
+    expect(data).toEqual({ gen });
     expect(Object.keys(data.gen)).toEqual(Object.keys(gen));
-    expect(config.parse(ProjectConfig.parse(data)).gen).toEqual(gen);
+    expect(ProjectConfig.parse(data).gen).toEqual(gen);
+  });
+
+  it('AGENTS.md в составе, заголовок — имя проекта со scope', () => {
+    expect(file('AGENTS.md', '@acme/app')).toStartWith('# @acme/app\n');
   });
 
   it('arch-check.ts — каталоги слоёв из GenLayout.dirs(), раннер runners/cli/src', () => {

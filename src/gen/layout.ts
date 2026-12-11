@@ -48,7 +48,7 @@ const SRC = '/src';
  * (MAN-10, ARC-06). Один источник путей для `gen` и `ArchApp.layout`.
  */
 export class GenLayout {
-  /** Прежняя точка входа значений по умолчанию (каркас, `CliConfig`); источник — `ProjectConfig` */
+  /** Прежняя точка входа значений по умолчанию (каркас); источник — `ProjectConfig` */
   static readonly defaults: GenLayoutSettings = ProjectConfig.genDefaults;
 
   /**

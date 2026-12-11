@@ -127,7 +127,7 @@ dmg-core sync снят (D-129): убери его из check проекта; ш�
 - крит. 3 — старый конфиг и `sync` называют, что убрать, и ведут к шагам подъёма по живому пути;
 - крит. 4 — `init` с профилем и без: ни ролей, ни скилов, ни каталогов сред; `check` каркаса зелёный без `sync` (e2e);
 - крит. 8 — `check`, `e2e` зелёные, характеризация без правки ожиданий;
-- правила: API-03 (экспорты), DOC-01…DOC-04 (test), DOC-10 новая формулировка (review).
+- правила: DOC-01…DOC-04 (test), DOC-10 новая формулировка (review); снятые экспорты — ломающее, «Что сломано» и «Подъём» D-129 (`RELEASING.md`).
 
 ## 9–10. Данные, Доступ, Не покрыто платформой
 
@@ -166,3 +166,28 @@ dmg-core sync снят (D-129): убери его из check проекта; ш�
 ## 13. Сдача
 
 _Пишут исполнители: что сделано и отступления с причиной; случаи по своей комнате; сомнения ревьюеру; хвосты._
+
+**Красные тесты** (test-designer, задание, Sonnet medium; не коммитил).
+
+- *Сделано:* `project-config.test.ts` — describe «снятые секции доставки (D-129)» (5); `dmg-core-cli.test.ts` — `init` без профиля (2 вместо тестов доставки), отказ через `init`/`init --profile`/`gen`, describe «init --profile: без доставки»; `main.test.ts` — `sync`/`sync --check` (код 2, строка, без справки), битый конфиг не мешает, `init` без профиля, старый конфиг, профили с `AGENTS.md`; `main-docs.test.ts`, `query-command.test.ts` — отказ; `project-init.test.ts` — describe «AGENTS.md» (5); `project-scaffold*.test.ts` — `AGENTS.md` в составе, текст § 5, `check` без `sync`, конфиг `{ gen }`, скрытые каталоги; `consumer-check.test.ts` — `REQUIRED`, `checkPackagePaths`, `checkHidden`, `checkScaffold`, подпроцесс с `.cache` и `--scaffold`.
+- *Отступления:* ожидание справки смягчено до `dmg-core init` (developer уточнит по новому `USAGE`).
+- *Случаи:* красный прогон — 46 fail / 249 pass по девяти файлам, каждый по своей причине (нет отказа, доставка, нет `AGENTS.md`, нет функций `consumer-check`).
+- *Сомнения:* имя со scope в заголовке `AGENTS.md` — решено менеджером: как есть (`# @acme/school`); порядок строк вывода `init --profile` не зафиксирован — тесты проверяют наличие.
+- *Инцидент:* для проверки базы исполнитель сделал `git stash`/`stash pop` поверх правок комнаты документов — правки вернулись целиком (сверено `git status`). Ловушка: исполнителю параллельной комнаты запрещать `git stash`.
+
+**Документы** (developer, задание, Sonnet medium; не коммитил).
+
+- *Сделано:* `provider-extension.md` (заголовок, § 3 «Знание пакета для специалистов», `covers:` без удаляемых файлов, фикстура, ловушки), `project.md` (`init`, строка `AGENTS.md`, состав `check` с `docs gen --check`, § 5), `guides/index.md` (подпись), `docs-format.md` §§ 1, 7, 9 («Дополнение основы (DOC-10)»), 12, `rules.md` (DOC-10, строка test), `gen.md`, `testing.md`, D-129 (подсказка — путь файла), README (`init`, команды, `dmg-core/cli`), `RELEASING.md` (без `dmg:sync`), `debt.md` (триггер). `docs/index.md` — без правки: `sync` и скилов там нет.
+- *Случаи:* `docs --check` зелёный (102); `docs:covers` — только прежнее о `docs/process.md`; остаток поиска — Ф6 по брифу и текст отказа.
+- *Хвосты Ф6:* `docs/roadmap/discussion.md` (стр. 41, 47) называет `Delivery.apply` и разбор секций как «Сейчас»; `docs-format.md` §§ 5, 8, 10, строка «лист» с ролями, строка 10 «роль и скил».
+
+**Удаление и код** (developer, задание, Sonnet medium; не коммитил).
+
+- *Сделано:* удалены 10 файлов доставки с тестами и `agents/`, `skills/` фикстуры; `ProjectConfig` без трёх секций, отказ D-129 в `parse` до `known`; `PackageSource`, `DmgCoreCli` (`init`, `gen`), `main.ts` (`sync` — подсказка до загрузки пакета), `index.ts` — по § 5; из `dmg-core/gen` сняты `RolesSection`, `RoleTarget`, `SkillsSection`; каркас — `{ gen }`, `check` без `sync`, `AGENTS.md`, существующий вынимается из плана; `doc-kinds` без `SKILL_RE`; `consumer-check.ts`, `consumer-e2e.sh` по § 5.
+- *Тесты:* 3250 → 3138; удалены целиком `role`, `role-refs`, `marker`, `instructions-block`, `package-set`, `cli-config` (`*.test.ts`); внутри — describe `sync и check`, `roles.refs: связка`, `sync и check: поставщик…`, `PackageSource.provider`, разбор трёх секций в `project-config.test.ts`, скил в `doc-kinds.test.ts`.
+- *Правки ожиданий:* `layout.test.ts` — из фикстуры убран `instructions: null` (не проверялся, валил новый отказ); справка в `main.test.ts` — первая строка нового `USAGE`.
+- *Случаи:* `tsc`, `biome`, `docs --check` чисто; ручной прогон — по § 5 (`init` две/одна строка, `sync` код 2, старый конфиг × `gen`/`init`/`docs --check` — код 1).
+
+**Гейт** (менеджер): красный тест направлений D-59 — `docs-format.md` § 9 ссылался на `../product/extending.md` (справочник → контур продукта); ссылка → путь кодом и D-129. Затем `check` зелёный (3138), `e2e` зелёный (оба профиля, `consumer-check` с `--scaffold`).
+
+**Ревью** (reviewer, отдельная комната, Opus high): принять после правок — 2 major (удалён сквозной тест `gen` с неустановленным поставщиком; `reference/example.md` называет скил и роль фикстуры), 6 minor/nit (оборванная фраза, имена сред в тестах, дубли тестов, «Что сломано» D-129 неполно, комментарии, остатки). § 5 соблюдён буквально; отказ без обходов; характеризация в остальном цела; ручной прогон чистый. Вопросы: `RELEASING.md` называет продукт-потребитель (было до фазы) → хвост Ф7; API-03 в § 8 — номер неверен → § 8 поправлен.

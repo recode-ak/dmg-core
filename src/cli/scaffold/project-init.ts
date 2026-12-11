@@ -10,6 +10,9 @@ import type { InitOptions } from './project-scaffold.types';
 /** Файл, который каркас сливает с существующим, а не создаёт. */
 const MANIFEST = 'package.json';
 
+/** Файл инструкций агентов: проекта не перезаписывается, не конфликт. */
+const AGENTS = 'AGENTS.md';
+
 /** Пакет, от которого зависят пакеты monorepo. */
 const DMG_CORE = 'dmg-core';
 
@@ -17,12 +20,16 @@ const DMG_CORE = 'dmg-core';
  * Каркас в каталог проекта (`dmg-core init --profile`): имя, план
  * `ProjectScaffold`, запись `applyPlan` без перезаписи; `package.json`
  * проекта сливается и пишется последним. Конфликт или коллизия — `GenError`
- * до любой записи.
+ * до любой записи. `AGENTS.md` проекта не трогается: в выводе — подсказка.
  * @see src/cli/scaffold/project-init.test.ts
  */
 export class ProjectInit {
   /** Подсказка следующего шага после записи каркаса. */
   static readonly next = 'Дальше: bun install, затем bun run check';
+
+  /** Строка вывода: `AGENTS.md` проекта уже есть и не тронут. */
+  static readonly agentsExists =
+    'Есть: AGENTS.md — не тронут; впиши маршрут: node_modules/dmg-core/llms.txt, node_modules/dmg-core/docs/product/manager.md, bun run check';
 
   constructor(private readonly pkg: PackageSource) {}
 
@@ -49,6 +56,12 @@ export class ProjectInit {
         scaffold && this.merge(scaffold.content, manifest, root, options);
     }
 
+    // AGENTS.md проекта — его текст: из плана вон, в выводе подсказка.
+    const agentsPath = join(root, AGENTS);
+    const agentsExist = await Bun.file(agentsPath).exists();
+    if (agentsExist)
+      plan.files = plan.files.filter((f) => f.path !== agentsPath);
+
     const write = !options.dryRun;
     const result = applyPlan(plan, { write });
     if (write && merged !== undefined) {
@@ -58,6 +71,7 @@ export class ProjectInit {
     const created = write ? 'Создан' : 'Будет создан';
     for (const path of result.written)
       lines.push(`${created}: ${relative(root, path)}`);
+    if (agentsExist) lines.push(ProjectInit.agentsExists);
     if (merged !== undefined)
       lines.push(`${write ? 'Дополнен' : 'Будет дополнен'}: ${MANIFEST}`);
     if (!write) lines.push('Это dry-run. Для записи убери --dry-run.');

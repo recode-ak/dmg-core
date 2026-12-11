@@ -6,14 +6,16 @@
 #
 # 1. npm publish --dry-run без исправлений package.json; состав tarball.
 # 2. Установка tarball в пустой проект → импорт, ArchChecker и Monorepo.
-# 3. dmg-core init → sync --check; документация, скилы и ссылки на месте
-#    (consumer-check.ts); biome потребителя загружает плагины пакета.
+# 3. dmg-core init (и sync — подсказка, код 2); документация и ссылки на
+#    месте, в корне только .dmg (consumer-check.ts); biome потребителя
+#    загружает плагины пакета.
 # 4. gen создаёт модуль, тесты заготовок зелёные на установленном пакете.
 # 5. Профили single и monorepo: init --profile → gen module/aggregate/uc
 #    (модуль подключает сам gen) → без ручных правок раннер вызывает UC
 #    создания (`call --user`) → bun run check проекта зелёный; TODO
-#    заготовок: arch:check — предупреждения (0), --strict — MAN-01 (1); путь к
-#    tarball в зависимости (и overrides monorepo) — от корня проекта.
+#    заготовок: arch:check — предупреждения (0), --strict — MAN-01 (1);
+#    AGENTS.md каркаса — consumer-check --scaffold; путь к tarball в
+#    зависимости (и overrides monorepo) — от корня проекта.
 set -euo pipefail
 
 PKG="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -39,7 +41,7 @@ echo "e2e: bun pm pack и состав tarball"
 TARBALL="$(ls "$WORK"/dmg-core-*.tgz)"
 FILES="$(tar -tzf "$TARBALL")"
 for need in LICENSE llms.txt README.md docs/index.md docs/reference/rules.md \
-  skills/dmg-architecture/SKILL.md agents/README.md \
+  docs/product/manager.md docs/guides/index.md docs/roadmap/debt.md \
   biome-plugins/dom-14-no-clock.grit src/index.ts src/cli/main.ts \
   src/testing/example/screen/screen.graph.ts src/testing/example/index.ts; do
   if ! grep -qx "package/$need" <<<"$FILES"; then
@@ -92,7 +94,13 @@ bun run smoke.ts
 
 echo "e2e: init и документация в проекте-потребителе"
 bunx dmg-core init
-bunx dmg-core sync --check
+# sync снят (D-129): подсказка и код 2.
+SYNC_CODE=0
+bunx dmg-core sync >/dev/null 2>&1 || SYNC_CODE=$?
+if [ "$SYNC_CODE" -ne 2 ]; then
+  echo "e2e: dmg-core sync — код $SYNC_CODE, ждали 2" >&2
+  exit 1
+fi
 bun "$PKG/scripts/consumer-check.ts" "$WORK/consumer"
 
 echo "e2e: biome потребителя загружает плагины пакета"
@@ -149,6 +157,7 @@ profile_e2e() {
   echo "{ \"name\": \"$name\" }" >package.json
   bun add "$TARBALL" >/dev/null
   bunx dmg-core init --profile "$profile" >/dev/null
+  bun "$PKG/scripts/consumer-check.ts" "$dir" --scaffold
   # Путь к tarball — от корня проекта; в monorepo — и в overrides.
   local rel="../$(basename "$TARBALL")" fields='.dependencies["dmg-core"]'
   [ "$profile" = monorepo ] && fields="$fields .overrides[\"dmg-core\"]"

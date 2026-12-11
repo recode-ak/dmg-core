@@ -15,7 +15,7 @@ export type ScaffoldOptions = {
   readonly profile: ScaffoldProfile;
   /** Имя пакета проекта (`package.json`; без scope — имя `AppDef`). */
   readonly name: string;
-  /** Пакет dmg-core: версия, версии зависимостей, значения `.dmg/config.json`. */
+  /** Пакет dmg-core: версия и версии зависимостей. */
   readonly pkg: PackageSource;
   /** Корень проекта; нет — пути плана относительные (как у `GenLayout`). */
   readonly root?: string;

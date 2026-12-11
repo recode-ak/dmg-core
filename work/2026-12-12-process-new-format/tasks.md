@@ -55,13 +55,14 @@
 Хвосты Ф4: `guides/project.md` § 3 — состав `check` в таблице (с `docs gen --check`) и в строке под ней расходятся — свести вместе со снятием `sync --check`; подпись `provider-extension` в `guides/index.md` и «`gen` поставщиком» в `docs/index.md` — по новому составу поставщика.
 
 - [x] Бриф (триггер architect: форма отказа, состав API) → tech-lead, platform-architect: [briefs/5-cli.md](./briefs/5-cli.md)
-- [ ] Красные тесты нового поведения (отказ старого конфига, подсказка `sync`, `init` без профиля, `AGENTS.md` каркаса); характеризация есть → test-designer
-- [ ] Удаление по § 3.6 плана: `Delivery`, `Role`, `RoleRefs`, `Marker`, `InstructionsBlock`, `PackageSet`, `CliConfig`, `sync`, секции конфига; фикстура поставщика; `consumer-check`, `consumer-e2e`; документы с `covers:` → developer, Sonnet medium, «пачкой»
-- [ ] Гейт + `e2e`, ревью, коммит
+- [x] Красные тесты нового поведения (отказ старого конфига, подсказка `sync`, `init` без профиля, `AGENTS.md` каркаса); характеризация есть → test-designer
+- [x] Удаление по § 3.6 плана: `Delivery`, `Role`, `RoleRefs`, `Marker`, `InstructionsBlock`, `PackageSet`, `CliConfig`, `sync`, секции конфига; фикстура поставщика; `consumer-check`, `consumer-e2e`; документы с `covers:` → developer, Sonnet medium, «пачкой»
+- [x] Гейт + `e2e`, ревью, коммит
 
 ### Ф6. Удаление и вход — крит. 5, 1, 8
 
 Хвосты Ф1: одна строка входа на контур продукта (сейчас `llms.txt` и `docs/index.md` оба ведут на `docs/product/index.md`, DOC-03); `writing-docs.md` «Направления ссылок» — назвать `docs/product/`. Хвост Ф3: строка «Планы» в `llms.txt` повторяет её же в `docs/index.md` (DOC-03) — решить вместе с контуром продукта.
+Хвосты Ф5: `docs/roadmap/discussion.md` (стр. 41, 47) называет `Delivery.apply` и разбор секций доставки как «Сейчас» — переписать вместе с DISC-6/10/22; `docs-format.md` строка 10 «роль и скил», строка «лист» § 1 с ролями; `scripts/docs-check.ts` `DOC_DIRS`.
 Хвосты Ф4: `reference/testing.md` § 6 «Агент-исполнитель … эскалацию», `docs/index.md` шапка «для агента» — язык основы; `rules.md` TST-09 перечисляет объявленное уже, чем D-126 и `testing.md` § 3 (нет `policy`, `type`, `dependsOn`) — кандидат в обсуждение; `guides/aggregate.md` § 2 не называет тест Ar среди созданного `gen aggregate` (`gen.md` называет) — кандидат в долг.
 
 - [ ] Удалить `agents/`, `skills/`, `docs/process.md`; `llms.txt`, README, `docs/index.md`, `writing-docs.md`, `docs-format.md`, DOC-09; `docs-check.ts`, `jsdoc-check.ts`, `package.json` `files`, tarball в `consumer-e2e.sh`; DISC-6 (переписать), DISC-10, DISC-22 → Sonnet low–medium
@@ -69,6 +70,8 @@
 - [ ] Гейт + `e2e`, ревью, коммит
 
 ### Ф7. Выпуск `0.20.0`
+
+Хвост Ф5: `RELEASING.md` (шаги подъёма потребителей) называет продукт-потребитель по имени — обезличить при сверке чек-листа или оставить как список потребителей репо (не поставка).
 - [ ] `version`, `RELEASING.md` без `dmg:sync`, коммит релиза с «что сломано»; полный гейт: `check`, `e2e`, `docs:covers --strict`, установка из git
 - [ ] **Push и тег — только после «да» Нурболата** через координатора (вопрос без срока)
 

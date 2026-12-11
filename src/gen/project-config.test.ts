@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ProjectConfig, ProjectConfigError } from './project-config';
-import type { RoleTarget } from './project-config.types';
 
 const PREFIX = '.dmg/config.json: ';
 
@@ -97,9 +96,6 @@ describe('parse: общая форма', () => {
     expect(config.providers).toEqual([]);
     expect(config.layers).toEqual({});
     expect(config.gen).toEqual(ProjectConfig.genDefaults);
-    expect(config.skills).toBe(undefined);
-    expect(config.roles).toBe(undefined);
-    expect(config.instructions).toBe(undefined);
     expect(config.docs).toBe(undefined);
     expect(config.graph).toBe(undefined);
   });
@@ -114,18 +110,8 @@ describe('parse: общая форма', () => {
     expect(refusal({ extra: 1 })).toBe(`${PREFIX}неизвестное поле «extra»`);
   });
 
-  test('конфиг монорепо с целью neutral: skills.dirs, roles.targets neutral, instructions, семь ключей gen', () => {
-    const targets: RoleTarget[] = [
-      {
-        dir: '.agents-core/roles',
-        format: 'neutral',
-        common: '.agents-core/dmg-core-common.md',
-      },
-    ];
+  test('конфиг монорепо: семь ключей gen', () => {
     const u7 = {
-      skills: { dirs: ['.pi/skills'] },
-      roles: { targets },
-      instructions: 'AGENTS.md',
       gen: {
         kernel: 'platform/kernel/src',
         domain: 'platform/domain/src/{m}',
@@ -137,184 +123,9 @@ describe('parse: общая форма', () => {
       },
     };
     const config = ProjectConfig.parse(u7);
-    expect(config.skills).toEqual({ dirs: ['.pi/skills'] });
-    expect(config.roles).toEqual(u7.roles);
-    expect(config.instructions).toBe('AGENTS.md');
     expect(config.gen).toEqual(u7.gen);
     expect(config.providers).toEqual([]);
     expect(config.layers).toEqual({});
-  });
-
-  test('instructions: null — не вставлять, значение сохраняется', () => {
-    expect(ProjectConfig.parse({ instructions: null }).instructions).toBe(null);
-  });
-
-  test('roles.targets claude и pi — без поля common', () => {
-    const targets: RoleTarget[] = [
-      { dir: '.claude/agents', format: 'claude' },
-      { dir: '.pi/agents', format: 'pi' },
-    ];
-    expect(ProjectConfig.parse({ roles: { targets } }).roles?.targets).toEqual(
-      targets,
-    );
-  });
-
-  test.each([
-    [{ skills: [] }, 'skills — объект'],
-    [{ skills: { x: 1 } }, 'неизвестное поле «skills.x»'],
-    [{ skills: { names: 'demo' } }, 'skills.names — массив строк'],
-    [{ skills: { dirs: [1] } }, 'skills.dirs — массив строк'],
-    [{ roles: 1 }, 'roles — объект'],
-    [{ roles: { x: 1 } }, 'неизвестное поле «roles.x»'],
-    [{ roles: { names: [null] } }, 'roles.names — массив строк'],
-    [{ roles: { targets: {} } }, 'roles.targets — массив целей'],
-    [{ roles: { targets: [1] } }, 'roles.targets[0] — объект'],
-    [
-      { roles: { targets: [{ dir: 'r', format: 'claude', x: 1 }] } },
-      'неизвестное поле «roles.targets[0].x»',
-    ],
-    [
-      { roles: { targets: [{ format: 'claude' }] } },
-      'roles.targets[0].dir — каталог ролей',
-    ],
-    [
-      { roles: { targets: [{ dir: 'r', format: 'vim' }] } },
-      'roles.targets[0].format — neutral, claude или pi',
-    ],
-    [
-      { roles: { targets: [{ dir: 'r', format: 'neutral' }] } },
-      'roles.targets[0].common — путь общего блока для neutral',
-    ],
-    [{ instructions: 1 }, 'instructions — путь файла или null'],
-  ])('форма skills, roles, instructions: %#', (config, message) => {
-    expect(refusal(config)).toBe(`${PREFIX}${message}`);
-  });
-});
-
-describe('parse: roles.refs', () => {
-  const refsRefusal = (refs: unknown) => refusal({ roles: { refs } });
-
-  test('refs двух ролей — Map в порядке конфига', () => {
-    const config = ProjectConfig.parse({
-      roles: {
-        refs: {
-          beta: ['docs/ux.md'],
-          alpha: ['docs/domain/index.md', 'docs/ux.md'],
-        },
-      },
-    });
-    expect(config.roles?.refs).toEqual(
-      new Map([
-        ['beta', ['docs/ux.md']],
-        ['alpha', ['docs/domain/index.md', 'docs/ux.md']],
-      ]),
-    );
-    expect([...(config.roles?.refs?.keys() ?? [])]).toEqual(['beta', 'alpha']);
-  });
-
-  test('refs: {} — допустимо, ссылок нет', () => {
-    expect(ProjectConfig.parse({ roles: { refs: {} } }).roles?.refs?.size).toBe(
-      0,
-    );
-  });
-
-  test('нет refs — поля нет', () => {
-    expect(ProjectConfig.parse({ roles: {} }).roles?.refs).toBe(undefined);
-  });
-
-  test('ключ __proto__ из JSON сохраняется в Map, а не теряется', () => {
-    const json = JSON.parse('{"roles":{"refs":{"__proto__":["a.md"]}}}');
-    expect(ProjectConfig.parse(json).roles?.refs).toEqual(
-      new Map([['__proto__', ['a.md']]]),
-    );
-  });
-
-  test.each([
-    [[], 'roles.refs — объект «роль → список путей»'],
-    ['docs/ux.md', 'roles.refs — объект «роль → список путей»'],
-    [null, 'roles.refs — объект «роль → список путей»'],
-    [
-      { alpha: 'docs/ux.md' },
-      'roles.refs.alpha — непустой массив путей (нет ссылок — убери ключ)',
-    ],
-    [
-      { alpha: [] },
-      'roles.refs.alpha — непустой массив путей (нет ссылок — убери ключ)',
-    ],
-    [{ alpha: [1] }, 'roles.refs.alpha[0] — непустой путь'],
-    [{ alpha: ['a.md', ''] }, 'roles.refs.alpha[1] — непустой путь'],
-  ])('форма refs: %#', (refs, message) => {
-    expect(refsRefusal(refs)).toBe(`${PREFIX}${message}`);
-  });
-
-  test.each([
-    ['абсолютный', '/abs.md'],
-    ['выход за корень', '../x.md'],
-  ])('путь %s — отказ с полем', (_name, path) => {
-    expect(refsRefusal({ alpha: [path] })).toBe(
-      `${PREFIX}roles.refs.alpha[0] — путь внутри проекта, от его корня`,
-    );
-  });
-
-  test.each([
-    ['с ./', './x.md', 'x.md'],
-    ['с //', 'a//b.md', 'a/b.md'],
-    ['с .. внутри', 'a/../b.md', 'b.md'],
-  ])('путь %s — не в нормальной форме: отказ', (_name, path, normal) => {
-    expect(refsRefusal({ alpha: [path] })).toBe(
-      `${PREFIX}roles.refs.alpha[0] — путь в нормальной форме: ${normal}`,
-    );
-  });
-
-  test.each([
-    ['docs/', 'файл, не каталог (убери «/» в конце)'],
-    ['.', 'файл, не каталог: это корень проекта'],
-  ])('каталог «%s» — отказ: ссылка — файл', (path, message) => {
-    expect(refsRefusal({ alpha: [path] })).toBe(
-      `${PREFIX}roles.refs.alpha[0] — ${message}`,
-    );
-  });
-
-  test('якорь «#» — отказ: лист целиком (DOC-03)', () => {
-    expect(refsRefusal({ alpha: ['docs/ux.md#a'] })).toBe(
-      `${PREFIX}roles.refs.alpha[0] — без якоря: лист целиком (DOC-03)`,
-    );
-  });
-
-  test.each([
-    ['перевод строки', 'a\nb.md'],
-    ['управляющий знак', 'a\u0001b.md'],
-    ['бэктик', 'a`b.md'],
-    ['неразрывный пробел', 'a\u00a0b.md'],
-    ['NEL', 'a\u0085b.md'],
-    ['bidi', 'a\u202eb.md'],
-    ['DEL', 'a\x7fb.md'],
-    ['разделитель строк', 'a\u2028b.md'],
-  ])(
-    'путь с символом «%s» — отказ: путь попадает в текст промпта',
-    (_n, path) => {
-      expect(refsRefusal({ alpha: [path] })).toBe(
-        `${PREFIX}roles.refs.alpha[0] — без управляющих знаков и «\`» (путь попадает в промпт)`,
-      );
-    },
-  );
-
-  test('обычный пробел в пути — допустим', () => {
-    expect(
-      ProjectConfig.parse({ roles: { refs: { alpha: ['a b.md'] } } }).roles
-        ?.refs,
-    ).toEqual(new Map([['alpha', ['a b.md']]]));
-  });
-
-  test('повтор пути в списке роли — отказ; у другой роли — можно', () => {
-    expect(refsRefusal({ alpha: ['a.md', 'b.md', 'a.md'] })).toBe(
-      `${PREFIX}roles.refs.alpha[2] — путь повторяется: a.md`,
-    );
-    expect(
-      ProjectConfig.parse({
-        roles: { refs: { alpha: ['a.md'], beta: ['a.md'] } },
-      }).roles?.refs?.size,
-    ).toBe(2);
   });
 });
 
@@ -762,6 +573,50 @@ describe('parse: graph', () => {
     const actual = rows.map(([name, json]) => [name, graphRefusal(json)]);
     expect(actual).toEqual(
       rows.map(([name, , text]) => [name, `${PREFIX}${text}`]),
+    );
+  });
+});
+
+describe('parse: снятые секции доставки (D-129)', () => {
+  const HINT = 'шаги подъёма — D-129 в node_modules/dmg-core/docs/decisions.md';
+
+  test('одна секция — единственное число', () => {
+    expect(refusal({ roles: { names: ['alpha'] } })).toBe(
+      `${PREFIX}секция roles снята (D-129) — удали её; ${HINT}`,
+    );
+  });
+
+  test('три секции сразу — одно сообщение, порядок skills, roles, instructions', () => {
+    expect(
+      refusal({
+        instructions: 'AGENTS.md',
+        roles: {},
+        skills: { names: [] },
+        gen: MONOREPO,
+      }),
+    ).toBe(
+      `${PREFIX}секции skills, roles, instructions сняты (D-129) — удали их; ${HINT}`,
+    );
+  });
+
+  test('instructions: null — тоже отказ', () => {
+    expect(refusal({ instructions: null })).toBe(
+      `${PREFIX}секция instructions снята (D-129) — удали её; ${HINT}`,
+    );
+  });
+
+  test('отказ раньше «неизвестного поля»: опечатка и roles — сообщение о снятых секциях', () => {
+    expect(refusal({ extra: 1, roles: { names: [] } })).toBe(
+      `${PREFIX}секция roles снята (D-129) — удали её; ${HINT}`,
+    );
+  });
+
+  test('read: секция в файле — тот же отказ', async () => {
+    put('.dmg/config.json', JSON.stringify({ skills: { names: [] } }));
+    const error = await ProjectConfig.read(root).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ProjectConfigError);
+    expect((error as Error).message).toBe(
+      `${PREFIX}секция skills снята (D-129) — удали её; ${HINT}`,
     );
   });
 });

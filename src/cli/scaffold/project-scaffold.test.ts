@@ -13,8 +13,6 @@ import { applyPlan } from '../../gen/apply';
 import { GenError } from '../../gen/cli';
 import type { GenPlan } from '../../gen/plan';
 import { ProjectConfig } from '../../gen/project-config';
-import { CliConfig } from '../cli-config';
-import { PackageSet } from '../package-set';
 import { PackageSource } from '../package-source';
 import { ProjectScaffold } from './project-scaffold';
 
@@ -30,6 +28,7 @@ const SINGLE_FILES = [
   'tsconfig.json',
   'biome.json',
   '.dmg/config.json',
+  'AGENTS.md',
   'scripts/arch-check.ts',
   'scripts/acme.graph.ts',
   'src/platform/domain/acme.app.ts',
@@ -47,6 +46,22 @@ const SINGLE_FILES = [
   'src/runners/cli/runner-env.types.ts',
   'src/runners/cli/runner-env.test.ts',
 ];
+
+/** Текст `AGENTS.md` каркаса (бриф Ф5 § 5): маршрут без меток и версии */
+const agentsText = (name: string) => `# ${name}
+
+Проект на \`dmg-core\`. Файл — маршрут для агентов и людей; правь его как обычный текст проекта.
+
+## Маршрут
+
+- **Знание пакета** — \`node_modules/dmg-core/llms.txt\`: справочник, гайды, навык слоя, решения.
+- **Процесс** — менеджер \`node_modules/dmg-core/docs/product/manager.md\`; процессы и специалисты — \`node_modules/dmg-core/docs/product/index.md\`.
+- **Свой процесс** — листы и дополнения основы в \`docs/product/\` проекта по \`node_modules/dmg-core/docs/product/extending.md\`.
+
+## Гейт
+
+\`bun run check\` — гейт любой правки.
+`;
 
 let pkg: PackageSource;
 beforeAll(async () => {
@@ -135,8 +150,7 @@ describe('ProjectScaffold single: package.json', () => {
     expect(json('package.json').scripts).toEqual({
       'arch:check': 'bun scripts/arch-check.ts',
       graph: 'dmg-core graph scripts/acme.graph.ts',
-      check:
-        'dmg-core sync --check && biome check . && tsc --noEmit && bun run arch:check && bun test',
+      check: 'biome check . && tsc --noEmit && bun run arch:check && bun test',
       lint: 'biome check .',
       format: 'biome check . --write',
     });
@@ -190,8 +204,7 @@ describe('ProjectScaffold single: прочие конфиги', () => {
     });
   });
 
-  it('.dmg/config.json — все ключи осей gen в порядке полей, разбирается ProjectConfig и CliConfig', () => {
-    const config = new CliConfig(new PackageSet(pkg));
+  it('.dmg/config.json — все ключи осей gen в порядке полей, только секция gen, разбирается ProjectConfig', () => {
     const data = json('.dmg/config.json');
     const gen = {
       domain: 'src/platform/domain/{m}',
@@ -201,9 +214,23 @@ describe('ProjectScaffold single: прочие конфиги', () => {
       appDef: 'src/platform/domain/acme.app.ts',
     };
 
-    expect(data).toEqual({ ...config.defaults(), gen });
+    expect(data).toEqual({ gen });
     expect(Object.keys(data.gen)).toEqual(Object.keys(gen));
-    expect(config.parse(ProjectConfig.parse(data)).gen).toEqual(gen);
+    expect(ProjectConfig.parse(data).gen).toEqual(gen);
+  });
+
+  it('AGENTS.md — маршрут по § 5, имя проекта подставлено', () => {
+    expect(file('AGENTS.md')).toBe(agentsText(NAME));
+  });
+
+  it('скрытые каталоги корня плана — только .dmg', () => {
+    const dirs = new Set(
+      plan()
+        .files.filter((f) => f.path.includes('/'))
+        .map((f) => f.path.split('/')[0])
+        .filter((top) => top?.startsWith('.')),
+    );
+    expect([...dirs]).toEqual(['.dmg']);
   });
 
   it('arch-check.ts — каталоги слоёв из GenLayout.dirs(), проект и раннер', () => {

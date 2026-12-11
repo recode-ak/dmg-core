@@ -84,10 +84,7 @@ const put = (path: string, text: string) => {
 };
 
 test('read — раскладка из секции gen .dmg/config.json проекта', async () => {
-  put(
-    '.dmg/config.json',
-    JSON.stringify({ instructions: null, gen: { domain: 'd/{m}' } }),
-  );
+  put('.dmg/config.json', JSON.stringify({ gen: { domain: 'd/{m}' } }));
   const read = await GenLayout.read(root);
   expect(read.domainDir('todo')).toBe(join(root, 'd/todo'));
   expect(read.backendDir('todo')).toBe(join(root, 'src/backend/todo'));

@@ -7,7 +7,6 @@ covers:
   - src/gen/gen-flags.ts
   - src/gen/layout.ts
   - src/cli/dmg-core-cli.ts
-  - src/cli/cli-config.ts
   - src/gen/apply.ts
   - src/gen/validate.ts
   - src/gen/kinds/**
@@ -55,7 +54,7 @@ verified: 52d5e9f
 
 Раскладка — один источник для генератора и `arch:check`: проект берёт каталоги слоёв `ArchApp.layout` из `GenLayout.dirs()` (`dmg-core/gen`), а не пишет пути вручную; раннеры-процессы — списком `runners`. Первая строка вывода `gen` — применяемая раскладка.
 
-**Слои поставщиков** — секция `layers` того же файла: `{ "<слой>": { "dir": "<шаблон с {m}>/src", "package": "@acme/{m}-x" } }`. `package` необязателен: только при `dir` на `/src`, `{m}` в нём — парой с `{m}` в `dir`; неизвестное поле секции и конфига — отказ. Проект передаёт их проверяющему слоёв: `ArchApp.layers` ← `GenLayout.layerDirs()`; виды поставщиков берут `layout.layerDir(слой, модуль)` и `layout.layerPackage(слой, модуль)`. Читалка конфига — `ProjectConfig` (`dmg-core/gen`): секции `providers`, `layers`, `gen`, `skills`, `roles` (`roles.refs` — `agents/README.md`), `instructions`, `docs` (дерево документации, [docs-format.md](./docs-format.md) § 7); прежний `dmg-core.json` — отказ с подсказкой переноса.
+**Слои поставщиков** — секция `layers` того же файла: `{ "<слой>": { "dir": "<шаблон с {m}>/src", "package": "@acme/{m}-x" } }`. `package` необязателен: только при `dir` на `/src`, `{m}` в нём — парой с `{m}` в `dir`; неизвестное поле секции и конфига — отказ. Проект передаёт их проверяющему слоёв: `ArchApp.layers` ← `GenLayout.layerDirs()`; виды поставщиков берут `layout.layerDir(слой, модуль)` и `layout.layerPackage(слой, модуль)`. Читалка конфига — `ProjectConfig` (`dmg-core/gen`): секции `providers`, `layers`, `gen`, `docs` (дерево документации, [docs-format.md](./docs-format.md) § 7); прежний `dmg-core.json` и секции `skills`, `roles`, `instructions` — отказ с подсказкой (D-129).
 
 **Виды поставщиков.** Пакет из `providers` может экспортировать из входа `<пакет>/dmg-core` виды `gen` (`GenProvider`; гайд — `guides/provider-extension.md`). Вызов — `dmg-core gen <вид> <аргументы> [--write] [--dry-run] [--adopt]`: флаги разбирает ядро, аргументы после имени вида — сам вид. План вида идёт через тот же `applyPlan`, что и у своих видов (dry-run, `--write`, `--adopt`); первая строка вывода — `Вид «<имя>» — <пакет>, слои: …` (вместо раскладки `gen`). Подсказка при неизвестном виде или пустой команде дополняется блоком:
 
@@ -64,7 +63,7 @@ verified: 52d5e9f
   example-unit <модуль> — example-provider
 ```
 
-Имя вида — у одного владельца: совпадение с видом `dmg-core` или другого поставщика — отказ с обоими именами. Сломанный вход ломает `gen`, но не `sync` и `sync --check`.
+Имя вида — у одного владельца: совпадение с видом `dmg-core` или другого поставщика — отказ с обоими именами. Сломанный вход ломает `gen`.
 
 ```ts
 import { join } from 'node:path';

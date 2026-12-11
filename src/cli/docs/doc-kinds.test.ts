@@ -34,14 +34,7 @@ describe('вид по признакам', () => {
     expect(kindOf('docs/guides/index.md')).toBe('index');
   });
 
-  test('оглавление — SKILL.md скила, в том числе под .claude/', () => {
-    expect(kindOf('skills/x/SKILL.md')).toBe('index');
-    expect(kindOf('.claude/skills/x/SKILL.md')).toBe('index');
-  });
-
-  test('SKILL.md глубже каталога скила и похожие имена — лист', () => {
-    expect(kindOf('skills/x/y/SKILL.md')).toBe('leaf');
-    expect(kindOf('skills/SKILL.md')).toBe('leaf');
+  test('похожие на index имена — лист', () => {
     expect(kindOf('docs/myindex.md')).toBe('leaf');
     expect(kindOf('docs/index.md.bak')).toBe('leaf');
   });
@@ -49,6 +42,7 @@ describe('вид по признакам', () => {
   test('всё прочее — лист', () => {
     expect(kindOf('docs/guide.md')).toBe('leaf');
     expect(kindOf('README.md')).toBe('leaf');
+    expect(kindOf('skills/x/SKILL.md')).toBe('leaf');
   });
 });
 

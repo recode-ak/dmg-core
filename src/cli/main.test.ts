@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import {
-  appendFile,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   rm,
   writeFile,
@@ -11,6 +11,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+const INIT_ENTRY =
+  'Вход пакета: node_modules/dmg-core/llms.txt — впиши маршрут в файл инструкций агентов проекта (D-129)';
 const MAIN = join(import.meta.dir, 'main.ts');
 let root: string;
 
@@ -29,23 +31,70 @@ beforeEach(async () => {
 
 afterEach(() => rm(root, { recursive: true, force: true }));
 
-test('init → sync --check зелёный; правка копии — код 1 и подсказка', async () => {
-  expect(run('init').code).toBe(0);
-  expect(run('sync', '--check')).toMatchObject({ code: 0, stderr: '' });
+const SYNC_REMOVED =
+  'dmg-core sync снят (D-129): убери его из check проекта; шаги подъёма — D-129 в node_modules/dmg-core/docs/decisions.md';
 
-  await appendFile(join(root, '.claude/agents/dmg-reviewer.md'), 'правка\n');
-  const check = run('sync', '--check');
-  expect(check.code).toBe(1);
-  expect(check.stderr).toContain('.claude/agents/dmg-reviewer.md');
-  expect(check.stderr).toContain('Обнови копии: dmg-core sync');
-  expect(run('sync').code).toBe(0);
-  expect(run('sync', '--check').code).toBe(0);
+describe('dmg-core sync снят', () => {
+  test.each([[['sync']], [['sync', '--check']]])(
+    '%j: код 2, одна строка в stderr, без справки, stdout пуст, файлов нет',
+    async (args) => {
+      const result = run(...args);
+      expect(result.code).toBe(2);
+      expect(result.stderr).toBe(`${SYNC_REMOVED}\n`);
+      expect(result.stdout).toBe('');
+      expect(await readdir(root)).toEqual([]);
+    },
+  );
+
+  test('битый .dmg/config.json не мешает подсказке: конфиг не читается и не тронут', async () => {
+    await mkdir(join(root, '.dmg'));
+    await writeFile(join(root, '.dmg/config.json'), 'не json');
+    const result = run('sync', '--check');
+    expect(result.code).toBe(2);
+    expect(result.stderr).toBe(`${SYNC_REMOVED}\n`);
+    expect(result.stdout).toBe('');
+    expect(await readFile(join(root, '.dmg/config.json'), 'utf8')).toBe(
+      'не json',
+    );
+  });
+});
+
+describe('init без профиля', () => {
+  test('создан конфиг только с gen, две строки в stdout, в корне только .dmg; повтор — одна строка', async () => {
+    const first = run('init');
+    expect(first).toMatchObject({ code: 0, stderr: '' });
+    expect(first.stdout).toBe(`Создан: .dmg/config.json\n${INIT_ENTRY}\n`);
+    expect(await readdir(root)).toEqual(['.dmg']);
+    expect(
+      Object.keys(
+        JSON.parse(await readFile(join(root, '.dmg/config.json'), 'utf8')),
+      ),
+    ).toEqual(['gen']);
+    const again = run('init');
+    expect(again).toMatchObject({ code: 0, stderr: '' });
+    expect(again.stdout).toBe(`${INIT_ENTRY}\n`);
+  });
+
+  test('старый конфиг (секция instructions) — код 1, отказ D-129, ничего не добавлено', async () => {
+    await mkdir(join(root, '.dmg'));
+    await writeFile(
+      join(root, '.dmg/config.json'),
+      JSON.stringify({ instructions: 'AGENTS.md' }),
+    );
+    const result = run('init');
+    expect(result.code).toBe(1);
+    expect(result.stderr).toBe(
+      '.dmg/config.json: секция instructions снята (D-129) — удали её; шаги подъёма — D-129 в node_modules/dmg-core/docs/decisions.md\n',
+    );
+    expect(result.stdout).toBe('');
+    expect(await readdir(root)).toEqual(['.dmg']);
+  });
 });
 
 test('неизвестная команда — код 2 и справка', () => {
   const result = run('deploy');
   expect(result.code).toBe(2);
-  expect(result.stderr).toContain('dmg-core init | sync [--check] | gen');
+  expect(result.stderr).toContain('Использование: dmg-core init | gen <вид>');
 });
 
 test('gen: план по умолчанию — dry-run, пути от корня проекта', () => {
@@ -78,18 +127,15 @@ describe('init --profile', () => {
     ['single', 'src/runners/cli/main.ts'],
     ['monorepo', 'runners/cli/src/main.ts'],
   ] as const) {
-    test(`${profile}: каркас записан, sync выполнен, подсказка`, async () => {
+    test(`${profile}: каркас записан с AGENTS.md, копий для сред нет, sync снят`, async () => {
       const result = run('init', '--profile', profile, '--name', 'acme');
       expect(result).toMatchObject({ code: 0, stderr: '' });
       expect(result.stdout).toStartWith(`Каркас ${profile}: acme\n`);
       expect(result.stdout).toContain(`Создан: ${entry}`);
+      expect(result.stdout).toContain('Создан: AGENTS.md');
       expect(result.stdout).toContain('bun install');
       expect(result.stdout).toContain('bun run check');
       expect(existsSync(join(root, entry))).toBe(true);
-      expect(
-        existsSync(join(root, '.claude/skills/dmg-architecture/SKILL.md')),
-      ).toBe(true);
-      expect(run('sync', '--check')).toMatchObject({ code: 0, stderr: '' });
     });
   }
 

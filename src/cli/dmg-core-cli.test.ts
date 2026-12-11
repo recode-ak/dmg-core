@@ -1,27 +1,26 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { put, role } from './cli.test-kit';
+import { ProjectConfig } from '../gen/project-config';
+import { put } from './cli.test-kit';
 import { DmgCoreCli } from './dmg-core-cli';
-import { Marker } from './marker';
 import { PackageSource } from './package-source';
-import { RoleRefs } from './role-refs';
 
 const PACKAGE_FILES: Record<string, string> = {
   'package.json': JSON.stringify({ name: 'dmg-core', version: '1.0.0' }),
-  'skills/demo/SKILL.md': '---\nname: demo\ndescription: d\n---\n\nСкил.\n',
-  'skills/demo/ref/notes.md': 'Заметки.\n',
-  'agents/roles/alpha.md': role('alpha'),
-  'agents/roles/beta.md': role('beta'),
-  'agents/common.md': 'Общий блок пакета.\n',
 };
 
 const LEGACY = {
   ok: false,
   messages: ['dmg-core.json переименован в .dmg/config.json — перенеси файл'],
 };
+
+const ENTRY =
+  'Вход пакета: node_modules/dmg-core/llms.txt — впиши маршрут в файл инструкций агентов проекта (D-129)';
+const REMOVED_ROLES =
+  '.dmg/config.json: секция roles снята (D-129) — удали её; шаги подъёма — D-129 в node_modules/dmg-core/docs/decisions.md';
 
 let work: string;
 let pkgRoot: string;
@@ -63,30 +62,16 @@ beforeEach(async () => {
 afterEach(() => rm(work, { recursive: true, force: true }));
 
 describe('init', () => {
-  test('пустой проект: конфиг по умолчанию, копии для Claude Code, вставка', async () => {
+  test('пустой проект без профиля: только .dmg/config.json с одной секцией gen, две строки вывода', async () => {
     const result = await (await cli()).init(root);
-    expect(result).toEqual({ ok: true, messages: [] });
-
-    expect(JSON.parse(await read('.dmg/config.json'))).toEqual({
-      skills: { names: ['demo'], dirs: ['.claude/skills'] },
-      roles: {
-        names: ['alpha', 'beta'],
-        targets: [{ dir: '.claude/agents', format: 'claude' }],
-      },
-      instructions: 'AGENTS.md',
-      gen: { domain: 'src/platform/domain/{m}', backend: 'src/backend/{m}' },
+    expect(result).toEqual({
+      ok: true,
+      messages: [`Создан: .dmg/config.json`, ENTRY],
     });
-    const skill = await read('.claude/skills/demo/SKILL.md');
-    expect(Marker.versionOf(skill)).toBe('1.0.0');
-    expect(Marker.strip(await read('.claude/skills/demo/ref/notes.md'))).toBe(
-      'Заметки.\n',
-    );
-    const alpha = await read('.claude/agents/alpha.md');
-    expect(alpha).toContain('tools: Read, Bash\n');
-    expect(alpha).toEndWith('Общий блок пакета.\n');
-    expect(await read('AGENTS.md')).toContain('node_modules/dmg-core/llms.txt');
-    expect(existsSync(join(root, 'dmg-core.json'))).toBe(false);
-    expect(await (await cli()).check(root)).toEqual({ ok: true, messages: [] });
+    expect(JSON.parse(await read('.dmg/config.json'))).toEqual({
+      gen: ProjectConfig.genDefaults,
+    });
+    expect(await readdir(root)).toEqual(['.dmg']);
   });
 
   test.each([
@@ -100,239 +85,53 @@ describe('init', () => {
     expect(existsSync(join(root, '.dmg'))).toBe(false);
   });
 
-  test('идемпотентен и не трогает существующий конфиг и текст инструкций', async () => {
-    await write('AGENTS.md', '# Правила проекта\n');
-    await write(
-      '.dmg/config.json',
-      JSON.stringify({ roles: { names: ['beta'] }, instructions: 'AGENTS.md' }),
-    );
-    await (await cli()).init(root);
-    const first = await snapshot();
-    expect(await (await cli()).init(root)).toEqual({ ok: true, messages: [] });
-    expect(await snapshot()).toEqual(first);
-
-    expect(first.has('.claude/agents/alpha.md')).toBe(false);
-    expect(first.get('AGENTS.md')).toStartWith('# Правила проекта\n\n');
-    expect(JSON.parse(first.get('.dmg/config.json') ?? '')).toEqual({
-      roles: { names: ['beta'] },
-      instructions: 'AGENTS.md',
+  test('конфиг уже есть: файл не тронут байт-в-байт, вывод — одна строка входа', async () => {
+    const own = '{"gen":{"domain":"d/{m}","backend":"b/{m}"}}';
+    await write('.dmg/config.json', own);
+    expect(await (await cli()).init(root)).toEqual({
+      ok: true,
+      messages: [ENTRY],
     });
-  });
-});
-
-describe('sync и check', () => {
-  test('без .dmg/config.json — не ok, подсказка про init', async () => {
-    const result = await (await cli()).check(root);
-    expect(result.ok).toBe(false);
-    expect(result.messages).toEqual([
-      'нет .dmg/config.json — запусти dmg-core init',
-    ]);
-  });
-
-  test('dmg-core.json — отказ sync и check с новым путём, ничего не записано', async () => {
-    await write('dmg-core.json', '{}\n');
-    const before = await snapshot();
-    expect(await (await cli()).sync(root)).toEqual(LEGACY);
-    expect(await (await cli()).check(root)).toEqual(LEGACY);
-    expect(await snapshot()).toEqual(before);
-  });
-
-  test('providers: [] и layers — sync ok, слои доставку не меняют', async () => {
-    await write(
-      '.dmg/config.json',
-      JSON.stringify({
-        providers: [],
-        layers: { ui: { dir: 'frontend/{m}/src', package: '@acme/fe-{m}' } },
-      }),
-    );
-    expect(await (await cli()).sync(root)).toEqual({ ok: true, messages: [] });
-    expect(await (await cli()).check(root)).toEqual({ ok: true, messages: [] });
-  });
-
-  test('check: нет копии, правка руками, вставки нет', async () => {
-    await (await cli()).init(root);
-    await rm(join(root, '.claude/agents/beta.md'));
-    await write(
-      '.claude/agents/alpha.md',
-      `${await read('.claude/agents/alpha.md')}+`,
-    );
-    await write('AGENTS.md', '# Пусто\n');
-
-    const result = await (await cli()).check(root);
-    expect(result.ok).toBe(false);
-    expect(result.messages).toEqual([
-      'расходится с пакетом (правлена руками?): .claude/agents/alpha.md',
-      'нет копии: .claude/agents/beta.md',
-      'нет вставки dmg-core или она устарела: AGENTS.md',
-    ]);
-  });
-
-  test('новая версия пакета: check сообщает об устаревших копиях, sync обновляет', async () => {
-    await (await cli()).init(root);
-    const next = await cli('1.1.0');
-    const result = await next.check(root);
-    expect(result.ok).toBe(false);
-    expect(result.messages).toContain(
-      'устарела (1.0.0 → 1.1.0): .claude/agents/alpha.md',
-    );
-    expect(result.messages).toContain(
-      'нет вставки dmg-core или она устарела: AGENTS.md',
-    );
-    expect(await next.sync(root)).toEqual({ ok: true, messages: [] });
-    expect(await next.check(root)).toEqual({ ok: true, messages: [] });
-  });
-
-  test('sync удаляет свою копию, исключённую из конфига; чужие файлы не трогает', async () => {
-    await (await cli()).init(root);
-    await write('.claude/agents/own.md', 'Своя роль проекта.\n');
-    await write(
-      '.dmg/config.json',
-      JSON.stringify({ skills: { names: [] }, roles: { names: ['beta'] } }),
-    );
-
-    const check = await (await cli()).check(root);
-    expect(check.messages).toEqual([
-      'копия без источника: .claude/agents/alpha.md',
-      'копия без источника: .claude/skills/demo',
-    ]);
-    expect(await (await cli()).sync(root)).toEqual({ ok: true, messages: [] });
-    const files = await snapshot();
-    expect(files.has('.claude/agents/alpha.md')).toBe(false);
-    expect(files.has('.claude/skills/demo/SKILL.md')).toBe(false);
-    expect(files.get('.claude/agents/own.md')).toBe('Своя роль проекта.\n');
-  });
-
-  test('ручной файл на месте копии — не перезаписывается, не ok', async () => {
-    await write('.claude/agents/alpha.md', 'Ручная alpha.\n');
-    const result = await (await cli()).init(root);
-    expect(result.ok).toBe(false);
-    expect(result.messages).toEqual([
-      'файл не от dmg-core (удали его или исключи роль/скил в .dmg/config.json): .claude/agents/alpha.md',
-    ]);
-    expect(await read('.claude/agents/alpha.md')).toBe('Ручная alpha.\n');
-    expect(Marker.versionOf(await read('.claude/agents/beta.md'))).toBe(
-      '1.0.0',
-    );
-  });
-
-  test('цель neutral: исходник роли с меткой и общий блок отдельным файлом', async () => {
-    await write(
-      '.dmg/config.json',
-      JSON.stringify({
-        skills: { dirs: ['.pi/skills'] },
-        roles: {
-          targets: [
-            { dir: 'roles', format: 'neutral', common: 'dmg-core-common.md' },
-            { dir: '.pi/agents', format: 'pi' },
-          ],
-        },
-        instructions: null,
-      }),
-    );
-    expect(await (await cli()).sync(root)).toEqual({ ok: true, messages: [] });
-    expect(Marker.strip(await read('roles/alpha.md'))).toBe(role('alpha'));
-    expect(Marker.strip(await read('dmg-core-common.md'))).toBe(
-      'Общий блок пакета.\n',
-    );
-    expect(await read('.pi/agents/alpha.md')).toContain('tools: read, bash\n');
-    expect((await snapshot()).has('AGENTS.md')).toBe(false);
+    expect(await read('.dmg/config.json')).toBe(own);
+    expect((await readdir(root)).sort()).toEqual(['.dmg']);
   });
 
   test.each([
-    [
-      { roles: { names: ['gamma'] } },
-      '.dmg/config.json: нет роли «gamma» в пакете',
-    ],
-    [{ skills: { names: ['x'] } }, '.dmg/config.json: нет скила «x» в пакете'],
-    [
-      { roles: { targets: [{ dir: 'r', format: 'vim' }] } },
-      '.dmg/config.json: roles.targets[0].format — neutral, claude или pi',
-    ],
+    ['без --profile', []],
+    ['с --profile', ['--profile', 'single', '--name', 'acme']],
   ])(
-    'ошибка конфига — не ok, сообщение с префиксом файла: %#',
-    async (config, message) => {
-      await write('.dmg/config.json', JSON.stringify(config));
-      expect(await (await cli()).sync(root)).toEqual({
+    '%s: секция roles в конфиге — отказ D-129, ничего не записано',
+    async (_name, argv) => {
+      await write('.dmg/config.json', JSON.stringify({ roles: { names: [] } }));
+      const before = await snapshot();
+      expect(await (await cli()).init(root, argv)).toEqual({
         ok: false,
-        messages: [message],
+        messages: [REMOVED_ROLES],
       });
+      expect(await snapshot()).toEqual(before);
     },
   );
 });
 
-describe('roles.refs: связка', () => {
-  const PATHS = ['docs/ux.md', 'docs/domain/index.md'];
-
-  async function project(files: Record<string, string>) {
-    await write(
-      '.dmg/config.json',
-      JSON.stringify({
-        roles: {
-          targets: [
-            { dir: 'roles', format: 'neutral', common: 'dmg-core-common.md' },
-            { dir: '.pi/agents', format: 'pi' },
-          ],
-          refs: { alpha: PATHS },
-        },
-        skills: { dirs: ['.pi/skills'] },
-      }),
+describe('init --profile: без доставки', () => {
+  test('каркас с AGENTS.md; в корне только каталог .dmg, копий для сред нет', async () => {
+    const real = new DmgCoreCli(
+      await PackageSource.load(join(import.meta.dir, '../..')),
     );
-    await put(root, files);
-  }
-  const refs = () => new RoleRefs(new Map([['alpha', PATHS]]));
-  const block = () => refs().block('alpha');
-  /** Сообщение CLI о битых ссылках — текст владельца `RoleRefs`; ждём ровно одно */
-  async function broken(): Promise<string[]> {
-    const lines = (await refs().broken(root)).map(
-      (finding) => `${finding.message}: ${finding.path}`,
-    );
-    expect(lines).toHaveLength(1);
-    return lines;
-  }
-
-  test('блок «Знания проекта» — в копиях neutral и pi у alpha, у beta нет; повторный sync ничего не меняет', async () => {
-    await project({
-      'docs/ux.md': 'Лист.\n',
-      'docs/domain/index.md': 'Оглавление.\n',
+    const result = await real.init(root, [
+      '--profile',
+      'single',
+      '--name',
+      'acme',
+    ]);
+    expect(result.ok).toBe(true);
+    expect(result.messages).toContain('Создан: AGENTS.md');
+    expect(await read('AGENTS.md')).toStartWith('# acme\n');
+    expect(JSON.parse(await read('.dmg/config.json'))).toEqual({
+      gen: expect.any(Object),
     });
-    expect(await (await cli()).sync(root)).toEqual({ ok: true, messages: [] });
-
-    expect(Marker.strip(await read('roles/alpha.md'))).toBe(
-      `${role('alpha').trimEnd()}\n\n${block()}\n`,
-    );
-    expect(await read('.pi/agents/alpha.md')).toContain(
-      `Промпт alpha.\n\n${block()}\n\nОбщий блок пакета.\n`,
-    );
-    expect(await read('roles/beta.md')).not.toContain('Знания проекта');
-    expect(await read('.pi/agents/beta.md')).not.toContain('Знания проекта');
-    expect(await read('dmg-core-common.md')).not.toContain('Знания проекта');
-
-    const before = await snapshot();
-    expect(await (await cli()).sync(root)).toEqual({ ok: true, messages: [] });
-    expect(await snapshot()).toEqual(before);
-    expect(await (await cli()).check(root)).toEqual({ ok: true, messages: [] });
-  });
-
-  test('sync с битой ссылкой — не ok с сообщением, ничего не записано', async () => {
-    await project({
-      'docs/domain/index.md': 'Оглавление.\n',
-      'AGENTS.md': '# Проект\n',
-    });
-    const before = await snapshot();
-    const messages = await broken();
-    expect(await (await cli()).sync(root)).toEqual({ ok: false, messages });
-    expect(await snapshot()).toEqual(before);
-  });
-
-  test('check с битой ссылкой — не ok, то же сообщение', async () => {
-    await project({
-      'docs/ux.md': 'Лист.\n',
-      'docs/domain/index.md': 'Оглавление.\n',
-    });
-    await (await cli()).sync(root);
-    await rm(join(root, 'docs/ux.md'));
-    const messages = await broken();
-    expect(await (await cli()).check(root)).toEqual({ ok: false, messages });
+    const hidden = (await readdir(root)).filter((name) => name.startsWith('.'));
+    expect(hidden.filter((name) => name !== '.gitignore')).toEqual(['.dmg']);
   });
 });
 
@@ -357,6 +156,20 @@ describe('gen', () => {
     expect(
       await (await cli()).gen(root, ['module', 'todo', '--write']),
     ).toEqual(LEGACY);
+    expect(await snapshot()).toEqual(before);
+  });
+
+  test('снятая секция в конфиге — отказ D-129, ничего не записано', async () => {
+    await write('.dmg/config.json', JSON.stringify({ skills: {} }));
+    const before = await snapshot();
+    expect(
+      await (await cli()).gen(root, ['module', 'todo', '--write']),
+    ).toEqual({
+      ok: false,
+      messages: [
+        '.dmg/config.json: секция skills снята (D-129) — удали её; шаги подъёма — D-129 в node_modules/dmg-core/docs/decisions.md',
+      ],
+    });
     expect(await snapshot()).toEqual(before);
   });
 

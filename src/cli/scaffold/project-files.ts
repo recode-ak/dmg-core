@@ -1,8 +1,6 @@
 import { LINE_WIDTH, sortImports } from '../../gen/import-order';
 import { PACKAGE_TEST } from '../../gen/kinds/module-package';
 import { ProjectConfig } from '../../gen/project-config';
-import { CliConfig } from '../cli-config';
-import { PackageSet } from '../package-set';
 import type { Dependencies, PackageSource } from '../package-source';
 import type {
   ScaffoldFile,
@@ -22,9 +20,11 @@ const TOOLS = ['@biomejs/biome', 'typescript', '@types/bun'];
 
 /**
  * Конфиги проекта от корня: `.gitignore`, `package.json` (у monorepo —
- * workspaces), `tsconfig.json`, `biome.json`, `.dmg/config.json`, скрипты
+ * workspaces), `tsconfig.json`, `biome.json`, `.dmg/config.json` (одна
+ * секция `gen`), `AGENTS.md` — маршрут для агентов, скрипты
  * `scripts/arch-check.ts` и `scripts/<имя>.graph.ts` (вход `dmg-core graph`);
  * у пакетов workspaces — свои `package.json` и `tsconfig.json`.
+ * @see src/cli/scaffold/project-scaffold.test.ts
  */
 export class ProjectFiles {
   private readonly layout: ScaffoldLayoutData;
@@ -55,14 +55,30 @@ export class ProjectFiles {
       { path: 'biome.json', content: this.json(this.biome()) },
       {
         path: ProjectConfig.file,
-        content: this.json({
-          ...new CliConfig(new PackageSet(this.pkg)).defaults(),
-          gen: this.layout.gen,
-        }),
+        content: this.json({ gen: this.layout.gen }),
       },
+      { path: 'AGENTS.md', content: this.agents() },
       { path: 'scripts/arch-check.ts', content: this.archCheck() },
       { path: this.layout.appDef.graphFile, content: this.graphEntry() },
     ];
+  }
+
+  /** `AGENTS.md` проекта: обычный текст, без меток и версии (D-129). */
+  private agents(): string {
+    return `# ${this.name}
+
+Проект на \`dmg-core\`. Файл — маршрут для агентов и людей; правь его как обычный текст проекта.
+
+## Маршрут
+
+- **Знание пакета** — \`node_modules/dmg-core/llms.txt\`: справочник, гайды, навык слоя, решения.
+- **Процесс** — менеджер \`node_modules/dmg-core/docs/product/manager.md\`; процессы и специалисты — \`node_modules/dmg-core/docs/product/index.md\`.
+- **Свой процесс** — листы и дополнения основы в \`docs/product/\` проекта по \`node_modules/dmg-core/docs/product/extending.md\`.
+
+## Гейт
+
+\`bun run check\` — гейт любой правки.
+`;
   }
 
   private packageFiles(p: ScaffoldPackage): ScaffoldFile[] {
@@ -117,7 +133,7 @@ export class ProjectFiles {
       'devDependencies',
     );
     // Корень workspaces ничего не исполняет сам: dmg-core (бинарь
-    // `dmg-core sync`, плагины biome, `arch:check`) с его peer-зависимостями
+    // `dmg-core`, плагины biome, `arch:check`) с его peer-зависимостями
     // и инструменты check — dev, как и пакеты workspaces, которые корень
     // импортирует (`rootWorkspace`); пакеты объявляют свои зависимости сами.
     const workspaces = this.layout.workspaces;
@@ -131,7 +147,7 @@ export class ProjectFiles {
         'arch:check': 'bun scripts/arch-check.ts',
         graph: `dmg-core graph ${this.layout.appDef.graphFile}`,
         check:
-          'dmg-core sync --check && biome check . && tsc --noEmit && bun run arch:check && bun test',
+          'biome check . && tsc --noEmit && bun run arch:check && bun test',
         lint: 'biome check .',
         format: 'biome check . --write',
       },

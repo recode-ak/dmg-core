@@ -147,6 +147,18 @@ describe('QueryCommand: отказы по существу — код 1', () => 
     expect(lines[11]).toBe('  … ещё 6');
   });
 
+  test('снятая секция roles в конфиге — отказ D-129 с префиксом команды, без стека', async () => {
+    await put(project().path, { [CONFIG]: JSON.stringify({ roles: {} }) });
+    for (const name of ['show', 'who-calls'] as const) {
+      const result = await run(name, CREATE_TASK, EXAMPLE);
+      expect(result.ok).toBe(false);
+      expect(result.usage).toBeUndefined();
+      expect(errors(result)).toBe(
+        `${name}: .dmg/config.json: секция roles снята (D-129) — удали её; шаги подъёма — D-129 в node_modules/dmg-core/docs/decisions.md`,
+      );
+    }
+  });
+
   test('сбои загрузки: нет файла, битый конфиг, GraphError, DocsGenError — префикс команды, без стека', async () => {
     await put(project().path, {
       [CONFIG]: JSON.stringify({ graph: { app: 'x.ts', out: 'g.json' } }),

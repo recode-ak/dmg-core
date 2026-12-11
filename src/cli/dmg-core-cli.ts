@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { GenError, PackageDefectError } from '../gen/cli';
 import { GenKinds } from '../gen/gen-kinds';
@@ -6,57 +6,41 @@ import type { ProvidedKinds } from '../gen/gen-kinds.types';
 import { GenLayout } from '../gen/layout';
 import { runGen } from '../gen/main';
 import { ProjectConfig, ProjectConfigError } from '../gen/project-config';
-import { CliConfig } from './cli-config';
-import type { CliSettings } from './cli-config.types';
-import { Delivery } from './delivery';
-import { InstructionsBlock } from './instructions-block';
-import { PackageSet } from './package-set';
-import { PackageSource } from './package-source';
+import type { PackageSource } from './package-source';
 import { ProviderError, ProviderPackage } from './provider-package';
 import { InitArgs } from './scaffold/init-args';
 import { ProjectInit } from './scaffold/project-init';
 import type { InitOptions } from './scaffold/project-scaffold.types';
 
-/** Итог команды: ok — проект согласован с пакетом */
+/** Итог команды: ok — команда выполнена */
 export interface CliResult {
   ok: boolean;
   messages: string[];
 }
 
-/** Доставка по настройкам проекта; instructions — файл для вставки */
-interface Prepared {
-  delivery: Delivery;
-  instructions?: string;
-}
-
-/** Конфиг проекта, найденные поставщики, поставка и настройки доставки */
+/** Конфиг проекта и найденные поставщики */
 interface Loaded {
   config: ProjectConfig;
   /** Поставщики `providers` в порядке конфига; их входы не загружены */
   providers: ProviderPackage[];
-  packages: PackageSet;
-  settings: CliSettings;
 }
 
 /**
- * Команды пакета в проекте (`USAGE` — в `main.ts`): `init` — конфиг и sync,
- * с `--profile` — каркас `ProjectInit`; `sync` — копии скилов, ролей и
- * вставка в инструкции (`--check` — только сверка); `gen` — файлы модуля и
- * виды поставщиков. Код входов поставщиков исполняет только `gen`.
+ * Команды пакета в проекте (`USAGE` — в `main.ts`): `init` — конфиг, с
+ * `--profile` — каркас `ProjectInit`; `gen` — файлы модуля и виды
+ * поставщиков. Код входов поставщиков исполняет только `gen`.
  */
 export class DmgCoreCli {
-  private readonly block: InstructionsBlock;
-  private readonly config: CliConfig;
+  /** Строка вывода `init` без профиля: куда вписать маршрут (D-129) */
+  static readonly entry =
+    'Вход пакета: node_modules/dmg-core/llms.txt — впиши маршрут в файл инструкций агентов проекта (D-129)';
 
-  constructor(private readonly pkg: PackageSource) {
-    this.block = new InstructionsBlock(pkg.version);
-    // Для `init` без конфига: поставщиков ещё нет — поставка из одного dmg-core.
-    this.config = new CliConfig(new PackageSet(pkg));
-  }
+  constructor(private readonly pkg: PackageSource) {}
 
   /**
-   * argv — аргументы после `init`; без `--profile` — прежнее поведение.
-   * Конфиг читается до любой записи: `dmg-core.json` — отказ, ничего не записано.
+   * argv — аргументы после `init`. Конфиг читается до любой записи: старый
+   * (D-129) или `dmg-core.json` — отказ, ничего не записано. Без `--profile` —
+   * только конфиг с секцией `gen`, с ним — каркас.
    */
   async init(root: string, argv: readonly string[] = []): Promise<CliResult> {
     let args: InitArgs;
@@ -73,18 +57,20 @@ export class DmgCoreCli {
         name: args.name,
         dryRun: args.dryRun,
       });
+    const messages: string[] = [];
     if (found === undefined) {
-      const defaults = this.config.defaults();
       await mkdir(join(root, ProjectConfig.dir), { recursive: true });
       await writeFile(
         join(root, ProjectConfig.file),
-        `${JSON.stringify(defaults, null, 2)}\n`,
+        `${JSON.stringify({ gen: ProjectConfig.genDefaults }, null, 2)}\n`,
       );
+      messages.push(`Создан: ${ProjectConfig.file}`);
     }
-    return this.sync(root);
+    messages.push(DmgCoreCli.entry);
+    return { ok: true, messages };
   }
 
-  /** Каркас (без перезаписи), затем sync; dry-run — только план */
+  /** Каркас (без перезаписи); dry-run — только план */
   private async scaffold(
     root: string,
     options: InitOptions,
@@ -96,11 +82,7 @@ export class DmgCoreCli {
       return this.failure(error);
     }
     if (options.dryRun) return { ok: true, messages: lines };
-    const synced = await this.sync(root);
-    return {
-      ok: synced.ok,
-      messages: [...lines, ...synced.messages, ProjectInit.next],
-    };
+    return { ok: true, messages: [...lines, ProjectInit.next] };
   }
 
   /** Ошибка ввода или коллизия (`GenError`) — не ok; прочее — дефект */
@@ -108,48 +90,6 @@ export class DmgCoreCli {
     if (error instanceof GenError)
       return { ok: false, messages: [`Ошибка: ${error.message}`] };
     throw error;
-  }
-
-  async sync(root: string): Promise<CliResult> {
-    const prepared = await this.prepare(root);
-    if (typeof prepared === 'string')
-      return { ok: false, messages: [prepared] };
-    const { delivery, instructions } = prepared;
-    const inspection = await delivery.inspect(root);
-    if (inspection.broken.length > 0) {
-      // Битая ссылка — отказ до любой записи: копии и вставка не тронуты.
-      const messages = inspection.broken.map(
-        (finding) => `${finding.message}: ${finding.path}`,
-      );
-      return { ok: false, messages };
-    }
-    await delivery.apply(root, inspection);
-    if (instructions) {
-      const text = await this.read(root, instructions);
-      const next = this.block.apply(text);
-      if (next !== text) await writeFile(join(root, instructions), next);
-    }
-    const messages = inspection.findings
-      .filter((finding) => inspection.foreign.includes(finding.path))
-      .map((finding) => `${finding.message}: ${finding.path}`);
-    return { ok: messages.length === 0, messages };
-  }
-
-  async check(root: string): Promise<CliResult> {
-    const prepared = await this.prepare(root);
-    if (typeof prepared === 'string')
-      return { ok: false, messages: [prepared] };
-    const { delivery, instructions } = prepared;
-    const messages = (await delivery.inspect(root)).findings.map(
-      (finding) => `${finding.message}: ${finding.path}`,
-    );
-    if (
-      instructions &&
-      !this.block.isCurrent(await this.read(root, instructions))
-    ) {
-      messages.push(`нет вставки dmg-core или она устарела: ${instructions}`);
-    }
-    return { ok: messages.length === 0, messages };
   }
 
   /**
@@ -211,32 +151,15 @@ export class DmgCoreCli {
     }
   }
 
-  /** Настройки проекта → доставка; строка — сообщение об ошибке конфига */
-  private async prepare(root: string): Promise<Prepared | string> {
-    const loaded = await this.load(root);
-    if (loaded === undefined) {
-      return `нет ${ProjectConfig.file} — запусти dmg-core init`;
-    }
-    if (typeof loaded === 'string') return loaded;
-    const { packages, settings } = loaded;
-    return {
-      delivery: new Delivery(packages, settings),
-      instructions: settings.instructions ?? undefined,
-    };
-  }
-
   /**
-   * Конфиг, поставка и настройки; undefined — файла нет, строка — ошибка
-   * конфига или поставщика. Общий для `sync` и `gen`: отказ до любой записи.
+   * Конфиг и найденные поставщики; undefined — файла нет, строка — ошибка
+   * конфига или поставщика: отказ до любой записи.
    */
   private async load(root: string): Promise<Loaded | string | undefined> {
     const config = await this.project(root);
     if (config === undefined || typeof config === 'string') return config;
     try {
-      const providers = await this.providers(root, config);
-      const packages = await this.packages(providers);
-      const settings = new CliConfig(packages).parse(config);
-      return { config, providers, packages, settings };
+      return { config, providers: await this.providers(root, config) };
     } catch (error) {
       return this.configError(error);
     }
@@ -252,17 +175,6 @@ export class DmgCoreCli {
       found.push(await ProviderPackage.find(name, root));
     }
     return found;
-  }
-
-  /** `dmg-core` и поставки найденных поставщиков в том же порядке */
-  private async packages(
-    providers: readonly ProviderPackage[],
-  ): Promise<PackageSet> {
-    const sources: PackageSource[] = [];
-    for (const provider of providers) {
-      sources.push(await PackageSource.provider(provider));
-    }
-    return new PackageSet(this.pkg, sources);
   }
 
   /** Конфиг проекта; undefined — файла нет, строка — ошибка конфига */
@@ -281,9 +193,5 @@ export class DmgCoreCli {
     if (error instanceof ProjectConfigError) return error.message;
     if (error instanceof ProviderError) return error.message;
     throw error;
-  }
-
-  private read(root: string, path: string): Promise<string> {
-    return readFile(join(root, path), 'utf8').catch(() => '');
   }
 }

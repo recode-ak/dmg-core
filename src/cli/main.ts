@@ -1,7 +1,6 @@
 #!/usr/bin/env bun
 /**
- * CLI пакета: каркас проекта, доставка скилов, ролей и вставки в инструкции
- * агентов, генератор модулей, чтение лога операций, документ графа
+ * CLI пакета: каркас проекта, генератор модулей, чтение лога операций, документ графа
  * приложения, проверка дерева документации, записи реестров по ID, дерево
  * состояния из графа и запросы к графу. Команды — `USAGE` ниже.
  */
@@ -15,7 +14,7 @@ import { PackageSource } from './package-source';
 import { QueryCommand } from './query-command';
 
 const USAGE = [
-  'Использование: dmg-core init | sync [--check] | gen <вид> <модуль>[.<агрегат>] [<имя>] [--write] [--dry-run] [--adopt]',
+  'Использование: dmg-core init | gen <вид> <модуль>[.<агрегат>] [<имя>] [--write] [--dry-run] [--adopt]',
   '               dmg-core init --profile single|monorepo [--name <имя>] [--dry-run]',
   '               dmg-core oplog <dir> [--request <id>] [--aggregate <uuid>] [--subject <id>] [--actor <id>] [--module <m>] [--op <o>] [--failed] [--since <d>] [--until <d>] [--json]',
   '               dmg-core graph [<файл>] [--out <путь>]',
@@ -28,6 +27,14 @@ const USAGE = [
 ].join('\n');
 
 const [command, ...flags] = process.argv.slice(2);
+
+// sync снят (D-129): подсказка до загрузки пакета и чтения конфига.
+if (command === 'sync') {
+  console.error(
+    'dmg-core sync снят (D-129): убери его из check проекта; шаги подъёма — D-129 в node_modules/dmg-core/docs/decisions.md',
+  );
+  process.exit(2);
+}
 
 // oplog — до загрузки пакета: читает только каталог лога.
 if (command === 'oplog') {
@@ -68,8 +75,7 @@ const cli = new DmgCoreCli(
 const root = process.cwd();
 
 // gen и init: план и список файлов — в stdout, ошибка ввода или коллизия —
-// в stderr, код 1. Пути gen — от корня проекта («.»); прежний init без
-// аргументов при успехе ничего не печатает.
+// в stderr, код 1. Пути gen — от корня проекта («.»).
 const planned =
   command === 'gen'
     ? await cli.gen('.', flags)
@@ -82,21 +88,5 @@ if (planned) {
   process.exit(planned.ok ? 0 : 1);
 }
 
-const check = flags.includes('--check');
-
-const result =
-  command === 'sync'
-    ? check
-      ? await cli.check(root)
-      : await cli.sync(root)
-    : undefined;
-
-if (!result) {
-  console.error(USAGE);
-  process.exit(2);
-}
-for (const message of result.messages) console.error(message);
-if (!result.ok) {
-  if (check) console.error('Обнови копии: dmg-core sync');
-  process.exit(1);
-}
+console.error(USAGE);
+process.exit(2);

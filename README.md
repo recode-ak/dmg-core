@@ -71,7 +71,7 @@ bun add dmg-core valibot @valibot/to-json-schema
 bunx dmg-core init
 ```
 
-`init` без профиля создаёт `.dmg/config.json` и доставляет в проект скилы и роли агентов (по умолчанию — для Claude Code в `.claude/`). Ещё он добавляет в `AGENTS.md` ссылку на [`llms.txt`](llms.txt) — индекс документации для агентов. После обновления пакета выполни `dmg-core sync`; `dmg-core sync --check` в `check` проекта падает, если копии устарели. Каркас `init --profile` делает то же и сверх того. Файлы DMG проекта лежат в каталоге `.dmg/`: конфиг `.dmg/config.json` (коммитится), граф `.dmg/graph.json` (в `.gitignore`); прежний `dmg-core.json` в корне — отказ с подсказкой переноса. Скилы, роли и виды `gen` других пакетов подключаются секцией `providers` ([гайд](docs/guides/provider-extension.md)).
+`init` без профиля создаёт `.dmg/config.json` с секцией `gen` и печатает вход пакета — [`llms.txt`](llms.txt); маршрут в файл инструкций агентов проекта вписывает проект. Каркас `init --profile` пишет ещё `AGENTS.md` с маршрутом. Файлы DMG проекта лежат в каталоге `.dmg/`: конфиг `.dmg/config.json` (коммитится), граф `.dmg/graph.json` (в `.gitignore`); прежний `dmg-core.json` в корне и секции `skills`, `roles`, `instructions` — отказ с подсказкой. Виды `gen` и слои других пакетов подключаются секцией `providers` ([гайд](docs/guides/provider-extension.md)).
 
 1. **Модуль.** `bunx dmg-core gen module todo --write` создаёт паспорт модуля в домене (`src/platform/domain/todo/`) и прикладной слой (`src/backend/todo/`). Без `--write` команда только печатает план. Каталоги и импорт домена задаёт секция `gen` в `.dmg/config.json` ([gen.md](docs/reference/gen.md)).
 2. **Агрегат и операции.** `gen aggregate todo.task` добавляет state, события, ошибки, Ar, Policy и репозиторий. `gen uc todo.task complete-task` создаёт пару «контракт в домене ↔ реализация в прикладном слое», `er` и `job` работают так же, а `dcs` / `dqs` создают доменные сервисы. В заготовках остаются `TODO` — по ним видно, что заполнить. Как именно, подскажет гайд вида ([индекс](docs/guides/index.md)) и тот же артефакт в учебном модуле.
@@ -105,7 +105,7 @@ bunx dmg-core init
 | `dmg-core/gen` | `ProjectConfig` (читалка `.dmg/config.json`) и `GenLayout`: раскладка проекта — один источник для `gen` и `ArchApp.layout`; контракт вида `gen` поставщика — `GenProvider`, `GenProviderKind`, `GenError`, типы плана ([расширение поставщиком](docs/guides/provider-extension.md)) |
 | `dmg-core/testing` | хелперы тестов, мини-монорепо `Monorepo` для проверок единиц выноса и учебное приложение (`ExampleAppDef`, `ExampleGraph`, `ExampleArch`); образец расширения графа — исходники `src/testing/example/screen/` и `src/testing/example/screen-code/` (читаются как образец, стабильным входом не являются) |
 | `dmg-core/testing/example` | учебное приложение для тестов внешних пакетов; состав и стабильность — [example.md](docs/reference/example.md) |
-| `dmg-core/cli` | `DmgCoreCli`: `init`, `sync`, `gen` как API; `CliConfig(PackageSet)`, `PackageSet` и `ProviderPackage` — поставка `dmg-core` и пакетов из `providers`; команды CLI `bunx dmg-core` — `init`, `sync`, `gen`, `oplog`, `graph`, `docs --check`, `docs gen <файл> [--check]`, `docs show <ID…>` |
+| `dmg-core/cli` | `DmgCoreCli`: `init`, `gen` как API; `CliResult`, `PackageSource` и тип `ProviderPackage`; команды CLI `bunx dmg-core` — `init`, `gen`, `oplog`, `graph`, `docs --check`, `docs gen <файл> [--check]`, `docs show <ID…>` |
 
 ## Документация
 

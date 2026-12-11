@@ -39,4 +39,4 @@ covers:
 
 ## 3. Фикстура поставщика `example-provider`
 
-`src/testing/example-provider/` — образец пакета-поставщика скилов, ролей и видов `gen`: скил, роль и вид `example-unit`, вход `dmg-core.ts`. Как писать своего поставщика — `guides/provider-extension.md`.
+`src/testing/example-provider/` — образец пакета-поставщика видов `gen`: вид `example-unit`, вход `dmg-core.ts`. Как писать своего поставщика — `guides/provider-extension.md`.

@@ -108,6 +108,24 @@ describe('dmg-core docs --check: вход и секция docs', () => {
   });
 });
 
+describe('dmg-core docs --check: снятые секции доставки (D-129)', () => {
+  test('секции skills и instructions в конфиге — код 1, одно сообщение отказа без стека', async () => {
+    await put(temp().path, {
+      ...CLEAN,
+      '.dmg/config.json': JSON.stringify({
+        skills: { names: [] },
+        instructions: null,
+      }),
+    });
+    const result = run('--check');
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toBe(
+      '.dmg/config.json: секции skills, instructions сняты (D-129) — удали их; шаги подъёма — D-129 в node_modules/dmg-core/docs/decisions.md\n',
+    );
+  });
+});
+
 describe('dmg-core docs: ошибки ввода — код 2 и справка', () => {
   test('без --check', async () => {
     await put(temp().path, CLEAN);

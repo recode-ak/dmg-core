@@ -15,18 +15,6 @@ export async function put(base: string, files: Record<string, string>) {
   }
 }
 
-/** Текст роли: frontmatter и промпт */
-export function role(name: string): string {
-  return `---\nname: ${name}\ndescription: Роль ${name}\ntools: [read, bash]\n---\n\nПромпт ${name}.\n`;
-}
-
-/** Файлы скила `skills/<name>/SKILL.md` для `put` */
-export function skill(name: string): Record<string, string> {
-  return {
-    [`skills/${name}/SKILL.md`]: `---\nname: ${name}\ndescription: d\n---\n\nСкил ${name}.\n`,
-  };
-}
-
 /**
  * Пакет-поставщик в `node_modules` проекта project. Собирать `node_modules`
  * нужно до первого поиска: промах `Bun.resolveSync` кэшируется на процесс.

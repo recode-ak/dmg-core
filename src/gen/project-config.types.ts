@@ -1,30 +1,10 @@
 import type { GenLayoutSettings } from './layout';
 
-/** Куда и в каком формате доставлять роли */
-export type RoleTarget =
-  | { dir: string; format: 'claude' | 'pi' }
-  /** common — файл общего блока пакета для сборщика ролей проекта */
-  | { dir: string; format: 'neutral'; common: string };
-
 /**
  * Место слоя поставщика в проекте: каталог (у слоя по модулям — шаблон
  * с `{m}`); `package` — имя пакета workspaces над каталогом на `/src`.
  */
 export type LayerPlace = { readonly dir: string; readonly package?: string };
-
-/** Секция `skills`; нет поля — значение по умолчанию `CliConfig` */
-export type SkillsSection = {
-  readonly names?: readonly string[];
-  readonly dirs?: readonly string[];
-};
-
-/** Секция `roles`; нет поля — значение по умолчанию `CliConfig` */
-export type RolesSection = {
-  readonly names?: readonly string[];
-  readonly targets?: readonly RoleTarget[];
-  /** Роль → пути файлов знаний проекта от корня, в порядке конфига */
-  readonly refs?: ReadonlyMap<string, readonly string[]>;
-};
 
 /** Бюджеты секции `docs`: строки по видам документа и знаки подписи (`docs-format.md` § 1, § 3) */
 export type DocsLimits = {
@@ -58,9 +38,6 @@ export type ProjectSections = {
   readonly providers: readonly string[];
   readonly layers: Readonly<Record<string, LayerPlace>>;
   readonly gen: GenLayoutSettings;
-  readonly skills?: SkillsSection;
-  readonly roles?: RolesSection;
-  readonly instructions?: string | null;
   readonly docs?: DocsSection;
   readonly graph?: GraphSection;
 };

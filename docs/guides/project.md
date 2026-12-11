@@ -15,7 +15,7 @@ verified: 9665ad5
 - **single** — один пакет, всё в `src/` по осям D-106: kernel `src/platform/kernel`, домен `src/platform/domain`, реализации `src/backend/<m>`, сборка `src/runners/assembly`, раннер `src/runners/cli`. Для старта, учебных и небольших проектов; раскладка как у учебного приложения пакета. Проверки единицы выноса в нём молчат — ARC-14, ARC-15 и ARC-16 по `package.json` единиц; вход графа проверяется и здесь: его замыкание не доходит до реализаций (ARC-16, D-111). Проект, который будет расти, — `monorepo`.
 - **monorepo** — те же оси пакетами workspaces `@<scope>/*`: kernel `platform/kernel` (`@<scope>/kernel`), домен `platform/domain` (`@<scope>/domain`), пакет реализации на модуль `backend/<m>` (`@<scope>/be-<m>`), сборка `runners/assembly` (`@<scope>/assembly`), раннеры-процессы `runners/<r>`. Когда модулей несколько и границы должны держаться на уровне пакетов; `scope` — из имени проекта (`@acme/school` → `acme`). Пакет объявляет всё, что импортирует; между пакетами — имя и `exports` (ARC-14…16, D-108); пакет реализации модуля — единица выноса в сервис ([extract-module.md](./extract-module.md)).
 - Профиль выбирается один раз: переход между ними — перенос каталогов и правка секции `gen` `.dmg/config.json`, генератора для него нет.
-- Уже есть проект — `dmg-core init` без профиля (только `.dmg/config.json`, скилы и роли) и раскладка в секции `gen` ([gen.md](../reference/gen.md)).
+- Уже есть проект — `dmg-core init` без профиля (только `.dmg/config.json` с секцией `gen`; печатает вход пакета `node_modules/dmg-core/llms.txt` — впиши маршрут в файл инструкций агентов проекта) и раскладка в секции `gen` ([gen.md](../reference/gen.md)).
 - Файлы DMG проекта — в каталоге `.dmg/`: конфиг `.dmg/config.json` (коммитится) и граф `.dmg/graph.json` (артефакт, в `.gitignore`). Конфиг кроме `gen` несёт `providers` и `layers` — пакеты-поставщики сверх `dmg-core` и места их слоёв ([provider-extension.md](./provider-extension.md)); прежний `dmg-core.json` в корне — отказ с подсказкой переноса.
 
 ## 2. Команда
@@ -42,7 +42,7 @@ bun install && bun run check
 | kernel и домен | `src/platform/kernel/app-user.ts` — тип пользователя (без `index.ts`, сборка импортирует файл); домен — `src/platform/domain` | `platform/kernel/` — пакет `@<scope>/kernel`, вход `src/index.ts` (`AppUser`); `platform/domain/` — пакет `@<scope>/domain` с `exports` `./*/contract`, `./*/testing`, `./*` |
 | корень сборки | `src/runners/assembly/app.ts`, резолвер `Caller`, тест | `runners/assembly/` — пакет `@<scope>/assembly` (зависит от `@<scope>/domain` и `@<scope>/kernel`) |
 | раннер | `src/runners/cli/`: окружение, CLI, `main.ts`, тесты | `runners/cli/` (зависит от `@<scope>/domain` и `@<scope>/assembly`) |
-| `.gitignore`; агенты (`init` выполняет `dmg-core sync`) | `.gitignore` (`node_modules/`, `data/`, `.dmg/graph.json`); скилы и роли (`.claude/`), ссылка на `llms.txt` в `AGENTS.md` | то же |
+| `.gitignore`; агенты | `.gitignore` (`node_modules/`, `data/`, `.dmg/graph.json`); `AGENTS.md` — маршрут: вход пакета, менеджер, `check`; есть у проекта — не трогается | то же |
 
 Раннер сразу работает (`<раннер>` — `src/runners/cli` | `runners/cli/src`):
 
@@ -55,7 +55,7 @@ APP_DATA_DIR=data bun <раннер>/main.ts call <module>.<operation> [--input 
 
 **Резолвер каркаса — заглушка разработки.** Пока нет модуля пользователей, `--user <uuid>` даёт `UserCaller` без ролей, без `--user` — гость. Uuid принимается на веру только с канала `cli` (проверка в коде): с другого канала — исключение, удалённый вход (HTTP, бот) без модуля пользователей — дефект конфигурации. Uuid, придуманные в CLI, попадут в данные и не совпадут с реальными пользователями — это отступление от D-50 (`UserCaller` выдаёт модуль пользователей) только для каркаса. Резолвер возвращает `Result<PersonCaller, DelegationDenied>`: заявка на делегирование (`--on-behalf <uuid> --delegation <id>`, D-89) заглушкой отклоняется — `DELEGATION_DENIED { reason: 'disabled' }`, код 2; порт `DelegationStore` приложение подключает вместе с модулем пользователей.
 
-`check` проекта: `dmg-core sync --check` → `biome check` → `tsc --noEmit` → `arch:check` → `bun test`. `check` — гейт целиком: все тесты и снимок состояния, а не только свой каталог; останавливается на первом красном шаге — остальные шаги прогони по отдельности. Незаполненные `TODO` в `label`/`description` Def `arch:check` печатает предупреждением (MAN-01) и не роняет — заготовки зелёные; `bun run arch:check --strict` считает их нарушениями (код 1) — для CI и перед выпуском.
+`check` проекта: `biome check` → `tsc --noEmit` → `arch:check` → `bun test`; с `docs.generated` проект дописывает `docs gen --check` (DOC-11). `check` — гейт целиком: все тесты и снимок состояния, а не только свой каталог; останавливается на первом красном шаге — остальные шаги прогони по отдельности. Незаполненные `TODO` в `label`/`description` Def `arch:check` печатает предупреждением (MAN-01) и не роняет — заготовки зелёные; `bun run arch:check --strict` считает их нарушениями (код 1) — для CI и перед выпуском.
 
 **Учёт долга (ARC-12, D-84).** Проект с реестром долга подключает `DebtChecker` из `dmg-core/arch` в `scripts/arch-check.ts` (каркас его не пишет): строки отчёта печатаются вместе с нарушениями `arch:check` и влияют на код выхода.
 
@@ -103,7 +103,7 @@ APP_DATA_DIR=data bun <раннер>/main.ts call todo.create --user "$(bun -e '
 - **Каркас** пишется один раз: дальше `app.ts`, файл `AppDef`, `arch-check.ts`, вход графа, раннер и конфиги — код проекта, `init` их не обновляет. Маркеры `// gen:…` (в `app.ts`, файле `AppDef`, `index.ts`) не удаляй — по ним генератор подключает модули.
 - **Генератор** создаёт заготовки и правит существующие файлы только по маркерам: паспорт и карту модуля, `index.ts`, `Deps`, корень сборки, `modules` файла `AppDef`, `dependencies` пакета корня сборки.
 - **Автор** заполняет `TODO` заготовок (названия, схемы, поля state, операции Ar), контракт модуля для других модулей (D-45), `dependsOn`, `callers` и `policy` UC.
-- **`dmg-core sync`** обновляет скилы и роли агентов после обновления пакета; `biome.json` и `tsconfig.json` после обновления пакета сверяй с картой линтера сам.
+- **`AGENTS.md`** каркас пишет один раз; дальше — обычный текст проекта. `biome.json` и `tsconfig.json` после обновления пакета сверяй с картой линтера сам.
 
 ## 6. Чеклист правил
 

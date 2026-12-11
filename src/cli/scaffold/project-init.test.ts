@@ -300,3 +300,45 @@ describe('ProjectInit: существующий package.json', () => {
     expect(await snapshot()).toEqual(before);
   });
 });
+
+describe('ProjectInit: AGENTS.md', () => {
+  const EXISTS =
+    'Есть: AGENTS.md — не тронут; впиши маршрут: node_modules/dmg-core/llms.txt, node_modules/dmg-core/docs/product/manager.md, bun run check';
+
+  it('нет файла — создан с маршрутом, имя проекта подставлено', async () => {
+    const lines = await run({ name: 'acme' });
+    expect(lines).toContain('Создан: AGENTS.md');
+    const agents = await read('AGENTS.md');
+    expect(agents).toStartWith('# acme\n\nПроект на `dmg-core`.');
+    expect(agents).toContain('`node_modules/dmg-core/llms.txt`');
+    expect(agents).toContain('`node_modules/dmg-core/docs/product/manager.md`');
+    expect(agents).toEndWith(
+      '## Гейт\n\n`bun run check` — гейт любой правки.\n',
+    );
+  });
+
+  it('есть файл проекта — не конфликт: байт-в-байт, строка «Есть», остальной каркас записан', async () => {
+    await put('AGENTS.md', '# Правила проекта\n');
+    const lines = await run({ name: 'acme' });
+    expect(await read('AGENTS.md')).toBe('# Правила проекта\n');
+    expect(lines).toContain(EXISTS);
+    expect(lines).not.toContain('Создан: AGENTS.md');
+    expect(lines).toContain('Создан: src/runners/cli/main.ts');
+  });
+
+  it('dry-run: «Будет создан: AGENTS.md»; есть файл — та же строка «Есть», не «Будет создан»', async () => {
+    expect(await run({ dryRun: true })).toContain('Будет создан: AGENTS.md');
+    await put('AGENTS.md', '# Правила проекта\n');
+    const lines = await run({ dryRun: true });
+    expect(lines).toContain(EXISTS);
+    expect(lines).not.toContain('Будет создан: AGENTS.md');
+    expect(await read('AGENTS.md')).toBe('# Правила проекта\n');
+  });
+
+  it('конфиг каркаса — только gen', async () => {
+    await run({ name: 'acme' });
+    expect(Object.keys(JSON.parse(await read('.dmg/config.json')))).toEqual([
+      'gen',
+    ]);
+  });
+});

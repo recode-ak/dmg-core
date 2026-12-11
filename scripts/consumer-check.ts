@@ -1,12 +1,14 @@
 /**
  * Проверка проекта-потребителя после установки tarball и `dmg-core init`
  * (`scripts/consumer-e2e.sh`): обязательные файлы и GritQL-плагины на месте,
- * пути пакета в доставленных копиях живые, документы поставки проходят её же
- * `docs --check`. Запуск: `bun scripts/consumer-check.ts <корень потребителя>`.
+ * в корне нет лишних скрытых каталогов, документы поставки проходят её же
+ * `docs --check`. С `--scaffold` (после `init --profile`) ещё `AGENTS.md`
+ * каркаса: ссылка на вход пакета и живые пути в нём.
+ * Запуск: `bun scripts/consumer-check.ts <корень потребителя> [--scaffold]`.
  * @see scripts/consumer-check.test.ts
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, posix } from 'node:path';
+import { join } from 'node:path';
 import type { DocFile } from './docs-check';
 
 const PKG = 'node_modules/dmg-core';
@@ -14,13 +16,18 @@ const PKG = 'node_modules/dmg-core';
 /** Файлы, без которых потребитель не начнёт работу */
 export const REQUIRED = [
   '.dmg/config.json',
-  'AGENTS.md',
-  '.claude/skills/dmg-architecture/SKILL.md',
   `${PKG}/llms.txt`,
   `${PKG}/README.md`,
   `${PKG}/docs/index.md`,
   `${PKG}/docs/reference/rules.md`,
+  `${PKG}/docs/product/manager.md`,
+  `${PKG}/docs/product/index.md`,
+  `${PKG}/docs/guides/index.md`,
+  `${PKG}/docs/roadmap/debt.md`,
 ];
+
+/** Скрытые каталоги корня потребителя, которым там быть: конфиг пакета */
+const HIDDEN_ALLOWED = ['.dmg'];
 
 /** GritQL-плагины пакета (lint-правила) — в установленном пакете */
 export const PLUGINS = readdirSync(join(import.meta.dir, '../biome-plugins'))
@@ -31,8 +38,8 @@ export const PLUGINS = readdirSync(join(import.meta.dir, '../biome-plugins'))
 /** Упоминание пути пакета: до пробела, кавычки, скобки или обратной кавычки */
 const PACKAGE_PATH = /node_modules\/dmg-core\/[^\s`'")\]]*/g;
 
-/** Пути `node_modules/dmg-core/…` в доставленных копиях ведут в существующие файлы */
-export function checkDelivered(
+/** Пути `node_modules/dmg-core/…` в файлах ведут в существующие файлы */
+export function checkPackagePaths(
   files: readonly DocFile[],
   exists: (path: string) => boolean,
 ): string[] {
@@ -84,50 +91,57 @@ export function checkPackageDocs(
     : [`${PKG}: docs --check — код ${run.exitCode}: ${lines.join(' ')}`];
 }
 
-/** Доставленные копии: скилы и роли Claude Code, файл инструкций */
-function readDelivered(root: string): DocFile[] {
-  const files: DocFile[] = [];
-  for (const dir of ['.claude/skills', '.claude/agents']) {
-    if (!existsSync(join(root, dir))) continue;
-    const names = readdirSync(join(root, dir), { recursive: true })
-      .map(String)
-      .filter((name) => name.endsWith('.md'))
-      .sort();
-    for (const name of names) {
-      const path = posix.join(dir, name);
-      files.push({ path, text: readFileSync(join(root, path), 'utf8') });
-    }
+/** Скрытые каталоги корня, кроме разрешённых: пакет и `init` не создают чужих */
+export function checkHidden(
+  root: string,
+  allowed: readonly string[] = HIDDEN_ALLOWED,
+): string[] {
+  return readdirSync(root, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isDirectory() &&
+        entry.name.startsWith('.') &&
+        !allowed.includes(entry.name),
+    )
+    .map((entry) => `лишний скрытый каталог в корне: ${entry.name}`)
+    .sort();
+}
+
+/** Каркас `init --profile`: `AGENTS.md` на месте, ведёт во вход пакета, пути живые */
+export function checkScaffold(root: string): string[] {
+  const file = join(root, 'AGENTS.md');
+  if (!existsSync(file)) return ['нет AGENTS.md'];
+  const text = readFileSync(file, 'utf8');
+  const violations: string[] = [];
+  if (!text.includes(`${PKG}/llms.txt`)) {
+    violations.push(`AGENTS.md: нет ссылки на ${PKG}/llms.txt`);
   }
-  if (existsSync(join(root, 'AGENTS.md'))) {
-    files.push({
-      path: 'AGENTS.md',
-      text: readFileSync(join(root, 'AGENTS.md'), 'utf8'),
-    });
-  }
-  return files;
+  violations.push(
+    ...checkPackagePaths([{ path: 'AGENTS.md', text }], (path) =>
+      existsSync(join(root, path)),
+    ),
+  );
+  return violations;
 }
 
 if (import.meta.main) {
-  const root = process.argv[2];
+  const [root, ...flags] = process.argv.slice(2);
   if (!root) {
-    console.error('Использование: bun scripts/consumer-check.ts <корень>');
+    console.error(
+      'Использование: bun scripts/consumer-check.ts <корень> [--scaffold]',
+    );
     process.exit(2);
   }
-  const exists = (path: string) => existsSync(join(root, path));
   const violations = [...REQUIRED, ...PLUGINS]
-    .filter((path) => !exists(path))
+    .filter((path) => !existsSync(join(root, path)))
     .map((path) => `нет ${path}`);
-  const delivered = readDelivered(root);
-  const agents = delivered.find((file) => file.path === 'AGENTS.md');
-  if (agents && !agents.text.includes(`${PKG}/llms.txt`)) {
-    violations.push(`AGENTS.md: нет ссылки на ${PKG}/llms.txt`);
-  }
-  violations.push(...checkDelivered(delivered, exists));
+  violations.push(...checkHidden(root));
+  if (flags.includes('--scaffold')) violations.push(...checkScaffold(root));
   violations.push(...checkPackageDocs(root));
   for (const line of violations) console.error(line);
   console.log(
     violations.length === 0
-      ? 'consumer-check: документация, скилы и ссылки на месте'
+      ? 'consumer-check: документация и ссылки на месте'
       : `consumer-check: нарушений — ${violations.length}`,
   );
   process.exit(violations.length === 0 ? 0 : 1);
