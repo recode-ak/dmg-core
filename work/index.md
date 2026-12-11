@@ -1,16 +1,16 @@
 # Работы
 
-Экземпляры процессов пакета. Устройство каталога — раскладка `roadmap/dev-system.md` § 9 u7-school (одна для пакетов и проектов); процессы пакета в новом формате ещё не заведены — до трека К работа идёт по образцу u7-school: `docs/product/processes/development.md` там же.
+Экземпляры процессов пакета: вид и стадии — [разработка продукта](../docs/product/processes/development.md) основы пакета, шляпы — с подменой из [команды платформы](../docs/product/platform/about.md). Вход команды — [AGENTS.md](../AGENTS.md).
 
 ## В работе
 
 | Работа | Что это | Где сейчас |
 |---|---|---|
-| [2026-12-12-process-new-format](./2026-12-12-process-new-format/tasks.md) | трек К карты u7-school `~/dev/kalki/u7-school/work/maps/legacy-process.md`: что пакет поставляет вместо ролей `dmg-*`, `docs/process.md` и доставки `sync`; как дочерние пакеты и продукты дополняют и меняют основу | заведён 2026-12-12, [опись](./2026-12-12-process-new-format/inventory.md) готова; моделирование не начато — по слову Нурболата |
+| [2026-12-12-process-new-format](./2026-12-12-process-new-format/tasks.md) | трек К карты u7-school `~/dev/kalki/u7-school/work/maps/legacy-process.md`: что пакет поставляет вместо ролей `dmg-*`, `docs/process.md` и доставки `sync`; как дочерние пакеты и продукты дополняют и меняют основу | реализация, Ф3 из 7: контур платформы и очереди |
 
 ## Очередь
 
-Пусто. Кандидаты пакета — `discussion.md`, долг — `debt.md`.
+Пусто. Кандидаты пакета — [обсуждение](../docs/roadmap/discussion.md), долг — [долг](../docs/roadmap/debt.md); заявки продуктов — шаг «Вход» [заявки платформе](../docs/product/platform/processes/request.md).
 
 ## Закрыто
 

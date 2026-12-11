@@ -651,12 +651,12 @@ describe('DebtChecker: долг самого пакета', () => {
     const layout: DebtLayout = {
       code: ['src/**/*.ts', 'scripts/**/*.ts'],
       exclude: ['**/*.test.ts'],
-      registries: { code: 'debt.md' },
+      registries: { code: 'docs/roadmap/debt.md' },
     };
     const pkg = new DebtChecker({
       idPrefix: 'DEBT',
       tempMarkers: { skip: ['scripts/**', 'src/arch/debt-checker*.ts'] },
-      registryPaths: { code: 'debt.md' },
+      registryPaths: { code: 'docs/roadmap/debt.md' },
     });
     const root = join(import.meta.dir, '../..');
     expect(pkg.report(await DebtChecker.read(root, layout))).toEqual([]);

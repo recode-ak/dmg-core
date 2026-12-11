@@ -36,10 +36,10 @@
 - [x] Гейт, ревью (ничего школьного, ни слова о средах, ссылки живые) → reviewer, коммит
 
 ### Ф3. Контур платформы и очереди — крит. 6, 8
-- [ ] Бриф → tech-lead, keeper
-- [ ] `docs/product/platform/**` (keeper, platform-architect, заявка — путь нейтрален к среде), корневой `AGENTS.md`, `work/index.md`
-- [ ] Очереди → `docs/roadmap/` (`debt.md`, `discussion.md`, `index.md`); `debt-checker.test.ts`; ссылки; `package.json` `files` → Sonnet low
-- [ ] Гейт, ревью, коммит
+- [x] Бриф → tech-lead, keeper: [briefs/3-platform.md](./briefs/3-platform.md)
+- [x] `docs/product/platform/**` (keeper, platform-architect, заявка — путь нейтрален к среде), корневой `AGENTS.md`, `work/index.md`
+- [x] Очереди → `docs/roadmap/` (`debt.md`, `discussion.md`, `index.md`); `debt-checker.test.ts`; ссылки; `package.json` `files` → Sonnet low
+- [x] Гейт, ревью, коммит
 
 ### Ф4. Навык слоя — крит. 7, 1
 
@@ -58,7 +58,7 @@
 
 ### Ф6. Удаление и вход — крит. 5, 1, 8
 
-Хвосты Ф1: одна строка входа на контур продукта (сейчас `llms.txt` и `docs/index.md` оба ведут на `docs/product/index.md`, DOC-03); `writing-docs.md` «Направления ссылок» — назвать `docs/product/`.
+Хвосты Ф1: одна строка входа на контур продукта (сейчас `llms.txt` и `docs/index.md` оба ведут на `docs/product/index.md`, DOC-03); `writing-docs.md` «Направления ссылок» — назвать `docs/product/`. Хвост Ф3: строка «Планы» в `llms.txt` повторяет её же в `docs/index.md` (DOC-03) — решить вместе с контуром продукта.
 - [ ] Удалить `agents/`, `skills/`, `docs/process.md`; `llms.txt`, README, `docs/index.md`, `writing-docs.md`, `docs-format.md`, DOC-09; `docs-check.ts`, `jsdoc-check.ts`, `package.json` `files`, tarball в `consumer-e2e.sh`; DISC-6 (переписать), DISC-10, DISC-22 → Sonnet low–medium
 - [ ] Поиск: имён сред, каталогов, `dmg-core sync`, `roles.`, шести ролей — нет (кроме `work/`, истории `decisions.md`, текста отказа CLI)
 - [ ] Гейт + `e2e`, ревью, коммит
