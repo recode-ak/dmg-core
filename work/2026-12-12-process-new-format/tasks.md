@@ -12,23 +12,62 @@
 
 ## Проектирование — `plan.md`
 
-- [ ] 1. **Что пакет поставляет вместо ролей, `docs/process.md` и `sync`; механизм расширения основы** → субагент **Fable, high** (решение карты, «Модели и усилие»). Вход: рамка, опись, вводные карты «Расширение основы» (проверить черновик и выбрать: основа и дополнение по пути, вход — индекс проекта, дочерний пакет той же формой, шаги процесса с устойчивыми номерами, «что куда» как DOC-10, машинная проверка `docs --check`), раскладка § 9, специалисты и процессы платформы u7 (`docs/product/platform/`). Выход: целевая раскладка `docs/product/` пакета (специалисты, процессы, навык слоя вместо скила `dmg-architecture`), судьба DOC-09/DOC-10, D-62, D-113, D-114 (уточнения), что остаётся от `providers` без ролей и скилов
-- [ ] 2. Целевое устройство CLI без доставки: что уходит из `src/cli` (`Delivery`, `Role`, `RoleRefs`, `Marker`, `InstructionsBlock`, команда `sync`, секции конфига `roles`, `skills`, `instructions`), что остаётся у `PackageSet`/`ProviderPackage`/`PackageSource`; поведение `init` (без профиля и `--profile`) и `check` каркаса без `sync --check`; старый конфиг с `roles`/`skills` — отказ с подсказкой или молчаливый пропуск → tech-lead, architect
-- [ ] 3. Фазы, после каждой пакет рабочий: документы нового формата → ссылки и вход (`llms.txt`, README, `docs/index.md`) → код CLI и тесты → удаление `agents/`, `skills/`, `docs/process.md`, фикстуры поставщика → выпуск по `RELEASING.md` (ломающее: «что сломано» в коммите релиза, подсказка подъёма для u7 и polis) → tech-lead
-- [ ] 4. Утверждение по саммари → человек
+- [x] 1–3. План: раскладка, основа и дополнение, CLI без доставки, фазы → задание Fable high (tech-lead, platform-architect, keeper): [plan.md](./plan.md); возвраты keeper'у внесены в spec (критерий 5, DISC-6)
+- [ ] 4. Утверждение по саммари → человек; вопрос «перевод u7 на основу» (рек. A — отдельный трек карты после выпуска К)
 
 ## Реализация
 
-Фазы — по `plan.md`.
+Гейт фазы — `flock ~/.cache/heavy-run.lock bun run check`; с Ф5 — ещё `bun run e2e`. Бриф — `briefs/<n>-<фаза>.md` в начале фазы. Критерии — номера spec § 1.
+
+### Ф1. Правило и эталон — крит. 2, 1
+- [ ] Бриф → tech-lead, platform-architect (Opus high)
+- [ ] D-129 (вместо D-62, уточнения D-113, D-114); `docs/product/`: `index.md`, `extending.md`, `manager.md`, `people/index.md`, `people/common.md`, `people/tech-lead.md`, `processes/shared/design.md`; строки в `llms.txt`, `docs/index.md` → developer
+- [ ] Проверка читателем: оба примера § 3.2 во временном проекте, `docs --check` зелёный, переименованный раздел — красный → проверка, Opus high
+- [ ] Гейт, ревью → reviewer (Opus high), коммит
+
+### Ф2. Основа: процессы и специалисты — крит. 1, 7
+- [ ] Бриф → tech-lead
+- [ ] Восемь процессов, одиннадцать специалистов в `docs/product/` (без школьного, без сред) → задания пачками, Sonnet medium
+- [ ] `u7-split.md`: «лист u7 → что остаётся в u7, что уходит треку UI» (если ответ на вопрос — A или B)
+- [ ] Гейт, ревью (ничего школьного, ни слова о средах, ссылки живые) → reviewer, коммит
+
+### Ф3. Контур платформы и очереди — крит. 6, 8
+- [ ] Бриф → tech-lead, keeper
+- [ ] `docs/product/platform/**` (keeper, platform-architect, заявка — путь нейтрален к среде), корневой `AGENTS.md`, `work/index.md`
+- [ ] Очереди → `docs/roadmap/` (`debt.md`, `discussion.md`, `index.md`); `debt-checker.test.ts`; ссылки; `package.json` `files` → Sonnet low
+- [ ] Гейт, ревью, коммит
+
+### Ф4. Навык слоя — крит. 7, 1
+- [ ] Бриф → tech-lead
+- [ ] `docs/guides/index.md`, `layer-code.md`, `layer-review.md`; точечно `testing.md`, `project.md`
+- [ ] Чек-лист безопасности старой роли `dmg-security-auditor` (`Caller`, Policy, ER/Job, `F.sensitive`, `oplog`) — в навык слоя (в `layer-review.md` или свой лист — решает бриф); источник — u7 `docs/product/people/security-auditor.md` после трека У; специалист security-auditor основы ссылается на навык
+- [ ] `control-questions.md` (~20 «как сделать X»); проверка читателем только по новым листам → Opus high
+- [ ] Гейт, ревью, коммит
+
+### Ф5. CLI без доставки — крит. 3, 4, 8
+- [ ] Бриф (триггер architect: форма отказа, состав API) → tech-lead, platform-architect
+- [ ] Красные тесты нового поведения (отказ старого конфига, подсказка `sync`, `init` без профиля, `AGENTS.md` каркаса); характеризация есть → test-designer
+- [ ] Удаление по § 3.6 плана: `Delivery`, `Role`, `RoleRefs`, `Marker`, `InstructionsBlock`, `PackageSet`, `CliConfig`, `sync`, секции конфига; фикстура поставщика; `consumer-check`, `consumer-e2e`; документы с `covers:` → developer, Sonnet medium, «пачкой»
+- [ ] Гейт + `e2e`, ревью, коммит
+
+### Ф6. Удаление и вход — крит. 5, 1, 8
+- [ ] Удалить `agents/`, `skills/`, `docs/process.md`; `llms.txt`, README, `docs/index.md`, `writing-docs.md`, `docs-format.md`, DOC-09; `docs-check.ts`, `jsdoc-check.ts`, `package.json` `files`, tarball в `consumer-e2e.sh`; DISC-6 (переписать), DISC-10, DISC-22 → Sonnet low–medium
+- [ ] Поиск: имён сред, каталогов, `dmg-core sync`, `roles.`, шести ролей — нет (кроме `work/`, истории `decisions.md`, текста отказа CLI)
+- [ ] Гейт + `e2e`, ревью, коммит
+
+### Ф7. Выпуск `0.20.0`
+- [ ] `version`, `RELEASING.md` без `dmg:sync`, коммит релиза с «что сломано»; полный гейт: `check`, `e2e`, `docs:covers --strict`, установка из git
+- [ ] **Push и тег — только после «да» Нурболата** через координатора (вопрос без срока)
 
 ## Приёмка
 
-- [ ] Полный гейт `bun run check`; `bun run e2e` (каркас потребителя без `sync`)
-- [ ] Ревью: знание ролей и `docs/process.md` не потеряно (перенесено или сознательно снято), ссылки живые, в `dmg-core` нет знания о Claude и pi → reviewer (Opus)
+- [ ] Полный гейт `bun run check`; `bun run e2e`
+- [ ] Ревью работы: знание ролей, `common.md`, `docs/process.md`, скила не потеряно; ссылки живые; в пакете нет знания о Claude и pi → reviewer (Opus high)
+- [ ] Свежий читатель без истории: контрольные вопросы Ф4 по выпущенным документам → Opus high
 
 ## Закрытие
 
 - [ ] Знание оседает → documentalist: `decisions.md` (новое решение вместо D-62 и уточнений D-113/D-114), `discussion.md` (DISC-6, DISC-10, DISC-22 — закрыть или переписать)
-- [ ] Итог `summary.md`; версия пакета выпущена, менеджеру u7 — тег для трека У
+- [ ] Итог `summary.md`; версия пакета выпущена, менеджеру u7 — тег для трека У; запрос в agora: путь заявки теперь в пакете
 - [ ] Фасилитация — одна на карту (в u7-school)
 - [ ] Архив
