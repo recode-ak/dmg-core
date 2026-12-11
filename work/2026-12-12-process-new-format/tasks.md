@@ -54,7 +54,7 @@
 
 Хвосты Ф4: `guides/project.md` § 3 — состав `check` в таблице (с `docs gen --check`) и в строке под ней расходятся — свести вместе со снятием `sync --check`; подпись `provider-extension` в `guides/index.md` и «`gen` поставщиком» в `docs/index.md` — по новому составу поставщика.
 
-- [ ] Бриф (триггер architect: форма отказа, состав API) → tech-lead, platform-architect
+- [x] Бриф (триггер architect: форма отказа, состав API) → tech-lead, platform-architect: [briefs/5-cli.md](./briefs/5-cli.md)
 - [ ] Красные тесты нового поведения (отказ старого конфига, подсказка `sync`, `init` без профиля, `AGENTS.md` каркаса); характеризация есть → test-designer
 - [ ] Удаление по § 3.6 плана: `Delivery`, `Role`, `RoleRefs`, `Marker`, `InstructionsBlock`, `PackageSet`, `CliConfig`, `sync`, секции конфига; фикстура поставщика; `consumer-check`, `consumer-e2e`; документы с `covers:` → developer, Sonnet medium, «пачкой»
 - [ ] Гейт + `e2e`, ревью, коммит
