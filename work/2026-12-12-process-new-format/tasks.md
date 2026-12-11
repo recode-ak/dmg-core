@@ -44,13 +44,16 @@
 ### Ф4. Навык слоя — крит. 7, 1
 
 Вход из Ф2: списки «Слой → Ф4» обеих пачек — [briefs/2-base.md](./briefs/2-base.md) § 13 (security-auditor, data-keeper, developer, test-designer, reviewer; `agents/common.md` «Если роль меняет код»; ID TST-05/08/09, CODE-04/05); путь кодом `docs/guides/layer-review.md` в `security-auditor.md` — превратить в ссылку.
-- [ ] Бриф → tech-lead
-- [ ] `docs/guides/index.md`, `layer-code.md`, `layer-review.md`; точечно `testing.md`, `project.md`
-- [ ] Чек-лист безопасности старой роли `dmg-security-auditor` (`Caller`, Policy, ER/Job, `F.sensitive`, `oplog`) — в навык слоя (в `layer-review.md` или свой лист — решает бриф); источник — u7 `docs/product/people/security-auditor.md` после трека У; специалист security-auditor основы ссылается на навык
-- [ ] `control-questions.md` (~20 «как сделать X»); проверка читателем только по новым листам → Opus high
-- [ ] Гейт, ревью, коммит
+- [x] Бриф → tech-lead: [briefs/4-layer.md](./briefs/4-layer.md); контрольные вопросы — [control-questions.md](./control-questions.md) (пишет комната брифа)
+- [x] `docs/guides/index.md`, `layer-code.md`, `layer-review.md`; точечно `testing.md`, `project.md`
+- [x] Чек-лист безопасности старой роли `dmg-security-auditor` (`Caller`, Policy, ER/Job, `F.sensitive`, `oplog`) — в навык слоя (в `layer-review.md` или свой лист — решает бриф); источник — u7 `docs/product/people/security-auditor.md` после трека У; специалист security-auditor основы ссылается на навык — свой лист `layer-access.md`
+- [x] `control-questions.md` (~20 «как сделать X»); проверка читателем только по новым листам → Opus high: 22 из 22 по ссылкам
+- [x] Гейт, ревью, коммит
 
 ### Ф5. CLI без доставки — крит. 3, 4, 8
+
+Хвосты Ф4: `guides/project.md` § 3 — состав `check` в таблице (с `docs gen --check`) и в строке под ней расходятся — свести вместе со снятием `sync --check`; подпись `provider-extension` в `guides/index.md` и «`gen` поставщиком» в `docs/index.md` — по новому составу поставщика.
+
 - [ ] Бриф (триггер architect: форма отказа, состав API) → tech-lead, platform-architect
 - [ ] Красные тесты нового поведения (отказ старого конфига, подсказка `sync`, `init` без профиля, `AGENTS.md` каркаса); характеризация есть → test-designer
 - [ ] Удаление по § 3.6 плана: `Delivery`, `Role`, `RoleRefs`, `Marker`, `InstructionsBlock`, `PackageSet`, `CliConfig`, `sync`, секции конфига; фикстура поставщика; `consumer-check`, `consumer-e2e`; документы с `covers:` → developer, Sonnet medium, «пачкой»
@@ -59,6 +62,8 @@
 ### Ф6. Удаление и вход — крит. 5, 1, 8
 
 Хвосты Ф1: одна строка входа на контур продукта (сейчас `llms.txt` и `docs/index.md` оба ведут на `docs/product/index.md`, DOC-03); `writing-docs.md` «Направления ссылок» — назвать `docs/product/`. Хвост Ф3: строка «Планы» в `llms.txt` повторяет её же в `docs/index.md` (DOC-03) — решить вместе с контуром продукта.
+Хвосты Ф4: `reference/testing.md` § 6 «Агент-исполнитель … эскалацию», `docs/index.md` шапка «для агента» — язык основы; `rules.md` TST-09 перечисляет объявленное уже, чем D-126 и `testing.md` § 3 (нет `policy`, `type`, `dependsOn`) — кандидат в обсуждение; `guides/aggregate.md` § 2 не называет тест Ar среди созданного `gen aggregate` (`gen.md` называет) — кандидат в долг.
+
 - [ ] Удалить `agents/`, `skills/`, `docs/process.md`; `llms.txt`, README, `docs/index.md`, `writing-docs.md`, `docs-format.md`, DOC-09; `docs-check.ts`, `jsdoc-check.ts`, `package.json` `files`, tarball в `consumer-e2e.sh`; DISC-6 (переписать), DISC-10, DISC-22 → Sonnet low–medium
 - [ ] Поиск: имён сред, каталогов, `dmg-core sync`, `roles.`, шести ролей — нет (кроме `work/`, истории `decisions.md`, текста отказа CLI)
 - [ ] Гейт + `e2e`, ревью, коммит
