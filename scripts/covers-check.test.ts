@@ -73,13 +73,13 @@ describe('checkCovers: исходник позже документа', () => {
 
   it('covers: в неразобранной форме — нарушение, а не тишина', () => {
     const inline: DocFile = {
-      path: 'skills/x/SKILL.md',
+      path: 'docs/x.md',
       text: '---\ncovers: [src/app/uow.ts]\n---\n# X\n',
     };
     expect(
       checkCovers([inline], exists, changedAt, verifiedAt).missing,
     ).toEqual([
-      'skills/x/SKILL.md: covers — не разобран, нужен список строк «  - путь»',
+      'docs/x.md: covers — не разобран, нужен список строк «  - путь»',
     ]);
   });
 });
