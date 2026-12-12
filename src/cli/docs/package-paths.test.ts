@@ -54,6 +54,24 @@ describe('свой пакет — путь от корня', () => {
   });
 });
 
+describe('свой пакет — крайние случаи', () => {
+  test('корень пакета `node_modules/dmg-own/` и якорь — молчат, хвост отброшен в тексте', () => {
+    const violations = check(
+      {
+        'docs/x.md': md(
+          '`node_modules/dmg-own/`, `node_modules/dmg-own/docs/a.md#раздел`',
+          '`node_modules/dmg-own/docs/нет.md#раздел`',
+        ),
+      },
+      'dmg-own',
+    );
+    expect(places(violations)).toEqual(['DOC-04 docs/x.md:2']);
+    expect(violations[0]?.message).toContain(
+      'путь node_modules/dmg-own/docs/нет.md не',
+    );
+  });
+});
+
 describe('установленный пакет', () => {
   test('путь есть — молчит; нет — DOC-04; каталог с `/` — только каталог', () => {
     const violations = check({
@@ -74,6 +92,23 @@ describe('установленный пакет', () => {
     expect(violations[0]?.message).toBe(
       'docs/x.md:4 — путь node_modules/dmg-x/docs/c.md не существует в установленном dmg-x: исправь путь или убери',
     );
+  });
+
+  test('хвост `:строка`, `:строка:колонка`, `?…` отбрасывается; пробелы вставки `` `` срезаются', () => {
+    const violations = check({
+      'docs/x.md': md(
+        '`node_modules/dmg-x/docs/b.md:12`, `node_modules/dmg-x/docs/b.md:12:3`',
+        '`node_modules/dmg-x/docs/b.md?raw`, `` node_modules/dmg-x/docs/b.md ``',
+        '`` node_modules/dmg-x/docs/нет.md ``',
+      ),
+    });
+    expect(places(violations)).toEqual(['DOC-04 docs/x.md:3']);
+  });
+
+  test('путь с `..` — не проверяется', () => {
+    expect(
+      check({ 'docs/x.md': md('`node_modules/dmg-x/../dmg-x/нет.md`') }),
+    ).toEqual([]);
   });
 
   test('неустановленный пакет — не проверяется', () => {

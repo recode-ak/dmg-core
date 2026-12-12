@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { basename } from 'node:path';
 import { useTempDir } from '#core/testing/index';
 import { installProvider, put } from './cli.test-kit';
 import { DocsCommand } from './docs-command';
@@ -387,4 +388,53 @@ describe('--check: копия основы и пути node_modules/dmg-*', () =
       'docs --check: нарушений',
     ]);
   });
+});
+
+describe('--check: чтение основы и своё имя пакета — отказы молчат', () => {
+  const ENTRY = md('# Демо', '', '- [А](docs/a.md): когда читать');
+  const doc = (base: string, ...rest: string[]) =>
+    md(
+      '# Дополнение',
+      '',
+      `**Основа:** \`${base}\``,
+      '',
+      'Строка основы.',
+      ...rest,
+    );
+
+  test('основа за корнем (`..` в пути кодом) не читается', async () => {
+    await put(core().path, { 'base.md': md('# Основа', '', 'Строка основы.') });
+    const outside = `node_modules/dmg-x/../../../${basename(core().path)}/base.md`;
+    await put(project().path, { 'llms.txt': ENTRY, 'docs/a.md': doc(outside) });
+    const result = await run('--check');
+    expect(result.messages).toEqual([
+      'docs --check: нарушений нет (документов — 2)',
+    ]);
+  });
+
+  test('основа — каталог с именем `.md` — не читается', async () => {
+    await put(project().path, {
+      'llms.txt': ENTRY,
+      'docs/a.md': doc('node_modules/dmg-x/dir.md'),
+      'node_modules/dmg-x/dir.md/x.txt': 'x\n',
+    });
+    const result = await run('--check');
+    expect(result.ok).toBe(true);
+  });
+
+  for (const [title, files] of [
+    ['нет package.json', {}],
+    ['name не строка', { 'package.json': JSON.stringify({ name: 5 }) }],
+    ['package.json не JSON', { 'package.json': '{' }],
+  ] as const) {
+    test(`${title} — своего пакета нет, путь в неустановленный не проверяется`, async () => {
+      await put(project().path, {
+        ...files,
+        'llms.txt': ENTRY,
+        'docs/a.md': md('`node_modules/dmg-own/docs/нет.md`'),
+      });
+      const result = await run('--check');
+      expect(result.ok).toBe(true);
+    });
+  }
 });

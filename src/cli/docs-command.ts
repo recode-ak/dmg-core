@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { ProjectConfig, ProjectConfigError } from '../gen/project-config';
 import { BaseCopies } from './docs/base-copies';
 import { DocIds } from './docs/doc-ids';
@@ -116,10 +116,10 @@ export class DocsCommand {
     const known =
       tree.docs.find((doc) => doc.path === path) ?? tree.targets.get(path);
     if (known) return known;
-    const full = join(this.root, path);
-    if (path.startsWith('..') || !path.endsWith('.md') || !existsSync(full)) {
-      return undefined;
-    }
+    const normal = posix.normalize(path);
+    if (normal.startsWith('..') || posix.isAbsolute(normal)) return undefined;
+    const full = join(this.root, normal);
+    if (!normal.endsWith('.md') || !existsSync(full)) return undefined;
     try {
       return new MarkdownDoc(path, readFileSync(full, 'utf8'));
     } catch {

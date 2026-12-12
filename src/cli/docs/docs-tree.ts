@@ -55,16 +55,13 @@ export class DocsTree {
   }
 
   /**
-   * Сироты: `.md` под `docs/` (без `node_modules/`), которых нет в дереве —
-   * ни в обходе, ни среди прочитанных целей, — кроме генерируемого и
-   * `exempt`; по алфавиту. Нет `docs/` — пусто.
+   * Сироты: `.md` под `docs/` (без `node_modules/`), которых нет в обходе,
+   * кроме генерируемого и `exempt`; по алфавиту. Прочитанные цели — только
+   * `node_modules/` и генерируемое, их отсекает фильтр. Нет `docs/` — пусто.
    */
   async orphans(tree: DocsTreeRead): Promise<string[]> {
     if (!this.exists('docs/')) return [];
-    const known = new Set([
-      ...tree.docs.map((doc) => doc.path),
-      ...tree.targets.keys(),
-    ]);
+    const known = new Set(tree.docs.map((doc) => doc.path));
     const names = await readdir(join(this.root, 'docs'), { recursive: true });
     return names
       .map((name) => `docs/${name}`)

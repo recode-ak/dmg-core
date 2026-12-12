@@ -18,7 +18,7 @@
 - `class BaseCopies implements DocReportPart` — `(tree: DocsTreeRead, read: (path) => MarkdownDoc | undefined)`.
 - `class PackagePaths implements DocReportPart` — `(docs, root, ownName?)`.
 - `DocsTree.orphans(tree): Promise<string[]>` или функция в команде — сироты под `docs/`.
-- `DocsResult.messages` — строки `warn:` в начале вывода.
+- `DocsResult.messages` — строки `warn:` перед итоговой строкой (после нарушений), как § 3.
 
 ## 7. Случаи
 1. Дополнение со скопированной строкой основы (ссылкой и путём кодом) → DOC-10 с номером строки; своя строка, заголовок «Дополнительно к…», разделитель таблицы, строка в блоке кода — не нарушение (unit, `base-copies.test.ts`).
