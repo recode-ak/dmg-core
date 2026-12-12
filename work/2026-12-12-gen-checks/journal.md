@@ -16,3 +16,5 @@
 | 2026-12-12 | Ф2 · ревью и правки | reviewer (субагент) → developer | 2 major, 3 minor, 8 nit: внесены все, кроме nit 11, 13 ([review.md](./review.md)); группа правок `applyPlan` атомарна; срез `gen er --calls` в профилях `consumer-e2e.sh` | Opus, — |
 | 2026-12-12 | Ф2 · гейт правок | машина, `flock … check && e2e` | зелёный: 3160 тестов; e2e ok | 36 с |
 | 2026-12-12 | Ф3 · бриф | менеджер: platform-architect | [briefs/3-docs-check.md](./briefs/3-docs-check.md); прикидка путей `node_modules/dmg-*` на open-school и dmg-ui: срабатывают только `…` и свой пакет — оба учтены | Opus, — |
+| 2026-12-12 | Ф3 · тесты и код | менеджер: test-designer → developer | кр. 6–8; шапка таблицы — не копия (dmg-ui давал 2 ложных DOC-10); open-school — одно настоящее DOC-04 в архиве работы → «Подъём» D-131 | Opus, — |
+| 2026-12-12 | Ф3 · гейт фазы | машина, `flock … check && e2e` | зелёный: 3177 тестов; e2e ok | 84 с |
