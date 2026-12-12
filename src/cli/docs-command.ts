@@ -1,4 +1,7 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { ProjectConfig, ProjectConfigError } from '../gen/project-config';
+import { BaseCopies } from './docs/base-copies';
 import { DocIds } from './docs/doc-ids';
 import type { DocRegistries } from './docs/doc-registries';
 import { DocSources } from './docs/doc-sources';
@@ -8,6 +11,8 @@ import { DocsLibrary } from './docs/docs-library';
 import { DocsSettings } from './docs/docs-settings';
 import { DocsTree } from './docs/docs-tree';
 import { IdGrammar } from './docs/id-grammar';
+import { MarkdownDoc } from './docs/markdown-doc';
+import { PackagePaths } from './docs/package-paths';
 import type { DocsResult } from './docs-command.types';
 import { DocsGenCommand } from './docs-gen-command';
 import { ProviderError } from './provider-package';
@@ -29,6 +34,7 @@ const REASONS: Readonly<
 /** Дерево проекта и источники реестров: проект, ядро, поставщики */
 type Loaded = {
   readonly settings: DocsSettings;
+  readonly docsTree: DocsTree;
   readonly tree: DocsTreeRead;
   readonly registries: DocRegistries;
 };
@@ -74,16 +80,23 @@ export class DocsCommand {
 
   private async check(argv: readonly string[]): Promise<DocsResult> {
     this.parseCheck(argv);
-    const { settings, tree, registries } = await this.load();
+    const { settings, docsTree, tree, registries } = await this.load();
     const sources = await new DocSources(this.root, settings).read();
     const violations = new DocsChecker(settings).check(tree, [
       registries,
       new DocIds(registries, tree.docs, sources),
+      new BaseCopies(tree.docs, (path) => this.readDoc(tree, path)),
+      new PackagePaths(tree.docs, tree.exists, this.ownName()),
     ]);
+    const warnings = (await docsTree.orphans(tree)).map(
+      (path) =>
+        `warn: DOC-05: ${path} — вне дерева документации: сошлись из оглавления или добавь в docs.exempt с причиной`,
+    );
     if (violations.length === 0) {
       return {
         ok: true,
         messages: [
+          ...warnings,
           `docs --check: нарушений нет (документов — ${tree.docs.length})`,
         ],
       };
@@ -92,9 +105,42 @@ export class DocsCommand {
       ok: false,
       messages: [
         ...violations.map((violation) => violation.format()),
+        ...warnings,
         `docs --check: нарушений — ${violations.length}`,
       ],
     };
+  }
+
+  /** Документ по пути от корня: из дерева, из прочитанных целей или с диска */
+  private readDoc(tree: DocsTreeRead, path: string): MarkdownDoc | undefined {
+    const known =
+      tree.docs.find((doc) => doc.path === path) ?? tree.targets.get(path);
+    if (known) return known;
+    const full = join(this.root, path);
+    if (path.startsWith('..') || !path.endsWith('.md') || !existsSync(full)) {
+      return undefined;
+    }
+    try {
+      return new MarkdownDoc(path, readFileSync(full, 'utf8'));
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Имя своего пакета — `name` корневого `package.json`; нет — undefined */
+  private ownName(): string | undefined {
+    try {
+      const data: unknown = JSON.parse(
+        readFileSync(join(this.root, 'package.json'), 'utf8'),
+      );
+      const name =
+        typeof data === 'object' && data !== null && 'name' in data
+          ? data.name
+          : undefined;
+      return typeof name === 'string' ? name : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /**
@@ -131,14 +177,15 @@ export class DocsCommand {
   private async load(): Promise<Loaded> {
     const config = await ProjectConfig.read(this.root);
     const settings = DocsSettings.of(config?.docs);
-    const tree = await new DocsTree(this.root, settings).read();
+    const docsTree = new DocsTree(this.root, settings);
+    const tree = await docsTree.read();
     const registries = await DocsLibrary.load({
       root: this.root,
       coreRoot: this.coreRoot,
       providers: config?.providers ?? [],
       project: tree.docs,
     });
-    return { settings, tree, registries };
+    return { settings, docsTree, tree, registries };
   }
 
   /** Ровно один аргумент — `--check` */

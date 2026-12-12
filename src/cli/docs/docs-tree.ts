@@ -1,5 +1,5 @@
 import { type Stats, statSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DocLinks } from './doc-links';
 import type { DocsTreeRead } from './docs.types';
@@ -52,6 +52,32 @@ export class DocsTree {
       exists: (path) => this.exists(path),
       missingEntries,
     };
+  }
+
+  /**
+   * Сироты: `.md` под `docs/` (без `node_modules/`), которых нет в дереве —
+   * ни в обходе, ни среди прочитанных целей, — кроме генерируемого и
+   * `exempt`; по алфавиту. Нет `docs/` — пусто.
+   */
+  async orphans(tree: DocsTreeRead): Promise<string[]> {
+    if (!this.exists('docs/')) return [];
+    const known = new Set([
+      ...tree.docs.map((doc) => doc.path),
+      ...tree.targets.keys(),
+    ]);
+    const names = await readdir(join(this.root, 'docs'), { recursive: true });
+    return names
+      .map((name) => `docs/${name}`)
+      .filter(
+        (path) =>
+          path.endsWith('.md') &&
+          !NODE_MODULES_RE.test(path) &&
+          !known.has(path) &&
+          !this.settings.isGenerated(path) &&
+          !this.settings.isExempt(path) &&
+          this.isFile(path),
+      )
+      .sort();
   }
 
   /** Путь есть; с `/` на конце — только каталог */

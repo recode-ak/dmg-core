@@ -306,3 +306,85 @@ describe('--check: связка с реестрами и ID', () => {
     expect(result.messages[0]).toContain('D-98');
   });
 });
+
+describe('--check: лист docs/ вне дерева — предупреждение', () => {
+  const ENTRY = md('# Демо', '', '- [А](docs/a.md): когда читать');
+
+  test('сирота — warn: DOC-05, итог ok; предупреждение перед итоговой строкой', async () => {
+    await put(project().path, {
+      'llms.txt': ENTRY,
+      'docs/a.md': md('текст'),
+      'docs/sub/lost.md': md('# Потерянный'),
+      'docs/old.txt': 'не .md\n',
+      'work/notes.md': md('# Вне docs/'),
+      'docs/node_modules/x/README.md': md('# Чужой'),
+    });
+    const result = await run('--check');
+    expect(result.ok).toBe(true);
+    expect(result.messages).toEqual([
+      'warn: DOC-05: docs/sub/lost.md — вне дерева документации: сошлись из оглавления или добавь в docs.exempt с причиной',
+      'docs --check: нарушений нет (документов — 2)',
+    ]);
+  });
+
+  test('достижимый ссылкой, генерируемый, exempt — без предупреждения', async () => {
+    await put(project().path, {
+      'llms.txt': ENTRY,
+      'docs/a.md': md('[ген](./state/x.md)'),
+      'docs/state/x.md': md('# Ген'),
+      'docs/state/y.md': md('# Ген'),
+      'docs/draft.md': md('# Черновик'),
+      ...config({
+        docs: {
+          generated: ['docs/state/'],
+          exempt: [{ path: 'docs/draft.md', reason: 'черновик' }],
+        },
+      }),
+    });
+    const result = await run('--check');
+    expect(result.messages).toEqual([
+      'docs --check: нарушений нет (документов — 2)',
+    ]);
+  });
+
+  test('при нарушениях — предупреждение после нарушений, код по нарушениям', async () => {
+    await put(project().path, {
+      'llms.txt': ENTRY,
+      'docs/a.md': md('см. [нет](./нет.md)'),
+      'docs/lost.md': md('# Потерянный'),
+    });
+    const result = await run('--check');
+    expect(result.ok).toBe(false);
+    expect(result.messages).toHaveLength(3);
+    expect(result.messages[0]).toStartWith('DOC-04: docs/a.md:1 — ');
+    expect(result.messages[1]).toStartWith('warn: DOC-05: docs/lost.md — ');
+    expect(result.messages[2]).toBe('docs --check: нарушений — 1');
+  });
+});
+
+describe('--check: копия основы и пути node_modules/dmg-*', () => {
+  test('DOC-10 по основе путём кодом, DOC-04 пути в установленный и свой пакет', async () => {
+    await put(project().path, {
+      'package.json': JSON.stringify({ name: 'dmg-own' }),
+      'llms.txt': md('# Демо', '', '- [А](docs/a.md): когда читать'),
+      'docs/a.md': md(
+        '# Дополнение',
+        '',
+        '**Основа:** `node_modules/dmg-x/docs/base.md`',
+        '',
+        'Строка основы.',
+        '`node_modules/dmg-x/docs/нет.md`, `node_modules/dmg-own/docs/a.md`',
+        '`node_modules/dmg-own/docs/нет.md`',
+      ),
+      'node_modules/dmg-x/docs/base.md': md('# Основа', '', 'Строка основы.'),
+    });
+    const result = await run('--check');
+    expect(result.ok).toBe(false);
+    expect(result.messages.map((row) => row.split(' — ')[0])).toEqual([
+      'DOC-10: docs/a.md:5',
+      'DOC-04: docs/a.md:6',
+      'DOC-04: docs/a.md:7',
+      'docs --check: нарушений',
+    ]);
+  });
+});
