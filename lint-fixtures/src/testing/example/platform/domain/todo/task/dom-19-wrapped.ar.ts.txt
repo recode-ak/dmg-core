@@ -1,0 +1,5 @@
+// expect: DOM-19 error
+type Parse = (text: string) => string;
+export class WrappedAr {
+  static parse = ((text: string): string => text.trim()) satisfies Parse;
+}

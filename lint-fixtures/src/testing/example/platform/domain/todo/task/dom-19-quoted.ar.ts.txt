@@ -1,0 +1,10 @@
+// expect: none
+export class QuotedAr {
+  static 'createQuoted'(): QuotedAr {
+    return new QuotedAr();
+  }
+
+  static ['restore'](): QuotedAr {
+    return new QuotedAr();
+  }
+}

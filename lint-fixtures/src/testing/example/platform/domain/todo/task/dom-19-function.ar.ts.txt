@@ -1,0 +1,6 @@
+// expect: DOM-19 error
+export class FunctionAr {
+  static parse = function parse(text: string): string {
+    return text.trim();
+  };
+}
