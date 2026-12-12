@@ -5,7 +5,7 @@ covers:
   - src/app/use-case/**
   - src/app/operation/**
   - src/gen/kinds/operation.ts
-verified: d0ee918
+verified: f4e3c77
 ---
 
 # Use case — гайд
