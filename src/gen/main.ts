@@ -126,6 +126,9 @@ function report(
     print(`Пропущен: ${file.path} (уже есть) — сверь вручную с шаблоном:`);
     for (const line of file.content.trimEnd().split('\n')) print(`  ${line}`);
   }
+  for (const path of result.authorTests) {
+    print(`Пропущен: ${path} (уже есть — тест автора)`);
+  }
   for (const path of result.edited) {
     print(`${write ? 'Изменён' : 'Будет изменён'}: ${path}`);
   }

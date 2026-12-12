@@ -101,19 +101,22 @@ test('dcs/dqs: нужен модуль, топик уникален', () => {
   expect(message(['dcs', 'stream', 'progress'])).toContain('уже занято');
 });
 
-test('module --adopt: legacy-каталог без паспорта допустим, с паспортом — нет', () => {
-  touch('wish/index.ts');
+test('module: каталог без паспорта допустим (red-тесты, legacy), с паспортом — нет', () => {
+  touch('wish/wish.test.ts');
+  validate(args(['module', 'wish']));
   validate(args(['module', 'wish', '--adopt']));
   touch('wish/wish.module.ts');
+  expect(message(['module', 'wish'])).toContain('уже существует');
   expect(message(['module', 'wish', '--adopt'])).toContain('уже существует');
 });
 
-test('aggregate --adopt: legacy-каталог агрегата без state допустим', () => {
+test('aggregate: каталог агрегата без state допустим, со state — нет', () => {
   touch('wish/wish.module.ts');
-  touch('wish/wish/entity.ts');
-  expect(message(['aggregate', 'wish.wish'])).toContain('уже существует');
+  touch('wish/wish/wish.ar.test.ts');
+  validate(args(['aggregate', 'wish.wish']));
   validate(args(['aggregate', 'wish.wish', '--adopt']));
   touch('wish/wish/wish.state.ts');
+  expect(message(['aggregate', 'wish.wish'])).toContain('уже существует');
   expect(message(['aggregate', 'wish.wish', '--adopt'])).toContain(
     'уже существует',
   );

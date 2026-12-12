@@ -1,4 +1,7 @@
-/** Применение плана: сначала всё проверяем, затем пишем; перезаписей нет. */
+/**
+ * Применение плана: сначала всё проверяем, затем пишем; перезаписей нет.
+ * Существующий тест плана — тест автора: пропускается, а не коллизия.
+ */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import { GenError } from './cli';
@@ -26,6 +29,12 @@ const ENTRY_FILES = [
   'package.json',
   'tsconfig.json',
 ];
+
+/**
+ * Тест плана, который уже лежит, — red-тест автора (TDD: тест раньше `gen`):
+ * не перезаписывается и не коллизия, в любом режиме и у любого вида.
+ */
+const isTest = (path: string) => /\.test\.tsx?$/.test(basename(path));
 
 /** Строка — маркер генератора (`// gen:*`). */
 const isMarker = (line: string) => line.trim().startsWith('// gen:');
@@ -178,7 +187,12 @@ export function applyPlan(
         (f) => ENTRY_FILES.includes(basename(f.path)) && existsSync(f.path),
       )
     : [];
-  const files = plan.files.filter((f) => !skipped.includes(f));
+  const authorTests = plan.files
+    .filter((f) => isTest(f.path) && existsSync(f.path))
+    .map((f) => f.path);
+  const files = plan.files.filter(
+    (f) => !skipped.includes(f) && !authorTests.includes(f.path),
+  );
   const paths = files.map((f) => f.path);
   const taken = paths.filter((path) => existsSync(path));
   if (taken.length > 0) {
@@ -217,5 +231,12 @@ export function applyPlan(
     }
     for (const [path, text] of pending) writeFileSync(path, text);
   }
-  return { written: paths, edited, hints, dependencyHints, skipped };
+  return {
+    written: paths,
+    edited,
+    hints,
+    dependencyHints,
+    skipped,
+    authorTests,
+  };
 }

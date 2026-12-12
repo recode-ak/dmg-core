@@ -41,8 +41,9 @@ export function validate(args: GenArgs): void {
         `Имя модуля «${RESERVED_MODULE}» зарезервировано: backend/app — общее реализаций (D-106)`,
       );
     }
-    // adopt: legacy-каталог есть, паспорта ещё нет.
-    if (args.adopt ? moduleExists : existsSync(moduleDir)) {
+    // Коллизия — паспорт, а не каталог: в каталоге могут лежать red-тесты
+    // (TDD) или legacy-код (adopt); файлы плана сверяет `applyPlan`.
+    if (moduleExists) {
       throw new GenError(
         `Модуль «${args.module}» уже существует: ${moduleDir}`,
       );
@@ -60,18 +61,17 @@ export function validate(args: GenArgs): void {
   const { aggregate } = args;
   if (aggregate !== undefined) {
     const aggDir = join(moduleDir, aggregate);
+    // Агрегат есть, если есть его state: каталог — ещё не агрегат (как у модуля).
+    const aggExists = existsSync(join(aggDir, `${aggregate}.state.ts`));
     if (args.kind === 'aggregate') {
-      const taken = args.adopt
-        ? existsSync(join(aggDir, `${aggregate}.state.ts`))
-        : existsSync(aggDir);
-      if (taken) {
+      if (aggExists) {
         throw new GenError(
           `Агрегат «${args.module}.${aggregate}» уже существует: ${aggDir}`,
         );
       }
       return;
     }
-    if (!existsSync(aggDir)) {
+    if (!aggExists) {
       throw new GenError(
         `Агрегат «${args.module}.${aggregate}» не найден ` +
           `(сначала: gen aggregate ${args.module}.${aggregate})`,

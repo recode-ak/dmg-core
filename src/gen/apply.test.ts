@@ -303,6 +303,48 @@ test('adopt: коллизия остальных файлов — по-преж�
   ).toThrow(GenError);
 });
 
+test('тест плана уже лежит — тест автора: пропущен, остальное создано', () => {
+  writeFileSync(p('a.uc.test.ts'), '// red\n');
+  writeFileSync(p('b.test.tsx'), '// red\n');
+  const r = applyPlan(
+    {
+      files: [
+        { path: p('a.uc.ts'), content: 'a' },
+        { path: p('a.uc.test.ts'), content: 'template' },
+        { path: p('b.test.tsx'), content: 'template' },
+        { path: p('c.test.ts'), content: 'c' },
+      ],
+      edits: [],
+    },
+    { write: true },
+  );
+  expect(r.authorTests).toEqual([p('a.uc.test.ts'), p('b.test.tsx')]);
+  expect(r.skipped).toEqual([]);
+  expect(r.written).toEqual([p('a.uc.ts'), p('c.test.ts')]);
+  expect(readFileSync(p('a.uc.test.ts'), 'utf8')).toBe('// red\n');
+  expect(readFileSync(p('c.test.ts'), 'utf8')).toBe('c');
+});
+
+test('тест автора и коллизия другого файла — отказ, тест не тронут', () => {
+  writeFileSync(p('a.uc.test.ts'), '// red\n');
+  writeFileSync(p('a.uc.ts'), 'old');
+  expect(() =>
+    applyPlan(
+      {
+        files: [
+          { path: p('a.uc.ts'), content: 'a' },
+          { path: p('a.uc.test.ts'), content: 'template' },
+        ],
+        edits: [],
+      },
+      { write: true },
+    ),
+  ).toThrow(
+    `Файлы уже существуют, ничего не записано (перезапись запрещена):\n  ${p('a.uc.ts')}`,
+  );
+  expect(readFileSync(p('a.uc.test.ts'), 'utf8')).toBe('// red\n');
+});
+
 /** Правка по маркеру `// gen:imports` файла `rel`. */
 const atImports = (rel: string, line: string) => ({
   path: p(rel),

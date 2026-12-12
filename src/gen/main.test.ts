@@ -342,6 +342,84 @@ test('повтор команды не меняет файлы: код 1 и де
   expect(snapshot(root)).toEqual(before);
 });
 
+test('uc при готовом red-тесте: тест автора пропущен, пара создана', () => {
+  gen('module', 'stream', '--write');
+  gen('aggregate', 'stream.student', '--write');
+  const red = join(root, 'p/stream/src/student/uc/complete-student.uc.test.ts');
+  mkdirSync(join(root, 'p/stream/src/student/uc'), { recursive: true });
+  writeFileSync(red, '// red\n');
+  const skippedLine = `Пропущен: ${red} (уже есть — тест автора)`;
+  out = [];
+
+  expect(gen('uc', 'stream.student', 'complete-student')).toBe(0);
+  expect(out).toContain(skippedLine);
+
+  out = [];
+  expect(gen('uc', 'stream.student', 'complete-student', '--write')).toBe(0);
+  expect(out).toContain(skippedLine);
+  expect(out.join('\n')).not.toContain(`Создан: ${red}`);
+  expect(readFileSync(red, 'utf8')).toBe('// red\n');
+  expect(
+    existsSync(join(root, 'd/stream/student/uc/complete-student.uc.ts')),
+  ).toBe(true);
+  expect(
+    existsSync(join(root, 'p/stream/src/student/uc/complete-student.uc.ts')),
+  ).toBe(true);
+  expect(
+    readFileSync(join(root, 'd/stream/stream.module.ts'), 'utf8'),
+  ).toContain('CompleteStudentUcDef');
+});
+
+test('er и job при готовом red-тесте: код 0, тест не тронут', () => {
+  gen('module', 'stream', '--write');
+  gen('aggregate', 'stream.student', '--write');
+  const dir = join(root, 'p/stream/src/student');
+  mkdirSync(join(dir, 'er'), { recursive: true });
+  mkdirSync(join(dir, 'job'), { recursive: true });
+  writeFileSync(join(dir, 'er/notify.er.test.ts'), '// red\n');
+  writeFileSync(join(dir, 'job/sweep.job.test.ts'), '// red\n');
+
+  expect(gen('er', 'stream.student', 'notify', '--write')).toBe(0);
+  expect(gen('job', 'stream.student', 'sweep', '--write')).toBe(0);
+
+  expect(readFileSync(join(dir, 'er/notify.er.test.ts'), 'utf8')).toBe(
+    '// red\n',
+  );
+  expect(readFileSync(join(dir, 'job/sweep.job.test.ts'), 'utf8')).toBe(
+    '// red\n',
+  );
+  expect(existsSync(join(dir, 'er/notify.er.ts'))).toBe(true);
+});
+
+test('module: каталог с red-тестами без паспорта — модуль создан, тесты не тронуты', () => {
+  mkdirSync(join(root, 'p/stream/src/student'), { recursive: true });
+  mkdirSync(join(root, 'd/stream'), { recursive: true });
+  const red = join(root, 'p/stream/src/student/student.smoke.test.ts');
+  writeFileSync(red, '// red\n');
+  writeFileSync(join(root, 'd/stream/notes.md'), 'чужой\n');
+
+  expect(gen('module', 'stream', '--write')).toBe(0);
+
+  expect(existsSync(join(root, 'd/stream/stream.module.ts'))).toBe(true);
+  expect(existsSync(join(root, 'p/stream/src/stream.module.ts'))).toBe(true);
+  expect(readFileSync(red, 'utf8')).toBe('// red\n');
+  expect(readFileSync(join(root, 'd/stream/notes.md'), 'utf8')).toBe('чужой\n');
+});
+
+test('aggregate: каталог с red-тестом Ar — агрегат создан, тест автора пропущен', () => {
+  gen('module', 'stream', '--write');
+  mkdirSync(join(root, 'd/stream/student'), { recursive: true });
+  const red = join(root, 'd/stream/student/student.ar.test.ts');
+  writeFileSync(red, '// red\n');
+  out = [];
+
+  expect(gen('aggregate', 'stream.student', '--write')).toBe(0);
+
+  expect(out).toContain(`Пропущен: ${red} (уже есть — тест автора)`);
+  expect(readFileSync(red, 'utf8')).toBe('// red\n');
+  expect(existsSync(join(root, 'd/stream/student/student.ar.ts'))).toBe(true);
+});
+
 test('module --adopt поверх legacy: точки входа не тронуты, паспорт создан', () => {
   mkdirSync(join(root, 'd/wish'), { recursive: true });
   mkdirSync(join(root, 'p/wish/src'), { recursive: true });
