@@ -19,7 +19,9 @@ export const ${P}ModuleDef = ModuleDef.define({
   name: '${m}',
   label: 'TODO: название модуля',
   description: 'TODO: что делает модуль',
-  dependsOn: [],
+  dependsOn: [
+    // gen:defs:dependsOn
+  ],
   aggregates: [
     // gen:defs:aggregates
   ],

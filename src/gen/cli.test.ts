@@ -82,3 +82,46 @@ test('--facade больше нет: фасад — рантайм-граница
     'Неизвестная опция --facade',
   );
 });
+
+test('--calls у er: модуль и UC чужого модуля, повторяемый', () => {
+  const args = parseArgs([
+    'er',
+    'todo.task',
+    'release-tasks',
+    '--calls',
+    'users.get-user',
+    '--calls',
+    'audit.log-entry',
+  ]);
+  expect(args.calls).toEqual([
+    { module: 'users', uc: 'get-user' },
+    { module: 'audit', uc: 'log-entry' },
+  ]);
+  expect(parseArgs(['er', 'todo.task', 'x']).calls).toBeUndefined();
+});
+
+test('--calls: только у er, значение <модуль>.<uc>, модуль чужой', () => {
+  const msg = (argv: string[]) => {
+    try {
+      parseArgs(argv);
+    } catch (e) {
+      expect(e).toBeInstanceOf(GenError);
+      return (e as Error).message;
+    }
+    throw new Error('ожидалась ошибка');
+  };
+  expect(msg(['uc', 'todo.task', 'x', '--calls', 'users.get-user'])).toBe(
+    '--calls — только у gen er: UC чужого модуля зовёт реакция',
+  );
+  expect(msg(['module', 'todo', '--calls', 'users.get-user'])).toContain(
+    'только у gen er',
+  );
+  for (const bad of ['users', 'users.a.b', '.get-user', 'users.']) {
+    expect(msg(['er', 'todo.task', 'x', '--calls', bad])).toBe(
+      `--calls: ожидается <модуль>.<uc>, получено «${bad}»`,
+    );
+  }
+  expect(msg(['er', 'todo.task', 'x', '--calls', 'todo.get-task'])).toBe(
+    '--calls: «todo» — свой модуль; UC своего модуля реакция не зовёт — операция домена (D-43)',
+  );
+});

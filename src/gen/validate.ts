@@ -25,6 +25,10 @@ export function validate(args: GenArgs): void {
   requireKebab('Имя модуля', args.module);
   requireKebab('Имя агрегата', args.aggregate);
   requireKebab('Имя', args.name);
+  for (const called of args.calls ?? []) {
+    requireKebab('Модуль в --calls', called.module);
+    requireKebab('UC в --calls', called.uc);
+  }
 
   const moduleDir = args.layout.domainDir(args.module);
   const moduleExists = existsSync(join(moduleDir, `${args.module}.module.ts`));
@@ -71,6 +75,15 @@ export function validate(args: GenArgs): void {
       throw new GenError(
         `Агрегат «${args.module}.${aggregate}» не найден ` +
           `(сначала: gen aggregate ${args.module}.${aggregate})`,
+      );
+    }
+  }
+
+  for (const called of args.calls ?? []) {
+    const contract = join(args.layout.domainDir(called.module), 'contract.ts');
+    if (!existsSync(contract)) {
+      throw new GenError(
+        `Контракт модуля «${called.module}» не найден: ${contract} (вызов — по Def из контракта, D-45)`,
       );
     }
   }

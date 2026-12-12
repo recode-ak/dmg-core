@@ -37,7 +37,12 @@ export interface GenArgs {
    * версия; нужны `dmg-core` и `valibot` (JSON-репозитории `gen aggregate`)
    */
   dependencies?: Readonly<Record<string, string>>;
+  /** `gen er --calls <модуль>.<uc>`: UC чужих модулей, которые зовёт реакция (D-43) */
+  calls?: readonly CalledUc[];
 }
+
+/** UC чужого модуля из `--calls`: модуль и имя UC в kebab-case, как у `gen uc` */
+export type CalledUc = { readonly module: string; readonly uc: string };
 
 /** Что ожидает вид: цель (`m` или `m.agg`) и нужно ли имя. */
 const SHAPE: Record<
@@ -59,11 +64,11 @@ export const OWN_KINDS = Object.keys(SHAPE) as readonly GenKind[];
 /** Подсказка своих видов; с видами поставщиков её дополняет `GenKinds` */
 export const USAGE =
   'Использование: dmg-core gen <вид> <модуль>[.<агрегат>] [<имя>] [--write] ' +
-  '[--dry-run] [--adopt]\n' +
+  '[--dry-run] [--adopt] [--calls <модуль>.<uc>]\n' +
   `Виды: ${OWN_KINDS.join(', ')}`;
 
 export function parseArgs(argv: readonly string[], layout: GenLayout): GenArgs {
-  const { positional, write, adopt } = GenFlags.parse(argv, USAGE);
+  const { positional, write, adopt, calls } = GenFlags.parse(argv, USAGE);
   const [kind, target, name, ...rest] = positional;
   if (kind === undefined) throw new GenError(USAGE);
   if (!(kind in SHAPE)) {
@@ -97,13 +102,44 @@ export function parseArgs(argv: readonly string[], layout: GenLayout): GenArgs {
     throw new GenError(`Указан лишний аргумент «${extra[0]}»\n${USAGE}`);
   }
 
+  const called = parseCalls(kind as GenKind, module, calls);
+
   return {
     kind: kind as GenKind,
     module,
+    ...(called !== undefined && { calls: called }),
     ...(aggregate !== undefined && { aggregate }),
     ...(shape.name && name !== undefined && { name }),
     write,
     adopt,
     layout,
   };
+}
+
+/** Отказ `--calls` у вида не `er` — своего и поставщика */
+export const CALLS_ONLY_ER =
+  '--calls — только у gen er: UC чужого модуля зовёт реакция';
+
+/** Значения `--calls`: только у `er`, форма `<модуль>.<uc>`, модуль чужой */
+function parseCalls(
+  kind: GenKind,
+  module: string,
+  values: readonly string[],
+): CalledUc[] | undefined {
+  if (values.length === 0) return undefined;
+  if (kind !== 'er') throw new GenError(CALLS_ONLY_ER);
+  return values.map((value) => {
+    const [called = '', uc = '', ...tail] = value.split('.');
+    if (called === '' || uc === '' || tail.length > 0) {
+      throw new GenError(
+        `--calls: ожидается <модуль>.<uc>, получено «${value}»`,
+      );
+    }
+    if (called === module) {
+      throw new GenError(
+        `--calls: «${called}» — свой модуль; UC своего модуля реакция не зовёт — операция домена (D-43)`,
+      );
+    }
+    return { module: called, uc };
+  });
 }

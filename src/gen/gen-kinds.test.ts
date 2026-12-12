@@ -7,7 +7,7 @@ import { ProjectConfigError } from './project-config';
 // подсказка). Путь вида через `runGen` — в `main.test.ts`.
 
 const BASE_USAGE =
-  'Использование: dmg-core gen <вид> <модуль>[.<агрегат>] [<имя>] [--write] [--dry-run] [--adopt]\n' +
+  'Использование: dmg-core gen <вид> <модуль>[.<агрегат>] [<имя>] [--write] [--dry-run] [--adopt] [--calls <модуль>.<uc>]\n' +
   'Виды: module, aggregate, uc, er, job, dcs, dqs';
 
 const PROVIDERS_HEADER =

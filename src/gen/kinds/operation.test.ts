@@ -358,3 +358,93 @@ test('MAN-06: UC создания уже есть — подсказки нет'
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+const planCalls = (...calls: string[]) =>
+  planOperation(
+    parseArgs(
+      [
+        'er',
+        'stream.student',
+        'notify-users',
+        ...calls.flatMap((c) => ['--calls', c]),
+      ],
+      layout,
+    ),
+  );
+
+test('er --calls: контракт объявляет calls, Def — из контракта чужого модуля', () => {
+  const p = planCalls('users.get-user', 'audit.log-entry');
+  const def = content(p, '/d/stream/student/er/notify-users.er.ts');
+  expect(def).toContain(
+    "import { GetUserUcDef } from '@acme/domain/users/contract';",
+  );
+  expect(def).toContain(
+    "import { LogEntryUcDef } from '@acme/domain/audit/contract';",
+  );
+  expect(def).toContain('calls: [GetUserUcDef, LogEntryUcDef],');
+});
+
+test('er --calls: относительный импорт контракта без domainImport', () => {
+  const relative = new GenLayout(
+    { domain: '/d/{m}', backend: '/p/{m}/src' },
+    '.',
+  );
+  const p = planOperation(
+    parseArgs(
+      ['er', 'stream.student', 'notify-users', '--calls', 'users.get-user'],
+      relative,
+    ),
+  );
+  expect(content(p, '/d/stream/student/er/notify-users.er.ts')).toContain(
+    "import { GetUserUcDef } from '../../../users/contract';",
+  );
+});
+
+test('er --calls: react зовёт UC через this.call и возвращает Err (ERR-06)', () => {
+  const impl = content(
+    planCalls('users.get-user'),
+    '/p/stream/src/student/er/notify-users.er.ts',
+  );
+  expect(impl).toContain(
+    'const getUserInput: InputOf<typeof GetUserUcDef> = {};',
+  );
+  expect(impl).toContain('const getUser = await this.call(');
+  expect(impl).toContain('if (!getUser.ok) return getUser;');
+  expect(impl).toContain('caller: SystemCaller,');
+  expect(impl).toContain(
+    "import { GetUserUcDef } from '@acme/domain/users/contract';",
+  );
+});
+
+test('er --calls: dependsOn паспорта — импорт и строка одной группой; подсказка про system и контракт', () => {
+  const p = planCalls('users.get-user');
+  const deps = p.edits.filter((e) => e.group !== undefined);
+  expect(deps).toEqual([
+    {
+      path: '/d/stream/stream.module.ts',
+      marker: '// gen:defs:imports',
+      line: "import { UsersModuleDef } from '@acme/domain/users/contract';",
+      group: 'dependsOn:users',
+    },
+    {
+      path: '/d/stream/stream.module.ts',
+      marker: '// gen:defs:dependsOn',
+      line: '    UsersModuleDef,',
+      group: 'dependsOn:users',
+    },
+  ]);
+  expect(p.notes).toContain(
+    "Вызываемый UC users.get-user: GetUserUcDef — в контракте модуля users (contract.ts, D-45), 'system' — в его callers (D-43)",
+  );
+});
+
+test('er без --calls — заготовка как прежде: без calls и this.call', () => {
+  const p = plan('er', 'fulfill-wish');
+  expect(content(p, '/d/stream/student/er/fulfill-wish.er.ts')).not.toContain(
+    'calls:',
+  );
+  expect(
+    content(p, '/p/stream/src/student/er/fulfill-wish.er.ts'),
+  ).not.toContain('this.call');
+  expect(p.edits.some((e) => e.group !== undefined)).toBe(false);
+});

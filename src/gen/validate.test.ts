@@ -118,3 +118,15 @@ test('aggregate --adopt: legacy-каталог агрегата без state д�
     'уже существует',
   );
 });
+
+test('er --calls: чужой модуль с контрактом, имена в kebab-case', () => {
+  touch('stream/stream.module.ts');
+  touch('stream/student/student.state.ts');
+  const er = ['er', 'stream.student', 'notify', '--calls'];
+  expect(message([...er, 'users.get-user'])).toBe(
+    `Контракт модуля «users» не найден: ${join(root, 'domain/users/contract.ts')} (вызов — по Def из контракта, D-45)`,
+  );
+  expect(message([...er, 'Users.getUser'])).toContain('kebab-case');
+  touch('users/contract.ts');
+  expect(() => validate(args([...er, 'users.get-user']))).not.toThrow();
+});

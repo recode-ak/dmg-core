@@ -1,6 +1,12 @@
 /** Диспетчер `dmg-core gen`: разбор → проверка → план → применение → отчёт. */
 import { applyPlan } from './apply';
-import { type GenArgs, GenError, type GenKind, parseArgs } from './cli';
+import {
+  CALLS_ONLY_ER,
+  type GenArgs,
+  GenError,
+  type GenKind,
+  parseArgs,
+} from './cli';
 import { GenFlags } from './gen-flags';
 import { GenKinds } from './gen-kinds';
 import type { OwnedKind } from './gen-kinds.types';
@@ -53,6 +59,9 @@ export function runGen(
     const found = kinds.find(name);
     if (found === undefined) {
       throw new GenError(`Неизвестный вид «${name}»\n${kinds.usage()}`);
+    }
+    if (typeof found !== 'string' && flags.calls.length > 0) {
+      throw new GenError(CALLS_ONLY_ER);
     }
     const plan =
       typeof found === 'string'

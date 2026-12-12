@@ -8,3 +8,22 @@ test('--write и --dry-run: побеждает последний', () => {
   expect(GenFlags.parse(['--write', '--dry-run'], 'U').write).toBe(false);
   expect(GenFlags.parse(['--dry-run', '--write'], 'U').write).toBe(true);
 });
+
+test('--calls <значение>: повторяемый, значение не позиционный аргумент', () => {
+  const flags = GenFlags.parse(
+    ['er', 'a.b', 'x', '--calls', 'users.get-user', '--calls', 'b.c'],
+    'U',
+  );
+  expect(flags.positional).toEqual(['er', 'a.b', 'x']);
+  expect(flags.calls).toEqual(['users.get-user', 'b.c']);
+  expect(GenFlags.parse(['er'], 'U').calls).toEqual([]);
+});
+
+test('--calls без значения — отказ', () => {
+  expect(() => GenFlags.parse(['er', '--calls'], 'U')).toThrow(
+    '--calls: нужно значение <модуль>.<uc>',
+  );
+  expect(() => GenFlags.parse(['er', '--calls', '--write'], 'U')).toThrow(
+    '--calls: нужно значение <модуль>.<uc>',
+  );
+});

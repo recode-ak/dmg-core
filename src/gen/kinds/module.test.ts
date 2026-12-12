@@ -28,7 +28,14 @@ test('паспорт: ModuleDef с маркерами для Def', () => {
   expect(src).toContain("import { ModuleDef } from 'dmg-core';");
   expect(src).toContain('export const StreamModuleDef = ModuleDef.define({');
   expect(src).toContain("name: 'stream'");
-  for (const m of ['imports', 'aggregates', 'useCases', 'reactions', 'jobs']) {
+  for (const m of [
+    'imports',
+    'dependsOn',
+    'aggregates',
+    'useCases',
+    'reactions',
+    'jobs',
+  ]) {
     expect(src).toContain(`// gen:defs:${m}`);
   }
 });

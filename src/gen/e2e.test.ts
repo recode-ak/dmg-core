@@ -12,6 +12,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import {
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -28,6 +29,8 @@ const MODULE = 'genprobe';
 /** Модуль и агрегат с длинными именами — проверка переносов строк. */
 const LONG = 'learning-progress-analytics';
 const LONG_AGG = `${LONG}.questionnaire-response-revision`;
+/** UC длинного модуля, который зовёт реакция `genprobe` (`gen er --calls`) */
+const CALLED = 'create-questionnaire-response-revision';
 let project: string;
 
 async function sh(
@@ -74,6 +77,15 @@ beforeAll(() => {
     ['uc', LONG_AGG, 'archive-questionnaire-response-revision'],
     ['er', LONG_AGG, 'react-to-questionnaire-response-revision'],
     ['job', LONG_AGG, 'sweep-stale-questionnaire-response-revisions'],
+    // Реакция, зовущая UC чужого модуля (вход UC создания пуст — заготовка
+    // компилируется без правок).
+    [
+      'er',
+      `${MODULE}.student`,
+      'note-revision',
+      '--calls',
+      `${LONG}.${CALLED}`,
+    ],
   ];
   for (const step of steps) {
     const lines: string[] = [];
@@ -82,7 +94,29 @@ beforeAll(() => {
       throw new Error(`gen ${step.join(' ')}: ${lines.join('\n')}`);
     }
   }
+  calledByOtherModule(layout);
 });
+
+/**
+ * Шаги, которые `gen er --calls` подсказывает автору чужого модуля (решение
+ * его автора, генератор их не делает): Def UC — в контракт модуля (D-45),
+ * `'system'` — в `callers` (D-43).
+ */
+function calledByOtherModule(layout: GenLayout): void {
+  const dir = layout.domainDir(LONG);
+  const uc = join(dir, LONG_AGG.split('.')[1] ?? '', 'uc', `${CALLED}.uc.ts`);
+  const text = readFileSync(uc, 'utf8');
+  writeFileSync(
+    uc,
+    text.replace("callers: ['user'],", "callers: ['user', 'system'],"),
+  );
+  const contract = join(dir, 'contract.ts');
+  const rel = `./${LONG_AGG.split('.')[1]}/uc/${CALLED}.uc`;
+  writeFileSync(
+    contract,
+    `${readFileSync(contract, 'utf8')}export { CreateQuestionnaireResponseRevisionUcDef } from '${rel}';\n`,
+  );
+}
 afterAll(() => rmSync(project, { recursive: true, force: true }));
 
 test('biome чист', async () => {
@@ -124,6 +158,8 @@ async function probeApp(): Promise<ArchApp> {
     }),
     project,
     layout: layout.dirs(),
+    // Как у каркаса `init`: чужой модуль — через его contract (ARC-04, D-45).
+    entry: 'contract',
     runners: [],
     graphEntry: join(project, `${MODULE}.graph.ts`),
   };

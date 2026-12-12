@@ -507,3 +507,13 @@ test('с поставщиком неизвестный вид, пустая ко
     `Ошибка: Неизвестная опция --bogus\n${EXAMPLE.usage()}`,
   ]);
 });
+
+test('вид поставщика с --calls — отказ: флаг только у gen er', () => {
+  expect(genUnit('example-unit', 'stream', '--calls', 'users.get-user')).toBe(
+    1,
+  );
+  expect(out).toEqual([
+    'Ошибка: --calls — только у gen er: UC чужого модуля зовёт реакция',
+  ]);
+  expect(readdirSync(root)).toEqual([]);
+});

@@ -9,7 +9,7 @@ import {
   sortNames,
 } from '../import-order';
 import { kindNames, toCamel, toPascal, toUpperSnake } from '../naming';
-import type { GenPlan, PlannedFile } from '../plan';
+import type { GenPlan, PlannedEdit, PlannedFile } from '../plan';
 import { fit, list } from '../wrap';
 import { planRepoFake, repoFakeRel } from './app-aggregate';
 
@@ -30,6 +30,26 @@ interface Ctx {
   base: string;
   /** Спецификатор импорта домена из каталога реализации */
   domain: string;
+  /** UC чужих модулей из `--calls` (только `er`) */
+  calls: readonly Called[];
+}
+
+/** UC чужого модуля, который зовёт реакция (`gen er --calls`) */
+interface Called {
+  /** `users` */
+  module: string;
+  /** `get-user` */
+  uc: string;
+  /** `GetUserUcDef` */
+  defName: string;
+  /** `UsersModuleDef` */
+  moduleDef: string;
+  /** Контракт чужого модуля из каталога контракта реакции */
+  fromContract: string;
+  /** Контракт чужого модуля из каталога реализации реакции */
+  fromImplementation: string;
+  /** Контракт чужого модуля из паспорта своего модуля */
+  fromModule: string;
 }
 
 /** Имя UC создания агрегата: `create` или `create-…`. */
@@ -431,7 +451,12 @@ ${list('    ', 'const error = expectErr(', ['res', `'${code}'`], ');')}
   }
 }
 
-/** ER: `EventReactionDef` и реализация на `ReactionFromDef`. */
+/**
+ * ER: `EventReactionDef` и реализация на `ReactionFromDef`. С `--calls` —
+ * `calls` в Def и `this.call` чужого UC в `react` (D-43): вход — константа с
+ * типом входа UC (недостающие поля показывает tsc), `Err` вызова
+ * возвращается (ERR-06).
+ */
 class ReactionTemplate extends OperationTemplate {
   readonly list = 'reactions';
 
@@ -447,26 +472,97 @@ class ReactionTemplate extends OperationTemplate {
         `${pad}// издателя (MAN-06): gen uc ${c.m}.${c.a} create`,
         `${pad}on: [${A}Events.created],`,
         `${pad}touches: [${A}ArDef],`,
+        ...(c.calls.length === 0
+          ? []
+          : [
+              list(
+                pad,
+                'calls: [',
+                c.calls.map((x) => x.defName),
+                '],',
+              ),
+            ]),
         `${pad}// События реакции — в события агрегата и сюда; объявленное событие`,
         `${pad}// должен кто-то публиковать (MAN-06).`,
         `${pad}emits: [],`,
       ].join('\n');
-    return `import { EventReactionDef } from 'dmg-core';
-import { ${A}ArDef } from '../${c.a}.ar';
-import { ${A}Events } from '../${c.a}.events';
+    const imports = sortImports([
+      "import { EventReactionDef } from 'dmg-core';",
+      `import { ${A}ArDef } from '../${c.a}.ar';`,
+      `import { ${A}Events } from '../${c.a}.events';`,
+      ...c.calls.map((x) => namedImport([x.defName], x.fromContract)),
+    ]);
+    return `${imports}
 
 ${defineObject(c.defName, 'EventReactionDef.define', body)}
 `;
   }
 
   implementation(): string {
-    return `${this.implementationImports("import { ReactionFromDef } from 'dmg-core/app';")}
+    if (this.c.calls.length === 0) {
+      return `${this.implementationImports("import { ReactionFromDef } from 'dmg-core/app';")}
 
 ${this.classHeader('ReactionFromDef')}
 ${this.constructorBlock}
 
   protected async react() {
     // TODO: операция домена и uow.register
+    return ok();
+  }
+}
+`;
+    }
+    return this.callingImplementation();
+  }
+
+  /** Реализация с вызовами чужих UC: параметры `react` — все четыре. */
+  private callingImplementation(): string {
+    const c = this.c;
+    const imports = sortImports([
+      namedImport(sortNames([c.defName, `type ${this.moduleDef}`]), c.domain),
+      "import { type InputOf, ok, type SystemCaller, type Trace } from 'dmg-core';",
+      "import {\n  type ReactionEnvelopeOf,\n  ReactionFromDef,\n  type UnitOfWork,\n} from 'dmg-core/app';",
+      `import type { ${c.deps} } from '../../${c.m}.module';`,
+      ...c.calls.map((x) => namedImport([x.defName], x.fromImplementation)),
+    ]);
+    const calls = c.calls.map((x) => {
+      const v = toCamel(x.uc);
+      const input = `${v}Input`;
+      return [
+        fit(
+          `    const ${input}: InputOf<typeof ${x.defName}> = {};`,
+          `    const ${input}: InputOf<typeof ${x.defName}> =\n      {};`,
+          `    const ${input}: InputOf<\n      typeof ${x.defName}\n    > = {};`,
+        ),
+        list(
+          '    ',
+          `const ${v} = await this.call(`,
+          [x.defName, input, 'caller', 'trace'],
+          ');',
+        ),
+        fit(
+          `    if (!${v}.ok) return ${v};`,
+          `    if (!${v}.ok)\n      return ${v};`,
+        ),
+      ].join('\n');
+    });
+    return `${imports}
+
+${this.classHeader('ReactionFromDef')}
+${this.constructorBlock}
+
+  protected async react(
+${fit(
+  `    _event: ReactionEnvelopeOf<typeof ${c.defName}>,`,
+  `    _event: ReactionEnvelopeOf<\n      typeof ${c.defName}\n    >,`,
+)}
+    _uow: UnitOfWork,
+    caller: SystemCaller,
+    trace: Trace,
+  ) {
+    // TODO: вход вызова — из события (_event.payload)
+${calls.join('\n')}
+    // TODO: операция домена по ответу и uow.register
     return ok();
   }
 }
@@ -587,6 +683,33 @@ const fakeNote = (a: string): string =>
 export const createdNote = (m: string, a: string): string =>
   `Событие created публикует UC создания (MAN-06): dmg-core gen uc ${m}.${a} create`;
 
+/**
+ * `dependsOn` паспорта своего модуля на чужой (ARC-04): импорт его паспорта
+ * из контракта и строка по маркеру — одной группой: нет маркера (модуль от
+ * старой заготовки) — обе «Вставь вручную», импорт не висит без строки.
+ */
+function dependsOnEdits(path: string, x: Called): PlannedEdit[] {
+  const group = `dependsOn:${x.module}`;
+  return [
+    {
+      path,
+      marker: '// gen:defs:imports',
+      line: `import { ${x.moduleDef} } from '${x.fromModule}';`,
+      group,
+    },
+    {
+      path,
+      marker: '// gen:defs:dependsOn',
+      line: `    ${x.moduleDef},`,
+      group,
+    },
+  ];
+}
+
+/** Подсказка: что нужно вызываемому UC — решение автора чужого модуля. */
+const calledNote = (x: Called): string =>
+  `Вызываемый UC ${x.module}.${x.uc}: ${x.defName} — в контракте модуля ${x.module} (contract.ts, D-45), 'system' — в его callers (D-43)`;
+
 export function planOperation(args: GenArgs): GenPlan {
   const kind = args.kind as OpKind;
   const { module: m, aggregate: a = '', name = '' } = args;
@@ -604,6 +727,19 @@ export function planOperation(args: GenArgs): GenPlan {
     defName: names.defName,
     base: names.fileName.replace(/\.ts$/, ''),
     domain: args.layout.domainImport(m, join(backendDir, a, kind)),
+    calls: (args.calls ?? []).map((called) => {
+      const contract = (fromDir: string) =>
+        `${args.layout.domainImport(called.module, fromDir)}/contract`;
+      return {
+        module: called.module,
+        uc: called.uc,
+        defName: kindNames('uc', called.uc).defName,
+        moduleDef: `${toPascal(called.module)}ModuleDef`,
+        fromContract: contract(join(domainDir, a, kind)),
+        fromImplementation: contract(join(backendDir, a, kind)),
+        fromModule: contract(domainDir),
+      };
+    }),
   };
   const t = new TEMPLATES[kind](c);
   const fake = repoFake(args, kind);
@@ -659,9 +795,11 @@ export function planOperation(args: GenArgs): GenPlan {
           `    ${toCamel(name)}:\n      ${c.className},`,
         ),
       },
+      ...c.calls.flatMap((x) => dependsOnEdits(domainModule, x)),
     ],
     notes: [
       ...createNotes(args, kind),
+      ...c.calls.map(calledNote),
       ...callNotes(args, kind),
       ...(fake.length > 0 ? [fakeNote(a)] : []),
     ],
