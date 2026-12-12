@@ -361,6 +361,14 @@ describe('DebtChecker: ID долга в коде', () => {
     });
     expect(pkg.report(input(code, { code: debtMd }))).toEqual([]);
   });
+
+  test('idPrefix не DEBT и не <X>-DEBT (DEBT-UI) — отказ конфигурации, записи не теряются молча', () => {
+    for (const idPrefix of ['DEBT-UI', 'debt', 'CC-DEBT', 'T-DEBT-1']) {
+      expect(() => new DebtChecker({ idPrefix })).toThrow(
+        `DebtChecker.idPrefix — DEBT или <X>-DEBT: ${idPrefix}`,
+      );
+    }
+  });
 });
 
 describe('DebtChecker: владелец записи и шапка реестра', () => {

@@ -199,6 +199,52 @@ describe('SensitiveMask.apply — обёртки', () => {
       secret: '[redacted]',
     });
   });
+
+  test('метка в схеме хвоста pipe без преобразования — поле [redacted], открытое видно', () => {
+    const schema = v.pipe(
+      v.unknown(),
+      v.object({ token: F.secret(v.string()), name: v.string() }),
+    );
+    expect(mask.apply(schema, { token: SECRET, name: 'Нур' })).toEqual({
+      token: '[redacted]',
+      name: 'Нур',
+    });
+  });
+
+  test('метка в схемах головы и хвоста pipe — маска по обеим', () => {
+    const schema = v.pipe(
+      v.looseObject({ pin: F.sensitive(v.string()) }),
+      v.looseObject({ pin: v.string(), token: F.secret(v.string()) }),
+    );
+    const value = { pin: '1234', token: SECRET };
+    expect(mask.apply(schema, value)).toEqual({
+      pin: '[redacted]',
+      token: '[redacted]',
+    });
+  });
+
+  test('метка в схеме после transform — значение целиком [redacted]: форма входа иная', () => {
+    const schema = v.pipe(
+      v.string(),
+      v.transform((raw) => JSON.parse(raw) as unknown),
+      v.object({ token: F.secret(v.string()) }),
+    );
+    expect(mask.apply(schema, JSON.stringify({ token: SECRET }))).toBe(
+      '[redacted]',
+    );
+  });
+
+  test('метка до transform, после него без меток — маска по голове, не целиком', () => {
+    const schema = v.pipe(
+      v.object({ pin: F.sensitive(v.string()), nick: v.string() }),
+      v.transform(({ nick }) => ({ nick })),
+      v.object({ nick: v.string() }),
+    );
+    expect(mask.apply(schema, { pin: '1234', nick: 'нур' })).toEqual({
+      pin: '[redacted]',
+      nick: 'нур',
+    });
+  });
 });
 
 describe('SensitiveMask.apply — варианты', () => {

@@ -11,8 +11,6 @@ import { DebtRegistry } from './debt-registry';
 import { SourceWalk } from './source-walk';
 import { Violation } from './violation';
 
-/** ID любого реестра; префикс `X-` отличает чужой реестр от долга кода. */
-const DEBT_ID = /(?<![A-Za-z])(?:([A-Z])-)?DEBT-\d+\b/g;
 // Фразы, а не слово «временный»; `\b` для кириллицы не работает, «ВРЕМЕННЫЙ» — только заглавными.
 const TEMP_MARKERS = [/временное решение|уходит с миграцией/gi, /ВРЕМЕННЫЙ/g];
 
@@ -38,7 +36,9 @@ export class DebtChecker {
   private readonly paths: DebtRegistryPaths;
   private readonly skip: readonly Bun.Glob[];
 
+  /** Префикс не `DEBT` и не `<X>-DEBT` — исключение. */
   constructor(private readonly options: DebtCheckerOptions) {
+    DebtRegistry.checkPrefix(options.idPrefix, 'DebtChecker');
     this.paths = { ...DEFAULT_PATHS, ...options.registryPaths };
     this.skip = (options.tempMarkers?.skip ?? []).map((g) => new Bun.Glob(g));
   }
@@ -186,7 +186,7 @@ export class DebtChecker {
     const out: string[] = [];
     for (const f of code)
       f.text.split('\n').forEach((line, i) => {
-        for (const m of line.matchAll(DEBT_ID)) {
+        for (const m of line.matchAll(DebtRegistry.ID_IN_TEXT)) {
           const id = m[0];
           if (m[1] !== undefined && !id.startsWith(`${own}-`)) continue;
           const at = `${f.path}:${i + 1}: ${id}`;

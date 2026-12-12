@@ -8,6 +8,7 @@
 
 | Работа | Что это | Где сейчас |
 |---|---|---|
+| [2026-12-12-gate-secrets](./2026-12-12-gate-secrets/tasks.md) | трек 8 [карты заявок](./maps/platform-requests.md): `SensitiveMask` и метка в хвосте `pipe` (DEBT-10), префикс долга в `DebtChecker` (DEBT-6), счёт пяти работ наблюдения (R-29), DISC-12, уборка реестра; выпуск `0.21.2` | Ф1 код |
 | [2026-12-12-process-new-format](./2026-12-12-process-new-format/tasks.md) | трек К карты u7-school `~/dev/kalki/u7-school/work/maps/legacy-process.md`: что пакет поставляет вместо ролей `dmg-*`, `docs/process.md` и доставки `sync`; как дочерние пакеты и продукты дополняют и меняют основу | `v0.20.0` выпущен и запушен, установка `git+ssh` зелёная; остались фасилитация (одна на карту, в u7-school) и архив; итог — [summary.md](./2026-12-12-process-new-format/summary.md) |
 
 ## Очередь

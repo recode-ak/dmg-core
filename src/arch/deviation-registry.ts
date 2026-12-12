@@ -10,9 +10,6 @@ import type {
 import { SourceScan } from './source-scan';
 import { Violation } from './violation';
 
-/** Префикс ID долга кода: пакет — `DEBT`, проект — `<X>-DEBT`. */
-const ID_PREFIX = /^(?:[A-Z]-)?DEBT$/;
-
 /** Без узлов графа записи с Узлом молчат: приложение их не узнаёт. */
 const NO_NODES: NodeDebt = { roots: [], ids: [], debtIds: new Set() };
 
@@ -39,11 +36,7 @@ export class DeviationRegistry {
 
   /** Реестр и `.ts`-файлы проекта с диска; неверный вход — исключение. */
   static read(debt: ArchDebt, project: string): DeviationRegistry {
-    if (!ID_PREFIX.test(debt.idPrefix)) {
-      throw new Error(
-        `ArchApp.debt.idPrefix — DEBT или <X>-DEBT: ${debt.idPrefix}`,
-      );
-    }
+    DebtRegistry.checkPrefix(debt.idPrefix, 'ArchApp.debt');
     const root = resolve(debt.root);
     const dir = resolve(project);
     const scan = new SourceScan();

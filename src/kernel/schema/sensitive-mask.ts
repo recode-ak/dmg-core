@@ -14,6 +14,9 @@ export const REDACTED = '[redacted]';
 /** Обход метки на процесс: кэш `contains` живёт в экземпляре. */
 const MARK = new SchemaMark('sensitive');
 
+/** Элемент `pipe`: схема, проверка, преобразование или метаданные. */
+type PipeItem = Readonly<Record<string, unknown>> & { readonly kind: string };
+
 /** Схема, которую обход не разбирает, а в ней может быть помеченное. */
 class UnsupportedSchema extends Error {
   constructor(type: string) {
@@ -26,9 +29,9 @@ class UnsupportedSchema extends Error {
  * Маскирование полей, помеченных `F.sensitive` и `F.secret`, для лога
  * операций (D-86): копия значения с `'[redacted]'` вместо помеченных листов,
  * остальное и ключи вне схемы — как есть. Значение берётся «как пришло», без
- * разбора: форма выхода после `transform` (например `v.transform(Number)`) маскируется по той
- * же схеме. Неразбираемый вид (`lazy` и т. п.) — значение целиком
- * `'[redacted]'` и `warn`. Обход метки — `SchemaMark`.
+ * разбора: у `pipe` маска — по схемам до первого `transform`, метка в схеме
+ * после него — значение целиком `'[redacted]'`. Неразбираемый вид (`lazy` и
+ * т. п.) — тоже целиком и `warn`. Обход метки — `SchemaMark`.
  * @see src/kernel/schema/sensitive-mask.test.ts
  */
 export class SensitiveMask {
@@ -84,6 +87,8 @@ export class SensitiveMask {
   private mask(node: Node, value: unknown): unknown {
     if (MARK.marked(node)) return REDACTED;
     if (!MARK.contains(node)) return value;
+    const pipe = node.pipe as readonly PipeItem[] | undefined;
+    if (pipe !== undefined) return this.maskPipe(pipe, value);
     const inner = unwrapped(node);
     if (inner !== undefined) return this.mask(inner, value);
     if (OBJECTS.has(node.type)) return this.maskObject(node, value);
@@ -95,6 +100,24 @@ export class SensitiveMask {
     // одной ветке скрывает значение целиком.
     if (node.type === 'union') return REDACTED;
     throw new UnsupportedSchema(node.type);
+  }
+
+  /**
+   * Схемы `pipe` до первого преобразования проверяют одно значение — маска
+   * по каждой подряд. Метка в схеме после преобразования описывает форму
+   * выхода, а значение — «как пришло»: скрыто целиком.
+   */
+  private maskPipe(pipe: readonly PipeItem[], value: unknown): unknown {
+    let out = value;
+    let transformed = false;
+    for (const item of pipe) {
+      if (item.kind === 'transformation') transformed = true;
+      if (item.kind !== 'schema') continue;
+      const schema = item as Node;
+      if (!transformed) out = this.mask(schema, out);
+      else if (MARK.contains(schema)) return REDACTED;
+    }
+    return out;
   }
 
   private maskObject(node: Node, value: unknown): unknown {

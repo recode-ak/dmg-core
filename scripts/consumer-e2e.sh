@@ -74,19 +74,15 @@ mkdir "$WORK/from-git"
   echo '{ "name": "from-git", "private": true, "type": "module" }' >package.json
   bun add valibot @valibot/to-json-schema \
     "git+file://$WORK/release.git#v0.0.0-e2e" >/dev/null
-  INSTALLED="$(cd node_modules/dmg-core && find . -type f | sed 's|^\./||')"
-  for need in LICENSE llms.txt docs/index.md src/cli/main.ts \
-    biome-plugins/dom-14-no-clock.grit; do
-    if ! grep -qx "$need" <<<"$INSTALLED"; then
-      echo "e2e: в node_modules/dmg-core из git нет $need" >&2
-      exit 1
-    fi
-  done
-  GIT_EXTRA="$(grep -E '^(work|scripts|lint-fixtures|acceptance)/|^(AGENTS\.md|biome\.json|bun\.lock|tsconfig\.json|RELEASING\.md)$|\.test\.ts$' \
-    <<<"$INSTALLED" | grep -v '^src/testing/example/' || true)"
-  if [ -n "$GIT_EXTRA" ]; then
-    echo "e2e: лишнее в node_modules/dmg-core из git:" >&2
-    echo "$GIT_EXTRA" >&2
+  # Состав — ровно список tarball `bun pm pack` выше (его проверки — там):
+  # tarball собран из рабочего дерева, коммит выпуска — из HEAD, поэтому
+  # новый незакоммиченный файл виден здесь как расхождение. `.bun-tag` —
+  # служебный файл Bun при установке из git, в дереве выпуска его нет.
+  INSTALLED="$(cd node_modules/dmg-core && find . -type f ! -path ./.bun-tag | sed 's|^\./||' | sort)"
+  PACKED="$(sed -n 's|^package/||p' <<<"$FILES" | grep -v '/$' | sort)"
+  if [ "$INSTALLED" != "$PACKED" ]; then
+    echo "e2e: состав node_modules/dmg-core из git ≠ bun pm pack (< git, > pack; незакоммиченное — закоммить):" >&2
+    diff <(echo "$INSTALLED") <(echo "$PACKED") >&2 || true
     exit 1
   fi
   bunx dmg-core init >/dev/null

@@ -328,6 +328,28 @@ describe('FieldDiff.between — массив поэлементно (D-86)', () 
     expect(created).toEqual([{ path: 'codes', redacted: true }]);
   });
 
+  test('метка в схеме хвоста pipe элемента — помеченное скрыто, открытое видно', () => {
+    const Keys = v.object({
+      keys: v.array(
+        v.pipe(
+          v.unknown(),
+          v.object({ name: v.string(), token: F.secret(v.string()) }),
+        ),
+      ),
+    });
+    const result = new FieldDiff(Keys).between(
+      { keys: [{ name: 'a', token: 'TOK-1' }] },
+      { keys: [{ name: 'b', token: 'TOK-1' }] },
+    );
+    expect(result).toEqual([
+      {
+        path: 'keys',
+        from: [{ name: 'a', token: '[redacted]' }],
+        to: [{ name: 'b', token: '[redacted]' }],
+      },
+    ]);
+  });
+
   test('union в элементе массива — redacted: ветку по значению не выбрать', () => {
     const Mixed = v.object({
       parts: v.array(
