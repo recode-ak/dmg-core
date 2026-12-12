@@ -6,7 +6,7 @@ import {
   type TaskState,
   TodoModuleDef,
 } from '#core/testing/example/platform/domain/todo/index';
-import type { ExampleUser } from '#core/testing/example/platform/kernel/app-user';
+import type { AppUser } from '#core/testing/example/platform/kernel/app-user';
 import { expectErr, expectOk, testAppContext } from '#core/testing/index';
 import { TaskRepoFake } from '../task.repo.fake';
 import { GetTaskAssigneeUc } from './get-task-assignee.uc';
@@ -25,7 +25,7 @@ const from: OperationRef = {
   module: 'notify',
   name: 'deliver',
 };
-const system = new SystemCaller<ExampleUser>(from);
+const system = new SystemCaller<AppUser>(from);
 
 const task = (assigneeId?: string): TaskState => ({
   uuid: TASK,

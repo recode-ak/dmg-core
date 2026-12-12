@@ -1,28 +1,28 @@
 import * as v from 'valibot';
 import type { AppMode } from '#core/app/context';
 import { F } from '#core/kernel/fields/fields';
-import type { ExampleAppEnv } from '../assembly/example-app.types';
-import type { EnvVars } from './example-env.types';
+import type { AppEnv } from '../assembly/app.types';
+import type { EnvVars } from './runner-env.types';
 
 const MODES: readonly AppMode[] = ['test', 'development', 'production'];
 
 const USER_ID = F.uuid('пользователя');
 
 /**
- * Окружение раннера → `ExampleAppEnv`; `process.env` читает только точка
+ * Окружение раннера → `AppEnv`; `process.env` читает только точка
  * входа (ARC-09). `EXAMPLE_DATA_DIR` обязателен, `EXAMPLE_MODE` — по
  * умолчанию `development`, `EXAMPLE_USERS` — uuid через запятую; неверное
  * значение — исключение конфигурации (ERR-01).
  */
-export class ExampleEnv {
+export class RunnerEnv {
   constructor(private readonly vars: EnvVars) {}
 
-  toAppEnv(): ExampleAppEnv {
+  toAppEnv(): AppEnv {
     const { vars } = this;
     return {
-      mode: ExampleEnv.mode(vars.EXAMPLE_MODE),
-      dataDir: ExampleEnv.dataDir(vars.EXAMPLE_DATA_DIR),
-      users: ExampleEnv.users(vars.EXAMPLE_USERS),
+      mode: RunnerEnv.mode(vars.EXAMPLE_MODE),
+      dataDir: RunnerEnv.dataDir(vars.EXAMPLE_DATA_DIR),
+      users: RunnerEnv.users(vars.EXAMPLE_USERS),
     };
   }
 

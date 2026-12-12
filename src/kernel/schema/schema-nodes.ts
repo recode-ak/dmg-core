@@ -105,7 +105,8 @@ export function childSchemas(node: Node): readonly Node[] | undefined {
     const items = node.items as readonly Node[];
     return node.rest === undefined ? items : [...items, node.rest as Node];
   }
-  if (type === 'record') return [node.value as Node];
+  // Ключ `record` — тоже значение: метка в схеме ключа скрывает ключи.
+  if (type === 'record') return [node.key as Node, node.value as Node];
   if (type === 'variant' || type === 'union') {
     return node.options as readonly Node[];
   }

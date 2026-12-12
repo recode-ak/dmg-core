@@ -19,7 +19,7 @@ verified: c2cf28c
 
 ## 2. Команда
 
-`dmg-core gen job <m>.<a> <имя> --write` — пара Def + реализация (теста-заготовки нет: у пустого `run` нет сценария), строки в `<M>ModuleDef.jobs` и в карте модуля ([module.md](./module.md)).
+`dmg-core gen job <m>.<a> <имя> --write` — пара Def + реализация (теста-заготовки нет: у пустого `run` нет сценария), строки в `<M>ModuleDef.jobs` и в карте модуля ([module.md](./module.md)). Расписание заготовки — `dailyAt`; другой вид — `--schedule interval|weeklyAt|monthlyAt` (`interval` — раз в сутки, первый прогон при первом старте без истории, для сверки; [gen.md](../reference/gen.md)).
 
 ## 3. Образец
 

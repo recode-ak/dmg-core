@@ -4,7 +4,7 @@ import {
   type ModuleMap,
 } from '#core/app/module/module-from-def';
 import { TodoModuleDef } from '#core/testing/example/platform/domain/todo/index';
-import type { ExampleUser } from '../../platform/kernel/app-user';
+import type { AppUser } from '../../platform/kernel/app-user';
 import { ReleaseRemovedUserTasksEr } from './task/er/release-removed-user-tasks.er';
 import { ArchiveDoneTasksJob } from './task/job/archive-done-tasks.job';
 import { ReleaseInactiveAssigneesJob } from './task/job/release-inactive-assignees.job';
@@ -38,11 +38,11 @@ export const todoMap = {
     archiveDoneTasks: ArchiveDoneTasksJob,
     releaseInactiveAssignees: ReleaseInactiveAssigneesJob,
   },
-} satisfies ModuleMap<typeof TodoModuleDef, TodoDeps, ExampleUser>;
+} satisfies ModuleMap<typeof TodoModuleDef, TodoDeps, AppUser>;
 
 /** Модуль todo с зависимостями — для сборки приложения. */
 export function createTodoModule(deps: TodoDeps) {
-  return new ModuleFromDef<typeof TodoModuleDef, TodoDeps, ExampleUser>(
+  return new ModuleFromDef<typeof TodoModuleDef, TodoDeps, AppUser>(
     TodoModuleDef,
     todoMap,
     deps,

@@ -6,6 +6,7 @@ import {
   GenError,
   type GenKind,
   parseArgs,
+  SCHEDULE_ONLY_JOB,
 } from './cli';
 import { GenFlags } from './gen-flags';
 import { GenKinds } from './gen-kinds';
@@ -63,6 +64,9 @@ export function runGen(
     if (typeof found !== 'string' && flags.calls.length > 0) {
       throw new GenError(CALLS_ONLY_ER);
     }
+    if (typeof found !== 'string' && flags.schedule !== undefined) {
+      throw new GenError(SCHEDULE_ONLY_JOB);
+    }
     const plan =
       typeof found === 'string'
         ? planOwn(argv, layout, print, dependencies)
@@ -119,12 +123,15 @@ function report(
   { write, adopt }: GenFlags,
   print: (line: string) => void,
 ): void {
-  const result = applyPlan(plan, { write, adopt });
+  const result = applyPlan(plan, { write, adopt, authorTests: true });
   const verb = write ? 'Создан' : 'Будет создан';
   for (const path of result.written) print(`${verb}: ${path}`);
   for (const file of result.skipped) {
     print(`Пропущен: ${file.path} (уже есть) — сверь вручную с шаблоном:`);
     for (const line of file.content.trimEnd().split('\n')) print(`  ${line}`);
+  }
+  for (const path of result.authorTests) {
+    print(`Пропущен: ${path} (уже есть — тест автора)`);
   }
   for (const path of result.edited) {
     print(`${write ? 'Изменён' : 'Будет изменён'}: ${path}`);

@@ -7,7 +7,7 @@ import {
   type TaskState,
   TodoModuleDef,
 } from '#core/testing/example/platform/domain/todo/index';
-import type { ExampleUser } from '#core/testing/example/platform/kernel/app-user';
+import type { AppUser } from '#core/testing/example/platform/kernel/app-user';
 import {
   expectErr,
   expectOk,
@@ -21,7 +21,7 @@ const OWNER = '5e3d1c2b-7a6f-4e8d-b9c0-a1f2e3d4c5b6';
 const T0 = Date.UTC(2026, 9, 1);
 const REQ = Trace.fromRequest({ requestId: 'r-1' });
 
-const owner = new UserCaller<ExampleUser>({
+const owner = new UserCaller<AppUser>({
   uuid: OWNER,
   hasRole: () => false,
 });

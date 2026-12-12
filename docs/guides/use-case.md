@@ -5,7 +5,7 @@ covers:
   - src/app/use-case/**
   - src/app/operation/**
   - src/gen/kinds/operation.ts
-verified: f4e3c77
+verified: cf9e73a
 ---
 
 # Use case — гайд
@@ -25,7 +25,7 @@ verified: f4e3c77
 
 ## 2. Команда
 
-`dmg-core gen uc <m>.<a> <имя> --write` — пара Def + реализация и тест реализации (UC создания — агрегат записан; прочий — собственная ошибка `load`; теста Def нет), строка в `<M>ModuleDef.useCases` и в карте модуля. Требует `<m>.module.ts`. Заполнить: `label`/`description`, `callers`, `personal` (UC только лично, недоступен заместителю), `policy`, `rules`, `calls`, схемы, `errors`, `emits`.
+`dmg-core gen uc <m>.<a> <имя> --write` — пара Def + реализация и тест реализации (UC создания — агрегат записан; прочий — собственная ошибка `load`; теста Def нет), строка в `<M>ModuleDef.useCases` и в карте модуля. Требует `<m>.module.ts` и state агрегата. Red-тест, написанный раньше `gen`, остаётся: `gen` его пропускает («тест автора»). Заполнить: `label`/`description`, `callers`, `personal` (UC только лично, недоступен заместителю), `policy`, `rules`, `calls`, схемы, `errors`, `emits`.
 
 Заготовка зависит от имени:
 

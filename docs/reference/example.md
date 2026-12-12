@@ -27,7 +27,7 @@ verified: d0ee918
 | `ArchApp` (`{ ...ExampleGraph, layout, … }`) | `example.arch.ts` |
 | вход `dmg-core/testing/example` | `index.ts` |
 | `ArchApp` расширения графа | `screen.arch.ts` |
-| сборка | `runners/assembly/example-app.ts` |
+| сборка | `runners/assembly/app.ts` |
 | раннер | `runners/cli/` |
 | расширение графа и проверок: описание | `screen/` |
 | расширение графа и проверок: исполнение | `screen-code/` |
@@ -36,7 +36,7 @@ verified: d0ee918
 
 ## 2. Вход для внешних пакетов
 
-`dmg-core/testing/example` — учебное приложение для тестов пакетов-потребителей: `ExampleApp`, `ExampleAppDef`, типы `ExampleAppEnv`, `ExampleAppPorts`, `ExampleUser`, контракты модулей todo и users (D-101). Контракт todo отдаёт и `TaskAr`, `TaskPolicy`, `TaskRules`, `OPEN_TASKS_LIMIT` (D-104). Стабилен только этот вход: глубокие пути `dmg-core/testing/example/*` — нет. Исходники читаются как образец, зависеть от них нельзя. Остальные подпути пакета — `README.md`, «Подпути».
+`dmg-core/testing/example` — учебное приложение для тестов пакетов-потребителей: `ExampleApp`, `ExampleAppDef`, типы `ExampleAppEnv`, `ExampleAppPorts`, `ExampleUser` (внутри примера — `App`, `AppEnv`, `AppPorts`, `AppUser` по правилу 3 «Принципа» [naming.md](./naming.md): на входе пример встречается с приложением потребителя), контракты модулей todo и users (D-101). Контракт todo отдаёт и `TaskAr`, `TaskPolicy`, `TaskRules`, `OPEN_TASKS_LIMIT` (D-104). Стабилен только этот вход: глубокие пути `dmg-core/testing/example/*` — нет. Исходники читаются как образец, зависеть от них нельзя. Остальные подпути пакета — `README.md`, «Подпути».
 
 ## 3. Фикстура поставщика `example-provider`
 

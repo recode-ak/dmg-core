@@ -7,13 +7,13 @@ import {
   ListTasksUcDef,
   type TodoModuleDef,
 } from '#core/testing/example/platform/domain/todo/index';
-import type { ExampleUser } from '#core/testing/example/platform/kernel/app-user';
+import type { AppUser } from '#core/testing/example/platform/kernel/app-user';
 
 export class ListTasksUc extends UseCaseFromDef<
   typeof ListTasksUcDef,
   TodoDeps,
   undefined,
-  ExampleUser
+  AppUser
 > {
   constructor(deps: TodoDeps, module: typeof TodoModuleDef) {
     super(ListTasksUcDef, deps, module);
@@ -28,7 +28,7 @@ export class ListTasksUc extends UseCaseFromDef<
     _: unknown,
     __: undefined,
     ___: UnitOfWork,
-    caller: Caller<ExampleUser>,
+    caller: Caller<AppUser>,
   ) {
     const owner = this.subject(caller).uuid;
     const tasks = await this.resolve.tasks.findActiveByOwner(owner);

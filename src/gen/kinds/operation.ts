@@ -1,7 +1,7 @@
 /** `gen uc|er|job <m>.<agg> <name>` — пара контракт ↔ реализация (naming.md §3). */
 import { existsSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import type { GenArgs } from '../cli';
+import type { GenArgs, ScheduleKind } from '../cli';
 import {
   LINE_WIDTH,
   namedImport,
@@ -32,6 +32,8 @@ interface Ctx {
   domain: string;
   /** UC чужих модулей из `--calls` (только `er`) */
   calls: readonly Called[];
+  /** Вид расписания `--schedule` (только `job`) */
+  schedule: ScheduleKind;
 }
 
 /** UC чужого модуля, который зовёт реакция (`gen er --calls`) */
@@ -114,7 +116,7 @@ abstract class OperationTemplate {
   protected get constructorBlock(): string {
     const c = this.c;
     return `${list('  ', 'constructor(', [`deps: ${c.deps}`, `module: typeof ${this.moduleDef}`], ') {')}
-    super(${c.defName}, deps, module);
+${list('    ', 'super(', [c.defName, 'deps', 'module'], ');')}
   }`;
   }
 
@@ -581,21 +583,13 @@ class JobTemplate extends OperationTemplate {
 
   contract(): string {
     const c = this.c;
-    const hour = `${toUpperSnake(c.name)}_HOUR`;
+    const { constant, schedule } = scheduleOf(c.schedule, toUpperSnake(c.name));
     const body = (pad: string) =>
       [
         `${pad}name: '${toCamel(c.name)}',`,
         `${pad}label: 'TODO: название задания',`,
         `${pad}description: 'TODO: что делает задание',`,
-        list(
-          pad,
-          'schedule: {',
-          ["kind: 'dailyAt'", `hour: ${hour}`, 'minute: 0'],
-          '},',
-          {
-            space: true,
-          },
-        ),
+        list(pad, 'schedule: {', schedule(pad), '},', { space: true }),
         `${pad}scans: [${c.agg}ArDef],`,
         `${pad}// События задания — в события агрегата и сюда; объявленное событие`,
         `${pad}// должен кто-то публиковать (MAN-06).`,
@@ -604,7 +598,7 @@ class JobTemplate extends OperationTemplate {
     return `import { JobDef } from 'dmg-core';
 import { ${c.agg}ArDef } from '../${c.a}.ar';
 
-export const ${hour} = 3;
+${constantLine(constant)}
 
 ${defineObject(c.defName, 'JobDef.define', body)}
 `;
@@ -629,6 +623,81 @@ ${this.constructorBlock}
   /** Теста нет: \`run\` — TODO, своего сценария у заготовки нет. */
   implementationTest(): undefined {
     return undefined;
+  }
+}
+
+/** Экспортируемая константа заготовки: то, что автор меняет первым. */
+interface Constant {
+  readonly name: string;
+  readonly value: string;
+  /** Значение — выражение: biome переносит его за `=`; литерал не переносит */
+  readonly expression: boolean;
+}
+
+/** Строка константы в форме biome. */
+function constantLine({ name, value, expression }: Constant): string {
+  const line = `export const ${name} = ${value};`;
+  return expression ? fit(line, `export const ${name} =\n  ${value};`) : line;
+}
+
+/**
+ * Поле объекта в столбике `list` (отступ `pad + 2`): не влезает — значение
+ * на следующей строке с отступом `pad + 4`, как у biome.
+ */
+function field(pad: string, key: string, value: string): string {
+  return `${pad}  ${key}: ${value},`.length <= LINE_WIDTH
+    ? `${key}: ${value}`
+    : `${key}:\n${pad}    ${value}`;
+}
+
+/**
+ * Расписание заготовки по виду: константа (час или интервал) и поля
+ * `schedule` по отступу объекта. `interval` — раз в сутки; `runAtStart` —
+ * первый прогон при первом старте (без истории), не ждать суток.
+ */
+function scheduleOf(
+  kind: ScheduleKind,
+  prefix: string,
+): { constant: Constant; schedule: (pad: string) => string[] } {
+  const hour = `${prefix}_HOUR`;
+  const at: Constant = { name: hour, value: '3', expression: false };
+  switch (kind) {
+    case 'dailyAt':
+      return {
+        constant: at,
+        schedule: () => ["kind: 'dailyAt'", `hour: ${hour}`, 'minute: 0'],
+      };
+    case 'interval': {
+      const name = `${prefix}_INTERVAL_MS`;
+      return {
+        constant: { name, value: '24 * 60 * 60 * 1000', expression: true },
+        schedule: (pad) => [
+          "kind: 'interval'",
+          field(pad, 'intervalMs', name),
+          'runAtStart: true',
+        ],
+      };
+    }
+    case 'weeklyAt':
+      return {
+        constant: at,
+        schedule: () => [
+          "kind: 'weeklyAt'",
+          'weekday: 1',
+          `hour: ${hour}`,
+          'minute: 0',
+        ],
+      };
+    case 'monthlyAt':
+      return {
+        constant: at,
+        schedule: () => [
+          "kind: 'monthlyAt'",
+          'day: 1',
+          `hour: ${hour}`,
+          'minute: 0',
+        ],
+      };
   }
 }
 
@@ -727,6 +796,7 @@ export function planOperation(args: GenArgs): GenPlan {
     defName: names.defName,
     base: names.fileName.replace(/\.ts$/, ''),
     domain: args.layout.domainImport(m, join(backendDir, a, kind)),
+    schedule: args.schedule ?? 'dailyAt',
     calls: (args.calls ?? []).map((called) => {
       const contract = join(args.layout.domainDir(called.module), 'contract');
       // Файлы домена лежат в пакете домена: импорт — относительный и при

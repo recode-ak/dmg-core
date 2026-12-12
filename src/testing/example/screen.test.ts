@@ -18,7 +18,7 @@ import {
   TaskEvents,
   TodoModuleDef,
 } from './platform/domain/todo/contract';
-import { ExampleApp } from './runners/assembly/example-app';
+import { App } from './runners/assembly/app';
 import { ScreenGraph } from './screen/screen.graph';
 import { ScreenDef } from './screen/screen-def';
 import { SCREEN_PROVIDER } from './screen/screen-kinds';
@@ -50,7 +50,7 @@ const dir = useTempDir('screen-');
 function makeApp() {
   const bus = new AwaitingBus();
   const logger = new MemoryLogger();
-  const example = new ExampleApp(
+  const example = new App(
     { mode: 'test', dataDir: dir().path, users: [OWNER, OTHER] },
     { bus, logger, clock: () => T0 },
   );
@@ -62,9 +62,9 @@ function makeApp() {
   return { example, bus, logger, session };
 }
 
-type App = ReturnType<typeof makeApp>;
+type Made = ReturnType<typeof makeApp>;
 
-async function userCaller({ example }: App, uuid: string) {
+async function userCaller({ example }: Made, uuid: string) {
   const caller = expectOk(
     await example.callers.resolve(uuid, Trace.fromRequest({ requestId: 'r' })),
   );
@@ -72,7 +72,7 @@ async function userCaller({ example }: App, uuid: string) {
   return caller;
 }
 
-async function createTask(app: App, uuid: string, requestId: string) {
+async function createTask(app: Made, uuid: string, requestId: string) {
   return expectOk(
     await app.example.api.dispatch(
       TodoModuleDef,

@@ -8,7 +8,7 @@ import {
   TaskErrors,
   type TodoModuleDef,
 } from '#core/testing/example/platform/domain/todo/index';
-import type { ExampleUser } from '#core/testing/example/platform/kernel/app-user';
+import type { AppUser } from '#core/testing/example/platform/kernel/app-user';
 
 type Loaded = { readonly task: TaskAr };
 
@@ -16,7 +16,7 @@ export class CompleteTaskUc extends UseCaseFromDef<
   typeof CompleteTaskUcDef,
   TodoDeps,
   Loaded,
-  ExampleUser
+  AppUser
 > {
   constructor(deps: TodoDeps, module: typeof TodoModuleDef) {
     super(CompleteTaskUcDef, deps, module);

@@ -20,9 +20,9 @@ import {
   MemoryLogger,
   useTempDir,
 } from '#core/testing/index';
-import type { ExampleUser } from '../../platform/kernel/app-user';
-import { ExampleApp } from './example-app';
-import { ExampleDelegationStore } from './example-delegation-store';
+import type { AppUser } from '../../platform/kernel/app-user';
+import { App } from './app';
+import { AppDelegationStore } from './app-delegation-store';
 
 // Резолвер образца с заявкой на делегирование (D-89): проверка заявки —
 // `DelegationCheck` (его сценарии — в delegation-check.test.ts), здесь —
@@ -55,7 +55,7 @@ const dir = useTempDir('example-delegation-');
 
 /** Порт на записях образца; считает обращения. */
 function countingStore(records: DelegationRecord[]) {
-  const inner = new ExampleDelegationStore(records);
+  const inner = new AppDelegationStore(records);
   const calls: string[] = [];
   const store: DelegationStore = {
     find(delegationId) {
@@ -70,26 +70,26 @@ function makeApp(
   delegations: DelegationStore | undefined,
   users: string[] = [PRINCIPAL, ACTOR],
 ) {
-  return new ExampleApp(
+  return new App(
     { mode: 'test', dataDir: dir().path, users },
     { logger: new MemoryLogger(), clock: () => T0, delegations },
   );
 }
 
-async function removeUser(app: ExampleApp, userId: string) {
+async function removeUser(app: App, userId: string) {
   expectOk(
     await app.api.dispatch(
       UsersModuleDef,
       RemoveUserUcDef.command({ userId }),
-      new SystemCaller<ExampleUser>(admin),
+      new SystemCaller<AppUser>(admin),
       req(),
     ),
   );
 }
 
-describe('ExampleApp.callers с заявкой на делегирование', () => {
+describe('App.callers с заявкой на делегирование', () => {
   it('успех: DelegateCaller, subject — замещаемый, actor — заместитель', async () => {
-    const app = makeApp(new ExampleDelegationStore([RECORD]));
+    const app = makeApp(new AppDelegationStore([RECORD]));
 
     const caller = expectOk(await app.callers.resolve(ACTOR, req(), CLAIM));
 
@@ -103,7 +103,7 @@ describe('ExampleApp.callers с заявкой на делегирование',
 
   it('readOnly берётся из записи, а не из заявки', async () => {
     const app = makeApp(
-      new ExampleDelegationStore([{ ...RECORD, readOnly: true }]),
+      new AppDelegationStore([{ ...RECORD, readOnly: true }]),
     );
 
     const caller = expectOk(await app.callers.resolve(ACTOR, req(), CLAIM));
@@ -114,9 +114,7 @@ describe('ExampleApp.callers с заявкой на делегирование',
   });
 
   it('отказ проверки возвращается как есть (отозвано)', async () => {
-    const app = makeApp(
-      new ExampleDelegationStore([{ ...RECORD, revoked: true }]),
-    );
+    const app = makeApp(new AppDelegationStore([{ ...RECORD, revoked: true }]));
 
     const res = await app.callers.resolve(ACTOR, req(), CLAIM);
 
@@ -136,7 +134,7 @@ describe('ExampleApp.callers с заявкой на делегирование',
   });
 
   it('транспорт назвал другого, чем заместитель в заявке — invalid', async () => {
-    const app = makeApp(new ExampleDelegationStore([RECORD]));
+    const app = makeApp(new AppDelegationStore([RECORD]));
 
     const res = await app.callers.resolve(STRANGER, req(), CLAIM);
 
@@ -146,7 +144,7 @@ describe('ExampleApp.callers с заявкой на делегирование',
   });
 
   it('заявка без uuid транспорта — invalid, не гость', async () => {
-    const app = makeApp(new ExampleDelegationStore([RECORD]));
+    const app = makeApp(new AppDelegationStore([RECORD]));
 
     const res = await app.callers.resolve(undefined, req(), CLAIM);
 
@@ -156,7 +154,7 @@ describe('ExampleApp.callers с заявкой на делегирование',
   });
 
   it('замещаемый не найден — invalid', async () => {
-    const app = makeApp(new ExampleDelegationStore([RECORD]), [ACTOR]);
+    const app = makeApp(new AppDelegationStore([RECORD]), [ACTOR]);
 
     const res = await app.callers.resolve(ACTOR, req(), CLAIM);
 
@@ -166,7 +164,7 @@ describe('ExampleApp.callers с заявкой на делегирование',
   });
 
   it('замещаемый удалён — invalid', async () => {
-    const app = makeApp(new ExampleDelegationStore([RECORD]));
+    const app = makeApp(new AppDelegationStore([RECORD]));
     await removeUser(app, PRINCIPAL);
 
     const res = await app.callers.resolve(ACTOR, req(), CLAIM);
@@ -177,7 +175,7 @@ describe('ExampleApp.callers с заявкой на делегирование',
   });
 
   it('заместитель удалён — invalid', async () => {
-    const app = makeApp(new ExampleDelegationStore([RECORD]));
+    const app = makeApp(new AppDelegationStore([RECORD]));
     await removeUser(app, ACTOR);
 
     const res = await app.callers.resolve(ACTOR, req(), CLAIM);

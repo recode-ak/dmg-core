@@ -9,7 +9,7 @@ import {
   UserErrors,
   type UsersModuleDef,
 } from '#core/testing/example/platform/domain/users/index';
-import type { ExampleUser } from '#core/testing/example/platform/kernel/app-user';
+import type { AppUser } from '#core/testing/example/platform/kernel/app-user';
 
 type Loaded = { readonly user: UserAr };
 
@@ -18,7 +18,7 @@ export class GetUserUc extends UseCaseFromDef<
   typeof GetUserUcDef,
   UsersDeps,
   Loaded,
-  ExampleUser
+  AppUser
 > {
   constructor(deps: UsersDeps, module: typeof UsersModuleDef) {
     super(GetUserUcDef, deps, module);
@@ -34,7 +34,7 @@ export class GetUserUc extends UseCaseFromDef<
    * на операцию уже решил вызывающий — резолвер или `canManage` у
    * `assignTask`, а `canView` отклонил бы человека за ним.
    */
-  protected override checkPolicy(loaded: Loaded, caller: Caller<ExampleUser>) {
+  protected override checkPolicy(loaded: Loaded, caller: Caller<AppUser>) {
     if (caller.kind === 'system') return ok();
     return super.checkPolicy(loaded, caller);
   }

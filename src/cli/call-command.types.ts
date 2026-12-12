@@ -6,7 +6,7 @@ import type { Trace } from '../kernel/trace/trace';
  * Приложение для `dmg-core call` — то, что возвращает фабрика `call.app`:
  * клиент `api` (вызов UC по имени), резолвер вызывающего `callers` и
  * необязательный `start` (подписка реакций, возвращает остановку). Форма —
- * как у корня сборки каркаса `init` и учебного `ExampleApp`.
+ * как у корня сборки каркаса `init` и учебного `App`.
  * @see docs/guides/call.md
  */
 export type CallApp = {

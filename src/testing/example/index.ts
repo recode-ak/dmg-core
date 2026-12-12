@@ -5,9 +5,12 @@
 export { ExampleAppDef } from './platform/domain/example.app';
 export * from './platform/domain/todo/contract';
 export * from './platform/domain/users/contract';
-export type { ExampleUser } from './platform/kernel/app-user';
-export { ExampleApp } from './runners/assembly/example-app';
+// Внутри примера имена по роли (naming.md, «Принцип»: код процесса один в
+// своём каталоге), а снаружи пример встречается с App потребителя — на входе
+// имя с приложением (D-101).
+export type { AppUser as ExampleUser } from './platform/kernel/app-user';
+export { App as ExampleApp } from './runners/assembly/app';
 export type {
-  ExampleAppEnv,
-  ExampleAppPorts,
-} from './runners/assembly/example-app.types';
+  AppEnv as ExampleAppEnv,
+  AppPorts as ExampleAppPorts,
+} from './runners/assembly/app.types';

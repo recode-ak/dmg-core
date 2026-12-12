@@ -40,7 +40,19 @@ export interface GenArgs {
   dependencies?: Readonly<Record<string, string>>;
   /** `gen er --calls <модуль>.<uc>`: UC чужих модулей, которые зовёт реакция (D-43) */
   calls?: readonly CalledUc[];
+  /** `gen job --schedule <расписание>`: вид расписания заготовки; нет — `dailyAt` */
+  schedule?: ScheduleKind;
 }
+
+/** Вид расписания `JobSchedule` для заготовки `gen job` */
+export type ScheduleKind = 'dailyAt' | 'interval' | 'weeklyAt' | 'monthlyAt';
+
+const SCHEDULES: readonly ScheduleKind[] = [
+  'dailyAt',
+  'interval',
+  'weeklyAt',
+  'monthlyAt',
+];
 
 /** UC чужого модуля из `--calls`: модуль и имя UC в kebab-case, как у `gen uc` */
 export type CalledUc = { readonly module: string; readonly uc: string };
@@ -65,11 +77,14 @@ export const OWN_KINDS = Object.keys(SHAPE) as readonly GenKind[];
 /** Подсказка своих видов; с видами поставщиков её дополняет `GenKinds` */
 export const USAGE =
   'Использование: dmg-core gen <вид> <модуль>[.<агрегат>] [<имя>] [--write] ' +
-  '[--dry-run] [--adopt] [--calls <модуль>.<uc>]\n' +
+  '[--dry-run] [--adopt] [--calls <модуль>.<uc>] [--schedule <расписание>]\n' +
   `Виды: ${OWN_KINDS.join(', ')}`;
 
 export function parseArgs(argv: readonly string[], layout: GenLayout): GenArgs {
-  const { positional, write, adopt, calls } = GenFlags.parse(argv, USAGE);
+  const { positional, write, adopt, calls, schedule } = GenFlags.parse(
+    argv,
+    USAGE,
+  );
   const [kind, target, name, ...rest] = positional;
   if (kind === undefined) throw new GenError(USAGE);
   if (!(kind in SHAPE)) {
@@ -104,17 +119,39 @@ export function parseArgs(argv: readonly string[], layout: GenLayout): GenArgs {
   }
 
   const called = parseCalls(kind as GenKind, module, calls);
+  const scheduled = parseSchedule(kind as GenKind, schedule);
 
   return {
     kind: kind as GenKind,
     module,
     ...(called !== undefined && { calls: called }),
+    ...(scheduled !== undefined && { schedule: scheduled }),
     ...(aggregate !== undefined && { aggregate }),
     ...(shape.name && name !== undefined && { name }),
     write,
     adopt,
     layout,
   };
+}
+
+/** Отказ `--schedule` у вида не `job` — своего и поставщика */
+export const SCHEDULE_ONLY_JOB =
+  '--schedule — только у gen job: вид расписания задания';
+
+/** Значение `--schedule`: только у `job`, один из видов `JobSchedule` */
+function parseSchedule(
+  kind: GenKind,
+  value: string | undefined,
+): ScheduleKind | undefined {
+  if (value === undefined) return undefined;
+  if (kind !== 'job') throw new GenError(SCHEDULE_ONLY_JOB);
+  const found = SCHEDULES.find((s) => s === value);
+  if (found === undefined) {
+    throw new GenError(
+      `--schedule: ожидается ${SCHEDULES.slice(0, -1).join(', ')} или ${SCHEDULES.at(-1)}, получено «${value}»`,
+    );
+  }
+  return found;
 }
 
 /** Отказ `--calls` у вида не `er` — своего и поставщика */

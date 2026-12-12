@@ -9,8 +9,8 @@ import {
   ListTasksUcDef,
   TodoModuleDef,
 } from '#core/testing/example/platform/domain/todo/contract';
-import type { ExampleApp } from '../assembly/example-app';
-import type { CliIo } from './example-cli.types';
+import type { App } from '../assembly/app';
+import type { CliIo } from './runner-cli.types';
 
 /**
  * Коды выхода: успех, ошибка ввода, бизнес-отказ (`Err` операции), ошибка
@@ -62,11 +62,11 @@ type TodoUcDef = typeof CreateTaskUcDef | typeof ListTasksUcDef;
  * `api.dispatch`, `Result` JSON в stdout. Решений не принимает. Новая
  * команда — опции в `OPTIONS`, вариант `CliRequest`, ветки `parse`/`command`.
  */
-export class ExampleCli {
-  constructor(private readonly app: ExampleApp) {}
+export class RunnerCli {
+  constructor(private readonly app: App) {}
 
   async run(argv: readonly string[], io: CliIo): Promise<number> {
-    const parsed = ExampleCli.parse(argv);
+    const parsed = RunnerCli.parse(argv);
     if (!parsed.ok) {
       io.err(parsed.error);
       io.err(USAGE);
@@ -89,7 +89,7 @@ export class ExampleCli {
     const caller = resolved.value;
     const res = await this.app.api.dispatch(
       TodoModuleDef,
-      ExampleCli.command(request),
+      RunnerCli.command(request),
       caller,
       trace,
     );
@@ -110,16 +110,16 @@ export class ExampleCli {
   /** argv → запрос; ошибка ввода — текст для stderr. */
   private static parse(argv: readonly string[]): Result<CliRequest, string> {
     const [command, ...args] = argv;
-    if (!ExampleCli.isCommand(command)) {
+    if (!RunnerCli.isCommand(command)) {
       return err(`неизвестная команда: ${command ?? '—'}`);
     }
-    const parsed = ExampleCli.options(command, args);
+    const parsed = RunnerCli.options(command, args);
     if (!parsed.ok) return parsed;
     const { title, user } = parsed.value;
     if (user !== undefined && !v.is(USER_ID, user)) {
       return err(`--user: не uuid — ${user}`);
     }
-    const claim = ExampleCli.claim(parsed.value);
+    const claim = RunnerCli.claim(parsed.value);
     if (!claim.ok) return claim;
     switch (command) {
       case 'create-task':

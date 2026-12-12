@@ -8,7 +8,7 @@ import {
   TaskAr,
   type TodoModuleDef,
 } from '#core/testing/example/platform/domain/todo/index';
-import type { ExampleUser } from '#core/testing/example/platform/kernel/app-user';
+import type { AppUser } from '#core/testing/example/platform/kernel/app-user';
 
 /** Задачи владельца — контекст правила предела открытых задач. */
 type Loaded = { readonly ownerTasks: readonly TaskAr[] };
@@ -17,13 +17,13 @@ export class CreateTaskUc extends UseCaseFromDef<
   typeof CreateTaskUcDef,
   TodoDeps,
   Loaded,
-  ExampleUser
+  AppUser
 > {
   constructor(deps: TodoDeps, module: typeof TodoModuleDef) {
     super(CreateTaskUcDef, deps, module);
   }
 
-  protected async load(_: unknown, caller: Caller<ExampleUser>) {
+  protected async load(_: unknown, caller: Caller<AppUser>) {
     const ownerId = this.subject(caller).uuid;
     return ok({
       ownerTasks: await this.resolve.tasks.findActiveByOwner(ownerId),
@@ -34,7 +34,7 @@ export class CreateTaskUc extends UseCaseFromDef<
     input: { title: string },
     _: Loaded,
     uow: UnitOfWork,
-    caller: Caller<ExampleUser>,
+    caller: Caller<AppUser>,
   ) {
     const created = TaskAr.create(
       {

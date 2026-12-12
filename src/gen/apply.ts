@@ -1,4 +1,7 @@
-/** Применение плана: сначала всё проверяем, затем пишем; перезаписей нет. */
+/**
+ * Применение плана: сначала всё проверяем, затем пишем; перезаписей нет.
+ * Существующий тест плана — тест автора: пропускается, а не коллизия.
+ */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import { GenError } from './cli';
@@ -26,6 +29,13 @@ const ENTRY_FILES = [
   'package.json',
   'tsconfig.json',
 ];
+
+/**
+ * Тест плана, который уже лежит, — red-тест автора (TDD: тест раньше `gen`):
+ * не перезаписывается и не коллизия, у любого вида `gen` (`authorTests`).
+ * У каркаса `init` тесты — его собственные: там коллизия, как прежде.
+ */
+const isTest = (path: string) => /\.test\.tsx?$/.test(basename(path));
 
 /** Строка — маркер генератора (`// gen:*`). */
 const isMarker = (line: string) => line.trim().startsWith('// gen:');
@@ -166,7 +176,7 @@ function editPass(
 
 export function applyPlan(
   plan: GenPlan,
-  options: { write: boolean; adopt?: boolean },
+  options: { write: boolean; adopt?: boolean; authorTests?: boolean },
 ): ApplyResult {
   const all = plan.files.map((f) => f.path);
   const dupes = all.filter((path, i) => all.indexOf(path) !== i);
@@ -178,13 +188,26 @@ export function applyPlan(
         (f) => ENTRY_FILES.includes(basename(f.path)) && existsSync(f.path),
       )
     : [];
-  const files = plan.files.filter((f) => !skipped.includes(f));
+  const authorTests = options.authorTests
+    ? plan.files
+        .filter((f) => isTest(f.path) && existsSync(f.path))
+        .map((f) => f.path)
+    : [];
+  const files = plan.files.filter(
+    (f) => !skipped.includes(f) && !authorTests.includes(f.path),
+  );
   const paths = files.map((f) => f.path);
   const taken = paths.filter((path) => existsSync(path));
   if (taken.length > 0) {
+    const entry = taken.some((path) => ENTRY_FILES.includes(basename(path)));
+    const hint =
+      entry && !options.adopt
+        ? '\n(перевод существующего модуля — --adopt: входы не перезаписываются)'
+        : '';
     throw new GenError(
       `Файлы уже существуют, ничего не записано (перезапись запрещена):\n` +
-        taken.map((path) => `  ${path}`).join('\n'),
+        taken.map((path) => `  ${path}`).join('\n') +
+        hint,
     );
   }
 
@@ -217,5 +240,12 @@ export function applyPlan(
     }
     for (const [path, text] of pending) writeFileSync(path, text);
   }
-  return { written: paths, edited, hints, dependencyHints, skipped };
+  return {
+    written: paths,
+    edited,
+    hints,
+    dependencyHints,
+    skipped,
+    authorTests,
+  };
 }

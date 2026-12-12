@@ -1,7 +1,7 @@
 import type { DelegationRecord, DelegationStore } from '#core/app/index';
 
 /** Порт делегирований образца: записи в памяти (D-89). */
-export class ExampleDelegationStore implements DelegationStore {
+export class AppDelegationStore implements DelegationStore {
   private readonly records: Map<string, DelegationRecord>;
 
   constructor(records: readonly DelegationRecord[] = []) {

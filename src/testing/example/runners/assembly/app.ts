@@ -12,9 +12,9 @@ import { TodoModuleDef } from '#core/testing/example/platform/domain/todo/contra
 import { UsersModuleDef } from '#core/testing/example/platform/domain/users/contract';
 import { createTodoModule, TaskJsonRepo } from '../../backend/todo/index';
 import { createUsersModule, UserMemoryRepo } from '../../backend/users/index';
-import type { ExampleUser } from '../../platform/kernel/app-user';
-import type { ExampleAppEnv, ExampleAppPorts } from './example-app.types';
-import { ExampleCallerResolver } from './example-caller-resolver';
+import type { AppUser } from '../../platform/kernel/app-user';
+import type { AppEnv, AppPorts } from './app.types';
+import { AppCallerResolver } from './app-caller-resolver';
 
 /**
  * Учебное приложение — корень сборки (D-50): по окружению строит контекст,
@@ -22,12 +22,12 @@ import { ExampleCallerResolver } from './example-caller-resolver';
  * `ApiApp`), отдаёт клиент `api` и резолвер `callers`. Раннер передаёт
  * окружение, строит `Trace` и вызывает `start()`.
  */
-export class ExampleApp {
-  readonly api: ApiApp<ExampleUser>;
-  readonly callers: ExampleCallerResolver;
+export class App {
+  readonly api: ApiApp<AppUser>;
+  readonly callers: AppCallerResolver;
 
-  constructor(env: ExampleAppEnv, ports: ExampleAppPorts = {}) {
-    const context = ExampleApp.context(env, ports);
+  constructor(env: AppEnv, ports: AppPorts = {}) {
+    const context = App.context(env, ports);
     const startedAt = context.clock();
     const userRepo = new UserMemoryRepo(
       env.users.map((uuid) => ({
@@ -39,7 +39,7 @@ export class ExampleApp {
       })),
     );
     const taskRepo = new TaskJsonRepo(join(env.dataDir, 'tasks.json'));
-    const modules: ModuleFactory<ExampleUser>[] = [
+    const modules: ModuleFactory<AppUser>[] = [
       {
         def: UsersModuleDef,
         create: (deps) => createUsersModule({ ...deps, users: userRepo }),
@@ -50,7 +50,7 @@ export class ExampleApp {
       },
     ];
     this.api = new ApiApp(context, modules);
-    this.callers = new ExampleCallerResolver(
+    this.callers = new AppCallerResolver(
       this.api,
       ports.delegations,
       context.clock,
@@ -62,10 +62,7 @@ export class ExampleApp {
     return this.api.subscribe();
   }
 
-  private static context(
-    env: ExampleAppEnv,
-    ports: ExampleAppPorts,
-  ): AppContext {
+  private static context(env: AppEnv, ports: AppPorts): AppContext {
     const logger = ports.logger ?? new ConsoleLogger();
     const bus = ports.bus ?? new InProcEventBus(logger);
     const clock = ports.clock ?? systemClock;
