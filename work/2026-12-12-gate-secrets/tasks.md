@@ -17,7 +17,7 @@ Spec — [spec.md](./spec.md); журнал — [journal.md](./journal.md). Ве
 - [x] DEBT-10: тесты хвоста `pipe` (маска, `FieldDiff`) красные → `SensitiveMask.mask`
 - [x] DEBT-6: тесты отказа `DEBT-UI` → грамматика в `DebtRegistry`, `DebtChecker`, `DeviationRegistry`
 - [x] e2e: состав из git = список tarball
-- [ ] гейт фазы, коммит `945a3e4`; ревью субагентом
+- [x] гейт фазы, коммит `945a3e4`; ревью субагентом: 1 error, 1 warn (transform внутри схемы `pipe`, объект `pipe` с меткой в хвосте — были и до трека, критерий DEBT-10 их требует) — исправлены `a59fbb2`; info — `oplog.md`, `ID_IN_TEXT` — учтены; `lazy` в хвосте после `transform` скрыт без `warn` — не берём: утечки нет, расходится только диагностика
 
 ## Ф2 документы и реестр
 
@@ -25,7 +25,7 @@ Spec — [spec.md](./spec.md); журнал — [journal.md](./journal.md). Ве
 - [x] DISC-12: `docs-format.md` § 7
 - [x] реестр: DISC-15, DISC-6, DISC-29 → DEBT-4, DEBT-7, снять DEBT-10, DEBT-6
 - [x] `docs:impact` по путям Ф1: `oplog.md` (маска `pipe`) — в коммите Ф1; `layers.md`, `manifests.md`, `layer-review.md`, `state.md` — не затронуты (о префиксе и хвосте `pipe` в них ничего)
-- [ ] гейт, коммит; ревью работы вместе с Ф1
+- [x] гейт, коммит `29fea03`; ревью: error нет; warn — несколько специалистов у записи, оборот «комната» — учтены; info — «подряд», менеджер в листе фасилитатора, «строки с `hint`» — учтены; каталог без `/` в § 7 — не трогаем (требование формы уже записано)
 
 ## Выпуск
 
