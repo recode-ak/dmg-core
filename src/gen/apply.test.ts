@@ -316,13 +316,34 @@ test('тест плана уже лежит — тест автора: проп�
       ],
       edits: [],
     },
-    { write: true },
+    { write: true, authorTests: true },
   );
   expect(r.authorTests).toEqual([p('a.uc.test.ts'), p('b.test.tsx')]);
   expect(r.skipped).toEqual([]);
   expect(r.written).toEqual([p('a.uc.ts'), p('c.test.ts')]);
   expect(readFileSync(p('a.uc.test.ts'), 'utf8')).toBe('// red\n');
   expect(readFileSync(p('c.test.ts'), 'utf8')).toBe('c');
+});
+
+test('без authorTests (init) существующий тест — коллизия, как прежде', () => {
+  writeFileSync(p('app.test.ts'), '// свой\n');
+  expect(() =>
+    applyPlan(
+      { files: [{ path: p('app.test.ts'), content: 'x' }], edits: [] },
+      { write: true },
+    ),
+  ).toThrow(GenError);
+  expect(readFileSync(p('app.test.ts'), 'utf8')).toBe('// свой\n');
+});
+
+test('коллизия входа без --adopt — подсказка о переводе legacy', () => {
+  writeFileSync(p('index.ts'), '// legacy\n');
+  expect(() =>
+    applyPlan(
+      { files: [{ path: p('index.ts'), content: 'x' }], edits: [] },
+      { write: true },
+    ),
+  ).toThrow('перевод существующего модуля — --adopt');
 });
 
 test('тест автора и коллизия другого файла — отказ, тест не тронут', () => {
@@ -337,7 +358,7 @@ test('тест автора и коллизия другого файла — о
         ],
         edits: [],
       },
-      { write: true },
+      { write: true, authorTests: true },
     ),
   ).toThrow(
     `Файлы уже существуют, ничего не записано (перезапись запрещена):\n  ${p('a.uc.ts')}`,

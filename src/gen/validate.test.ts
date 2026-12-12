@@ -77,6 +77,10 @@ test('uc/er/job: нужен агрегат', () => {
   expect(message(['uc', 'stream.student', 'complete-student'])).toContain(
     'Агрегат «stream.student» не найден',
   );
+  touch('stream/student/student.ar.test.ts');
+  expect(message(['uc', 'stream.student', 'complete-student'])).toContain(
+    'Агрегат «stream.student» не найден',
+  );
   touch('stream/student/student.state.ts');
   validate(args(['uc', 'stream.student', 'complete-student']));
 });

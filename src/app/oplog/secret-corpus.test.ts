@@ -10,6 +10,8 @@ import { FieldDiff } from './field-diff';
 // дифф, путь и текст проблемы — читают схему разными путями; правка одного
 // обхода уже дважды оставляла дыру в другом. Один сквозной тест: метка есть
 // — ни один обход значения не несёт. Новая форма схемы — строка корпуса.
+// Текст проблемы — верхний `issue.message`, как его печатают потребители;
+// вложенные `issue.issues` (`union`, `variant`) корпус не читает.
 
 /** Секрет в корректном значении: виден был бы в маске и диффе. */
 const SEEN = 'ALPHA';
@@ -180,6 +182,18 @@ const CORPUS: readonly Form[] = [
     path: 'a.token',
   },
   {
+    name: 'record: секрет в ключе',
+    schema: v.record(Token, v.number()),
+    value: (s) => ({ [s]: 1 }),
+    path: '',
+  },
+  {
+    name: 'record: секрет в ключе и в значении',
+    schema: v.record(Token, Holder),
+    value: (s) => ({ [s]: holder(s) }),
+    path: '',
+  },
+  {
     name: 'кортеж',
     schema: v.tuple([v.string(), Token]),
     value: (s) => ['x', s],
@@ -271,8 +285,13 @@ describe('секрет на корпусе форм схем: ни один об
 
       test('FieldDiff: создан и изменён', () => {
         const diff = new FieldDiff(state);
-        expect(leaks(diff.between(undefined, after), SEEN)).toBe(false);
-        expect(leaks(diff.between(before, after), SEEN)).toBe(false);
+        const created = diff.between(undefined, after);
+        const changed = diff.between(before, after);
+        // Самопроверка: поле с секретом в диффе есть — проверка не вхолостую.
+        for (const out of [created, changed]) {
+          expect(out.some((c) => c.path.startsWith('holder'))).toBe(true);
+          expect(leaks(out, SEEN)).toBe(false);
+        }
       });
 
       test('SchemaMark.at: путь к секрету закрыт', () => {

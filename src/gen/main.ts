@@ -119,7 +119,7 @@ function report(
   { write, adopt }: GenFlags,
   print: (line: string) => void,
 ): void {
-  const result = applyPlan(plan, { write, adopt });
+  const result = applyPlan(plan, { write, adopt, authorTests: true });
   const verb = write ? 'Создан' : 'Будет создан';
   for (const path of result.written) print(`${verb}: ${path}`);
   for (const file of result.skipped) {

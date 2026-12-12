@@ -153,7 +153,9 @@ export class SensitiveMask {
     });
   }
 
+  /** Метка в схеме ключа — ключи несут значение: скрыто целиком. */
   private maskRecord(node: Node, value: unknown): unknown {
+    if (MARK.contains(node.key as Node)) return REDACTED;
     if (!isPlainObject(value)) return value;
     const schema = node.value as Node;
     const out: Record<string, unknown> = {};
