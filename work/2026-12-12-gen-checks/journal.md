@@ -24,3 +24,7 @@
 | 2026-12-12 | Ф4 · гейт фазы | машина, `flock … check && e2e` | первый — красный (повтор ключа в e2e-тесте каркаса, формат `.grit`), второй — зелёный: 3183 тестов; e2e ok | — |
 | 2026-12-12 | Ф4 · ревью и правки | reviewer (субагент) → developer | 1 major (случаи «Подъёма»), 2 minor, 5 nit — внесены ([review.md](./review.md)); open-school — 5 срабатываний DOM-19 | субагент, 65k ток., 14 вызовов, 2 мин |
 | 2026-12-12 | Ф5 · бриф | менеджер: platform-architect, security-auditor | [briefs/5-call.md](./briefs/5-call.md) | Opus, — |
+| 2026-12-12 | Ф5 · тесты и код | менеджер: test-designer → developer | кр. 10–12; ARC-09 — исключение точки входа CLI; попутно DOM-19 сбоил на `create*` (захват в регэкспе) — исправлено | Opus, — |
+| 2026-12-12 | Ф5 · гейт фазы | машина, `flock … check && e2e` | первый — красный (D-59: ссылки reference → guides), второй — зелёный: 3247 тестов; e2e ok | — |
+| 2026-12-12 | Ф5 · ревью и правки | reviewer + security-auditor (субагент) → developer | 2 major (exit рвал реакции; `.env` Bun → `live` обязателен), 3 minor, 5 nit — внесены, кроме регистра macOS ([review.md](./review.md)) | субагент, 121k ток., 41 вызов, 7 мин |
+| 2026-12-12 | Ф5 · гейт правок | машина, `flock … check`, `e2e` | зелёный: 3253 тестов; e2e ok (с `dmg-core call`) | — |
