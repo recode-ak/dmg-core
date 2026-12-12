@@ -14,17 +14,18 @@ Spec — [spec.md](./spec.md); журнал — [journal.md](./journal.md). Ве
 
 ## Ф1 код
 
-- [ ] DEBT-10: тесты хвоста `pipe` (маска, `FieldDiff`) красные → `SensitiveMask.mask`
-- [ ] DEBT-6: тесты отказа `DEBT-UI` → грамматика в `DebtRegistry`, `DebtChecker`, `DeviationRegistry`
-- [ ] e2e: состав из git = список tarball
-- [ ] гейт фазы, ревью субагентом, коммит
+- [x] DEBT-10: тесты хвоста `pipe` (маска, `FieldDiff`) красные → `SensitiveMask.mask`
+- [x] DEBT-6: тесты отказа `DEBT-UI` → грамматика в `DebtRegistry`, `DebtChecker`, `DeviationRegistry`
+- [x] e2e: состав из git = список tarball
+- [ ] гейт фазы, коммит `945a3e4`; ревью субагентом
 
 ## Ф2 документы и реестр
 
-- [ ] R-29: `facilitation.md` «Что делать с причиной»; шапка `work/observations.md`
-- [ ] DISC-12: `docs-format.md` § 7
-- [ ] реестр: DISC-15, DISC-6, DISC-29 → DEBT-4, DEBT-7, снять DEBT-10, DEBT-6
-- [ ] `docs:impact` по путям Ф1; ревью, гейт, коммит
+- [x] R-29: `facilitation.md` «Что делать с причиной»; шапка `work/observations.md`
+- [x] DISC-12: `docs-format.md` § 7
+- [x] реестр: DISC-15, DISC-6, DISC-29 → DEBT-4, DEBT-7, снять DEBT-10, DEBT-6
+- [x] `docs:impact` по путям Ф1: `oplog.md` (маска `pipe`) — в коммите Ф1; `layers.md`, `manifests.md`, `layer-review.md`, `state.md` — не затронуты (о префиксе и хвосте `pipe` в них ничего)
+- [ ] гейт, коммит; ревью работы вместе с Ф1
 
 ## Выпуск
 
