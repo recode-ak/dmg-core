@@ -117,8 +117,8 @@ describe('parse: общая форма', () => {
         domain: 'platform/domain/src/{m}',
         backend: 'backend/{m}/src',
         assembly: 'runners/assembly/src',
-        domainImport: '@o-scl/domain/{m}',
-        package: '@o-scl/be-{m}',
+        domainImport: '@u7-scl/domain/{m}',
+        package: '@u7-scl/be-{m}',
         appDef: 'platform/domain/src/open-school.app.ts',
       },
     };
