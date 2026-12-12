@@ -5,6 +5,7 @@ covers:
   - src/testing/example/example.graph.ts
   - src/testing/example/screen.arch.ts
   - src/testing/example-provider/dmg-core.ts
+verified: d0ee918
 ---
 # Учебный модуль
 
