@@ -123,7 +123,7 @@ test('тест репозитория: вход создания — одна к
   expect(src).toContain(`import {
   type CreateStudent,
   StudentAr,
-  StudentArDef,
+  type StudentArDef,
 } from '@acme/domain/stream';`);
 });
 

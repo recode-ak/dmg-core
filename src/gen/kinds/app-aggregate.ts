@@ -167,7 +167,7 @@ ${findById('  async ', ' {')}
 
   const testSrc = `${sortImports([
     namedImport(
-      sortNames([`type Create${P}`, `${P}Ar`, `${P}ArDef`]),
+      sortNames([`type Create${P}`, `${P}Ar`, `type ${P}ArDef`]),
       domain('infra'),
     ),
     "import type { StateOf } from 'dmg-core';",

@@ -134,6 +134,9 @@ afterAll(() => rmSync(project, { recursive: true, force: true }));
 test('biome чист', async () => {
   // Код и вывод вместе: при падении видно, что именно нашёл biome.
   const res = await sh(['bunx', 'biome', 'check', join(project, 'src')]);
+  // Предупреждение biome — тоже правка в коде продукта: заготовка без них.
+  // Проверка до toMatchObject: bun подменяет в объекте поле на матчер.
+  expect(res.text).not.toMatch(/Found \d+ warning/);
   expect(res).toMatchObject({
     code: 0,
     text: expect.stringContaining('No fixes'),
