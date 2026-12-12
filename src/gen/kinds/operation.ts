@@ -116,7 +116,7 @@ abstract class OperationTemplate {
   protected get constructorBlock(): string {
     const c = this.c;
     return `${list('  ', 'constructor(', [`deps: ${c.deps}`, `module: typeof ${this.moduleDef}`], ') {')}
-    super(${c.defName}, deps, module);
+${list('    ', 'super(', [c.defName, 'deps', 'module'], ');')}
   }`;
   }
 
@@ -589,7 +589,7 @@ class JobTemplate extends OperationTemplate {
         `${pad}name: '${toCamel(c.name)}',`,
         `${pad}label: 'TODO: название задания',`,
         `${pad}description: 'TODO: что делает задание',`,
-        list(pad, 'schedule: {', schedule, '},', { space: true }),
+        list(pad, 'schedule: {', schedule(pad), '},', { space: true }),
         `${pad}scans: [${c.agg}ArDef],`,
         `${pad}// События задания — в события агрегата и сюда; объявленное событие`,
         `${pad}// должен кто-то публиковать (MAN-06).`,
@@ -598,7 +598,7 @@ class JobTemplate extends OperationTemplate {
     return `import { JobDef } from 'dmg-core';
 import { ${c.agg}ArDef } from '../${c.a}.ar';
 
-${fit(`export const ${constant.name} = ${constant.value};`, `export const ${constant.name} =\n  ${constant.value};`)}
+${constantLine(constant)}
 
 ${defineObject(c.defName, 'JobDef.define', body)}
 `;
@@ -626,38 +626,62 @@ ${this.constructorBlock}
   }
 }
 
+/** Экспортируемая константа заготовки: то, что автор меняет первым. */
+interface Constant {
+  readonly name: string;
+  readonly value: string;
+  /** Значение — выражение: biome переносит его за `=`; литерал не переносит */
+  readonly expression: boolean;
+}
+
+/** Строка константы в форме biome. */
+function constantLine({ name, value, expression }: Constant): string {
+  const line = `export const ${name} = ${value};`;
+  return expression ? fit(line, `export const ${name} =\n  ${value};`) : line;
+}
+
 /**
- * Расписание заготовки по виду: экспортируемая константа (час или интервал —
- * то, что автор меняет первым) и поля `schedule`. `interval` — раз в сутки и
- * сразу при старте (`runAtStart`): сверка, которой не ждать до часа запуска.
+ * Поле объекта в столбике `list` (отступ `pad + 2`): не влезает — значение
+ * на следующей строке с отступом `pad + 4`, как у biome.
+ */
+function field(pad: string, key: string, value: string): string {
+  return `${pad}  ${key}: ${value},`.length <= LINE_WIDTH
+    ? `${key}: ${value}`
+    : `${key}:\n${pad}    ${value}`;
+}
+
+/**
+ * Расписание заготовки по виду: константа (час или интервал) и поля
+ * `schedule` по отступу объекта. `interval` — раз в сутки; `runAtStart` —
+ * первый прогон при первом старте (без истории), не ждать суток.
  */
 function scheduleOf(
   kind: ScheduleKind,
   prefix: string,
-): { constant: { name: string; value: string }; schedule: string[] } {
+): { constant: Constant; schedule: (pad: string) => string[] } {
   const hour = `${prefix}_HOUR`;
+  const at: Constant = { name: hour, value: '3', expression: false };
   switch (kind) {
     case 'dailyAt':
       return {
-        constant: { name: hour, value: '3' },
-        schedule: ["kind: 'dailyAt'", `hour: ${hour}`, 'minute: 0'],
+        constant: at,
+        schedule: () => ["kind: 'dailyAt'", `hour: ${hour}`, 'minute: 0'],
       };
-    case 'interval':
+    case 'interval': {
+      const name = `${prefix}_INTERVAL_MS`;
       return {
-        constant: {
-          name: `${prefix}_INTERVAL_MS`,
-          value: '24 * 60 * 60 * 1000',
-        },
-        schedule: [
+        constant: { name, value: '24 * 60 * 60 * 1000', expression: true },
+        schedule: (pad) => [
           "kind: 'interval'",
-          `intervalMs: ${prefix}_INTERVAL_MS`,
+          field(pad, 'intervalMs', name),
           'runAtStart: true',
         ],
       };
+    }
     case 'weeklyAt':
       return {
-        constant: { name: hour, value: '3' },
-        schedule: [
+        constant: at,
+        schedule: () => [
           "kind: 'weeklyAt'",
           'weekday: 1',
           `hour: ${hour}`,
@@ -666,8 +690,13 @@ function scheduleOf(
       };
     case 'monthlyAt':
       return {
-        constant: { name: hour, value: '3' },
-        schedule: ["kind: 'monthlyAt'", 'day: 1', `hour: ${hour}`, 'minute: 0'],
+        constant: at,
+        schedule: () => [
+          "kind: 'monthlyAt'",
+          'day: 1',
+          `hour: ${hour}`,
+          'minute: 0',
+        ],
       };
   }
 }

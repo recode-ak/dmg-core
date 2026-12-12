@@ -25,7 +25,7 @@ Spec — [spec.md](./spec.md); журнал — [journal.md](./journal.md). Ве
 - [x] правило имён: решение координатора (по поручению Нурболата) — вариант A одним «Принципом» `naming.md` (три правила) и § 6 «Сборка и раннеры»
 - [x] пример ядра к правилу: `app.ts`, `app.types.ts`, `app-caller-resolver.ts`, `app-delegation-store.ts`, `runner-env.ts`, `runner-cli.ts`; классы `App`, `AppCallerResolver`, `AppDelegationStore`, `RunnerEnv`, `RunnerCli`, `AppUser`; вход `dmg-core/testing/example` — прежние имена алиасами (D-101, `dmg-ui` их использует)
 - [x] проверка машиной — DISC-47 (покраснел бы open-school)
-- [ ] гейт фазы, коммит; ревью субагентом
+- [x] гейт фазы, коммиты `08d62f9`, `263adcc`, `71f4037`; ревью субагентом: error нет; warn — перенос константы и `intervalMs` у длинных имён (и регрессия `= 3` у `dailyAt`), «при старте» против `runAtStart`, патч против spec, формулировка правила 3 — учтены; e2e `gen` — срез `--schedule` с длинными именами нашёл ещё перенос `super(…)` у операций (был и до трека) — исправлен; info — `.graph`/`.arch` у ядра, входы по роли, (каркас)/(monorepo) в § 6, `<расписание>`, повтор флага — учтены
 
 ## Выпуск
 

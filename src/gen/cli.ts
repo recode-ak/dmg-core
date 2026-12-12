@@ -40,7 +40,7 @@ export interface GenArgs {
   dependencies?: Readonly<Record<string, string>>;
   /** `gen er --calls <модуль>.<uc>`: UC чужих модулей, которые зовёт реакция (D-43) */
   calls?: readonly CalledUc[];
-  /** `gen job --schedule <вид>`: вид расписания заготовки; нет — `dailyAt` */
+  /** `gen job --schedule <расписание>`: вид расписания заготовки; нет — `dailyAt` */
   schedule?: ScheduleKind;
 }
 
@@ -77,7 +77,7 @@ export const OWN_KINDS = Object.keys(SHAPE) as readonly GenKind[];
 /** Подсказка своих видов; с видами поставщиков её дополняет `GenKinds` */
 export const USAGE =
   'Использование: dmg-core gen <вид> <модуль>[.<агрегат>] [<имя>] [--write] ' +
-  '[--dry-run] [--adopt] [--calls <модуль>.<uc>] [--schedule <вид>]\n' +
+  '[--dry-run] [--adopt] [--calls <модуль>.<uc>] [--schedule <расписание>]\n' +
   `Виды: ${OWN_KINDS.join(', ')}`;
 
 export function parseArgs(argv: readonly string[], layout: GenLayout): GenArgs {

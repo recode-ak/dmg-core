@@ -3,7 +3,7 @@ import { GenError } from './gen-error';
 /**
  * Общие флаги `dmg-core gen` — у своих видов и видов поставщиков один разбор:
  * `--write`, `--dry-run` (побеждает последний), `--adopt`, повторяемый
- * `--calls <модуль>.<uc>` и `--schedule <вид>` (смысл — `parseArgs`, у видов
+ * `--calls <модуль>.<uc>` и `--schedule <расписание>` (смысл — `parseArgs`, у видов
  * поставщиков — отказ в `runGen`). Прочий аргумент на `--` — `GenError` с подсказкой usage.
  */
 export class GenFlags {

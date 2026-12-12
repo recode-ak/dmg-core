@@ -77,6 +77,15 @@ beforeAll(() => {
     ['uc', LONG_AGG, 'archive-questionnaire-response-revision'],
     ['er', LONG_AGG, 'react-to-questionnaire-response-revision'],
     ['job', LONG_AGG, 'sweep-stale-questionnaire-response-revisions'],
+    // Вид расписания (`--schedule`) с очень длинным именем: константа и поле
+    // `intervalMs` длиннее строки biome.
+    ...['dailyAt', 'interval', 'weeklyAt', 'monthlyAt'].map((kind) => [
+      'job',
+      LONG_AGG,
+      `synchronize-questionnaire-response-revisions-with-registry-${kind.toLowerCase()}`,
+      '--schedule',
+      kind,
+    ]),
     // Реакция, зовущая UC чужого модуля (вход UC создания пуст — заготовка
     // компилируется без правок); длинное имя — перенос параметра `_event`.
     [
