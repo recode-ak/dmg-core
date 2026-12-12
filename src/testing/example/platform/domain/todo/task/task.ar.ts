@@ -105,6 +105,10 @@ export class TaskAr extends Aggregate<typeof TaskArDef> {
     return !this.isArchived();
   }
 
+  isAssigned(): boolean {
+    return this.state.assignment !== undefined;
+  }
+
   isAssignedTo(userId: string): boolean {
     return this.state.assignment?.assigneeId === userId;
   }

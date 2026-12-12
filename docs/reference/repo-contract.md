@@ -84,7 +84,7 @@ const findActiveByOwner: RepoQuery<TaskState, TaskRepo> = {
 - Выборку, которую фейк не повторяет (нетривиальный запрос, ответ задаёт тест UC), фейк объявляет `this.unanswered(...)`, сценарий — `on: 'real'`. Тест UC по-прежнему может присвоить ответ и поверх реализованной выборки.
 - Фильтр, зависящий от времени или другого репозитория, в набор не входит.
 
-Образец — `src/testing/example/backend/todo/infra/task.json-repo.test.ts` и `…/todo/task/task.repo.fake.ts`: три выборки на обоих, `findActiveByParticipant` — `on: 'real'`.
+Образец — `src/testing/example/backend/todo/infra/task.json-repo.test.ts` и `…/todo/task/task.repo.fake.ts`: четыре выборки на обоих, `findActiveByParticipant` — `on: 'real'`.
 
 ## 5. Проверка самого набора
 

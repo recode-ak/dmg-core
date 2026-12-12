@@ -32,5 +32,5 @@ export class TaskRepoFake
     );
   findDone = async () => this.where(() => true).filter((t) => t.isDone());
   findOpenAssigned = async () =>
-    this.where((s) => s.assignment !== undefined).filter((t) => t.isOpen());
+    this.where(() => true).filter((t) => t.isOpen() && t.isAssigned());
 }

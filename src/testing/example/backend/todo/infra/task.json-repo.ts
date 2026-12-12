@@ -61,8 +61,8 @@ export class TaskJsonRepo
   }
 
   async findOpenAssigned(): Promise<TaskAr[]> {
-    const assigned = await this.where((r) => r.assignment !== undefined);
-    return assigned.filter((task) => task.isOpen());
+    const all = await this.where(() => true);
+    return all.filter((task) => task.isOpen() && task.isAssigned());
   }
 
   protected async stored(uuid: string): Promise<StoredRecord | undefined> {

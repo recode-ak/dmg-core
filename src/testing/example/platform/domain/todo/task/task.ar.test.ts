@@ -154,11 +154,11 @@ describe('TaskAr.unassign', () => {
     '%s: назначение снято, событие unassigned с прежним исполнителем',
     (status) => {
       const ar = assigned(status);
-      expect(ar.assigneeId).toBe(ASSIGNEE);
+      expect([ar.assigneeId, ar.isAssigned()]).toEqual([ASSIGNEE, true]);
       expectOk(ar.unassign(T1));
       expect(ar.snapshot().assignment).toBeUndefined();
       expect(ar.isAssignedTo(ASSIGNEE)).toBe(false);
-      expect(ar.assigneeId).toBeUndefined();
+      expect([ar.assigneeId, ar.isAssigned()]).toEqual([undefined, false]);
       expect(ar.pullEvents()).toEqual([
         {
           name: 'todo.task.unassigned',

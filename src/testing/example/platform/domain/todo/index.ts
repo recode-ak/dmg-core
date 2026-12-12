@@ -1,6 +1,8 @@
 // Публичный API учебного модуля todo для своего пакета реализации
 // (`example/backend/todo`): контракт (с Ar, Policy и правилами), state, ArDef,
 // DCS и Def реакций и задач. Другие модули импортируют только `contract.ts`.
+
+export { AssigneeReleaseDcs } from './assignee-release.dcs';
 export * from './contract';
 export * from './state';
 export { ReleaseRemovedUserTasksErDef } from './task/er/release-removed-user-tasks.er';

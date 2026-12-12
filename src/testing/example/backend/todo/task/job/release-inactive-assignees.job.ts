@@ -8,9 +8,9 @@ import { ok } from '#core/kernel/result/result';
 import type { Trace } from '#core/kernel/trace/trace';
 import type { TodoDeps } from '#core/testing/example/backend/todo/todo.module';
 import {
+  AssigneeReleaseDcs,
   ReleaseInactiveAssigneesJobDef,
   type TaskAr,
-  TaskRules,
   type TodoModuleDef,
 } from '#core/testing/example/platform/domain/todo/index';
 import { GetUserUcDef } from '#core/testing/example/platform/domain/users/contract';
@@ -18,8 +18,8 @@ import { GetUserUcDef } from '#core/testing/example/platform/domain/users/contra
 /**
  * Сверка исполнителей с `users`: выборка — открытые задачи с исполнителем,
  * на каждую — `this.call(GetUserUcDef)` от `SystemCaller` задания; решение
- * над ответом — правило `assigneeActive` (API-01), отказ правила — снять
- * исполнителя. Отказ `users` — ответ шага как есть: запись сбойная.
+ * над ответом — `AssigneeReleaseDcs` (API-01), Job регистрирует изменённую.
+ * Отказ `users` — ответ шага как есть: запись сбойная.
  */
 export class ReleaseInactiveAssigneesJob extends JobFromDef<
   typeof ReleaseInactiveAssigneesJobDef,
@@ -38,7 +38,9 @@ export class ReleaseInactiveAssigneesJob extends JobFromDef<
 
   private async reconcile(task: TaskAr, uow: UnitOfWork, trace: Trace) {
     const userId = task.assigneeId;
-    if (userId === undefined) return ok();
+    if (userId === undefined) {
+      throw new Error(`findOpenAssigned: задача ${task.uuid} без исполнителя`);
+    }
     const assignee = await this.call(
       GetUserUcDef,
       { userId },
@@ -46,13 +48,11 @@ export class ReleaseInactiveAssigneesJob extends JobFromDef<
       trace,
     );
     if (!assignee.ok) return assignee;
-    const active = TaskRules.rules.assigneeActive.check({
-      assignee: assignee.value,
-    });
-    if (active.ok) return ok();
-    const res = task.unassign(this.now());
-    if (!res.ok) return res;
-    uow.register(task, this.resolve.tasks);
+    const released = new AssigneeReleaseDcs(task, assignee.value).release(
+      this.now(),
+    );
+    if (!released.ok) return released;
+    if (released.value) uow.register(task, this.resolve.tasks);
     return ok();
   }
 }

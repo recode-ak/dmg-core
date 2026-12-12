@@ -31,7 +31,7 @@ export class GetTaskAssigneeUc extends UseCaseFromDef<
 
   /** Без исполнителя — пустой ответ. */
   protected async execute(_: unknown, { task }: Loaded, __: UnitOfWork) {
-    const assignment = task.view().assignment;
-    return ok(assignment ? { assigneeId: assignment.assigneeId } : {});
+    const { assigneeId } = task;
+    return ok(assigneeId === undefined ? {} : { assigneeId });
   }
 }

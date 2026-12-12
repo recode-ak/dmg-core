@@ -4,6 +4,7 @@ import { ok } from '#core/kernel/result/result';
 import { Trace } from '#core/kernel/trace/trace';
 import {
   ReleaseInactiveAssigneesJobDef,
+  TaskAr,
   type TaskState,
   TodoModuleDef,
 } from '#core/testing/example/platform/domain/todo/index';
@@ -18,7 +19,7 @@ import { ReleaseInactiveAssigneesJob } from './release-inactive-assignees.job';
 
 // Job с вызовом чужого модуля: `users` — `StubFacade` по Def из его
 // контракта (ARC-06), отвечает активностью по `userId`; решение над
-// ответом — правило `assigneeActive`. Репозиторий — фейк порта.
+// ответом — `AssigneeReleaseDcs`. Репозиторий — фейк порта.
 
 const OWNER = '5e3d1c2b-7a6f-4e8d-b9c0-a1f2e3d4c5b6';
 const ACTIVE = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
@@ -66,13 +67,18 @@ describe('ReleaseInactiveAssigneesJob', () => {
     const kept = row(ACTIVE);
     const released = row(GONE);
     tasks.seed(kept, released);
+    const job = makeJob();
 
-    const report = expectOk(await run());
+    const report = expectOk(await run(job));
 
     expect(report).toEqual({ processed: 2, failed: 0 });
-    expect(tasks.restored(kept.uuid)?.snapshot()).toEqual(kept);
-    expect(tasks.restored(released.uuid)?.isAssignedTo(GONE)).toBe(false);
-    expect(tasks.restored(released.uuid)?.isOpen()).toBe(true);
+    expect(tasks.saved.map((t) => t.uuid)).toEqual([released.uuid]);
+    expect(tasks.restored(released.uuid)?.snapshot()).toEqual({
+      ...released,
+      assignment: undefined,
+      updatedAt: T1,
+      version: 1,
+    });
     expect(ctx.published.map((e) => [e.name, e.payload])).toEqual([
       [
         'todo.task.unassigned',
@@ -80,10 +86,10 @@ describe('ReleaseInactiveAssigneesJob', () => {
       ],
     ]);
     expect(
-      users.received.map((c) => [c.def, c.input, c.caller.kind, c.trace]),
+      users.received.map((c) => [c.def, c.input, c.caller.from, c.trace]),
     ).toEqual([
-      [GetUserUcDef, { userId: ACTIVE }, 'system', trace],
-      [GetUserUcDef, { userId: GONE }, 'system', trace],
+      [GetUserUcDef, { userId: ACTIVE }, job.ref, trace],
+      [GetUserUcDef, { userId: GONE }, job.ref, trace],
     ]);
   });
 
@@ -130,12 +136,17 @@ describe('ReleaseInactiveAssigneesJob', () => {
     expect(tasks.restored(fine.uuid)?.isAssignedTo(GONE)).toBe(false);
   });
 
-  it('выбирает только открытые задачи с исполнителем', async () => {
-    const done = { ...row(GONE), status: 'done' as const, completedAt: T0 };
+  it('выборка отдала задачу без исполнителя — запись сбойная, не успех', async () => {
     const { assignment: _, ...free } = row(GONE);
-    tasks.seed(done, free);
+    tasks.findOpenAssigned = async () => [TaskAr.restore(free)];
 
-    expect(expectOk(await run())).toEqual({ processed: 0, failed: 0 });
+    expect(expectOk(await run())).toEqual({ processed: 0, failed: 1 });
     expect(users.received).toEqual([]);
+    expect(ctx.logs).toContainEqual(
+      expect.objectContaining({
+        level: 'error',
+        source: 'releaseInactiveAssignees',
+      }),
+    );
   });
 });
