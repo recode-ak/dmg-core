@@ -44,13 +44,13 @@ verified: 52d5e9f
 | `kernel` | каталог kernel — общего для домена и слоёв над ним, без `{m}` | `src/platform/kernel`, если `domain` и `backend` по умолчанию; иначе не задан |
 | `appDef` | файл `AppDef` (`<домен>/<имя>.app.ts`), без `{m}`: `gen module` вписывает в него Def модуля | не задан — имя приложения генератору неизвестно; `init` пишет путь; без поля `gen module` печатает подсказку |
 | `package` | имя пакета workspaces реализации модуля (например, `@acme/be-{m}`): `gen module` создаёт пакет над каталогом `backend`; требует `domainImport` и `backend`, оканчивающийся на `/src` | не задан — пакета нет, реализация внутри пакета проекта |
-| `packageScripts` | скрипты `package.json` пакета единицы — пакета модуля (`gen.package`) и пакетов слоёв видов поставщиков: объект «имя → команда», `{m}` — имя модуля (например, `{ "test": "bun test --pass-with-no-tests", "lint": "biome check .", "tslint": "tsc --noEmit" }`) | `{ "test": "bun test --pass-with-no-tests" }` |
+| `packageScripts` | скрипты `package.json` пакета единицы — пакета модуля (`gen.package`) и пакетов слоёв видов поставщиков: объект «имя → команда», `{m}` — имя модуля, пустой объект — пакет без скриптов (например, `{ "test": "bun test --pass-with-no-tests", "lint": "biome check .", "tslint": "tsc --noEmit" }`) | `{ "test": "bun test --pass-with-no-tests" }` |
 
 ```json
 { "gen": { "domain": "platform/domain/src/{m}", "backend": "backend/{m}/src", "kernel": "platform/kernel/src", "domainImport": "@acme/domain/{m}", "package": "@acme/be-{m}", "assembly": "runners/assembly/src", "appDef": "platform/domain/src/school.app.ts" } }
 ```
 
-**Пакет единицы.** `package.json` пакета модуля: вход `src/index.ts`, `scripts` — `gen.packageScripts`, `dependencies` — `dmg-core`, `valibot` и пакет домена (`workspace:*`) по алфавиту. Спецификатор `dmg-core` и `valibot` — тот, что объявлен в `dependencies` (затем `devDependencies`) `package.json` корня проекта (git-тег: `github:…#v…`); не объявлен — `^<версия пакета>` и peer `valibot` пакета. Зависимость, которую `gen` вписывает в существующий `package.json` (пакет сборки, корень у видов поставщиков), встаёт по алфавиту, как у `bun add`.
+**Пакет единицы.** `package.json` пакета модуля: вход `src/index.ts`, `scripts` — `gen.packageScripts`, `dependencies` — `dmg-core`, `valibot` и пакет домена (`workspace:*`) по алфавиту. Спецификатор `dmg-core` и `valibot` — тот, что объявлен в `dependencies` (затем `devDependencies`) `package.json` корня проекта (git-тег: `github:…#v…`); не объявлен — `^<версия пакета>` и peer `valibot` пакета. Путь (`./…`, `../…`, `x.tgz`, `file:<относительный>`) — от корня проекта, а bun разрешает его от пакета: `gen` пересчитывает его от каталога пакета (`../../dmg-core-0.1.0.tgz`); абсолютный путь, git и URL — как есть. Зависимость, которую `gen` вписывает в существующий `package.json` (пакет сборки, корень у видов поставщиков), встаёт по алфавиту, как у `bun add`.
 
 Ключи `gen.app` и `gen.compositionRoot` переименованы в `gen.backend` и `gen.assembly` (D-106): старый ключ — ошибка чтения с новым именем, без псевдонима.
 

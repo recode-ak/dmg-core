@@ -90,3 +90,26 @@ test('gen.packageScripts — скрипты пакета из конфига, {m
     check: 'bun run --cwd todo check',
   });
 });
+
+test('спецификатор-путь от корня проекта — пересчитан от каталога пакета', () => {
+  const deps = (spec: string) =>
+    JSON.parse(
+      plan(MONOREPO, { 'dmg-core': spec, valibot: '^1.5.0' }).files[0]
+        ?.content ?? '',
+    ).dependencies['dmg-core'];
+  expect(deps('./dmg-core-0.1.0.tgz')).toBe('../../dmg-core-0.1.0.tgz');
+  expect(deps('dmg-core-0.1.0.tgz')).toBe('../../dmg-core-0.1.0.tgz');
+  expect(deps('../dmg-core-0.1.0.tgz')).toBe('../../../dmg-core-0.1.0.tgz');
+  expect(deps('file:./vendor/dmg-core')).toBe('file:../../vendor/dmg-core');
+  for (const same of [
+    'github:acme/dmg-core#v0.21.0',
+    'acme/dmg-core',
+    '/opt/dmg-core-0.1.0.tgz',
+    'file:/opt/dmg-core',
+    'https://example.com/dmg-core-0.1.0.tgz',
+    '^0.21.0',
+    'link:dmg-core',
+  ]) {
+    expect(deps(same)).toBe(same);
+  }
+});

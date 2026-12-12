@@ -38,6 +38,8 @@ import { JsonFile } from ${JSON.stringify(module)};
 const file = new JsonFile(${JSON.stringify(path)});
 let stop = false;
 self.onmessage = () => { stop = true; };
+// Готов читать: окно гонки писатель отсчитывает от этого сообщения.
+postMessage('ready');
 let reads = 0;
 let error;
 while (!stop && !error) {
@@ -108,9 +110,14 @@ test(
       new Blob([READER(file.path, join(import.meta.dir, 'json-file'))]),
     );
     const worker = new Worker(url);
+    let started = (): void => {};
+    const ready = new Promise<void>((resolve) => {
+      started = resolve;
+    });
     const done = new Promise<{ reads: number; error?: string }>(
       (resolve, reject) => {
-        worker.onmessage = (event) => resolve(event.data);
+        worker.onmessage = (event) =>
+          event.data === 'ready' ? started() : resolve(event.data);
         worker.onerror = (event) =>
           reject(new Error(`Worker чтения упал: ${event.message}`));
         worker.onmessageerror = () =>
@@ -123,6 +130,7 @@ test(
     };
     done.then(finish, finish);
     const writes = (async () => {
+      await Promise.race([ready, done]);
       const deadline = Date.now() + RACE_WINDOW_MS;
       for (let n = 1; Date.now() < deadline && !finished; n++) {
         await file.write(big(n));
@@ -136,6 +144,8 @@ test(
     } finally {
       worker.terminate();
       URL.revokeObjectURL(url);
+      // Незавершённая запись не создаст каталог заново после afterEach.
+      await Promise.allSettled([writes]);
     }
   },
   RACE_TIMEOUT,

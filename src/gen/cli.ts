@@ -33,8 +33,8 @@ export interface GenArgs {
   /** Раскладка проекта (`.dmg/config.json`, `gen`) */
   layout: GenLayout;
   /**
-   * Диапазоны внешних зависимостей пакета модуля (`gen.package`): имя →
-   * версия; нужны `dmg-core` и `valibot` (JSON-репозитории `gen aggregate`)
+   * Спецификаторы внешних зависимостей пакета модуля (`gen.package`): имя →
+   * спецификатор; нужны `dmg-core` и `valibot` (JSON-репозитории `gen aggregate`)
    */
   dependencies?: Readonly<Record<string, string>>;
   /** `gen er --calls <модуль>.<uc>`: UC чужих модулей, которые зовёт реакция (D-43) */

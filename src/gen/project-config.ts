@@ -265,10 +265,12 @@ export class ProjectConfig {
     }
     const scripts: Record<string, string> = {};
     for (const [name, command] of Object.entries(json)) {
+      if (name === '')
+        return ProjectConfig.fail(`${field} — пустое имя скрипта`);
       if (typeof command !== 'string' || command === '') {
-        ProjectConfig.fail(`${field}.${name} — непустая строка команды`);
+        return ProjectConfig.fail(`${field}.${name} — непустая строка команды`);
       }
-      scripts[name] = command as string;
+      scripts[name] = command;
     }
     return scripts;
   }

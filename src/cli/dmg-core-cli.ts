@@ -6,10 +6,11 @@ import type { ProvidedKinds } from '../gen/gen-kinds.types';
 import { GenLayout } from '../gen/layout';
 import { runGen } from '../gen/main';
 import { ProjectConfig, ProjectConfigError } from '../gen/project-config';
-import type { PackageSource, ProjectManifest } from './package-source';
+import type { DeclaredSpecs, PackageSource } from './package-source';
 import { ProviderError, ProviderPackage } from './provider-package';
 import { InitArgs } from './scaffold/init-args';
 import { ProjectInit } from './scaffold/project-init';
+import { ProjectManifest } from './scaffold/project-manifest';
 import type { InitOptions } from './scaffold/project-scaffold.types';
 
 /** Итог команды: ok — команда выполнена */
@@ -106,24 +107,27 @@ export class DmgCoreCli {
       loaded === undefined
         ? new GenLayout({ ...ProjectConfig.genDefaults }, root)
         : GenLayout.from(loaded.config, root);
-    return this.generate(argv, layout, kinds, await this.manifest(root));
+    return this.generate(argv, layout, kinds, await this.declared(root));
   }
 
   /**
-   * `package.json` проекта — источник спецификаторов зависимостей пакета
-   * модуля; нет файла или битый JSON — пусто: чужой файл `gen` не роняет.
+   * Спецификаторы `dmg-core` и `valibot`, объявленные в `package.json`
+   * проекта; нет файла или он битый — пусто: чужой файл `gen` не роняет.
    */
-  private async manifest(root: string): Promise<ProjectManifest> {
+  private async declared(root: string): Promise<DeclaredSpecs> {
+    const file = Bun.file(join(root, 'package.json'));
+    if (!(await file.exists())) return {};
+    let manifest: ProjectManifest;
     try {
-      const file = Bun.file(join(root, 'package.json'));
-      if (!(await file.exists())) return {};
-      const data: unknown = await file.json();
-      return typeof data === 'object' && data !== null
-        ? (data as ProjectManifest)
-        : {};
-    } catch {
-      return {};
+      manifest = ProjectManifest.parse(await file.text());
+    } catch (error) {
+      if (error instanceof GenError) return {};
+      throw error;
     }
+    return {
+      'dmg-core': manifest.spec('dmg-core'),
+      valibot: manifest.spec('valibot'),
+    };
   }
 
   /** Виды `gen`: свои и входов поставщиков по порядку; строка — ошибка поставки */
@@ -145,7 +149,7 @@ export class DmgCoreCli {
     argv: readonly string[],
     layout: GenLayout,
     kinds: GenKinds,
-    project: ProjectManifest,
+    declared: DeclaredSpecs,
   ): CliResult {
     const messages: string[] = [];
     try {
@@ -153,7 +157,7 @@ export class DmgCoreCli {
         argv,
         layout,
         (line) => messages.push(line),
-        this.pkg.moduleDependencies(project),
+        this.pkg.moduleDependencies(declared),
         kinds,
       );
       return { ok: code === 0, messages };

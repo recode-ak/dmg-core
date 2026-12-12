@@ -59,19 +59,13 @@ describe('PackageSource: версии зависимостей', () => {
     const pkg = await PackageSource.load(dir);
     const tag = 'github:acme/dmg-core#v1.0.0';
 
-    expect(
-      pkg.moduleDependencies({ dependencies: { 'dmg-core': tag } }),
-    ).toEqual({ 'dmg-core': tag, valibot: '^1.5.0' });
-    expect(
-      pkg.moduleDependencies({
-        dependencies: { valibot: '1.6.0' },
-        devDependencies: { 'dmg-core': tag, valibot: '^9' },
-      }),
-    ).toEqual({ 'dmg-core': tag, valibot: '1.6.0' });
-    expect(pkg.moduleDependencies({ dependencies: { other: '1' } })).toEqual({
-      'dmg-core': '^1.0.0',
+    expect(pkg.moduleDependencies({ 'dmg-core': tag })).toEqual({
+      'dmg-core': tag,
       valibot: '^1.5.0',
     });
+    expect(
+      pkg.moduleDependencies({ 'dmg-core': undefined, valibot: '1.6.0' }),
+    ).toEqual({ 'dmg-core': '^1.0.0', valibot: '1.6.0' });
   });
 
   it('нет секций зависимостей — пустые словари', async () => {

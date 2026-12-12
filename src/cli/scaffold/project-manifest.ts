@@ -60,6 +60,20 @@ export class ProjectManifest {
    * (tarball, `file:`, `link:`, путь, git); иначе или нет зависимости —
    * undefined.
    */
+  /**
+   * Спецификатор `name`, объявленный проектом: первая секция зависимостей с
+   * непустой строкой; иначе undefined. Источник спецификаторов пакета модуля у
+   * `gen` (`PackageSource.moduleDependencies`).
+   */
+  spec(name: string): string | undefined {
+    for (const section of DEPENDENCY_SECTIONS) {
+      const deps = this.data[section];
+      const spec = isObject(deps) ? deps[name] : undefined;
+      if (typeof spec === 'string' && spec !== '') return spec;
+    }
+    return undefined;
+  }
+
   localSpec(name: string): string | undefined {
     for (const section of DEPENDENCY_SECTIONS) {
       const deps = this.data[section];

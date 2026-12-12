@@ -157,6 +157,31 @@ describe('ProjectManifest: спецификатор не из реестра', (
   });
 });
 
+describe('ProjectManifest.spec — объявленный спецификатор', () => {
+  it('первая секция с непустой строкой; иначе undefined', () => {
+    const parse = (data: object) => ProjectManifest.parse(text(data));
+    expect(
+      parse({
+        dependencies: { 'dmg-core': 'github:acme/dmg-core#v1' },
+        devDependencies: { 'dmg-core': '^9' },
+      }).spec('dmg-core'),
+    ).toBe('github:acme/dmg-core#v1');
+    expect(
+      parse({ devDependencies: { valibot: '^1.5.0' } }).spec('valibot'),
+    ).toBe('^1.5.0');
+    expect(parse({ dependencies: { 'dmg-core': 1 } }).spec('dmg-core')).toBe(
+      undefined,
+    );
+    expect(
+      parse({
+        dependencies: { 'dmg-core': '' },
+        devDependencies: { 'dmg-core': '^1' },
+      }).spec('dmg-core'),
+    ).toBe('^1');
+    expect(parse({}).spec('dmg-core')).toBeUndefined();
+  });
+});
+
 describe('ProjectManifest.portable', () => {
   it('абсолютный путь — от корня проекта; относительный и реестр — как есть', () => {
     expect(ProjectManifest.portable('/w/v/d.tgz', '/w/p')).toBe('../v/d.tgz');

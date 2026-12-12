@@ -13,11 +13,8 @@ type CoreManifest = {
 
 const CORE = 'dmg-core';
 
-/** Поля `package.json` проекта, из которых `gen` берёт спецификаторы зависимостей */
-export type ProjectManifest = {
-  readonly dependencies?: Dependencies;
-  readonly devDependencies?: Dependencies;
-};
+/** Спецификаторы, объявленные проектом (`ProjectManifest.spec` каркаса): имя → спецификатор */
+export type DeclaredSpecs = Readonly<Record<string, string | undefined>>;
 
 /**
  * Что пакет поставляет проекту: версии зависимостей для каркаса и пакетов
@@ -46,23 +43,20 @@ export class PackageSource {
   }
 
   /**
-   * Диапазоны внешних зависимостей пакета модуля (`gen.package`). Объявленное
-   * проектом (`dependencies`, затем `devDependencies` его `package.json`) —
-   * главнее: проект подключает пакет по git-тегу, а `^<версия>` ищется в
-   * npm. Иначе — как у каркаса: dmg-core — версия пакета, valibot — его
-   * peer. Нет версии valibot — её нет и здесь: о дефекте поставки сообщает `gen`.
+   * Спецификаторы внешних зависимостей пакета модуля (`gen.package`).
+   * Объявленное проектом (`declared`) — главнее: проект подключает пакет по
+   * git-тегу, а `^<версия>` ищется в npm. Иначе — как у каркаса: dmg-core —
+   * версия пакета, valibot — его peer. Нет версии valibot — её нет и здесь:
+   * о дефекте поставки сообщает `gen`. Путь пересчитывает `gen` от пакета.
    */
-  moduleDependencies(project: ProjectManifest = {}): Record<string, string> {
+  moduleDependencies(declared: DeclaredSpecs = {}): Record<string, string> {
     const own: Record<string, string | undefined> = {
       'dmg-core': `^${this.version}`,
       valibot: this.peerDependencies.valibot,
     };
     const dependencies: Record<string, string> = {};
     for (const [name, fallback] of Object.entries(own)) {
-      const version =
-        project.dependencies?.[name] ??
-        project.devDependencies?.[name] ??
-        fallback;
+      const version = declared[name] ?? fallback;
       if (version !== undefined) dependencies[name] = version;
     }
     return dependencies;

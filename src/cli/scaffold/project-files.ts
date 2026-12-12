@@ -1,5 +1,6 @@
 import { LINE_WIDTH, sortImports } from '../../gen/import-order';
-import { PACKAGE_TEST } from '../../gen/kinds/module-package';
+import { GenLayout } from '../../gen/layout';
+import { PackageManifest } from '../../gen/package-manifest';
 import { ProjectConfig } from '../../gen/project-config';
 import type { Dependencies, PackageSource } from '../package-source';
 import type {
@@ -92,8 +93,12 @@ export class ProjectFiles {
       private: true,
       type: 'module',
       ...(p.exports === undefined ? {} : { exports: p.exports }),
-      scripts: { test: PACKAGE_TEST },
-      dependencies: { ...this.dependencies(p.dependencies), ...workspace },
+      scripts: { ...GenLayout.defaultPackageScripts },
+      // По алфавиту, как у `bun add` и пакета модуля от `gen`.
+      dependencies: PackageManifest.sorted({
+        ...this.dependencies(p.dependencies),
+        ...workspace,
+      }),
     };
     return [
       { path: `${p.dir}/package.json`, content: this.manifest(manifest) },

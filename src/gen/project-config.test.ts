@@ -314,6 +314,10 @@ describe('parse: gen', () => {
     expect(genRefusal({ packageScripts: { test: '' } })).toBe(
       `${PREFIX}gen.packageScripts.test — непустая строка команды`,
     );
+    expect(genRefusal({ packageScripts: { '': 'bun test' } })).toBe(
+      `${PREFIX}gen.packageScripts — пустое имя скрипта`,
+    );
+    expect(gen({ packageScripts: {} }).packageScripts).toEqual({});
   });
 });
 

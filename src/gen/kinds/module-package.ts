@@ -4,20 +4,13 @@
  * `src/index.ts` и зависимостями, `tsconfig.json` поверх корневого. Без
  * `gen.package` пакета нет: заготовку пакета пишет проект.
  */
-import { join } from 'node:path';
+import { isAbsolute, join, posix } from 'node:path';
 import { type GenArgs, PackageDefectError } from '../cli';
-import { GenLayout } from '../layout';
 import { PackageManifest } from '../package-manifest';
 import type { GenPlan } from '../plan';
 
 /** Внешние зависимости пакета модуля: фреймворк и схемы JSON-репозиториев. */
 const EXTERNAL = ['dmg-core', 'valibot'];
-
-/**
- * Скрипт тестов пакета без `gen.packageScripts` — прежний экспорт; источник —
- * `GenLayout.defaultPackageScripts`.
- */
-export const PACKAGE_TEST = GenLayout.defaultPackageScripts.test;
 
 export function planModulePackage(args: GenArgs): GenPlan {
   const pkg = args.layout.package(args.module);
@@ -30,7 +23,7 @@ export function planModulePackage(args: GenArgs): GenPlan {
         `gen.package: нет версии ${name} для пакета модуля`,
       );
     }
-    dependencies[name] = version;
+    dependencies[name] = fromPackage(version, pkg.root);
   }
   const manifest = {
     name: pkg.name,
@@ -59,4 +52,27 @@ export function planModulePackage(args: GenArgs): GenPlan {
     ],
     edits: [],
   };
+}
+
+/** Tarball по имени файла: путь, хотя без `./` */
+const TARBALL = /\.(tgz|tar\.gz)$/;
+
+/**
+ * Спецификатор из `package.json` корня — для пакета в каталоге на `root`
+ * (путь пакета до корня, `../..`) ниже. Относительный путь (`./…`, `../…`,
+ * `x.tgz`, `file:<относительный>`) bun разрешает от пакета — он пересчитан;
+ * абсолютный путь, git, URL, диапазон реестра — как есть.
+ */
+function fromPackage(spec: string, root: string): string {
+  const file = spec.startsWith('file:');
+  const target = file ? spec.slice('file:'.length) : spec;
+  const relative =
+    !isAbsolute(target) &&
+    (file ||
+      target.startsWith('./') ||
+      target.startsWith('../') ||
+      (TARBALL.test(target) && !target.includes(':')));
+  if (!relative) return spec;
+  const moved = posix.join(root, target);
+  return `${file ? 'file:' : ''}${moved.startsWith('.') ? moved : `./${moved}`}`;
 }

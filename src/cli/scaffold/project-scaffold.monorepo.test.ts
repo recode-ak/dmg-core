@@ -194,6 +194,16 @@ describe('ProjectScaffold monorepo: package.json', () => {
     });
   });
 
+  it('зависимости пакетов — по алфавиту, как у gen module и bun add', () => {
+    for (const path of [
+      'runners/assembly/package.json',
+      'runners/cli/package.json',
+    ]) {
+      const names = Object.keys(json(path).dependencies);
+      expect(names).toEqual([...names].sort());
+    }
+  });
+
   it('раннер CLI: домен и сборка — workspace:*, valibot — проверка --user', () => {
     expect(json('runners/cli/package.json')).toEqual({
       name: '@acme/cli',

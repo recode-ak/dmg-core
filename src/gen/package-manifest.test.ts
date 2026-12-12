@@ -53,8 +53,14 @@ describe('PackageManifest', () => {
     expect(next).toEqual({
       name: 'x',
       scripts: { test: 'bun test' },
-      dependencies: { valibot: '^1.0.0', '@a/b': 'w' },
+      dependencies: { '@a/b': 'w', valibot: '^1.0.0' },
       devDependencies: { typescript: '^5' },
     });
+    expect(Object.keys(next)).toEqual([
+      'name',
+      'scripts',
+      'dependencies',
+      'devDependencies',
+    ]);
   });
 });
