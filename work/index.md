@@ -9,6 +9,7 @@
 | Работа | Что это | Где сейчас |
 |---|---|---|
 | [2026-12-12-process-new-format](./2026-12-12-process-new-format/tasks.md) | трек К карты u7-school `~/dev/kalki/u7-school/work/maps/legacy-process.md`: что пакет поставляет вместо ролей `dmg-*`, `docs/process.md` и доставки `sync`; как дочерние пакеты и продукты дополняют и меняют основу | `v0.20.0` выпущен и запушен, установка `git+ssh` зелёная; остались фасилитация (одна на карту, в u7-school) и архив; итог — [summary.md](./2026-12-12-process-new-format/summary.md) |
+| [2026-12-12-release-tree](./2026-12-12-release-tree/tasks.md) | трек 7 [карты заявок](./maps/platform-requests.md), часть dmg-core: поставка деревом выпуска — тег на коммите с деревом `bun pm pack` (R-18); патч `0.21.1` | spec готов, реализация |
 
 ## Очередь
 
