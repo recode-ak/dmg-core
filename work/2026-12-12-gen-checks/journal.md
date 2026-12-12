@@ -22,4 +22,5 @@
 | 2026-12-12 | Ф3 · гейт правок | машина, `flock … check && e2e` | зелёный: 3192 тестов; e2e ok | — |
 | 2026-12-12 | Ф4 · бриф, тесты и код | менеджер: tech-lead → developer | [briefs/4-dom-19.md](./briefs/4-dom-19.md); кр. 9; фикстуры 3 нарушения + 1 чистая, каркас single/monorepo | Opus, — |
 | 2026-12-12 | Ф4 · гейт фазы | машина, `flock … check && e2e` | первый — красный (повтор ключа в e2e-тесте каркаса, формат `.grit`), второй — зелёный: 3183 тестов; e2e ok | — |
-
+| 2026-12-12 | Ф4 · ревью и правки | reviewer (субагент) → developer | 1 major (случаи «Подъёма»), 2 minor, 5 nit — внесены ([review.md](./review.md)); open-school — 5 срабатываний DOM-19 | субагент, 65k ток., 14 вызовов, 2 мин |
+| 2026-12-12 | Ф5 · бриф | менеджер: platform-architect, security-auditor | [briefs/5-call.md](./briefs/5-call.md) | Opus, — |
