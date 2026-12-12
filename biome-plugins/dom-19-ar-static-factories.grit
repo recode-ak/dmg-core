@@ -22,6 +22,6 @@ or {
   }
 } as $m where {
   $mods <: contains JsStaticModifier(),
-  $name <: not r"\[?['\"]?(?:create.*|restore)['\"]?\]?",
+  $name <: not r"(?:\[['\"](?:create[^'\"]*|restore)['\"]\]|['\"]?(?:create\w*|restore)['\"]?)",
   register_diagnostic(span=$m, message="DOM-19: статический метод Ar — только порождение create*/restore; выбор — DQS, разбор — VO, ошибка — объект ошибок (rules.md, D-88)", severity="error")
 }

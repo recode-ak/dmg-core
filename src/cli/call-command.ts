@@ -58,7 +58,7 @@ export class CallCommand {
           `call: задай call.app в ${ProjectConfig.file} — файл фабрики приложения ${GUIDE}`,
         );
       }
-      const dataDir = this.dataDir(section.live ?? [], args.live);
+      const dataDir = this.dataDir(section.live, args.live);
       const app = await this.load(section.app, dataDir);
       return await CallCommand.call(app, args);
     } catch (error) {
@@ -75,7 +75,10 @@ export class CallCommand {
     }
   }
 
-  /** Каталог данных из окружения; живой без `--live` — отказ */
+  /**
+   * Каталог данных из окружения; живой без `--live` — отказ. Фабрике уходит
+   * проверенный `realpath`: подмена симлинка после проверки не уводит в живой.
+   */
   private dataDir(live: readonly string[], allowLive: boolean): string {
     const raw = this.env.APP_DATA_DIR;
     if (raw === undefined || raw === '') {
@@ -84,8 +87,8 @@ export class CallCommand {
       );
     }
     const dir = resolve(this.root, raw);
-    if (allowLive) return dir;
     const real = CallCommand.real(dir);
+    if (allowLive) return real;
     const hit = live.some((path) =>
       CallCommand.within(real, CallCommand.real(resolve(this.root, path))),
     );
@@ -94,7 +97,7 @@ export class CallCommand {
         `call: каталог данных ${dir} — живой (call.live): останови приложение, сделай копию и вызывай на копии, или добавь --live ${GUIDE}`,
       );
     }
-    return dir;
+    return real;
   }
 
   /** Фабрика `call.app` → приложение; форма проверяется по признакам */
@@ -138,7 +141,8 @@ export class CallCommand {
       );
       return { ok: result.ok, messages: [], out: [JSON.stringify(result)] };
     } finally {
-      stop?.();
+      // Остановка — форма не проверена заранее: не функция не перекрывает итог.
+      if (typeof stop === 'function') stop();
     }
   }
 

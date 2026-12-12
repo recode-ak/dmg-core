@@ -245,9 +245,44 @@ profile_e2e() {
     echo "e2e: $profile — нет записи createTask в oplog" >&2
     exit 1
   fi
+  call_e2e "$profile" "$main"
   run_logged "$WORK/$profile-check.log" "$profile — bun run check красный" \
     bun run check
   graph_e2e "$profile" "$name"
+}
+
+# Команда пакета `dmg-core call` (R-19): фабрика поверх App каркаса —
+# тип CallAppFactory из dmg-core/cli проверяет форму компилятором в check;
+# вызов на копии — Result, на живом `data` — отказ, код 1.
+call_e2e() {
+  local profile="$1" main="$2" app code out
+  app="${main/cli/assembly}"
+  app="${app%main.ts}app"
+  cat >scripts/call-app.ts <<TS
+import type { CallAppFactory } from 'dmg-core/cli';
+import { App } from '../$app';
+
+const factory: CallAppFactory = (dataDir) =>
+  new App({ mode: 'development', dataDir });
+
+export default factory;
+TS
+  jq '.call = { app: "scripts/call-app.ts", live: ["data"] }' .dmg/config.json \
+    >.dmg/config.tmp && mv .dmg/config.tmp .dmg/config.json
+  bunx biome check --write scripts/call-app.ts .dmg/config.json >/dev/null 2>&1 || true
+  out="$(APP_DATA_DIR=data-copy bunx dmg-core call todo.createTask \
+    --user 5e3d1c2b-7a6f-4e8d-b9c0-a1f2e3d4c5b6)"
+  if ! grep -qE '^\{"ok":true,"value":\{"taskId":"[0-9a-f-]{36}"\}\}$' <<<"$out"; then
+    echo "e2e: $profile — dmg-core call вернул $out" >&2
+    exit 1
+  fi
+  code=0
+  out="$(APP_DATA_DIR=data bunx dmg-core call todo.createTask 2>&1)" || code=$?
+  if [ "$code" -ne 1 ] || ! grep -q '— живой (call.live)' <<<"$out"; then
+    echo "e2e: $profile — dmg-core call на живом data: код $code, $out" >&2
+    exit 1
+  fi
+  rm -rf data-copy
 }
 
 # Документ графа из каркаса: bun run graph детерминирован, узлы и рёбра

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { useTempDir } from '#core/testing/index';
 import { put } from './cli.test-kit';
@@ -60,6 +61,26 @@ describe('dmg-core call: процесс', () => {
     expect(done.stderr).toBe('');
     expect(done.code).toBe(0);
     expect(JSON.parse(done.stdout).ok).toBe(true);
+  });
+
+  test('реакция дописывает после итога UC — процесс ждёт её, код сохранён', async () => {
+    await put(temp().path, {
+      ...PROJECT,
+      'call-app.ts': `import { writeFileSync } from 'node:fs';
+export default () => ({
+  api: {
+    async dispatchByName() {
+      setTimeout(() => writeFileSync('reacted', ''), 50);
+      return { ok: false, error: { code: 'X' } };
+    },
+  },
+  callers: { resolve: async () => ({ ok: true, value: {} }) },
+});
+`,
+    });
+    const done = run({ APP_DATA_DIR: 'copy' }, 'todo.x');
+    expect(done.code).toBe(1);
+    expect(existsSync(join(temp().path, 'reacted'))).toBe(true);
   });
 
   test('Err домена — Result в stdout, код 1', async () => {

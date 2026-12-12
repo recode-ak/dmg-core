@@ -71,27 +71,36 @@ if (project) {
   const print = done.ok ? console.log : console.error;
   for (const message of done.messages) print(message);
   if (done.usage) console.error(USAGE);
-  process.exit(done.ok ? 0 : done.usage ? 2 : 1);
+  const code = done.ok ? 0 : done.usage ? 2 : 1;
+  // call: реакции, запущенные UC, дорабатывают — выход, когда цикл событий
+  // опустеет (как раннер каркаса); `process.exit` оборвал бы их запись.
+  if (command === 'call') process.exitCode = code;
+  else process.exit(code);
+} else {
+  await packageCommands();
 }
 
-const cli = new DmgCoreCli(
-  await PackageSource.load(join(import.meta.dir, '../..')),
-);
-const root = process.cwd();
+/** gen, init и справка — с пакетом и поставщиками */
+async function packageCommands(): Promise<never> {
+  const cli = new DmgCoreCli(
+    await PackageSource.load(join(import.meta.dir, '../..')),
+  );
+  const root = process.cwd();
 
-// gen и init: план и список файлов — в stdout, ошибка ввода или коллизия —
-// в stderr, код 1. Пути gen — от корня проекта («.»).
-const planned =
-  command === 'gen'
-    ? await cli.gen('.', flags)
-    : command === 'init'
-      ? await cli.init(root, flags)
-      : undefined;
-if (planned) {
-  const print = planned.ok ? console.log : console.error;
-  for (const message of planned.messages) print(message);
-  process.exit(planned.ok ? 0 : 1);
+  // gen и init: план и список файлов — в stdout, ошибка ввода или коллизия —
+  // в stderr, код 1. Пути gen — от корня проекта («.»).
+  const planned =
+    command === 'gen'
+      ? await cli.gen('.', flags)
+      : command === 'init'
+        ? await cli.init(root, flags)
+        : undefined;
+  if (planned) {
+    const print = planned.ok ? console.log : console.error;
+    for (const message of planned.messages) print(message);
+    process.exit(planned.ok ? 0 : 1);
+  }
+
+  console.error(USAGE);
+  process.exit(2);
 }
-
-console.error(USAGE);
-process.exit(2);

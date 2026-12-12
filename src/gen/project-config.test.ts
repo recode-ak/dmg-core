@@ -598,15 +598,12 @@ describe('parse: graph', () => {
 describe('parse: call', () => {
   const callRefusal = (json: unknown) => refusal({ call: json });
 
-  test('форма {app, live} — как есть; live необязателен', () => {
+  test('форма {app, live} — как есть', () => {
     const call = {
       app: 'src/runners/cli/call-app.ts',
       live: ['data', '/srv/app/data'],
     };
     expect(ProjectConfig.parse({ call }).call).toEqual(call);
-    expect(ProjectConfig.parse({ call: { app: 'x.ts' } }).call).toEqual({
-      app: 'x.ts',
-    });
     expect(ProjectConfig.parse({}).call).toBeUndefined();
   });
 
@@ -657,7 +654,22 @@ describe('parse: call', () => {
       [
         'live не массив',
         { app: 'x.ts', live: 'data' },
-        'call.live — массив каталогов живых данных',
+        'call.live — непустой массив каталогов живых данных',
+      ],
+      [
+        'нет live',
+        { app: 'x.ts' },
+        'call.live — непустой массив каталогов живых данных',
+      ],
+      [
+        'live пуст',
+        { app: 'x.ts', live: [] },
+        'call.live — непустой массив каталогов живых данных',
+      ],
+      [
+        'live с «/» в конце',
+        { app: 'x.ts', live: ['data/'] },
+        'call.live[0] — путь от корня проекта или абсолютный, в нормальной форме, без «/» в конце',
       ],
       [
         'live пустая строка',
@@ -672,17 +684,17 @@ describe('parse: call', () => {
       [
         'live за корень',
         { app: 'x.ts', live: ['../data'] },
-        'call.live[0] — путь от корня проекта или абсолютный, в нормальной форме',
+        'call.live[0] — путь от корня проекта или абсолютный, в нормальной форме, без «/» в конце',
       ],
       [
         'live с ./',
         { app: 'x.ts', live: ['./data'] },
-        'call.live[0] — путь от корня проекта или абсолютный, в нормальной форме',
+        'call.live[0] — путь от корня проекта или абсолютный, в нормальной форме, без «/» в конце',
       ],
       [
         'live абсолютный не нормальный',
         { app: 'x.ts', live: ['/srv//data'] },
-        'call.live[0] — путь от корня проекта или абсолютный, в нормальной форме',
+        'call.live[0] — путь от корня проекта или абсолютный, в нормальной форме, без «/» в конце',
       ],
       [
         'live повтор',

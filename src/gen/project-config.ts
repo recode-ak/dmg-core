@@ -359,8 +359,10 @@ export class ProjectConfig {
   }
 
   /**
-   * Секция `call`: `app` — как `graph.app`; `live` — непустые пути каталогов
-   * без повторов: от корня внутри проекта или абсолютные, в нормальной форме.
+   * Секция `call`: `app` — как `graph.app`; `live` обязателен (защита живых
+   * данных не выключается пропуском поля) — непустые пути каталогов без
+   * повторов: от корня внутри проекта или абсолютные, в нормальной форме, без
+   * «/» в конце.
    */
   private static callSection(json: unknown): CallSection | undefined {
     if (json === undefined) return undefined;
@@ -377,20 +379,23 @@ export class ProjectConfig {
     }
     const place = ProjectConfig.pathProblem(app);
     if (place) ProjectConfig.fail(`call.app — ${place}`);
-    if (live === undefined) return { app };
-    if (!Array.isArray(live)) {
-      return ProjectConfig.fail('call.live — массив каталогов живых данных');
+    if (!Array.isArray(live) || live.length === 0) {
+      return ProjectConfig.fail(
+        'call.live — непустой массив каталогов живых данных',
+      );
     }
     live.forEach((item, i) => {
       if (typeof item !== 'string' || item === '') {
         ProjectConfig.fail(`call.live[${i}] — непустой путь каталога`);
       }
-      const bad = posix.isAbsolute(item)
-        ? posix.normalize(item) !== item
-        : ProjectConfig.pathProblem(item) !== undefined;
+      const bad =
+        item.endsWith('/') ||
+        (posix.isAbsolute(item)
+          ? posix.normalize(item) !== item
+          : ProjectConfig.pathProblem(item) !== undefined);
       if (bad) {
         ProjectConfig.fail(
-          `call.live[${i}] — путь от корня проекта или абсолютный, в нормальной форме`,
+          `call.live[${i}] — путь от корня проекта или абсолютный, в нормальной форме, без «/» в конце`,
         );
       }
       if (live.indexOf(item) !== i) {

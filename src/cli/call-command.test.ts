@@ -141,11 +141,59 @@ describe('CallCommand: вызов', () => {
     expect(JSON.parse(done.out?.[0] ?? '').ok).toBe(false);
   });
 
-  test('без --input — пустой объект; без --user — гость (UC для user — отказ)', async () => {
-    const done = await run(['todo.createTask']);
+  test('UC получает адрес, вход {} без --input, вызывающего резолвера и след канала cli', async () => {
+    factory(`() => ({
+  api: {
+    async dispatchByName(module, command, caller, trace) {
+      writeFileSync(
+        join(${JSON.stringify(root)}, 'dispatched'),
+        JSON.stringify({ module, command, caller, channel: trace.channel, requestId: trace.cause.requestId }),
+      );
+      return { ok: true, value: null };
+    },
+  },
+  callers: { resolve: async (user) => ({ ok: true, value: { who: user ?? 'guest' } }) },
+})`);
 
-    expect(done.ok).toBe(false);
-    expect(JSON.parse(done.out?.[0] ?? '').ok).toBe(false);
+    const guest = await run(['todo.createTask']);
+    const seen = JSON.parse(await Bun.file(join(root, 'dispatched')).text());
+    await run(['todo.createTask']);
+    const again = JSON.parse(await Bun.file(join(root, 'dispatched')).text());
+
+    expect(guest).toEqual({
+      ok: true,
+      messages: [],
+      out: ['{"ok":true,"value":null}'],
+    });
+    expect(seen.module).toBe('todo');
+    expect(seen.command).toEqual({ uc: 'createTask', input: {} });
+    expect(seen.caller).toEqual({ who: 'guest' });
+    expect(seen.channel).toEqual({ name: 'cli' });
+    expect(seen.requestId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(again.requestId).not.toBe(seen.requestId);
+  });
+
+  test('UC бросил — исключение наружу, реакции остановлены', async () => {
+    factory(`() => ({
+  api: { dispatchByName: async () => { throw new Error('сбой хранилища'); } },
+  callers: { resolve: async () => ({ ok: true, value: {} }) },
+  start: () => () => writeFileSync(join(${JSON.stringify(root)}, 'stopped'), ''),
+})`);
+
+    await expect(run(CREATE)).rejects.toThrow('сбой хранилища');
+    expect(existsSync(join(root, 'stopped'))).toBe(true);
+  });
+
+  test('start вернул не функцию — итог вызова не перекрыт', async () => {
+    factory(`() => ({
+  api: { dispatchByName: async () => ({ ok: true, value: 1 }) },
+  callers: { resolve: async () => ({ ok: true, value: {} }) },
+  start: () => undefined,
+})`);
+
+    const done = await run(CREATE);
+
+    expect(done.ok).toBe(true);
   });
 });
 
@@ -234,19 +282,25 @@ describe('CallCommand: каталог данных', () => {
     expect(done.ok).toBe(true);
   });
 
+  test('фабрика получает realpath каталога данных — и с --live, и без', async () => {
+    mkdirSync(join(root, 'data'));
+    mkdirSync(join(root, 'copy'));
+    symlinkSync(join(root, 'data'), join(root, 'live-link'));
+    symlinkSync(join(root, 'copy'), join(root, 'copy-link'));
+
+    await run([...CREATE, '--live'], { APP_DATA_DIR: 'live-link' });
+    const live = await Bun.file(join(root, 'factory')).text();
+    await run(CREATE, { APP_DATA_DIR: 'copy-link' });
+    const copy = await Bun.file(join(root, 'factory')).text();
+
+    expect([live, copy]).toEqual([join(root, 'data'), join(root, 'copy')]);
+  });
+
   test('--live — вызов на живом', async () => {
     const done = await run([...CREATE, '--live'], { APP_DATA_DIR: 'data' });
 
     expect(done.ok).toBe(true);
     expect(existsSync(join(root, 'data/tasks.json'))).toBe(true);
-  });
-
-  test('без call.live — любой каталог', async () => {
-    config({ app: 'call-app.ts' });
-
-    const done = await run(CREATE, { APP_DATA_DIR: 'data' });
-
-    expect(done.ok).toBe(true);
   });
 });
 
@@ -281,7 +335,7 @@ describe('CallCommand: конфиг и фабрика', () => {
   });
 
   test('нет файла фабрики — отказ', async () => {
-    config({ app: 'call-app.ts' });
+    config({ app: 'call-app.ts', live: ['data'] });
 
     const done = await run(CREATE);
 
@@ -318,7 +372,7 @@ describe('CallCommand: конфиг и фабрика', () => {
       'фабрика вернула не CallApp: нет api.dispatchByName',
     ],
   ])('%s — отказ с полем', async (_, body, text) => {
-    config({ app: 'call-app.ts' });
+    config({ app: 'call-app.ts', live: ['data'] });
     factory(body);
 
     const done = await run(CREATE);
@@ -330,7 +384,7 @@ describe('CallCommand: конфиг и фабрика', () => {
   });
 
   test('асинхронная фабрика и start: реакции подписаны и сняты после вызова', async () => {
-    config({ app: 'call-app.ts' });
+    config({ app: 'call-app.ts', live: ['data'] });
     factory(`async (dataDir: string) => {
   const app = new ExampleApp(
     { mode: 'test', dataDir, users: ['${USER}'] },
@@ -358,7 +412,7 @@ describe('CallCommand: конфиг и фабрика', () => {
   });
 
   test('резолвер отказал (Err) — Result в out, код 1, UC не вызван', async () => {
-    config({ app: 'call-app.ts' });
+    config({ app: 'call-app.ts', live: ['data'] });
     factory(`() => ({
   api: { dispatchByName() { writeFileSync(join(${JSON.stringify(root)}, 'dispatched'), ''); } },
   callers: { resolve: async () => ({ ok: false, error: { code: 'DELEGATION_DENIED' } }) },
@@ -377,13 +431,14 @@ describe('CallCommand: конфиг и фабрика', () => {
 
 describe('CallCommand: ошибки ввода — код 2', () => {
   beforeEach(() => {
-    config({ app: 'call-app.ts' });
+    config({ app: 'call-app.ts', live: ['data'] });
     factory();
   });
 
   test.each([
     ['нет адреса', [], 'call: нужен адрес <модуль>.<uc>'],
     ['адрес — флаг', ['--live'], 'call: нужен адрес <модуль>.<uc>'],
+    ['адрес — короткий флаг', ['-x'], 'call: нужен адрес <модуль>.<uc>'],
     [
       'адрес без точки',
       ['todo'],

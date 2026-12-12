@@ -17,7 +17,7 @@
   6. `start?.()` — реакции, как у раннера; `callers.resolve(user, trace)` (`Trace` канала `cli`, новый `requestId`); `Err` резолвера — печать, код 1; `api.dispatchByName(модуль, { uc, input }, caller, trace)` → `JSON.stringify(Result)` в stdout; `ok` — код 0, `Err` — 1; остановка реакций в `finally`.
 
 ## 5. Контракты
-- Конфиг: `"call": { "app": "src/runners/cli/call-app.ts", "live": ["data", "/srv/app/data"] }`. `app` — как `graph.app` (файл внутри корня, нормальная форма); `live` — непустые строки, путь от корня или абсолютный, без повторов; необязателен.
+- Конфиг: `"call": { "app": "src/runners/cli/call-app.ts", "live": ["data", "/srv/app/data"] }`. `app` — как `graph.app` (файл внутри корня, нормальная форма); `live` — непустые строки, путь от корня или абсолютный, без повторов и «/» в конце; **обязателен, не пуст** (ревью Ф5: Bun подхватывает `APP_DATA_DIR` из `.env`, отсутствие переменной не защищает — защита держится только на `live`).
 - `type CallApp = { api: { dispatchByName(module, command, caller, trace) }; callers: { resolve(user, trace) }; start?(): () => void }` — экспорт типа из `dmg-core/cli`; учебная фабрика — `ExampleApp` подходит формой.
 - `class CallCommand { constructor(root: string, env: Readonly<Record<string, string | undefined>>); run(argv): Promise<DocsResult> }` — `process` только в `main.ts` (ARC-09); итог — форма `DocsResult` (`out` — Result, `messages` — отказы).
 
@@ -48,6 +48,8 @@
 - Раннер каркаса не меняется: два пути вызова до сведения — кандидат в обсуждение (spec «Решено без человека»).
 - Делегирование (`--on-behalf`, `--delegation`) в команду пакета не входит: ответ R-19 — вызов по имени; надо — раннер каркаса.
 - Код отказа домена — 1 (у раннера каркаса — 2): команды пакета держат «1 — отказ, 2 — ввод».
+- `call.live` обязателен (было «необязателен», ревью Ф5, находка 2): секция не выпущена — подъёма нет. Флаг `--no-env-file` в шебанге не взят: `bun run` передаёт `.env` скрипту всё равно.
+- Регистр пути на регистронезависимой ФС (macOS) не сводится: сервер — Linux; хвост несуществующего пути сохраняет регистр ввода.
 
 ## 14. Сдача
 _(исполнители)_
