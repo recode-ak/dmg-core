@@ -65,7 +65,7 @@ describe('NodeCodeResolver.coverage', () => {
     const { resolver, graph } = setup(EXAMPLE, Object.values(TODO_CODE));
     const { total, misses } = resolver.coverage(graph.nodes());
     const ids = misses.map((miss) => miss.id);
-    expect(total).toBe(16);
+    expect(total).toBe(17);
     expect(ids).toEqual([...ids].sort());
     for (const found of [CREATE_TASK, 'example/todo', 'example/todo/task']) {
       expect(ids).not.toContain(found);
@@ -81,8 +81,8 @@ describe('NodeCodeResolver.coverage', () => {
   it('`of` без индекса: все искомые узлы — промахи, пути пусты', () => {
     const { resolver, graph, node } = setup(EXAMPLE);
     const { total, misses } = resolver.coverage(graph.nodes());
-    expect(total).toBe(16);
-    expect(misses).toHaveLength(16);
+    expect(total).toBe(17);
+    expect(misses).toHaveLength(17);
     for (const miss of misses) expect(miss.reasons.length).toBeGreaterThan(0);
     const code = resolver.resolve(node(CREATE_TASK));
     expect(code.searched).toBe(true);

@@ -26,7 +26,7 @@ describe('GraphQuery.whoCalls: учебное приложение', () => {
           label: 'Пользователи',
         },
       },
-      total: 1,
+      total: 2,
       groups: [
         {
           edge: { kind: 'calls', label: 'Вызывает UC' },
@@ -36,6 +36,18 @@ describe('GraphQuery.whoCalls: учебное приложение', () => {
               kind: 'useCase',
               kindLabel: 'UC',
               label: 'Назначить задачу',
+              parent: {
+                id: 'example/todo',
+                kind: 'module',
+                kindLabel: 'Модуль',
+                label: 'Задачи',
+              },
+            },
+            {
+              id: 'example/todo/releaseInactiveAssignees',
+              kind: 'job',
+              kindLabel: 'Задание',
+              label: 'Вернуть задачи неактивных исполнителей',
               parent: {
                 id: 'example/todo',
                 kind: 'module',

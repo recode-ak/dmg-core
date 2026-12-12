@@ -76,6 +76,11 @@ export class TaskAr extends Aggregate<typeof TaskArDef> {
     return this.state.ownerId;
   }
 
+  /** Исполнитель задачи; без назначения — `undefined`. */
+  get assigneeId(): string | undefined {
+    return this.state.assignment?.assigneeId;
+  }
+
   isOwnedBy(userId: string): boolean {
     return this.state.ownerId === userId;
   }

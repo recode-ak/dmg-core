@@ -104,10 +104,11 @@ describe('QueryText: полные тексты', () => {
       [
         'Кто обращается к example/users/getUser — UC «Пользователь»',
         'Код: не найден — нет `*.uc.ts` для «getUser» под src/platform/domain/users; нет `*.uc.ts` для «getUser» под src/backend/users',
-        'Вызывающих — 1',
+        'Вызывающих — 2',
         '',
-        'Вызывает UC (calls) — 1',
+        'Вызывает UC (calls) — 2',
         '  example/todo/assignTask — UC «Назначить задачу» · Код: не найден',
+        '  example/todo/releaseInactiveAssignees — Задание «Вернуть задачи неактивных исполнителей» · Код: не найден',
         '',
         QueryText.BOUNDARY,
       ].join('\n'),
@@ -201,13 +202,13 @@ describe('QueryText: show', () => {
     const lines = text.show(
       plain.show(exampleNode('example/todo/task'), { limit: 3 }),
     );
-    const at = lines.indexOf('Работает с агрегатом (touches) — 10, показано 3');
+    const at = lines.indexOf('Работает с агрегатом (touches) — 11, показано 3');
     expect(at).toBeGreaterThan(0);
     expect(lines.slice(at + 1, at + 5)).toEqual([
       '  example/todo/archiveDoneTasks — Задание «Архивировать выполненные задачи»',
       '  example/todo/assignTask — UC «Назначить задачу»',
       '  example/todo/completeTask — UC «Выполнить задачу»',
-      '  … ещё 7 (полный список — флаг --json)',
+      '  … ещё 8 (полный список — флаг --json)',
     ]);
   });
 

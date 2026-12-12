@@ -71,6 +71,18 @@ new RepoContract<TaskAr, TaskState, TaskRepo>({
       expect: [U2],
     },
     {
+      name: 'findOpenAssigned',
+      rows: [
+        row(U1, 'open', OWNER, USER),
+        row(U2, 'open'),
+        row(U3, 'done', OWNER, USER),
+        row(U4, 'archived', OWNER, USER),
+        row(U5, 'open', USER, STRANGER),
+      ],
+      ask: (repo) => repo.findOpenAssigned(),
+      expect: [U1, U5],
+    },
+    {
       name: 'findActiveByParticipant',
       rows: [
         row(U1, 'open', USER),

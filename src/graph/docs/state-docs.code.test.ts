@@ -33,6 +33,7 @@ const DOMAIN_IDS = [
   'example/todo/getTaskAssignee',
   'example/todo/listAssignedTasks',
   'example/todo/listTasks',
+  'example/todo/releaseInactiveAssignees',
   'example/todo/releaseRemovedUserTasks',
   'example/todo/task',
   'example/users',

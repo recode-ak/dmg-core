@@ -36,6 +36,7 @@ describe('DomainProvider: связи модулей подъёмом', () => {
     ]);
     expect(edgeKeys(calls[1]?.sources ?? [])).toEqual([
       'notes-app/todo/assignTask calls notes-app/users/getUser',
+      'notes-app/todo/releaseInactiveAssignees calls notes-app/users/getUser',
     ]);
   });
 

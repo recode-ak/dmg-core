@@ -7,6 +7,7 @@ import { TodoModuleDef } from '#core/testing/example/platform/domain/todo/index'
 import type { ExampleUser } from '../../platform/kernel/app-user';
 import { ReleaseRemovedUserTasksEr } from './task/er/release-removed-user-tasks.er';
 import { ArchiveDoneTasksJob } from './task/job/archive-done-tasks.job';
+import { ReleaseInactiveAssigneesJob } from './task/job/release-inactive-assignees.job';
 import type { TaskRepo } from './task/task.repo';
 import { AssignTaskUc } from './task/uc/assign-task.uc';
 import { CompleteTaskUc } from './task/uc/complete-task.uc';
@@ -33,7 +34,10 @@ export const todoMap = {
     getTaskAssignee: GetTaskAssigneeUc,
   },
   reactions: { releaseRemovedUserTasks: ReleaseRemovedUserTasksEr },
-  jobs: { archiveDoneTasks: ArchiveDoneTasksJob },
+  jobs: {
+    archiveDoneTasks: ArchiveDoneTasksJob,
+    releaseInactiveAssignees: ReleaseInactiveAssigneesJob,
+  },
 } satisfies ModuleMap<typeof TodoModuleDef, TodoDeps, ExampleUser>;
 
 /** Модуль todo с зависимостями — для сборки приложения. */

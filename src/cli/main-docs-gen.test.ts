@@ -332,8 +332,8 @@ describe('dmg-core docs gen: пути к коду узлов', () => {
     expect(out[0]).toBe(
       `docs gen: ${DIR} — файлов ${files.size}, записано ${files.size}, удалено 0`,
     );
-    expect(out[1]).toBe(`${MISSES_HEAD}16 из 16`);
-    expect(out).toHaveLength(2 + 16);
+    expect(out[1]).toBe(`${MISSES_HEAD}17 из 17`);
+    expect(out).toHaveLength(2 + 17);
     const line = out.find((l) => l.startsWith('  example/todo/createTask — '));
     expect(line).toContain(NO_DOMAIN);
     expect(line).toContain(NO_BACKEND);
@@ -357,8 +357,8 @@ describe('dmg-core docs gen: пути к коду узлов', () => {
     expect(check.stderr).toBe('');
     const out = lines(check.stdout);
     expect(out[0]).toMatch(/^docs gen --check: расхождений нет/);
-    expect(out[1]).toBe(`${MISSES_HEAD}16 из 16`);
-    expect(out).toHaveLength(2 + 16);
+    expect(out[1]).toBe(`${MISSES_HEAD}17 из 17`);
+    expect(out).toHaveLength(2 + 17);
   });
 
   test('повтор с файлами кода: дерево побайтно то же, записано 0', async () => {

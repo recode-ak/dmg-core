@@ -88,6 +88,7 @@ describe('DomainProvider: рёбра', () => {
     ).toEqual(['example/todo/releaseRemovedUserTasks']);
     expect(sources(example(), 'example/todo/task', 'touches', 'job')).toEqual([
       'example/todo/archiveDoneTasks',
+      'example/todo/releaseInactiveAssignees',
     ]);
   });
 

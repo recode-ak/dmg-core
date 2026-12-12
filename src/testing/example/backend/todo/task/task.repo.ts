@@ -11,4 +11,6 @@ export type TaskRepo = Repository<TaskAr> & {
   /** Неархивные задачи, назначенные пользователю. */
   findActiveByAssignee(userId: string): Promise<TaskAr[]>;
   findDone(): Promise<TaskAr[]>;
+  /** Открытые задачи с исполнителем. */
+  findOpenAssigned(): Promise<TaskAr[]>;
 };

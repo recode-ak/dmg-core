@@ -60,6 +60,11 @@ export class TaskJsonRepo
     return all.filter((task) => task.isDone());
   }
 
+  async findOpenAssigned(): Promise<TaskAr[]> {
+    const assigned = await this.where((r) => r.assignment !== undefined);
+    return assigned.filter((task) => task.isOpen());
+  }
+
   protected async stored(uuid: string): Promise<StoredRecord | undefined> {
     return (await this.rows()).find((r) => r.uuid === uuid);
   }

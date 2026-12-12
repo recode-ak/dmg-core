@@ -51,6 +51,23 @@ describe('GraphQuery.impact: значения пометки', () => {
         through: 'example/users/getUser',
         edge: { kind: 'calls', label: 'Вызывает UC' },
       },
+      {
+        node: {
+          id: 'example/todo/releaseInactiveAssignees',
+          kind: 'job',
+          kindLabel: 'Задание',
+          label: 'Вернуть задачи неактивных исполнителей',
+          parent: {
+            id: 'example/todo',
+            kind: 'module',
+            kindLabel: 'Модуль',
+            label: 'Задачи',
+          },
+        },
+        depth: 1,
+        through: 'example/users/getUser',
+        edge: { kind: 'calls', label: 'Вызывает UC' },
+      },
     ]);
     expect(result.launches).toEqual([]);
   });
@@ -108,10 +125,10 @@ describe('GraphQuery.impact: значения пометки', () => {
 });
 
 describe('GraphQuery.impact: глубина, предшественник, порядок', () => {
-  it('агрегат: десять UC/ER/Job на глубине 1, экран на 2 через createTask, а не listTasks', () => {
+  it('агрегат: одиннадцать UC/ER/Job на глубине 1, экран на 2 через createTask, а не listTasks', () => {
     const { dependents } = example('example/todo/task');
-    expect(dependents).toHaveLength(12);
-    expect(table(dependents.slice(0, 10))).toEqual(
+    expect(dependents).toHaveLength(13);
+    expect(table(dependents.slice(0, 11))).toEqual(
       [
         'archiveDoneTasks',
         'assignTask',
@@ -122,6 +139,7 @@ describe('GraphQuery.impact: глубина, предшественник, по�
         'getTaskAssignee',
         'listAssignedTasks',
         'listTasks',
+        'releaseInactiveAssignees',
         'releaseRemovedUserTasks',
       ].map((name) => [
         1,
@@ -130,7 +148,7 @@ describe('GraphQuery.impact: глубина, предшественник, по�
         'touches',
       ]),
     );
-    expect(table(dependents.slice(10))).toEqual([
+    expect(table(dependents.slice(11))).toEqual([
       [2, 'example-ui/tasks', 'example/todo/createTask', 'uses'],
       [3, 'example-ui', 'example-ui/tasks', '-'],
     ]);

@@ -2,6 +2,7 @@ import { ModuleDef } from '#core/domain/contracts/module-def';
 import { UsersModuleDef } from '#core/testing/example/platform/domain/users/contract';
 import { ReleaseRemovedUserTasksErDef } from './task/er/release-removed-user-tasks.er';
 import { ArchiveDoneTasksJobDef } from './task/job/archive-done-tasks.job';
+import { ReleaseInactiveAssigneesJobDef } from './task/job/release-inactive-assignees.job';
 import { TaskArDef } from './task/task.ar';
 import { AssignTaskUcDef } from './task/uc/assign-task.uc';
 import { CompleteTaskUcDef } from './task/uc/complete-task.uc';
@@ -30,5 +31,5 @@ export const TodoModuleDef = ModuleDef.define({
     GetTaskAssigneeUcDef,
   ],
   reactions: [ReleaseRemovedUserTasksErDef],
-  jobs: [ArchiveDoneTasksJobDef],
+  jobs: [ArchiveDoneTasksJobDef, ReleaseInactiveAssigneesJobDef],
 });

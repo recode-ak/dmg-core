@@ -76,7 +76,7 @@ describe('GraphQuery.show: учебное приложение', () => {
   it('без limit — все концы по id; limit режет каждую группу отдельно и считает скрытые', () => {
     const [all] = example('example/todo/task').incoming;
     const ids = endIds(all ?? { ends: [] });
-    expect([all?.total, ids.length, all?.hidden]).toEqual([10, 10, 0]);
+    expect([all?.total, ids.length, all?.hidden]).toEqual([11, 11, 0]);
     expect(ids).toEqual([...ids].sort(GraphId.compare));
 
     const { outgoing } = example('example/todo/assignTask', { limit: 1 });

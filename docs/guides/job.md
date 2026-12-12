@@ -15,7 +15,7 @@ verified: c2cf28c
 
 - Действие по расписанию, без вызывающего и без события: обход агрегатов (`scans`), напоминания, архивация. Ответ на событие — ER ([event-reaction.md](./event-reaction.md)); действие человека — UC ([use-case.md](./use-case.md)).
 - Job техничен (API-01): отбор — выборкой репозитория, решение — методом Ar или DCS.
-- Чужой модуль — только `this.call` по Def из `calls` (UC с `'system'` в `callers`, D-43), как в UC и ER ([use-case.md](./use-case.md), [event-reaction.md](./event-reaction.md)): в Def — `calls: [GetUserUcDef]`, в `run` — `await this.call(GetUserUcDef, { userId }, this.caller, job.trace)`; отказ вызванного UC — его ответ как есть, шаг `job.forEach` возвращает его и запись считается сбойной. Образец вызова — `fetch` в [assign-task.uc.ts](../../src/testing/example/backend/todo/task/uc/assign-task.uc.ts).
+- Чужой модуль — только `this.call` по Def из `calls` (UC с `'system'` в `callers`, D-43), как в UC и ER ([use-case.md](./use-case.md), [event-reaction.md](./event-reaction.md)): в Def — `calls: [GetUserUcDef]`, в `run` — `await this.call(GetUserUcDef, { userId }, this.caller, job.trace)`; отказ вызванного UC — его ответ как есть, шаг `job.forEach` возвращает его и запись считается сбойной. Образец — Job `releaseInactiveAssignees` (§ 3); из UC — `fetch` в [assign-task.uc.ts](../../src/testing/example/backend/todo/task/uc/assign-task.uc.ts).
 
 ## 2. Команда
 
@@ -26,6 +26,8 @@ verified: c2cf28c
 - [archive-done-tasks.job.ts (Def)](../../src/testing/example/platform/domain/todo/task/job/archive-done-tasks.job.ts): `schedule` (`dailyAt`, UTC), `scans: [TaskArDef]`, `emits: [TaskEvents.archived]`.
 - [archive-done-tasks.job.ts (реализация)](../../src/testing/example/backend/todo/task/job/archive-done-tasks.job.ts): `run(job)` → выборка `findDone` → `job.forEach` (UoW на запись) → `TaskAr.archive` → `uow.register`.
 - [archive-done-tasks.job.test.ts](../../src/testing/example/backend/todo/task/job/archive-done-tasks.job.test.ts): архив выполненных, повторный прогон пуст, сбой одной записи не прерывает обход (`failed: 1` и лог).
+- Вызов чужого модуля — [release-inactive-assignees.job.ts (Def)](../../src/testing/example/platform/domain/todo/task/job/release-inactive-assignees.job.ts): `calls: [GetUserUcDef]`, `emits: [TaskEvents.unassigned]`; [реализация](../../src/testing/example/backend/todo/task/job/release-inactive-assignees.job.ts): выборка `findOpenAssigned` → `job.forEach` → `this.call(GetUserUcDef, { userId }, this.caller, job.trace)` → решение — правило `assigneeActive` над ответом (API-01) → `task.unassign`; отказ `users` — ответ шага, запись сбойная.
+- [release-inactive-assignees.job.test.ts](../../src/testing/example/backend/todo/task/job/release-inactive-assignees.job.test.ts): `users` — `StubFacade` по Def контракта, вызов — от `SystemCaller` задания со следом прогона; неактивный снят, активный остался; повторный прогон пуст; отказ `users` и сбой записи — `failed: 1`.
 - Запуск — `ModuleFromDef.runJob`, след — `Trace.forJob`: один прогон на настоящем репозитории — в smoke модуля ([todo.module.test.ts](../../src/testing/example/backend/todo/todo.module.test.ts)); в тесте Job — фейк порта, `findDone` он отвечает как настоящий (`RepoContract`).
 
 ## 4. Чеклист правил
