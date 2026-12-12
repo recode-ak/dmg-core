@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { MemoryLogger, useTempDir } from '#core/testing/index';
-import { ExampleApp } from '../assembly/example-app';
-import { ExampleCli } from './example-cli';
-import type { CliIo } from './example-cli.types';
+import { App } from '../assembly/app';
+import { RunnerCli } from './runner-cli';
+import type { CliIo } from './runner-cli.types';
 
 // CLI-раннер учебного приложения: argv → резолвер Caller → UC todo →
 // Result в stdout. Вывод — в буфер `io`, данные — во временном каталоге.
@@ -28,14 +28,14 @@ class BufferIo implements CliIo {
 }
 
 function makeCli() {
-  const app = new ExampleApp(
+  const app = new App(
     { mode: 'test', dataDir: dir().path, users: [OWNER] },
     { logger: new MemoryLogger(), clock: () => T0 },
   );
-  return new ExampleCli(app);
+  return new RunnerCli(app);
 }
 
-async function run(cli: ExampleCli, ...argv: string[]) {
+async function run(cli: RunnerCli, ...argv: string[]) {
   const io = new BufferIo();
   const code = await cli.run(argv, io);
   return { code, io, json: () => JSON.parse(io.stdout.join('\n')) };
@@ -50,7 +50,7 @@ function oplog(): { op: string; trace: { cause: { requestId: string } } }[] {
     .map((line) => JSON.parse(line));
 }
 
-describe('ExampleCli: команды todo', () => {
+describe('RunnerCli: команды todo', () => {
   it('create-task от пользователя — код 0, taskId; list-tasks её показывает', async () => {
     const cli = makeCli();
 
@@ -91,7 +91,7 @@ describe('ExampleCli: команды todo', () => {
   });
 });
 
-describe('ExampleCli: ошибка ввода — код 1, stderr, UC не вызван', () => {
+describe('RunnerCli: ошибка ввода — код 1, stderr, UC не вызван', () => {
   const cases: [string, string[]][] = [
     ['нет команды', []],
     ['неизвестная команда', ['drop-all', '--user', OWNER]],

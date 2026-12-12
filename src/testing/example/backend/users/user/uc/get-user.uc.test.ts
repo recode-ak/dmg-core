@@ -11,7 +11,7 @@ import {
   type UserState,
   UsersModuleDef,
 } from '#core/testing/example/platform/domain/users/index';
-import type { ExampleUser } from '#core/testing/example/platform/kernel/app-user';
+import type { AppUser } from '#core/testing/example/platform/kernel/app-user';
 import { expectErr, expectOk, testAppContext } from '#core/testing/index';
 import { UserRepoFake } from '../user.repo.fake';
 import { GetUserUc } from './get-user.uc';
@@ -32,7 +32,7 @@ const from: OperationRef = {
   name: 'assignTask',
 };
 const as = (uuid: string) =>
-  new UserCaller<ExampleUser>({ uuid, hasRole: () => false });
+  new UserCaller<AppUser>({ uuid, hasRole: () => false });
 const person = as(ACTIVE);
 const system = new SystemCaller(from, person);
 
@@ -60,7 +60,7 @@ beforeEach(() => {
   );
 });
 
-const get = (userId: string, caller: Caller<ExampleUser> = system) =>
+const get = (userId: string, caller: Caller<AppUser> = system) =>
   uc.handle({ userId }, caller, REQ);
 
 describe('GetUserUc', () => {

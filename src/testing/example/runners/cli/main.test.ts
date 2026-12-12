@@ -1,7 +1,7 @@
 import { expect, it } from 'bun:test';
 import { join } from 'node:path';
 import { useTempDir } from '#core/testing/index';
-import { EXIT_CONFIG } from './example-cli';
+import { EXIT_CONFIG } from './runner-cli';
 
 // Точка входа целиком: окружение процесса → приложение → код выхода.
 

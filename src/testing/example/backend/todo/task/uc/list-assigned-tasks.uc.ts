@@ -7,13 +7,13 @@ import {
   ListAssignedTasksUcDef,
   type TodoModuleDef,
 } from '#core/testing/example/platform/domain/todo/index';
-import type { ExampleUser } from '#core/testing/example/platform/kernel/app-user';
+import type { AppUser } from '#core/testing/example/platform/kernel/app-user';
 
 export class ListAssignedTasksUc extends UseCaseFromDef<
   typeof ListAssignedTasksUcDef,
   TodoDeps,
   undefined,
-  ExampleUser
+  AppUser
 > {
   constructor(deps: TodoDeps, module: typeof TodoModuleDef) {
     super(ListAssignedTasksUcDef, deps, module);
@@ -31,7 +31,7 @@ export class ListAssignedTasksUc extends UseCaseFromDef<
     _: unknown,
     __: undefined,
     ___: UnitOfWork,
-    caller: Caller<ExampleUser>,
+    caller: Caller<AppUser>,
   ) {
     const assignee = this.subject(caller).uuid;
     const tasks = await this.resolve.tasks.findActiveByAssignee(assignee);

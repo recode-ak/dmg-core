@@ -7,7 +7,7 @@ import {
   type TaskState,
   TodoModuleDef,
 } from '#core/testing/example/platform/domain/todo/index';
-import type { ExampleUser } from '#core/testing/example/platform/kernel/app-user';
+import type { AppUser } from '#core/testing/example/platform/kernel/app-user';
 import { expectErr, expectOk, testAppContext } from '#core/testing/index';
 import { TaskRepoFake } from '../task.repo.fake';
 import { CompleteTasksUc } from './complete-tasks.uc';
@@ -23,7 +23,7 @@ const T1 = Date.UTC(2026, 9, 2);
 const REQ = Trace.fromRequest({ requestId: 'r-1' });
 
 const as = (uuid: string) =>
-  new UserCaller<ExampleUser>({ uuid, hasRole: () => false });
+  new UserCaller<AppUser>({ uuid, hasRole: () => false });
 
 let tasks: TaskRepoFake;
 let ctx: ReturnType<typeof testAppContext>;
@@ -56,7 +56,7 @@ beforeEach(() => {
   );
 });
 
-const complete = (taskIds: string[], caller: Caller<ExampleUser> = as(OWNER)) =>
+const complete = (taskIds: string[], caller: Caller<AppUser> = as(OWNER)) =>
   uc.handle({ taskIds }, caller, REQ);
 
 /** Отказ: задачи не записаны, событий нет. */

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 import type { DelegationRecord } from '#core/app/index';
 import { MemoryLogger, useTempDir } from '#core/testing/index';
-import { ExampleApp } from '../assembly/example-app';
-import { ExampleDelegationStore } from '../assembly/example-delegation-store';
-import { EXIT_REJECTED, EXIT_USAGE, ExampleCli, USAGE } from './example-cli';
-import type { CliIo } from './example-cli.types';
+import { App } from '../assembly/app';
+import { AppDelegationStore } from '../assembly/app-delegation-store';
+import { EXIT_REJECTED, EXIT_USAGE, RunnerCli, USAGE } from './runner-cli';
+import type { CliIo } from './runner-cli.types';
 
 // Раннер образца и заявка на делегирование (D-89): `--on-behalf` и
 // `--delegation` — обе или ни одной; отказ резолвера — JSON в stdout, код 2.
@@ -22,7 +22,7 @@ const REVOKED: DelegationRecord = {
   readOnly: false,
 };
 
-const dir = useTempDir('example-cli-delegation-');
+const dir = useTempDir('runner-cli-delegation-');
 
 class BufferIo implements CliIo {
   readonly stdout: string[] = [];
@@ -36,20 +36,20 @@ class BufferIo implements CliIo {
 }
 
 async function run(...argv: string[]) {
-  const app = new ExampleApp(
+  const app = new App(
     { mode: 'test', dataDir: dir().path, users: [PRINCIPAL, ACTOR] },
     {
       logger: new MemoryLogger(),
       clock: () => T0,
-      delegations: new ExampleDelegationStore([REVOKED]),
+      delegations: new AppDelegationStore([REVOKED]),
     },
   );
   const io = new BufferIo();
-  const code = await new ExampleCli(app).run(argv, io);
+  const code = await new RunnerCli(app).run(argv, io);
   return { code, io, json: () => JSON.parse(io.stdout.join('\n')) };
 }
 
-describe('ExampleCli: делегирование', () => {
+describe('RunnerCli: делегирование', () => {
   it('отказ резолвера — JSON отказа в stdout и код 2; заявка собрана из опций', async () => {
     const res = await run(
       'list-tasks',

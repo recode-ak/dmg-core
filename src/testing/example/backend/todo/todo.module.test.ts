@@ -8,7 +8,7 @@ import {
   CreateTaskUcDef,
 } from '#core/testing/example/platform/domain/todo/index';
 import { UserEvents } from '#core/testing/example/platform/domain/users/contract';
-import type { ExampleUser } from '#core/testing/example/platform/kernel/app-user';
+import type { AppUser } from '#core/testing/example/platform/kernel/app-user';
 import {
   AwaitingBus,
   expectOk,
@@ -24,7 +24,7 @@ import { createTodoModule } from './todo.module';
 // события через `subscribe`, один `runJob`. Сценарии UC — в их тестах.
 
 const OWNER = '5e3d1c2b-7a6f-4e8d-b9c0-a1f2e3d4c5b6';
-const owner = new UserCaller<ExampleUser>({
+const owner = new UserCaller<AppUser>({
   uuid: OWNER,
   hasRole: () => false,
 });

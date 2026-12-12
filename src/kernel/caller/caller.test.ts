@@ -28,7 +28,7 @@ const erRef: OperationRef = {
 /** Вход корня сборки (D-51): не операция модуля. */
 const appRef: OperationRef = {
   kind: 'app',
-  module: 'example-app',
+  module: 'app',
   name: 'resolveCaller',
 };
 

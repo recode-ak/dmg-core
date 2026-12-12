@@ -19,7 +19,7 @@ import {
   TaskErrors,
   TodoModuleDef,
 } from '#core/testing/example/platform/domain/todo/index';
-import type { ExampleUser } from '#core/testing/example/platform/kernel/app-user';
+import type { AppUser } from '#core/testing/example/platform/kernel/app-user';
 import {
   expectOk,
   StubFacade,
@@ -75,7 +75,7 @@ class ShowTask extends UseCaseFromDef<
   typeof ShowTaskUcDef,
   ModuleDeps,
   undefined,
-  ExampleUser
+  AppUser
 > {
   constructor(deps: ModuleDeps, module: typeof DigestModuleDef) {
     super(ShowTaskUcDef, deps, module);
@@ -87,7 +87,7 @@ class ShowTask extends UseCaseFromDef<
     input: { taskId: string },
     _: undefined,
     __: UnitOfWork,
-    caller: Caller<ExampleUser>,
+    caller: Caller<AppUser>,
     trace: Trace,
   ) {
     const res = await this.call(GetTaskUcDef, input, caller, trace);
@@ -101,7 +101,7 @@ const OWNER = '5e3d1c2b-7a6f-4e8d-b9c0-a1f2e3d4c5b6';
 const T0 = Date.UTC(2026, 9, 1);
 const REQ = Trace.fromRequest({ requestId: 'r-1' });
 const as = (uuid: string) =>
-  new UserCaller<ExampleUser>({ uuid, hasRole: () => false });
+  new UserCaller<AppUser>({ uuid, hasRole: () => false });
 
 const dir = useTempDir('todo-facade-');
 let taskId: string;

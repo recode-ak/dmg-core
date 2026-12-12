@@ -13,7 +13,7 @@ import {
   UserErrors,
   UsersModuleDef,
 } from '#core/testing/example/platform/domain/users/contract';
-import type { ExampleUser } from '#core/testing/example/platform/kernel/app-user';
+import type { AppUser } from '#core/testing/example/platform/kernel/app-user';
 import {
   expectErr,
   expectOk,
@@ -34,7 +34,7 @@ const T1 = Date.UTC(2026, 9, 2);
 const REQ = Trace.fromRequest({ requestId: 'r-1' });
 
 const as = (uuid: string) =>
-  new UserCaller<ExampleUser>({ uuid, hasRole: () => false });
+  new UserCaller<AppUser>({ uuid, hasRole: () => false });
 const owner = as(OWNER);
 
 let tasks: TaskRepoFake;

@@ -14,7 +14,7 @@ import {
   GetUserUcDef,
   type UserActivity,
 } from '#core/testing/example/platform/domain/users/contract';
-import type { ExampleUser } from '#core/testing/example/platform/kernel/app-user';
+import type { AppUser } from '#core/testing/example/platform/kernel/app-user';
 
 type Input = { readonly taskId: string; readonly assigneeId: string };
 
@@ -34,7 +34,7 @@ export class AssignTaskUc extends UseCaseFromDef<
   typeof AssignTaskUcDef,
   TodoDeps,
   Loaded,
-  ExampleUser,
+  AppUser,
   Fetched
 > {
   constructor(deps: TodoDeps, module: typeof TodoModuleDef) {
@@ -52,7 +52,7 @@ export class AssignTaskUc extends UseCaseFromDef<
   protected override async fetch(
     { assigneeId }: Input,
     _loaded: Loaded,
-    caller: Caller<ExampleUser>,
+    caller: Caller<AppUser>,
     trace: Trace,
   ) {
     const assignee = await this.call(

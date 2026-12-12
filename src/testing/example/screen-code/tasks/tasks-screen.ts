@@ -4,7 +4,7 @@ import {
   TaskEvents,
   TodoModuleDef,
 } from '../../platform/domain/todo/contract';
-import type { ExampleUser } from '../../platform/kernel/app-user';
+import type { AppUser } from '../../platform/kernel/app-user';
 import type { ScreenSession } from '../../screen/screen-session';
 import type { TasksScreenCallers } from './tasks-screen.types';
 
@@ -19,7 +19,7 @@ export class TasksScreen {
   private requests = 0;
 
   constructor(
-    private readonly session: ScreenSession<ExampleUser>,
+    private readonly session: ScreenSession<AppUser>,
     private readonly callers: TasksScreenCallers,
     private readonly userId: string,
   ) {}

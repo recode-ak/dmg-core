@@ -22,7 +22,7 @@ import {
   UserErrors,
   UsersModuleDef,
 } from '#core/testing/example/platform/domain/users/contract';
-import type { ExampleUser } from '../../platform/kernel/app-user';
+import type { AppUser } from '../../platform/kernel/app-user';
 
 /**
  * Откуда вызов `users` при разборе вызывающего (D-51, D-104): `getUser` от
@@ -30,7 +30,7 @@ import type { ExampleUser } from '../../platform/kernel/app-user';
  */
 const RESOLVER: OperationRef = {
   kind: 'app',
-  module: 'example-app',
+  module: 'app',
   name: 'resolveCaller',
 };
 
@@ -42,14 +42,14 @@ const INVALID = () => CoreErrors.DELEGATION_DENIED.err({ reason: 'invalid' });
  * `getUser` — исключение (ERR-01): тихий гость спрятал бы дефект.
  * С заявкой — `DelegateCaller` или `DELEGATION_DENIED`: заявка при
  * отказе в `UserCaller` не превращается.
- * @see src/testing/example/runners/assembly/example-delegation.test.ts
+ * @see src/testing/example/runners/assembly/app-delegation.test.ts
  */
-export class ExampleCallerResolver {
-  private readonly system = new SystemCaller<ExampleUser>(RESOLVER);
+export class AppCallerResolver {
+  private readonly system = new SystemCaller<AppUser>(RESOLVER);
   private readonly check: DelegationCheck;
 
   constructor(
-    private readonly api: ApiApp<ExampleUser>,
+    private readonly api: ApiApp<AppUser>,
     delegations: DelegationStore | undefined,
     clock: Clock,
   ) {
@@ -60,7 +60,7 @@ export class ExampleCallerResolver {
     uuid: string | undefined,
     trace: Trace,
     claim?: DelegationClaim,
-  ): Promise<Result<PersonCaller<ExampleUser>, DelegationDenied>> {
+  ): Promise<Result<PersonCaller<AppUser>, DelegationDenied>> {
     if (claim) return this.delegate(uuid, trace, claim);
     return ok(await this.person(uuid, trace));
   }
@@ -69,7 +69,7 @@ export class ExampleCallerResolver {
     uuid: string | undefined,
     trace: Trace,
     claim: DelegationClaim,
-  ): Promise<Result<DelegateCaller<ExampleUser>, DelegationDenied>> {
+  ): Promise<Result<DelegateCaller<AppUser>, DelegationDenied>> {
     const { principalId, actorId, delegationId } = claim;
     if (!principalId || !actorId || !delegationId) return INVALID();
     if (uuid === undefined || uuid !== actorId) return INVALID();
@@ -91,7 +91,7 @@ export class ExampleCallerResolver {
   private async person(
     uuid: string | undefined,
     trace: Trace,
-  ): Promise<PersonCaller<ExampleUser>> {
+  ): Promise<PersonCaller<AppUser>> {
     if (uuid === undefined) return new GuestCaller();
     const user = await this.activeUser(uuid, trace);
     return user ? new UserCaller(user) : new GuestCaller();
@@ -101,7 +101,7 @@ export class ExampleCallerResolver {
   private async activeUser(
     uuid: string,
     trace: Trace,
-  ): Promise<ExampleUser | undefined> {
+  ): Promise<AppUser | undefined> {
     const res = await this.api.dispatch(
       UsersModuleDef,
       GetUserUcDef.command({ userId: uuid }),
@@ -118,7 +118,7 @@ export class ExampleCallerResolver {
   }
 
   // Ролей в домене users нет — субъект без ролей.
-  private user(uuid: string): ExampleUser {
+  private user(uuid: string): AppUser {
     return { uuid, hasRole: () => false };
   }
 }

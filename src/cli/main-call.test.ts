@@ -10,7 +10,7 @@ import { put } from './cli.test-kit';
 const MAIN = join(import.meta.dir, 'main.ts');
 const EXAMPLE_APP = join(
   import.meta.dir,
-  '../testing/example/runners/assembly/example-app.ts',
+  '../testing/example/runners/assembly/app.ts',
 );
 const MEMORY_LOGGER = join(import.meta.dir, '../testing/memory-logger.ts');
 const USER = '5e3d1c2b-7a6f-4e8d-b9c0-a1f2e3d4c5b6';
@@ -23,10 +23,10 @@ const PROJECT = {
   '.dmg/config.json': JSON.stringify({
     call: { app: 'call-app.ts', live: ['data'] },
   }),
-  'call-app.ts': `import { ExampleApp } from '${EXAMPLE_APP}';
+  'call-app.ts': `import { App } from '${EXAMPLE_APP}';
 import { MemoryLogger } from '${MEMORY_LOGGER}';
 export default (dataDir: string) =>
-  new ExampleApp(
+  new App(
     { mode: 'test', dataDir, users: ['${USER}'] },
     { logger: new MemoryLogger() },
   );

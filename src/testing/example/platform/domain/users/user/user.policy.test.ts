@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'bun:test';
 import { allowed } from '#core/index';
-import type { ExampleUser } from '#core/testing/example/platform/kernel/app-user';
+import type { AppUser } from '#core/testing/example/platform/kernel/app-user';
 import { UserAr } from './user.ar';
 import { UserPolicy } from './user.policy';
 
 const SELF = '5e3d1c2b-7a6f-4e8d-b9c0-a1f2e3d4c5b6';
 const OTHER = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 
-/** Субъект — пользователь приложения (`ExampleUser`): роль одна, admin. */
-const person = (uuid: string, admin = false): ExampleUser => ({
+/** Субъект — пользователь приложения (`AppUser`): роль одна, admin. */
+const person = (uuid: string, admin = false): AppUser => ({
   uuid,
   hasRole: () => admin,
 });

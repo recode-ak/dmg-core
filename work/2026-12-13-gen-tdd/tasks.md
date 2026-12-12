@@ -22,9 +22,9 @@ Spec — [spec.md](./spec.md); журнал — [journal.md](./journal.md). Ве
 ## Ф2 раннеры и расписание (R-31 пп. 4–5, решение Нурболата 2026-12-13)
 
 - [x] п. 5: `gen job --schedule dailyAt|interval|weeklyAt|monthlyAt`, умолчание `dailyAt`; отказ у других видов и у видов поставщиков; `gen.md`, `job.md`, `provider-extension.md`
-- [ ] Ждёт координатора: правило имён раннеров в `naming.md` — расхождение с картой `dmg-ui` (несколько приложений UI в одном раннере, имена по приложению), варианты A/B/C отправлены
-- [ ] пример ядра к правилу, ссылки в документах
-- [ ] проверка машиной — оценка: кандидат в реестр (покраснел бы open-school)
+- [x] правило имён: решение координатора (по поручению Нурболата) — вариант A одним «Принципом» `naming.md` (три правила) и § 6 «Сборка и раннеры»
+- [x] пример ядра к правилу: `app.ts`, `app.types.ts`, `app-caller-resolver.ts`, `app-delegation-store.ts`, `runner-env.ts`, `runner-cli.ts`; классы `App`, `AppCallerResolver`, `AppDelegationStore`, `RunnerEnv`, `RunnerCli`, `AppUser`; вход `dmg-core/testing/example` — прежние имена алиасами (D-101, `dmg-ui` их использует)
+- [x] проверка машиной — DISC-47 (покраснел бы open-school)
 - [ ] гейт фазы, коммит; ревью субагентом
 
 ## Выпуск

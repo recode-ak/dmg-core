@@ -26,7 +26,7 @@ import {
   RemoveUserUcDef,
   UsersModuleDef,
 } from '#core/testing/example/platform/domain/users/contract';
-import type { ExampleUser } from '#core/testing/example/platform/kernel/app-user';
+import type { AppUser } from '#core/testing/example/platform/kernel/app-user';
 import {
   AwaitingBus,
   expectErr,
@@ -50,17 +50,17 @@ const T0 = Date.UTC(2026, 9, 1);
 /** След нового запроса: каждая команда — своё намерение клиента (D-49, D-56). */
 const req = (): Trace => Trace.fromRequest({ requestId: crypto.randomUUID() });
 
-const owner = new UserCaller<ExampleUser>({
+const owner = new UserCaller<AppUser>({
   uuid: OWNER,
   hasRole: () => false,
 });
-const other = new UserCaller<ExampleUser>({
+const other = new UserCaller<AppUser>({
   uuid: OTHER,
   hasRole: () => false,
 });
 const from: OperationRef = { kind: 'useCase', module: 'admin', name: 'purge' };
 /** Системный вызов от операции `admin.purge` — UC, доступные только `system`. */
-const adminPurge = new SystemCaller<ExampleUser>(from);
+const adminPurge = new SystemCaller<AppUser>(from);
 
 const userRow = (uuid: string) => ({
   uuid,
@@ -87,14 +87,14 @@ function makeApp() {
   const users = new UserMemoryRepo([userRow(OWNER), userRow(OTHER)]);
   const tasks = new TaskJsonRepo(join(dir, 'tasks.json'));
   const seen = new Map<string, ModuleDeps>();
-  const usersModule: ModuleFactory<ExampleUser> = {
+  const usersModule: ModuleFactory<AppUser> = {
     def: UsersModuleDef,
     create: (deps) => {
       seen.set('users', deps);
       return createUsersModule({ ...deps, users });
     },
   };
-  const todoModule: ModuleFactory<ExampleUser> = {
+  const todoModule: ModuleFactory<AppUser> = {
     def: TodoModuleDef,
     create: (deps) => {
       seen.set('todo', deps);
@@ -117,7 +117,7 @@ const passport = (name: string, dependsOn: readonly ModuleDef[]) =>
   });
 
 /** Модуль без операций — для проверки графа. */
-function bare(def: ReturnType<typeof passport>): ModuleFactory<ExampleUser> {
+function bare(def: ReturnType<typeof passport>): ModuleFactory<AppUser> {
   return {
     def,
     create: (deps) =>
@@ -125,7 +125,7 @@ function bare(def: ReturnType<typeof passport>): ModuleFactory<ExampleUser> {
   };
 }
 
-async function createTask(api: ApiApp<ExampleUser>, caller = owner) {
+async function createTask(api: ApiApp<AppUser>, caller = owner) {
   return expectOk(
     await api.dispatch(
       TodoModuleDef,
@@ -212,7 +212,7 @@ describe('ApiApp: сборка', () => {
 
   it('фабрика вернула модуль другого Def — исключение сборки', () => {
     const { app, usersModule } = makeApp();
-    const wrong: ModuleFactory<ExampleUser> = {
+    const wrong: ModuleFactory<AppUser> = {
       def: passport('audit', []),
       create: usersModule.create,
     };
@@ -224,7 +224,7 @@ describe('ApiApp: сборка', () => {
 
   it('фабрика вернула модуль с другим объектом Def того же имени — исключение сборки', () => {
     const { app, usersModule } = makeApp();
-    const twin: ModuleFactory<ExampleUser> = {
+    const twin: ModuleFactory<AppUser> = {
       def: passport('users', []),
       create: usersModule.create,
     };
@@ -393,7 +393,7 @@ describe('ApiApp.runJob', () => {
 });
 
 describe('ApiApp.subscribe', () => {
-  const removed = (api: ApiApp<ExampleUser>, userId: string) =>
+  const removed = (api: ApiApp<AppUser>, userId: string) =>
     api.dispatch(
       UsersModuleDef,
       RemoveUserUcDef.command({ userId }),

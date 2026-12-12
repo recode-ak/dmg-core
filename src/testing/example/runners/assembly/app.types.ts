@@ -6,7 +6,7 @@ import type { DelegationStore } from '#core/app/index';
  * Окружение учебного приложения (D-50) — простые данные: раннер собирает
  * их из `process.env`, приложение само окружение не читает (ARC-09).
  */
-export type ExampleAppEnv = {
+export type AppEnv = {
   readonly mode: AppMode;
   /** Каталог данных: задачи — `tasks.json`, лог операций — `oplog/`. */
   readonly dataDir: string;
@@ -19,7 +19,7 @@ export type ExampleAppEnv = {
  * `InProcEventBus`, `ConsoleLogger`, `systemClock`; `delegations` не задан —
  * делегирование не подключено (`disabled`, D-89).
  */
-export type ExampleAppPorts = {
+export type AppPorts = {
   readonly bus?: EventBus;
   readonly logger?: Logger;
   readonly clock?: Clock;

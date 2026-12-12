@@ -9,7 +9,7 @@ import {
   TaskErrors,
   type TodoModuleDef,
 } from '#core/testing/example/platform/domain/todo/index';
-import type { ExampleUser } from '#core/testing/example/platform/kernel/app-user';
+import type { AppUser } from '#core/testing/example/platform/kernel/app-user';
 
 /** Контекст Policy `canManageAll` — задачи набора в порядке входа. */
 type Loaded = { readonly tasks: readonly TaskAr[] };
@@ -24,7 +24,7 @@ export class CompleteTasksUc extends UseCaseFromDef<
   typeof CompleteTasksUcDef,
   TodoDeps,
   Loaded,
-  ExampleUser
+  AppUser
 > {
   constructor(deps: TodoDeps, module: typeof TodoModuleDef) {
     super(CompleteTasksUcDef, deps, module);

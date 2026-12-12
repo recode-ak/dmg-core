@@ -3,7 +3,7 @@
  * дженерик `Caller`. `kernel` примера: тип импортируют пакеты реализаций
  * модулей, корень сборки и раннеры; реализации здесь нет.
  */
-export type ExampleUser = {
+export type AppUser = {
   readonly uuid: string;
   hasRole(role: 'admin'): boolean;
 };

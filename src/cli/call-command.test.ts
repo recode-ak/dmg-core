@@ -9,7 +9,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { ExampleApp } from '../testing/example/runners/assembly/example-app';
+import { App } from '../testing/example/runners/assembly/app';
 import { MemoryLogger } from '../testing/memory-logger';
 import { CallCommand } from './call-command';
 import type { CallApp } from './call-command.types';
@@ -20,14 +20,11 @@ import type { CallApp } from './call-command.types';
 
 const USER = '5e3d1c2b-7a6f-4e8d-b9c0-a1f2e3d4c5b6';
 const REPO = join(import.meta.dir, '../..');
-const EXAMPLE_APP = join(
-  REPO,
-  'src/testing/example/runners/assembly/example-app.ts',
-);
+const EXAMPLE_APP = join(REPO, 'src/testing/example/runners/assembly/app.ts');
 const MEMORY_LOGGER = join(REPO, 'src/testing/memory-logger.ts');
 
 // Форма учебного приложения подходит `CallApp` — проверка компилятором.
-const shape: CallApp = new ExampleApp(
+const shape: CallApp = new App(
   { mode: 'test', dataDir: tmpdir(), users: [] },
   { logger: new MemoryLogger() },
 );
@@ -49,20 +46,20 @@ function config(call: unknown): void {
   put('.dmg/config.json', JSON.stringify({ call }));
 }
 
-/** Фабрика поверх `ExampleApp`; `body` — тело фабрики вместо обычного */
+/** Фабрика поверх `App`; `body` — тело фабрики вместо обычного */
 function factory(body?: string): void {
   put(
     'call-app.ts',
     `import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ExampleApp } from '${EXAMPLE_APP}';
+import { App } from '${EXAMPLE_APP}';
 import { MemoryLogger } from '${MEMORY_LOGGER}';
 writeFileSync(join(${JSON.stringify(root)}, 'imported'), '');
 export default ${
       body ??
       `(dataDir: string) => {
   writeFileSync(join(${JSON.stringify(root)}, 'factory'), dataDir);
-  return new ExampleApp(
+  return new App(
     { mode: 'test', dataDir, users: ['${USER}'] },
     { logger: new MemoryLogger() },
   );
@@ -386,7 +383,7 @@ describe('CallCommand: конфиг и фабрика', () => {
   test('асинхронная фабрика и start: реакции подписаны и сняты после вызова', async () => {
     config({ app: 'call-app.ts', live: ['data'] });
     factory(`async (dataDir: string) => {
-  const app = new ExampleApp(
+  const app = new App(
     { mode: 'test', dataDir, users: ['${USER}'] },
     { logger: new MemoryLogger() },
   );

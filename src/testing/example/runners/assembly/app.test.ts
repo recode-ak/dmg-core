@@ -25,9 +25,9 @@ import {
   testAppContext,
   useTempDir,
 } from '#core/testing/index';
-import type { ExampleUser } from '../../platform/kernel/app-user';
-import { ExampleApp } from './example-app';
-import { ExampleCallerResolver } from './example-caller-resolver';
+import type { AppUser } from '../../platform/kernel/app-user';
+import { App } from './app';
+import { AppCallerResolver } from './app-caller-resolver';
 
 // Учебное приложение целиком: окружение → контекст, модули по `dependsOn`,
 // резолвер `Caller`, запуск и остановка реакций. Порты подменены
@@ -45,14 +45,14 @@ const dir = useTempDir('example-app-');
 
 function makeApp() {
   const bus = new AwaitingBus();
-  const example = new ExampleApp(
+  const example = new App(
     { mode: 'test', dataDir: dir().path, users: [OWNER, OTHER] },
     { bus, logger: new MemoryLogger(), clock: () => T0 },
   );
   return { example, bus };
 }
 
-async function userCaller(example: ExampleApp, uuid: string) {
+async function userCaller(example: App, uuid: string) {
   const caller = expectOk(await example.callers.resolve(uuid, req()));
   if (!(caller instanceof UserCaller)) {
     throw new Error(`Пользователь ${uuid} не распознан`);
@@ -61,7 +61,7 @@ async function userCaller(example: ExampleApp, uuid: string) {
 }
 
 /** Задача владельца `OWNER`, назначенная на `OTHER`. */
-async function assignedTask(example: ExampleApp) {
+async function assignedTask(example: App) {
   const owner = await userCaller(example, OWNER);
   const { taskId } = expectOk(
     await example.api.dispatch(
@@ -82,20 +82,20 @@ async function assignedTask(example: ExampleApp) {
   return { owner, taskId };
 }
 
-async function removeOther(example: ExampleApp) {
+async function removeOther(example: App) {
   expectOk(
     await example.api.dispatch(
       UsersModuleDef,
       RemoveUserUcDef.command({ userId: OTHER }),
-      new SystemCaller<ExampleUser>(admin),
+      new SystemCaller<AppUser>(admin),
       req(),
     ),
   );
 }
 
 async function assigneeOf(
-  example: ExampleApp,
-  owner: UserCaller<ExampleUser>,
+  example: App,
+  owner: UserCaller<AppUser>,
   taskId: string,
 ) {
   const task = expectOk(
@@ -109,7 +109,7 @@ async function assigneeOf(
   return task.assignment?.assigneeId;
 }
 
-describe('ExampleApp: сборка', () => {
+describe('App: сборка', () => {
   it('todo вызывает users через фасад по dependsOn: исполнитель проверен', async () => {
     const { example } = makeApp();
     const { owner, taskId } = await assignedTask(example);
@@ -158,7 +158,7 @@ describe('ExampleApp: сборка', () => {
   });
 });
 
-describe('ExampleApp.callers', () => {
+describe('App.callers', () => {
   it('известный uuid — UserCaller без ролей', async () => {
     const { example } = makeApp();
 
@@ -212,7 +212,7 @@ describe('ExampleApp.callers', () => {
         kind: 'useCase',
         caller: {
           kind: 'system',
-          from: { kind: 'app', module: 'example-app', name: 'resolveCaller' },
+          from: { kind: 'app', module: 'app', name: 'resolveCaller' },
         },
       }),
     ]);
@@ -220,8 +220,8 @@ describe('ExampleApp.callers', () => {
 
   it('users не подключён — исключение, а не гость', async () => {
     const { app } = testAppContext();
-    const callers = new ExampleCallerResolver(
-      new ApiApp<ExampleUser>(app, []),
+    const callers = new AppCallerResolver(
+      new ApiApp<AppUser>(app, []),
       undefined,
       app.clock,
     );
@@ -232,7 +232,7 @@ describe('ExampleApp.callers', () => {
   });
 });
 
-describe('ExampleApp.start', () => {
+describe('App.start', () => {
   it('после start() удаление пользователя доходит до реакции todo', async () => {
     const { example, bus } = makeApp();
     const { owner, taskId } = await assignedTask(example);
