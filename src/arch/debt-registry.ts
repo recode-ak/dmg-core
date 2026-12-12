@@ -3,15 +3,25 @@
 // `dmg-core/arch`.
 import type { DebtEntry } from './debt-checker.types';
 
+/**
+ * Грамматика префикса ID долга — одна на пакет: `DEBT` (пакет) или
+ * `<X>-DEBT` (проект `C-DEBT`, чужие реестры `T-DEBT`, `D-DEBT`).
+ */
+const LETTER = '[A-Z]';
+const PREFIX = `(?:${LETTER}-)?DEBT`;
+const PREFIX_ONLY = new RegExp(`^${PREFIX}$`);
+
 const HEADING = /^#{1,3}\s/;
-const ID_HEADING = /^###\s+((?:[A-Z]-)?DEBT-\d+)\b/;
+const ID_HEADING = new RegExp(`^###\\s+(${PREFIX}-\\d+)\\b`);
 const FIELD = /^- \*\*([^*]+):\*\*(.*)$/;
 const SUB_ITEM = /^ {2}- (.*)$/;
 const FENCE = /^\s*```/;
 const TICK = /^`([^`]+)`\s*,?\s*/;
 const LAST_ISSUED = /Последний выданный ID/;
 /** ID в строке «Последний выданный ID»: префикс и номер. */
-const LAST_ID = /Последний выданный ID:?\**:?\s*`?((?:[A-Z]-)?DEBT)-(\d+)/;
+const LAST_ID = new RegExp(
+  `Последний выданный ID:?\\**:?\\s*\`?(${PREFIX})-(\\d+)`,
+);
 
 /**
  * Реестр долга одного вида: записи `### <prefix>-<n>` до следующего
@@ -20,6 +30,23 @@ const LAST_ID = /Последний выданный ID:?\**:?\s*`?((?:[A-Z]-)?D
  * поля и пунктов первого уровня под ним до пустой строки.
  */
 export class DebtRegistry {
+  /** ID любого реестра в тексте; группа 1 — буква префикса `<X>-`. Флаг `g`: только `matchAll`. */
+  static readonly ID_IN_TEXT = new RegExp(
+    `(?<![A-Za-z])(?:(${LETTER})-)?DEBT-\\d+\\b`,
+    'g',
+  );
+
+  /**
+   * Префикс долга кода по грамматике; иначе исключение `<owner>.idPrefix —
+   * …`: с префиксом другой формы заголовки реестра не читаются и записи
+   * молча выпадают из сверки.
+   */
+  static checkPrefix(prefix: string, owner: string): void {
+    if (!PREFIX_ONLY.test(prefix)) {
+      throw new Error(`${owner}.idPrefix — DEBT или <X>-DEBT: ${prefix}`);
+    }
+  }
+
   private constructor(
     private readonly prefix: string,
     private readonly lastIssued: string | undefined,
