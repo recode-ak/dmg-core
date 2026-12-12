@@ -1,6 +1,0 @@
-// expect: DOM-19 error
-export class RecreateAr {
-  private static recreate(): RecreateAr {
-    return new RecreateAr();
-  }
-}

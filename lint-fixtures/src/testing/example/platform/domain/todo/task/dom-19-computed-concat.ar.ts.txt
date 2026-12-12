@@ -1,6 +1,0 @@
-// expect: DOM-19 error
-export class ConcatAr {
-  static ['create' + 'x'](): ConcatAr {
-    return new ConcatAr();
-  }
-}

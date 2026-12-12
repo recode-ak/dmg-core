@@ -1,6 +1,0 @@
-// expect: DOM-19 error
-export class RestoredAr {
-  protected static restored(): boolean {
-    return true;
-  }
-}

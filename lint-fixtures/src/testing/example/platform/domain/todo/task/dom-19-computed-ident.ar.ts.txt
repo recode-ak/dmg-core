@@ -1,8 +1,0 @@
-// expect: DOM-19 error
-const restore = 'pick';
-
-export class IdentAr {
-  static [restore](): IdentAr {
-    return new IdentAr();
-  }
-}

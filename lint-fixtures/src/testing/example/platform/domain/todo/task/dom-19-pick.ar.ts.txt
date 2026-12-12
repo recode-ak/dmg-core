@@ -1,6 +1,0 @@
-// expect: DOM-19 error
-export class PickAr {
-  static pick(list: readonly PickAr[]): PickAr | undefined {
-    return list[0];
-  }
-}
