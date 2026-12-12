@@ -8,17 +8,17 @@
 - [x] Рамка и критерии → keeper: [spec.md](./spec.md)
 - [x] План → tech-lead, keeper: [plan.md](./plan.md)
 - [x] Утверждение плана → координатор (2026-12-12, утверждён)
-- [ ] Вопрос DISC-41 → Нурболат через координатора («жди меня»: решения по таймауту нет)
+- [x] Вопрос DISC-41 → Нурболат через координатора: **A** (без CHANGELOG; решение с версией, «Что сломано», «Подъём»)
 
 ## Ф1. Основа процесса — крит. 1–8, 10, 11, 13 (каркас брифа), 14
 - [x] Правки `docs/product/` → developer (менеджер в комнате брифа, малая фаза по образцу)
 - [x] Гейт фазы, коммит
 
 ## Ф2. Гайды и выпуск-знание — крит. 9, 12, 13, 15
-- [ ] `job.md`, `event-reaction.md`, `reference/gen.md` → developer
-- [ ] `RELEASING.md`: после тега, peer-диапазон; DISC-41 по ответу → keeper, developer
-- [ ] `work/observations.md`: наблюдения R-12 с судьбой → менеджер, keeper
-- [ ] Гейт фазы, коммит
+- [x] `job.md`, `event-reaction.md` (§ 8 «Порядок реакций», ссылка из `tech-lead.md`), `reference/gen.md` → developer
+- [x] `RELEASING.md`: после тега, peer-диапазон; DISC-41 → D-130, `request.md`, `about.md`, форма записи `decisions.md`; DISC-41 снят → keeper, developer
+- [x] `work/observations.md`: наблюдения R-12 (peer-диапазон — взят в `RELEASING.md`, остальные пять — наблюдениями) → менеджер, keeper
+- [x] Гейт фазы, коммит
 
 ## Ф3. Выпуск `0.20.1` — крит. 16
 - [ ] Ревью работы → reviewer (отдельная комната)
