@@ -2,6 +2,7 @@
 covers:
   - src/kernel/fields/**
   - src/kernel/schema/**
+verified: a59fbb2
 ---
 
 # State — гайд
