@@ -15,20 +15,20 @@
 | 2026-12-12 | Ф1 · гейт правок | машина, `flock … check && e2e` | зелёный: 3159 тестов; e2e ok | 32 с |
 | 2026-12-12 | Ф2 · ревью и правки | reviewer (субагент) → developer | 2 major, 3 minor, 8 nit: внесены все, кроме nit 11, 13 ([review.md](./review.md)); группа правок `applyPlan` атомарна; срез `gen er --calls` в профилях `consumer-e2e.sh` | Opus, — |
 | 2026-12-12 | Ф2 · гейт правок | машина, `flock … check && e2e` | зелёный: 3160 тестов; e2e ok | 36 с |
-| 2026-12-12 | Ф3 · бриф | менеджер: platform-architect | [briefs/3-docs-check.md](./briefs/3-docs-check.md); прикидка путей `node_modules/dmg-*` на open-school и dmg-ui: срабатывают только `…` и свой пакет — оба учтены | Opus, — |
+| 2026-12-12 | Ф3 · бриф | менеджер: platform-architect | бриф `3-docs-check.md` (удалён при архиве); прикидка путей `node_modules/dmg-*` на open-school и dmg-ui: срабатывают только `…` и свой пакет — оба учтены | Opus, — |
 | 2026-12-12 | Ф3 · тесты и код | менеджер: test-designer → developer | кр. 6–8; шапка таблицы — не копия (dmg-ui давал 2 ложных DOC-10); open-school — одно настоящее DOC-04 в архиве работы → «Подъём» D-131 | Opus, — |
 | 2026-12-12 | Ф3 · гейт фазы | машина, `flock … check && e2e` | зелёный: 3177 тестов; e2e ok | 84 с |
 | 2026-12-12 | Ф3 · ревью и правки | reviewer (субагент) → developer | 3 minor, 5 nit — внесены все ([review.md](./review.md)); путь кодом за корень не читается | субагент, 80k ток., 16 вызовов, 3 мин |
 | 2026-12-12 | Ф3 · гейт правок | машина, `flock … check && e2e` | зелёный: 3192 тестов; e2e ok | — |
-| 2026-12-12 | Ф4 · бриф, тесты и код | менеджер: tech-lead → developer | [briefs/4-dom-19.md](./briefs/4-dom-19.md); кр. 9; фикстуры 3 нарушения + 1 чистая, каркас single/monorepo | Opus, — |
+| 2026-12-12 | Ф4 · бриф, тесты и код | менеджер: tech-lead → developer | бриф `4-dom-19.md` (удалён при архиве); кр. 9; фикстуры 3 нарушения + 1 чистая, каркас single/monorepo | Opus, — |
 | 2026-12-12 | Ф4 · гейт фазы | машина, `flock … check && e2e` | первый — красный (повтор ключа в e2e-тесте каркаса, формат `.grit`), второй — зелёный: 3183 тестов; e2e ok | — |
 | 2026-12-12 | Ф4 · ревью и правки | reviewer (субагент) → developer | 1 major (случаи «Подъёма»), 2 minor, 5 nit — внесены ([review.md](./review.md)); open-school — 5 срабатываний DOM-19 | субагент, 65k ток., 14 вызовов, 2 мин |
-| 2026-12-12 | Ф5 · бриф | менеджер: platform-architect, security-auditor | [briefs/5-call.md](./briefs/5-call.md) | Opus, — |
+| 2026-12-12 | Ф5 · бриф | менеджер: platform-architect, security-auditor | бриф `5-call.md` (удалён при архиве) | Opus, — |
 | 2026-12-12 | Ф5 · тесты и код | менеджер: test-designer → developer | кр. 10–12; ARC-09 — исключение точки входа CLI; попутно DOM-19 сбоил на `create*` (захват в регэкспе) — исправлено | Opus, — |
 | 2026-12-12 | Ф5 · гейт фазы | машина, `flock … check && e2e` | первый — красный (D-59: ссылки reference → guides), второй — зелёный: 3247 тестов; e2e ok | — |
 | 2026-12-12 | Ф5 · ревью и правки | reviewer + security-auditor (субагент) → developer | 2 major (exit рвал реакции; `.env` Bun → `live` обязателен), 3 minor, 5 nit — внесены, кроме регистра macOS ([review.md](./review.md)) | субагент, 121k ток., 41 вызов, 7 мин |
 | 2026-12-12 | Ф5 · гейт правок | машина, `flock … check`, `e2e` | зелёный: 3253 тестов; e2e ok (с `dmg-core call`) | — |
-| 2026-12-12 | Ф6 · бриф, тесты и код | менеджер: tech-lead → test-designer → developer | [briefs/6-job-call.md](./briefs/6-job-call.md); кр. 13: Job `releaseInactiveAssignees` (догон `releaseRemovedUserTasks`); ожидания 10 тестов графа и CLI — +1 Job, +1 ребро `calls` | Opus, — |
+| 2026-12-12 | Ф6 · бриф, тесты и код | менеджер: tech-lead → test-designer → developer | бриф `6-job-call.md` (удалён при архиве); кр. 13: Job `releaseInactiveAssignees` (догон `releaseRemovedUserTasks`); ожидания 10 тестов графа и CLI — +1 Job, +1 ребро `calls` | Opus, — |
 | 2026-12-12 | Ф6 · гейт фазы | машина, `flock … check`, `e2e` | зелёный: 3260 тестов; e2e ok | — |
 | 2026-12-12 | Ф6 · ревью и правки | reviewer (субагент) → developer | 1 major (решение в Job, а не DCS), 6 minor, 4 nit — внесены все ([review.md](./review.md)) | субагент, 108k ток., 33 вызова, 4 мин |
 | 2026-12-12 | Ф6 · гейт правок | машина, `flock … check`, `e2e` | первый — красный (формат, порядок экспортов), второй — зелёный: 3264 тестов; e2e ok | — |
