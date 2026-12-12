@@ -1,0 +1,22 @@
+// expect: none
+export class FactoriesAr {
+  static readonly kind = 'factories';
+
+  protected constructor(readonly title: string) {}
+
+  static create(title: string): FactoriesAr {
+    return new FactoriesAr(title);
+  }
+
+  static createFromImport(title: string): FactoriesAr {
+    return new FactoriesAr(title.trim());
+  }
+
+  static restore(title: string): FactoriesAr {
+    return new FactoriesAr(title);
+  }
+
+  rename(title: string): FactoriesAr {
+    return new FactoriesAr(title);
+  }
+}

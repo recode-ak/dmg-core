@@ -1,0 +1,18 @@
+// DOM-19: статические методы Ar — только порождение (`create*`, `restore`).
+// Выбор из набора агрегатов — DQS, разбор внешнего значения — VO или объект его
+// формата, ошибка без экземпляра — объект рядом с группой ошибок (D-88).
+// Поле-функция (`static x = () => …`) — тот же статический метод.
+or {
+  JsMethodClassMember(modifiers=$mods, name=$name),
+  JsPropertyClassMember(modifiers=$mods, name=$name, value=JsInitializerClause(expression=or {
+    JsArrowFunctionExpression(),
+    JsFunctionExpression()
+  }))
+} as $m where {
+  $mods <: contains JsStaticModifier(),
+  $name <: not or {
+    r"create.*",
+    `restore`
+  },
+  register_diagnostic(span=$m, message="DOM-19: статический метод Ar — только порождение create*/restore; выбор — DQS, разбор — VO, ошибка — объект ошибок (rules.md, D-88)", severity="error")
+}

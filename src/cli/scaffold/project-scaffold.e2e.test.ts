@@ -158,6 +158,10 @@ const SINGLE_VIOLATIONS: Violations = {
     code: 'export const S = { uuid: 1 };\n',
     ids: ['DOM-11'],
   },
+  'src/platform/domain/v/b/b.ar.ts': {
+    code: 'export class BAr {\n  static pick(): number {\n    return 1;\n  }\n}\n',
+    ids: ['DOM-19'],
+  },
   // Policy: ARC-02 и DOM-01 в одной секции — biome не сливает их.
   'src/platform/domain/v/a/a.policy.ts': {
     code: "import { readFileSync } from 'node:fs';\nimport { S } from './a.state';\nexport { readFileSync, S };\n",
@@ -286,6 +290,10 @@ const MONOREPO_VIOLATIONS: Violations = {
   'platform/domain/src/v/a/a.state.ts': {
     code: 'export const S = { uuid: 1 };\n',
     ids: ['DOM-11'],
+  },
+  'platform/domain/src/v/b/b.ar.ts': {
+    code: 'export class BAr {\n  static pick(): number {\n    return 1;\n  }\n}\n',
+    ids: ['DOM-19'],
   },
   'platform/domain/src/v/a/a.policy.ts': {
     code: "import { readFileSync } from 'node:fs';\nimport { S } from './a.state';\nexport { readFileSync, S };\n",

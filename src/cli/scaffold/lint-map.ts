@@ -126,6 +126,11 @@ export class LintMap {
         includes: [`${domain}/*.state.ts`],
       },
       {
+        id: 'DOM-19',
+        plugin: 'dom-19-ar-static-factories',
+        includes: [`${domain}/*.ar.ts`],
+      },
+      {
         id: 'DOM-01',
         includes: [...dirs.app.map((dir) => `${dir}/**`), '!**/infra/**'],
         imports: [

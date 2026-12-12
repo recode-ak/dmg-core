@@ -47,6 +47,7 @@
 | DOM-01 | `noRestrictedImports`: без `…/state` (плюс запреты ARC-02) | домен: `*.policy.ts`, `*.rules.ts`, `*.dcs.ts` | `src/platform/domain` | `platform/domain/src` |
 | DOM-14 | `dom-14-no-clock.grit` | домен | `src/platform/domain` | `platform/domain/src` |
 | DOM-11 | `dom-11-base-fields.grit` | домен: `*.state.ts` | `src/platform/domain` | `platform/domain/src` |
+| DOM-19 | `dom-19-ar-static-factories.grit` | домен: `*.ar.ts` | `src/platform/domain` | `platform/domain/src` |
 | DOM-01 | `noRestrictedImports`: без `…/state` | прикладной слой и корень сборки, кроме `infra/` | `src/backend`, `src/runners/assembly` | `backend/*/src`, `runners/assembly/src` |
 | TST-07 | `noRestrictedImports`: без `*.repo.fake` и `dmg-core/testing` (плюс запреты DOM-01) | файлы DOM-01 выше, кроме `*.repo.fake.ts` | `src/backend`, `src/runners/assembly` | `backend/*/src`, `runners/assembly/src` |
 | ARC-09 | `arc-09-no-env.grit` | все исходники, кроме точки входа раннера | `src`, кроме `src/runners/cli/main.ts` | все `src`, кроме `runners/*/src/main.ts` |
@@ -106,7 +107,7 @@
 | DOM-16 | Доменное правило декларативно: имя, `label`, `description`, ошибка своей группы; возвращает `Result`, не `Decision` (D-40); в `rules` UC не повторяется | type (`check` возвращает только свою ошибку) + test (дубль в `rules` UC; ошибка правила в `errors` UC — ERR-02) + review (ошибка — группы своего агрегата) |
 | DOM-17 | Состояние агрегата наружу — `view()`; `snapshot()` вызывает только репозиторий (D-44); `baselineState`/`currentState` читает только `UnitOfWork` (D-86) | lint (`.snapshot()` и `?.snapshot()` вне `*.repo.ts`, `*-repo.ts`, `*.json-repo.ts`, `*.memory-repo.ts` и тестов; `.baselineState`/`.currentState` и `?.` — вне `src/app/uow/**` пакета и тестов) + review (переопределённый `view()` собирает объект явно) |
 | DOM-18 | Story, экран и презентер решают вопросом `ReadonlyAr`/DQS или по полям готового ответа UC; ветвление по полям state или `view()` агрегата — нарушение. Путь (домен на фронте или готовый ответ бэка) выбирается для сценария (D-72) | review |
-| DOM-19 | Статические методы Ar — только порождение (`create*`, `restore`). Выбор из набора агрегатов — DQS, разбор внешнего значения — VO или объект его формата, ошибка без экземпляра — объект рядом с группой ошибок (D-88) | review |
+| DOM-19 | Статические методы Ar — только порождение (`create*`, `restore`). Выбор из набора агрегатов — DQS, разбор внешнего значения — VO или объект его формата, ошибка без экземпляра — объект рядом с группой ошибок (D-88) | lint (`*.ar.ts`: статический метод и поле-функция — только `create*`, `restore`) + review |
 | DOM-20 | Тексты смысла поля (`label`, `hint`, `example`) и сообщения проверок поля пишутся в домене, нейтрально к каналу: без слов канала («нажмите», «кнопка», «в боте»), без эмодзи и разметки, с точки зрения пользователя — что человек хочет получить, а не как устроено поле (D-119) | review |
 
 ## MAN — манифесты

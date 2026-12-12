@@ -1,0 +1,4 @@
+// expect: DOM-19 error
+export class ArrowAr {
+  static parse = (text: string): string => text.trim();
+}

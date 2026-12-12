@@ -268,6 +268,10 @@
       "plugins": ["./biome-plugins/dom-11-base-fields.grit"]
     },
     {
+      "includes": ["src/testing/example/**/*.ar.ts"],
+      "plugins": ["./biome-plugins/dom-19-ar-static-factories.grit"]
+    },
+    {
       "includes": [
         "src/testing/example/**/*.ar.ts",
         "src/testing/example/**/*.dcs.ts",

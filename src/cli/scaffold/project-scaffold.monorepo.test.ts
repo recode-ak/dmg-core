@@ -343,6 +343,12 @@ describe('ProjectScaffold monorepo: прочие конфиги', () => {
       '!**/*.fixture.ts',
       '!**/*.test-kit.ts',
     ]);
+    expect(includesOf('dom-19-ar-static-factories.grit')).toEqual([
+      'platform/domain/src/**/*.ar.ts',
+      '!**/*.test.ts',
+      '!**/*.fixture.ts',
+      '!**/*.test-kit.ts',
+    ]);
     expect(includesOf('arc-09-no-env.grit')).toEqual([
       'platform/*/src/**',
       'backend/*/src/**',
