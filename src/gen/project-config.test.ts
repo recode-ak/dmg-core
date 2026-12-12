@@ -111,19 +111,19 @@ describe('parse: общая форма', () => {
   });
 
   test('конфиг монорепо: семь ключей gen', () => {
-    const u7 = {
+    const monorepo = {
       gen: {
         kernel: 'platform/kernel/src',
         domain: 'platform/domain/src/{m}',
         backend: 'backend/{m}/src',
         assembly: 'runners/assembly/src',
-        domainImport: '@u7-scl/domain/{m}',
-        package: '@u7-scl/be-{m}',
-        appDef: 'platform/domain/src/open-school.app.ts',
+        domainImport: '@acme/domain/{m}',
+        package: '@acme/be-{m}',
+        appDef: 'platform/domain/src/acme.app.ts',
       },
     };
-    const config = ProjectConfig.parse(u7);
-    expect(config.gen).toEqual(u7.gen);
+    const config = ProjectConfig.parse(monorepo);
+    expect(config.gen).toEqual(monorepo.gen);
     expect(config.providers).toEqual([]);
     expect(config.layers).toEqual({});
   });
