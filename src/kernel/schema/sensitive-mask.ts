@@ -5,6 +5,7 @@ import {
   type Node,
   OBJECTS,
   TUPLES,
+  transforms,
   unwrapped,
 } from './schema-nodes';
 
@@ -103,9 +104,9 @@ export class SensitiveMask {
   }
 
   /**
-   * Схемы `pipe` до первого преобразования проверяют одно значение — маска
-   * по каждой подряд. Метка в схеме после преобразования описывает форму
-   * выхода, а значение — «как пришло»: скрыто целиком.
+   * Схемы `pipe` до первого преобразования (элементом или в поддереве
+   * схемы) проверяют одно значение — маска по каждой подряд. Метка в схеме
+   * после него описывает форму выхода, а значение «как пришло»: скрыто целиком.
    */
   private maskPipe(pipe: readonly PipeItem[], value: unknown): unknown {
     let out = value;
@@ -114,8 +115,12 @@ export class SensitiveMask {
       if (item.kind === 'transformation') transformed = true;
       if (item.kind !== 'schema') continue;
       const schema = item as Node;
-      if (!transformed) out = this.mask(schema, out);
-      else if (MARK.contains(schema)) return REDACTED;
+      if (transformed) {
+        if (MARK.contains(schema)) return REDACTED;
+        continue;
+      }
+      out = this.mask(schema, out);
+      transformed = transforms(schema);
     }
     return out;
   }

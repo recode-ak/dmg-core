@@ -30,7 +30,7 @@ const LAST_ID = new RegExp(
  * поля и пунктов первого уровня под ним до пустой строки.
  */
 export class DebtRegistry {
-  /** ID любого реестра в тексте; группа 1 — буква префикса `<X>-`. */
+  /** ID любого реестра в тексте; группа 1 — буква префикса `<X>-`. Флаг `g`: только `matchAll`. */
   static readonly ID_IN_TEXT = new RegExp(
     `(?<![A-Za-z])(?:(${LETTER})-)?DEBT-\\d+\\b`,
     'g',

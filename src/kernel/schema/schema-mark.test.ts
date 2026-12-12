@@ -58,6 +58,16 @@ describe('SchemaMark.at', () => {
     expect(sensitive.at(schema, 'phone')).toBe(true);
     expect(sensitive.at(schema, 'nick')).toBe(false);
   });
+
+  test('объект pipe с меткой в хвостовой схеме — поле под ним закрыто', () => {
+    const Form = v.object({
+      card: v.pipe(
+        v.object({ token: v.string() }),
+        v.object({ token: F.secret(v.string()) }),
+      ),
+    });
+    expect(new SchemaMark('secret').at(Form, 'card.token')).toBe(true);
+  });
 });
 
 describe('SchemaMark — разбор схемы по ключу', () => {

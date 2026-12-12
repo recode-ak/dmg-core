@@ -99,12 +99,15 @@ export class SchemaMark {
 
   /** Объектная схема под обёртками и не помечена целиком. */
   isObject(schema: v.GenericSchema): boolean {
-    return objectNode(schema as Node, this.key) !== undefined;
+    return (
+      objectNode(schema as Node, this.key, (n) => this.contains(n)) !==
+      undefined
+    );
   }
 
   /** Схема поля объекта по ключу: из `entries`, иначе `rest`; нет — `undefined`. */
   field(schema: v.GenericSchema, key: string): v.GenericSchema | undefined {
-    const node = objectNode(schema as Node, this.key);
+    const node = objectNode(schema as Node, this.key, (n) => this.contains(n));
     if (node === undefined) return undefined;
     const entries = node.entries as Readonly<Record<string, v.GenericSchema>>;
     if (Object.hasOwn(entries, key)) return entries[key];

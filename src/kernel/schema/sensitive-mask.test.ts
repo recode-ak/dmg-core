@@ -234,6 +234,19 @@ describe('SensitiveMask.apply — обёртки', () => {
     );
   });
 
+  test('transform вложен в схему pipe (Json-схема, обёртка, поле) — хвост с меткой скрывает значение целиком', () => {
+    const Json = v.pipe(v.string(), v.transform(JSON.parse));
+    const Token = v.object({ token: F.secret(v.string()) });
+    const raw = JSON.stringify({ token: SECRET });
+    expect(mask.apply(v.pipe(Json, Token), raw)).toBe('[redacted]');
+    expect(mask.apply(v.pipe(v.optional(Json), Token), raw)).toBe('[redacted]');
+    const field = v.pipe(
+      v.object({ a: Json }),
+      v.object({ a: Token }),
+    ) as v.GenericSchema;
+    expect(mask.apply(field, { a: raw })).toBe('[redacted]');
+  });
+
   test('метка до transform, после него без меток — маска по голове, не целиком', () => {
     const schema = v.pipe(
       v.object({ pin: F.sensitive(v.string()), nick: v.string() }),

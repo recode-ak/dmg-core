@@ -350,6 +350,20 @@ describe('FieldDiff.between — массив поэлементно (D-86)', () 
     ]);
   });
 
+  test('объект pipe с меткой в хвостовой схеме — поле целиком redacted, значений нет', () => {
+    const Card = v.object({
+      card: v.pipe(
+        v.object({ token: v.string() }),
+        v.object({ token: F.secret(v.string()) }),
+      ),
+    });
+    const result = new FieldDiff(Card).between(
+      { card: { token: 'TOK-A' } },
+      { card: { token: 'TOK-B' } },
+    );
+    expect(result).toEqual([{ path: 'card', redacted: true }]);
+  });
+
   test('union в элементе массива — redacted: ветку по значению не выбрать', () => {
     const Mixed = v.object({
       parts: v.array(

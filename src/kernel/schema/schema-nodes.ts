@@ -53,11 +53,22 @@ export function isMarked(node: Node, key: MarkKey): boolean {
   );
 }
 
-/** Объект под обёртками; помечен целиком или не объект — `undefined`. */
-export function objectNode(schema: Node, key: MarkKey): Node | undefined {
+/**
+ * Объект под обёртками; помечен целиком или не объект — `undefined`. Метка
+ * в хвостовой схеме `pipe` (`contains`) — тоже: поле — лист, закрытый целиком.
+ */
+export function objectNode(
+  schema: Node,
+  key: MarkKey,
+  contains: (node: Node) => boolean,
+): Node | undefined {
   let node = schema;
   for (;;) {
     if (isMarked(node, key)) return undefined;
+    const pipe = node.pipe as readonly Node[] | undefined;
+    if (pipe?.slice(1).some((i) => i.kind === 'schema' && contains(i))) {
+      return undefined;
+    }
     if (OBJECTS.has(node.type)) return node;
     const inner = unwrapped(node);
     if (inner === undefined) return undefined;
@@ -99,6 +110,26 @@ export function childSchemas(node: Node): readonly Node[] | undefined {
     return node.options as readonly Node[];
   }
   return hasNestedSchemas(node) ? undefined : [];
+}
+
+const TRANSFORMS = new WeakMap<object, boolean>();
+
+/**
+ * Есть ли преобразование в схеме или её поддереве — форма выхода может
+ * отличаться от входа; неразбираемый вид — да.
+ */
+export function transforms(node: Node): boolean {
+  const known = TRANSFORMS.get(node);
+  if (known !== undefined) return known;
+  const pipe = node.pipe as readonly Node[] | undefined;
+  const children = childSchemas(node);
+  const found =
+    (pipe?.some((item) => (item.kind as string) === 'transformation') ??
+      false) ||
+    children === undefined ||
+    children.some(transforms);
+  TRANSFORMS.set(node, found);
+  return found;
 }
 
 /** Есть ли у схемы неизвестного вида вложенные схемы или геттер схемы. */
