@@ -28,3 +28,7 @@
 | 2026-12-12 | Ф5 · гейт фазы | машина, `flock … check && e2e` | первый — красный (D-59: ссылки reference → guides), второй — зелёный: 3247 тестов; e2e ok | — |
 | 2026-12-12 | Ф5 · ревью и правки | reviewer + security-auditor (субагент) → developer | 2 major (exit рвал реакции; `.env` Bun → `live` обязателен), 3 minor, 5 nit — внесены, кроме регистра macOS ([review.md](./review.md)) | субагент, 121k ток., 41 вызов, 7 мин |
 | 2026-12-12 | Ф5 · гейт правок | машина, `flock … check`, `e2e` | зелёный: 3253 тестов; e2e ok (с `dmg-core call`) | — |
+| 2026-12-12 | Ф6 · бриф, тесты и код | менеджер: tech-lead → test-designer → developer | [briefs/6-job-call.md](./briefs/6-job-call.md); кр. 13: Job `releaseInactiveAssignees` (догон `releaseRemovedUserTasks`); ожидания 10 тестов графа и CLI — +1 Job, +1 ребро `calls` | Opus, — |
+| 2026-12-12 | Ф6 · гейт фазы | машина, `flock … check`, `e2e` | зелёный: 3260 тестов; e2e ok | — |
+| 2026-12-12 | Ф6 · ревью и правки | reviewer (субагент) → developer | 1 major (решение в Job, а не DCS), 6 minor, 4 nit — внесены все ([review.md](./review.md)) | субагент, 108k ток., 33 вызова, 4 мин |
+| 2026-12-12 | Ф6 · гейт правок | машина, `flock … check`, `e2e` | первый — красный (формат, порядок экспортов), второй — зелёный: 3264 тестов; e2e ok | — |

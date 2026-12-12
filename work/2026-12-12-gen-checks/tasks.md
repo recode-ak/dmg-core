@@ -35,7 +35,7 @@
 - [x] сигнал координатору об API `call`
 
 ## Ф6. Образец Job с `this.call`
-- [ ] бриф; тест и код (кр. 13); `job.md`; гейт; коммит; ревью
+- [x] бриф; тест и код (кр. 13); `job.md`; гейт; коммит; ревью (`1ae1190`, правки `2f73a6c`)
 
 ## Ф7. Выпуск и закрытие работы
 - [ ] D-131, очередь (DISC-1, DISC-39; DISC-30 снят в Ф3 — в D-131 «не берём»: прочие пути в кавычках), `docs:impact` — documentalist, keeper; «Подъём»: битый путь `node_modules/dmg-*` в документах дерева, в т. ч. архиве работ (open-school: архивная карта legacy-process, `people/ux.md`); DOM-19 — фабрику в `create*`, помощник `private static` — в функцию модуля (open-school: 5 срабатываний, `stream.ar.ts`, `student.ar.ts`); D-88 «Проверка: DOM-19, review» → сноска о `lint + review`

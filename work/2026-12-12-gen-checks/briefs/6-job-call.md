@@ -37,3 +37,10 @@
 - N задач одного исполнителя — N вызовов `getUser`: образец простоты; кеш ответов — решение продукта, гайд не обещает.
 - Smoke модуля не трогаем: D-127 — один `runJob` на модуль; проводку вызова фасада держит сборка приложения.
 - Правило `assigneeActive` — допуск назначения; повод к снятию — DCS, а не отказ правила (ревью Ф6, находка 1).
+
+## 14. Сдача
+- **Сделано** (`1ae1190`, правки `2f73a6c`): Job `releaseInactiveAssignees` (Def — `calls: [GetUserUcDef]`, `emits: [TaskEvents.unassigned]`, `dailyAt` 04:00 UTC), реализация «выборка → `this.call` → `AssigneeReleaseDcs` → `register` изменённой»; DCS `AssigneeReleaseDcs`; `TaskRepo.findOpenAssigned` (фейк, JSON, `RepoContract`); `TaskAr.assigneeId`, `isAssigned()`; `GetTaskAssigneeUc` на геттере; `job.md` § 1, § 3, § 6; `repo-contract.md`.
+- **Отступления:** решение — DCS, а не правило `assigneeActive` (ревью, находка 1); smoke модуля не тронут (D-127).
+- **Проверки:** тест Job — 5, DCS — 4, `RepoContract` — +2 сценария; мутанты: без DCS-решения, без `register`, `register` всегда, `Err` проглочен, время 0, тихий успех без исполнителя — убиты; «чужой `from`» — эквивалентный; гейт — 3264 pass, e2e ok.
+- **Удалённых тестов нет**, кроме теста фильтра фейка (дубль `RepoContract`, TST-09).
+- **Сомнения:** нет.
