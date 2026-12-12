@@ -1,7 +1,7 @@
 /** `gen uc|er|job <m>.<agg> <name>` — пара контракт ↔ реализация (naming.md §3). */
 import { existsSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import type { GenArgs } from '../cli';
+import type { GenArgs, ScheduleKind } from '../cli';
 import {
   LINE_WIDTH,
   namedImport,
@@ -32,6 +32,8 @@ interface Ctx {
   domain: string;
   /** UC чужих модулей из `--calls` (только `er`) */
   calls: readonly Called[];
+  /** Вид расписания `--schedule` (только `job`) */
+  schedule: ScheduleKind;
 }
 
 /** UC чужого модуля, который зовёт реакция (`gen er --calls`) */
@@ -581,21 +583,13 @@ class JobTemplate extends OperationTemplate {
 
   contract(): string {
     const c = this.c;
-    const hour = `${toUpperSnake(c.name)}_HOUR`;
+    const { constant, schedule } = scheduleOf(c.schedule, toUpperSnake(c.name));
     const body = (pad: string) =>
       [
         `${pad}name: '${toCamel(c.name)}',`,
         `${pad}label: 'TODO: название задания',`,
         `${pad}description: 'TODO: что делает задание',`,
-        list(
-          pad,
-          'schedule: {',
-          ["kind: 'dailyAt'", `hour: ${hour}`, 'minute: 0'],
-          '},',
-          {
-            space: true,
-          },
-        ),
+        list(pad, 'schedule: {', schedule, '},', { space: true }),
         `${pad}scans: [${c.agg}ArDef],`,
         `${pad}// События задания — в события агрегата и сюда; объявленное событие`,
         `${pad}// должен кто-то публиковать (MAN-06).`,
@@ -604,7 +598,7 @@ class JobTemplate extends OperationTemplate {
     return `import { JobDef } from 'dmg-core';
 import { ${c.agg}ArDef } from '../${c.a}.ar';
 
-export const ${hour} = 3;
+${fit(`export const ${constant.name} = ${constant.value};`, `export const ${constant.name} =\n  ${constant.value};`)}
 
 ${defineObject(c.defName, 'JobDef.define', body)}
 `;
@@ -629,6 +623,52 @@ ${this.constructorBlock}
   /** Теста нет: \`run\` — TODO, своего сценария у заготовки нет. */
   implementationTest(): undefined {
     return undefined;
+  }
+}
+
+/**
+ * Расписание заготовки по виду: экспортируемая константа (час или интервал —
+ * то, что автор меняет первым) и поля `schedule`. `interval` — раз в сутки и
+ * сразу при старте (`runAtStart`): сверка, которой не ждать до часа запуска.
+ */
+function scheduleOf(
+  kind: ScheduleKind,
+  prefix: string,
+): { constant: { name: string; value: string }; schedule: string[] } {
+  const hour = `${prefix}_HOUR`;
+  switch (kind) {
+    case 'dailyAt':
+      return {
+        constant: { name: hour, value: '3' },
+        schedule: ["kind: 'dailyAt'", `hour: ${hour}`, 'minute: 0'],
+      };
+    case 'interval':
+      return {
+        constant: {
+          name: `${prefix}_INTERVAL_MS`,
+          value: '24 * 60 * 60 * 1000',
+        },
+        schedule: [
+          "kind: 'interval'",
+          `intervalMs: ${prefix}_INTERVAL_MS`,
+          'runAtStart: true',
+        ],
+      };
+    case 'weeklyAt':
+      return {
+        constant: { name: hour, value: '3' },
+        schedule: [
+          "kind: 'weeklyAt'",
+          'weekday: 1',
+          `hour: ${hour}`,
+          'minute: 0',
+        ],
+      };
+    case 'monthlyAt':
+      return {
+        constant: { name: hour, value: '3' },
+        schedule: ["kind: 'monthlyAt'", 'day: 1', `hour: ${hour}`, 'minute: 0'],
+      };
   }
 }
 
@@ -727,6 +767,7 @@ export function planOperation(args: GenArgs): GenPlan {
     defName: names.defName,
     base: names.fileName.replace(/\.ts$/, ''),
     domain: args.layout.domainImport(m, join(backendDir, a, kind)),
+    schedule: args.schedule ?? 'dailyAt',
     calls: (args.calls ?? []).map((called) => {
       const contract = join(args.layout.domainDir(called.module), 'contract');
       // Файлы домена лежат в пакете домена: импорт — относительный и при

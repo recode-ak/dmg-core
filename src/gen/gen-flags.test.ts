@@ -27,3 +27,16 @@ test('--calls без значения — отказ', () => {
     '--calls: нужно значение <модуль>.<uc>',
   );
 });
+
+test('--schedule <значение>: последний побеждает, без значения — отказ', () => {
+  const flags = GenFlags.parse(
+    ['job', 'a.b', 'x', '--schedule', 'dailyAt', '--schedule', 'interval'],
+    'U',
+  );
+  expect(flags.positional).toEqual(['job', 'a.b', 'x']);
+  expect(flags.schedule).toBe('interval');
+  expect(GenFlags.parse(['job'], 'U').schedule).toBeUndefined();
+  expect(() => GenFlags.parse(['job', '--schedule'], 'U')).toThrow(
+    '--schedule: нужно значение — вид расписания',
+  );
+});

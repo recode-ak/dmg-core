@@ -586,6 +586,13 @@ test('с поставщиком неизвестный вид, пустая ко
   ]);
 });
 
+test('вид поставщика с --schedule — отказ: флаг только у gen job', () => {
+  expect(genUnit('example-unit', 'stream', '--schedule', 'interval')).toBe(1);
+  expect(out).toContain(
+    'Ошибка: --schedule — только у gen job: вид расписания задания',
+  );
+});
+
 test('вид поставщика с --calls — отказ: флаг только у gen er', () => {
   expect(genUnit('example-unit', 'stream', '--calls', 'users.get-user')).toBe(
     1,

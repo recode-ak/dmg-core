@@ -6,6 +6,7 @@ import {
   GenError,
   type GenKind,
   parseArgs,
+  SCHEDULE_ONLY_JOB,
 } from './cli';
 import { GenFlags } from './gen-flags';
 import { GenKinds } from './gen-kinds';
@@ -62,6 +63,9 @@ export function runGen(
     }
     if (typeof found !== 'string' && flags.calls.length > 0) {
       throw new GenError(CALLS_ONLY_ER);
+    }
+    if (typeof found !== 'string' && flags.schedule !== undefined) {
+      throw new GenError(SCHEDULE_ONLY_JOB);
     }
     const plan =
       typeof found === 'string'

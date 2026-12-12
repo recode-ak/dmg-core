@@ -140,3 +140,18 @@ test('--calls: только у er, значение <модуль>.<uc>, мод�
     '--calls: «todo» — свой модуль; UC своего модуля реакция не зовёт — операция домена (D-43)',
   );
 });
+
+test('--schedule: только у job, значение — вид расписания JobSchedule', () => {
+  expect(parseArgs(['job', 'todo.task', 'sync']).schedule).toBeUndefined();
+  expect(
+    parseArgs(['job', 'todo.task', 'sync', '--schedule', 'interval']).schedule,
+  ).toBe('interval');
+  expect(() =>
+    parseArgs(['uc', 'todo.task', 'x', '--schedule', 'interval']),
+  ).toThrow('--schedule — только у gen job: вид расписания задания');
+  expect(() =>
+    parseArgs(['job', 'todo.task', 'sync', '--schedule', 'hourly']),
+  ).toThrow(
+    '--schedule: ожидается dailyAt, interval, weeklyAt или monthlyAt, получено «hourly»',
+  );
+});

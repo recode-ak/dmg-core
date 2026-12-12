@@ -169,6 +169,49 @@ test('job: контракт JobDef со scans, константа экспорт
   });
 });
 
+test('job --schedule: вид расписания выбором, умолчание — dailyAt', () => {
+  const def = (...flags: string[]) =>
+    content(
+      planOperation(
+        parseArgs(['job', 'stream.student', 'sync', ...flags], layout),
+      ),
+      '/d/stream/student/job/sync.job.ts',
+    );
+  expect(def()).toContain(
+    "schedule: { kind: 'dailyAt', hour: SYNC_HOUR, minute: 0 },",
+  );
+  expect(def('--schedule', 'dailyAt')).toBe(def());
+
+  const interval = def('--schedule', 'interval');
+  expect(interval).toContain(
+    'export const SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000;',
+  );
+  expect(interval).toContain("kind: 'interval',");
+  expect(interval).toContain('intervalMs: SYNC_INTERVAL_MS,');
+  expect(interval).toContain('runAtStart: true');
+  expect(interval).not.toContain('SYNC_HOUR');
+
+  expect(def('--schedule', 'weeklyAt')).toContain(
+    "schedule: { kind: 'weeklyAt', weekday: 1, hour: SYNC_HOUR, minute: 0 },",
+  );
+  expect(def('--schedule', 'monthlyAt')).toContain(
+    "schedule: { kind: 'monthlyAt', day: 1, hour: SYNC_HOUR, minute: 0 },",
+  );
+});
+
+test('job --schedule interval: длинное имя — константа с переносом, как biome', () => {
+  const name = 'synchronize-organizer-tasks-daily';
+  const p = planOperation(
+    parseArgs(
+      ['job', 'stream.student', name, '--schedule', 'interval'],
+      layout,
+    ),
+  );
+  expect(content(p, `/d/stream/student/job/${name}.job.ts`)).toContain(
+    'export const SYNCHRONIZE_ORGANIZER_TASKS_DAILY_INTERVAL_MS =\n  24 * 60 * 60 * 1000;',
+  );
+});
+
 test('uc create: заявляет created — событие агрегата не висит без издателя (MAN-06)', () => {
   for (const name of ['create', 'create-student']) {
     const src = content(plan('uc', name), `/d/stream/student/uc/${name}.uc.ts`);
