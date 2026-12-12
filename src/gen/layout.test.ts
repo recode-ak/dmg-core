@@ -379,3 +379,18 @@ test('describeLayers — без слоёв', () => {
     'слои не заданы (layers в .dmg/config.json)',
   );
 });
+
+test('packageScripts — для видов поставщиков: из конфига с {m}, без ключа — test', () => {
+  expect(layout().packageScripts('stream')).toEqual({
+    test: 'bun test --pass-with-no-tests',
+  });
+  const own = GenLayout.from(
+    ProjectConfig.parse({
+      gen: { packageScripts: { tslint: 'tsc --noEmit -p {m}' } },
+    }),
+    '/repo',
+  );
+  expect(own.packageScripts('stream')).toEqual({
+    tslint: 'tsc --noEmit -p stream',
+  });
+});

@@ -301,6 +301,20 @@ describe('parse: gen', () => {
       `${PREFIX}gen.appDef — путь файла без {m}`,
     );
   });
+
+  test('gen.packageScripts: объект «имя → непустая команда»', () => {
+    const scripts = { test: 'bun test', check: 'bun run check:w {m}' };
+    expect(gen({ packageScripts: scripts }).packageScripts).toEqual(scripts);
+    const refusal = `${PREFIX}gen.packageScripts — объект «имя скрипта → команда»`;
+    expect(genRefusal({ packageScripts: ['bun test'] })).toBe(refusal);
+    expect(genRefusal({ packageScripts: 'bun test' })).toBe(refusal);
+    expect(genRefusal({ packageScripts: { test: 1 } })).toBe(
+      `${PREFIX}gen.packageScripts.test — непустая строка команды`,
+    );
+    expect(genRefusal({ packageScripts: { test: '' } })).toBe(
+      `${PREFIX}gen.packageScripts.test — непустая строка команды`,
+    );
+  });
 });
 
 describe('parse: docs', () => {

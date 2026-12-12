@@ -6,7 +6,7 @@ import type { ProvidedKinds } from '../gen/gen-kinds.types';
 import { GenLayout } from '../gen/layout';
 import { runGen } from '../gen/main';
 import { ProjectConfig, ProjectConfigError } from '../gen/project-config';
-import type { PackageSource } from './package-source';
+import type { PackageSource, ProjectManifest } from './package-source';
 import { ProviderError, ProviderPackage } from './provider-package';
 import { InitArgs } from './scaffold/init-args';
 import { ProjectInit } from './scaffold/project-init';
@@ -106,7 +106,24 @@ export class DmgCoreCli {
       loaded === undefined
         ? new GenLayout({ ...ProjectConfig.genDefaults }, root)
         : GenLayout.from(loaded.config, root);
-    return this.generate(argv, layout, kinds);
+    return this.generate(argv, layout, kinds, await this.manifest(root));
+  }
+
+  /**
+   * `package.json` проекта — источник спецификаторов зависимостей пакета
+   * модуля; нет файла или битый JSON — пусто: чужой файл `gen` не роняет.
+   */
+  private async manifest(root: string): Promise<ProjectManifest> {
+    try {
+      const file = Bun.file(join(root, 'package.json'));
+      if (!(await file.exists())) return {};
+      const data: unknown = await file.json();
+      return typeof data === 'object' && data !== null
+        ? (data as ProjectManifest)
+        : {};
+    } catch {
+      return {};
+    }
   }
 
   /** Виды `gen`: свои и входов поставщиков по порядку; строка — ошибка поставки */
@@ -128,6 +145,7 @@ export class DmgCoreCli {
     argv: readonly string[],
     layout: GenLayout,
     kinds: GenKinds,
+    project: ProjectManifest,
   ): CliResult {
     const messages: string[] = [];
     try {
@@ -135,7 +153,7 @@ export class DmgCoreCli {
         argv,
         layout,
         (line) => messages.push(line),
-        this.pkg.moduleDependencies(),
+        this.pkg.moduleDependencies(project),
         kinds,
       );
       return { ok: code === 0, messages };

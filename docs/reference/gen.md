@@ -43,10 +43,13 @@ verified: 52d5e9f
 | `kernel` | каталог kernel — общего для домена и слоёв над ним, без `{m}` | `src/platform/kernel`, если `domain` и `backend` по умолчанию; иначе не задан |
 | `appDef` | файл `AppDef` (`<домен>/<имя>.app.ts`), без `{m}`: `gen module` вписывает в него Def модуля | не задан — имя приложения генератору неизвестно; `init` пишет путь; без поля `gen module` печатает подсказку |
 | `package` | имя пакета workspaces реализации модуля (например, `@acme/be-{m}`): `gen module` создаёт пакет над каталогом `backend`; требует `domainImport` и `backend`, оканчивающийся на `/src` | не задан — пакета нет, реализация внутри пакета проекта |
+| `packageScripts` | скрипты `package.json` пакета единицы — пакета модуля (`gen.package`) и пакетов слоёв видов поставщиков: объект «имя → команда», `{m}` — имя модуля (например, `{ "test": "bun test --pass-with-no-tests", "lint": "biome check .", "tslint": "tsc --noEmit" }`) | `{ "test": "bun test --pass-with-no-tests" }` |
 
 ```json
 { "gen": { "domain": "platform/domain/src/{m}", "backend": "backend/{m}/src", "kernel": "platform/kernel/src", "domainImport": "@acme/domain/{m}", "package": "@acme/be-{m}", "assembly": "runners/assembly/src", "appDef": "platform/domain/src/school.app.ts" } }
 ```
+
+**Пакет единицы.** `package.json` пакета модуля: вход `src/index.ts`, `scripts` — `gen.packageScripts`, `dependencies` — `dmg-core`, `valibot` и пакет домена (`workspace:*`) по алфавиту. Спецификатор `dmg-core` и `valibot` — тот, что объявлен в `dependencies` (затем `devDependencies`) `package.json` корня проекта (git-тег: `github:…#v…`); не объявлен — `^<версия пакета>` и peer `valibot` пакета. Зависимость, которую `gen` вписывает в существующий `package.json` (пакет сборки, корень у видов поставщиков), встаёт по алфавиту, как у `bun add`.
 
 Ключи `gen.app` и `gen.compositionRoot` переименованы в `gen.backend` и `gen.assembly` (D-106): старый ключ — ошибка чтения с новым именем, без псевдонима.
 
@@ -54,7 +57,7 @@ verified: 52d5e9f
 
 Раскладка — один источник для генератора и `arch:check`: проект берёт каталоги слоёв `ArchApp.layout` из `GenLayout.dirs()` (`dmg-core/gen`), а не пишет пути вручную; раннеры-процессы — списком `runners`. Первая строка вывода `gen` — применяемая раскладка.
 
-**Слои поставщиков** — секция `layers` того же файла: `{ "<слой>": { "dir": "<шаблон с {m}>/src", "package": "@acme/{m}-x" } }`. `package` необязателен: только при `dir` на `/src`, `{m}` в нём — парой с `{m}` в `dir`; неизвестное поле секции и конфига — отказ. Проект передаёт их проверяющему слоёв: `ArchApp.layers` ← `GenLayout.layerDirs()`; виды поставщиков берут `layout.layerDir(слой, модуль)` и `layout.layerPackage(слой, модуль)`. Читалка конфига — `ProjectConfig` (`dmg-core/gen`): секции `providers`, `layers`, `gen`, `docs` (дерево документации, [docs-format.md](./docs-format.md) § 7); прежний `dmg-core.json` и секции `skills`, `roles`, `instructions` — отказ с подсказкой (D-129).
+**Слои поставщиков** — секция `layers` того же файла: `{ "<слой>": { "dir": "<шаблон с {m}>/src", "package": "@acme/{m}-x" } }`. `package` необязателен: только при `dir` на `/src`, `{m}` в нём — парой с `{m}` в `dir`; неизвестное поле секции и конфига — отказ. Проект передаёт их проверяющему слоёв: `ArchApp.layers` ← `GenLayout.layerDirs()`; виды поставщиков берут `layout.layerDir(слой, модуль)`, `layout.layerPackage(слой, модуль)` и скрипты пакета слоя `layout.packageScripts(модуль)` — те же `gen.packageScripts`, что у пакета модуля. Читалка конфига — `ProjectConfig` (`dmg-core/gen`): секции `providers`, `layers`, `gen`, `docs` (дерево документации, [docs-format.md](./docs-format.md) § 7); прежний `dmg-core.json` и секции `skills`, `roles`, `instructions` — отказ с подсказкой (D-129).
 
 **Виды поставщиков.** Пакет из `providers` может экспортировать из входа `<пакет>/dmg-core` виды `gen` (`GenProvider`; гайд — `guides/provider-extension.md`). Вызов — `dmg-core gen <вид> <аргументы> [--write] [--dry-run] [--adopt]`: флаги разбирает ядро, аргументы после имени вида — сам вид. План вида идёт через тот же `applyPlan`, что и у своих видов (dry-run, `--write`, `--adopt`); первая строка вывода — `Вид «<имя>» — <пакет>, слои: …` (вместо раскладки `gen`). Подсказка при неизвестном виде или пустой команде дополняется блоком:
 

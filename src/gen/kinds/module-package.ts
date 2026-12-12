@@ -6,13 +6,18 @@
  */
 import { join } from 'node:path';
 import { type GenArgs, PackageDefectError } from '../cli';
+import { GenLayout } from '../layout';
+import { PackageManifest } from '../package-manifest';
 import type { GenPlan } from '../plan';
 
 /** Внешние зависимости пакета модуля: фреймворк и схемы JSON-репозиториев. */
 const EXTERNAL = ['dmg-core', 'valibot'];
 
-/** Скрипт тестов пакета workspaces: пакет без тестов — не ошибка. */
-export const PACKAGE_TEST = 'bun test --pass-with-no-tests';
+/**
+ * Скрипт тестов пакета без `gen.packageScripts` — прежний экспорт; источник —
+ * `GenLayout.defaultPackageScripts`.
+ */
+export const PACKAGE_TEST = GenLayout.defaultPackageScripts.test;
 
 export function planModulePackage(args: GenArgs): GenPlan {
   const pkg = args.layout.package(args.module);
@@ -32,8 +37,11 @@ export function planModulePackage(args: GenArgs): GenPlan {
     private: true,
     type: 'module',
     exports: { '.': './src/index.ts' },
-    scripts: { test: PACKAGE_TEST },
-    dependencies: { ...dependencies, [pkg.domain]: 'workspace:*' },
+    scripts: args.layout.packageScripts(args.module),
+    dependencies: PackageManifest.sorted({
+      ...dependencies,
+      [pkg.domain]: 'workspace:*',
+    }),
   };
   // Форма biome: короткий массив — в одну строку.
   const tsconfig = `{

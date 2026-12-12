@@ -34,7 +34,7 @@ test('gen.package задан — package.json и tsconfig.json пакета мо
   });
 });
 
-test('package.json: вход src/index.ts, test, dmg-core, valibot и пакет домена', () => {
+test('package.json: вход src/index.ts, test, зависимости по алфавиту', () => {
   expect(content('backend/todo/package.json')).toBe(`{
   "name": "@acme/be-todo",
   "private": true,
@@ -46,9 +46,9 @@ test('package.json: вход src/index.ts, test, dmg-core, valibot и пакет
     "test": "bun test --pass-with-no-tests"
   },
   "dependencies": {
+    "@acme/domain": "workspace:*",
     "dmg-core": "^0.1.0",
-    "valibot": "^1.5.0",
-    "@acme/domain": "workspace:*"
+    "valibot": "^1.5.0"
   }
 }
 `);
@@ -77,4 +77,16 @@ test('gen.package без версий зависимостей — дефект 
   expect(() => plan(MONOREPO, { 'dmg-core': '^0.1.0' })).toThrow(
     'нет версии valibot',
   );
+});
+
+test('gen.packageScripts — скрипты пакета из конфига, {m} — имя модуля', () => {
+  const scripts = { lint: 'biome check .', check: 'bun run --cwd {m} check' };
+  const manifest = JSON.parse(
+    plan({ ...MONOREPO, packageScripts: scripts }, DEPS).files[0]?.content ??
+      '',
+  );
+  expect(manifest.scripts).toEqual({
+    lint: 'biome check .',
+    check: 'bun run --cwd todo check',
+  });
 });

@@ -16,7 +16,10 @@ import {
 
 const NAME = 'example-unit';
 
-/** Единица слоя `example-unit`: `index.ts` и, если у слоя есть пакет, его `package.json` */
+/**
+ * Единица слоя `example-unit`: `index.ts` и, если у слоя есть пакет, его
+ * `package.json` — скрипты из `gen.packageScripts` проекта, своей константы нет.
+ */
 const plan: GenProviderKind['plan'] = (args, { layout }): GenPlan => {
   const [module, ...extra] = args;
   if (module === undefined || extra.length > 0) {
@@ -38,6 +41,7 @@ const plan: GenProviderKind['plan'] = (args, { layout }): GenPlan => {
         private: true,
         type: 'module',
         exports: { '.': './src/index.ts' },
+        scripts: layout.packageScripts(module),
       },
       null,
       2,

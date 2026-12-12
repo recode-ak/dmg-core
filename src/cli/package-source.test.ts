@@ -47,6 +47,33 @@ describe('PackageSource: версии зависимостей', () => {
     );
   });
 
+  it('moduleDependencies — спецификатор, объявленный проектом, главнее версии пакета', async () => {
+    await writeFile(
+      join(dir, 'package.json'),
+      JSON.stringify({
+        name: 'dmg-core',
+        version: '1.0.0',
+        peerDependencies: { valibot: '^1.5.0' },
+      }),
+    );
+    const pkg = await PackageSource.load(dir);
+    const tag = 'github:acme/dmg-core#v1.0.0';
+
+    expect(
+      pkg.moduleDependencies({ dependencies: { 'dmg-core': tag } }),
+    ).toEqual({ 'dmg-core': tag, valibot: '^1.5.0' });
+    expect(
+      pkg.moduleDependencies({
+        dependencies: { valibot: '1.6.0' },
+        devDependencies: { 'dmg-core': tag, valibot: '^9' },
+      }),
+    ).toEqual({ 'dmg-core': tag, valibot: '1.6.0' });
+    expect(pkg.moduleDependencies({ dependencies: { other: '1' } })).toEqual({
+      'dmg-core': '^1.0.0',
+      valibot: '^1.5.0',
+    });
+  });
+
   it('нет секций зависимостей — пустые словари', async () => {
     await writeFile(
       join(dir, 'package.json'),

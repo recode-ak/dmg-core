@@ -20,13 +20,28 @@ export class PackageManifest {
     }
   }
 
-  /** Текст с добавленной зависимостью; undefined — она уже объявлена. */
+  /**
+   * Текст с добавленной зависимостью — ключи `dependencies` по алфавиту, как
+   * у `bun add`; undefined — она уже объявлена.
+   */
   withDependency(name: string, version: string): string | undefined {
     if (this.data.dependencies?.[name] !== undefined) return undefined;
     const data = {
       ...this.data,
-      dependencies: { ...this.data.dependencies, [name]: version },
+      dependencies: PackageManifest.sorted({
+        ...this.data.dependencies,
+        [name]: version,
+      }),
     };
     return `${JSON.stringify(data, null, 2)}\n`;
+  }
+
+  /** Зависимости с ключами по алфавиту (сравнение строк, как у `bun add`) */
+  static sorted(
+    deps: Readonly<Record<string, string>>,
+  ): Record<string, string> {
+    return Object.fromEntries(
+      Object.entries(deps).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    );
   }
 }

@@ -104,6 +104,26 @@ describe('gen: поставщики', () => {
     });
   });
 
+  test('вид поставщика берёт скрипты пакета из gen.packageScripts проекта', async () => {
+    await linkExampleProvider(root);
+    await config({
+      providers: ['example-provider'],
+      layers: UNIT_LAYERS,
+      gen: { packageScripts: { check: 'bun run check:w {m}' } },
+    });
+
+    const result = await (await cli()).gen(root, [
+      'example-unit',
+      'stream',
+      '--write',
+    ]);
+
+    expect(result.ok).toBe(true);
+    expect(JSON.parse(await read('units/stream/package.json')).scripts).toEqual(
+      { check: 'bun run check:w stream' },
+    );
+  });
+
   test('свой вид работает как раньше, вид поставщика на него не влияет', async () => {
     await withExample();
 

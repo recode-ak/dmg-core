@@ -33,6 +33,12 @@ export interface GenLayoutSettings {
    * умолчанию нет — имя приложения генератору неизвестно.
    */
   appDef?: string;
+  /**
+   * Скрипты `package.json` пакета единицы — `gen module` с `gen.package` и
+   * пакеты слоёв видов поставщиков (`GenLayout.packageScripts`): имя →
+   * команда, `{m}` — имя модуля. Не задан — `GenLayout.defaultPackageScripts`.
+   */
+  packageScripts?: Readonly<Record<string, string>>;
 }
 
 /** Ключи-каталоги без `{m}`; не заданы — значение только при раскладке по умолчанию. */
@@ -60,6 +66,11 @@ export class GenLayout {
 
   /** Kernel по умолчанию — как сборка, только при раскладке по умолчанию */
   static readonly defaultKernel = 'src/platform/kernel';
+
+  /** Скрипты пакета единицы без `gen.packageScripts`: пакет без тестов — не ошибка */
+  static readonly defaultPackageScripts: Readonly<{ test: string }> = {
+    test: 'bun test --pass-with-no-tests',
+  };
 
   /** Раскладка из `.dmg/config.json`; нет файла — по умолчанию; бросает `ProjectConfigError` */
   static async read(root: string): Promise<GenLayout> {
@@ -228,6 +239,22 @@ export class GenLayout {
       return undefined;
     }
     return join(dir.slice(0, -SRC.length), 'package.json');
+  }
+
+  /**
+   * Скрипты `package.json` пакета единицы модуля: `gen.packageScripts` с
+   * подставленным `{m}`, иначе `defaultPackageScripts`. Один источник для
+   * `gen module` и видов поставщиков (`GenContext.layout`).
+   */
+  packageScripts(module: string): Record<string, string> {
+    const scripts =
+      this.settings.packageScripts ?? GenLayout.defaultPackageScripts;
+    return Object.fromEntries(
+      Object.entries(scripts).map(([name, command]) => [
+        name,
+        this.fill(command, module),
+      ]),
+    );
   }
 
   /** Файл `AppDef` (`gen.appDef`); не задан — undefined */

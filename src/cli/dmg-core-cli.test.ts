@@ -222,6 +222,56 @@ describe('gen', () => {
     });
   });
 
+  test('gen.package — dmg-core тем спецификатором, что объявил проект (git-тег)', async () => {
+    const tag = 'github:acme/dmg-core#v1.2.3';
+    await write(
+      '.dmg/config.json',
+      JSON.stringify({
+        gen: {
+          domain: 'domain/src/{m}',
+          backend: 'modules/{m}/src',
+          domainImport: '@acme/domain/{m}',
+          package: '@acme/{m}',
+        },
+      }),
+    );
+    await write(
+      'package.json',
+      JSON.stringify({ name: 'acme', dependencies: { 'dmg-core': tag } }),
+    );
+    const result = await (await cli('1.2.3')).gen(root, [
+      'module',
+      'todo',
+      '--write',
+    ]);
+    expect(result.ok).toBe(true);
+    const manifest = JSON.parse(await read('modules/todo/package.json'));
+    expect(manifest.dependencies['dmg-core']).toBe(tag);
+  });
+
+  test('gen.package и битый package.json проекта — спецификатор пакета, без отказа', async () => {
+    await write(
+      '.dmg/config.json',
+      JSON.stringify({
+        gen: {
+          domain: 'domain/src/{m}',
+          backend: 'modules/{m}/src',
+          domainImport: '@acme/domain/{m}',
+          package: '@acme/{m}',
+        },
+      }),
+    );
+    await write('package.json', '{ oops');
+    const result = await (await cli('1.2.3')).gen(root, [
+      'module',
+      'todo',
+      '--write',
+    ]);
+    expect(result.ok).toBe(true);
+    const manifest = JSON.parse(await read('modules/todo/package.json'));
+    expect(manifest.dependencies['dmg-core']).toBe('^1.2.3');
+  });
+
   test('gen.package и нет версии valibot в пакете — сообщение о поставке, не исключение', async () => {
     await write(
       '.dmg/config.json',

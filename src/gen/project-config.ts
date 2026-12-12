@@ -36,6 +36,7 @@ const GEN_FIELDS = [
   'package',
   'assembly',
   'appDef',
+  'packageScripts',
 ];
 
 /** Переименованные ключи секции `gen` (D-106): ошибка с новым именем, без псевдонима. */
@@ -250,7 +251,26 @@ export class ProjectConfig {
       }
       gen.package = value as string;
     }
+    if (data.packageScripts !== undefined) {
+      gen.packageScripts = ProjectConfig.packageScripts(data.packageScripts);
+    }
     return gen;
+  }
+
+  /** `gen.packageScripts`: имя скрипта → непустая команда (`{m}` — у `GenLayout`) */
+  private static packageScripts(json: unknown): Record<string, string> {
+    const field = 'gen.packageScripts';
+    if (typeof json !== 'object' || json === null || Array.isArray(json)) {
+      return ProjectConfig.fail(`${field} — объект «имя скрипта → команда»`);
+    }
+    const scripts: Record<string, string> = {};
+    for (const [name, command] of Object.entries(json)) {
+      if (typeof command !== 'string' || command === '') {
+        ProjectConfig.fail(`${field}.${name} — непустая строка команды`);
+      }
+      scripts[name] = command as string;
+    }
+    return scripts;
   }
 
   /** Секция `docs`: форма и пути внутри корня; умолчания — у `DocsSettings` */

@@ -18,6 +18,24 @@ describe('PackageManifest', () => {
     expect(manifest.withDependency('@a/b', 'workspace:*')).toBeUndefined();
   });
 
+  it('ключ встаёт по алфавиту, как у bun add', () => {
+    const manifest = parse({
+      dependencies: { '@acme/domain': 'workspace:*', valibot: '^1.0.0' },
+    });
+    const keys = (text: string | undefined) =>
+      Object.keys(JSON.parse(text ?? '{}').dependencies);
+    expect(keys(manifest.withDependency('dmg-core', '^0.21.0'))).toEqual([
+      '@acme/domain',
+      'dmg-core',
+      'valibot',
+    ]);
+    expect(keys(manifest.withDependency('@a/b', 'w'))).toEqual([
+      '@a/b',
+      '@acme/domain',
+      'valibot',
+    ]);
+  });
+
   it('битый JSON — GenError с путём', () => {
     const run = () => PackageManifest.parse('/p/package.json', '{ oops');
     expect(run).toThrow(GenError);

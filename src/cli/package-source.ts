@@ -13,6 +13,12 @@ type CoreManifest = {
 
 const CORE = 'dmg-core';
 
+/** Поля `package.json` проекта, из которых `gen` берёт спецификаторы зависимостей */
+export type ProjectManifest = {
+  readonly dependencies?: Dependencies;
+  readonly devDependencies?: Dependencies;
+};
+
 /**
  * Что пакет поставляет проекту: версии зависимостей для каркаса и пакетов
  * модулей (`peerDependencies` — зависимости потребителя, `devDependencies` —
@@ -40,16 +46,25 @@ export class PackageSource {
   }
 
   /**
-   * Диапазоны внешних зависимостей пакета модуля (`gen.package`) — как у
-   * каркаса: dmg-core — версия пакета, valibot — его peer. Нет версии
-   * valibot — её нет и здесь: о дефекте поставки сообщает `gen`.
+   * Диапазоны внешних зависимостей пакета модуля (`gen.package`). Объявленное
+   * проектом (`dependencies`, затем `devDependencies` его `package.json`) —
+   * главнее: проект подключает пакет по git-тегу, а `^<версия>` ищется в
+   * npm. Иначе — как у каркаса: dmg-core — версия пакета, valibot — его
+   * peer. Нет версии valibot — её нет и здесь: о дефекте поставки сообщает `gen`.
    */
-  moduleDependencies(): Record<string, string> {
-    const dependencies: Record<string, string> = {
+  moduleDependencies(project: ProjectManifest = {}): Record<string, string> {
+    const own: Record<string, string | undefined> = {
       'dmg-core': `^${this.version}`,
+      valibot: this.peerDependencies.valibot,
     };
-    const valibot = this.peerDependencies.valibot;
-    if (valibot !== undefined) dependencies.valibot = valibot;
+    const dependencies: Record<string, string> = {};
+    for (const [name, fallback] of Object.entries(own)) {
+      const version =
+        project.dependencies?.[name] ??
+        project.devDependencies?.[name] ??
+        fallback;
+      if (version !== undefined) dependencies[name] = version;
+    }
     return dependencies;
   }
 }
