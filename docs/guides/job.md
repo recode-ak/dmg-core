@@ -15,6 +15,7 @@ verified: c2cf28c
 
 - Действие по расписанию, без вызывающего и без события: обход агрегатов (`scans`), напоминания, архивация. Ответ на событие — ER ([event-reaction.md](./event-reaction.md)); действие человека — UC ([use-case.md](./use-case.md)).
 - Job техничен (API-01): отбор — выборкой репозитория, решение — методом Ar или DCS.
+- Чужой модуль — только `this.call` по Def из `calls` (UC с `'system'` в `callers`, D-43), как в UC и ER ([use-case.md](./use-case.md), [event-reaction.md](./event-reaction.md)): в Def — `calls: [GetUserUcDef]`, в `run` — `await this.call(GetUserUcDef, { userId }, this.caller, job.trace)`; отказ вызванного UC — его ответ как есть, шаг `job.forEach` возвращает его и запись считается сбойной. Образец вызова — `fetch` в [assign-task.uc.ts](../../src/testing/example/backend/todo/task/uc/assign-task.uc.ts).
 
 ## 2. Команда
 
