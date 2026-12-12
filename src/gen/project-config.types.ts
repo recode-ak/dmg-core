@@ -33,6 +33,16 @@ export type GraphSection = {
   readonly app: string;
 };
 
+/**
+ * Секция `call` (`dmg-core call`): `app` — файл фабрики приложения от корня;
+ * `live` — каталоги живых данных (от корня или абсолютные): вызов на них —
+ * только с `--live`.
+ */
+export type CallSection = {
+  readonly app: string;
+  readonly live?: readonly string[];
+};
+
 /** Разобранные секции конфига проекта — поля `ProjectConfig` */
 export type ProjectSections = {
   readonly providers: readonly string[];
@@ -40,4 +50,5 @@ export type ProjectSections = {
   readonly gen: GenLayoutSettings;
   readonly docs?: DocsSection;
   readonly graph?: GraphSection;
+  readonly call?: CallSection;
 };

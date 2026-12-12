@@ -1,0 +1,6 @@
+// expect: DOM-19 error
+export class ComputedAr {
+  static ['pick'](): ComputedAr {
+    return new ComputedAr();
+  }
+}

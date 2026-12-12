@@ -595,6 +595,113 @@ describe('parse: graph', () => {
   });
 });
 
+describe('parse: call', () => {
+  const callRefusal = (json: unknown) => refusal({ call: json });
+
+  test('форма {app, live} — как есть; live необязателен', () => {
+    const call = {
+      app: 'src/runners/cli/call-app.ts',
+      live: ['data', '/srv/app/data'],
+    };
+    expect(ProjectConfig.parse({ call }).call).toEqual(call);
+    expect(ProjectConfig.parse({ call: { app: 'x.ts' } }).call).toEqual({
+      app: 'x.ts',
+    });
+    expect(ProjectConfig.parse({}).call).toBeUndefined();
+  });
+
+  test('секция читается из файла вместе с прочими', async () => {
+    put(
+      '.dmg/config.json',
+      JSON.stringify({
+        graph: { app: 'scripts/x.graph.ts' },
+        call: { app: 'scripts/call-app.ts', live: ['data'] },
+      }),
+    );
+    const config = await ProjectConfig.read(root);
+    expect(config?.call).toEqual({
+      app: 'scripts/call-app.ts',
+      live: ['data'],
+    });
+    expect(config?.graph).toEqual({ app: 'scripts/x.graph.ts' });
+  });
+
+  test('отказы по таблице — тексты отказов', () => {
+    const rows: [string, unknown, string][] = [
+      ['не объект', 'x.ts', 'call — объект'],
+      [
+        'пустая секция',
+        {},
+        'call.app — непустой путь файла фабрики приложения',
+      ],
+      [
+        'app пуст',
+        { app: '' },
+        'call.app — непустой путь файла фабрики приложения',
+      ],
+      [
+        'app каталог',
+        { app: 'dir/' },
+        'call.app — файл, не каталог (убери «/» в конце)',
+      ],
+      [
+        'app абсолютный',
+        { app: '/abs/x.ts' },
+        'call.app — путь внутри проекта, от его корня',
+      ],
+      [
+        'app с ..',
+        { app: 'a/../b.ts' },
+        'call.app — путь в нормальной форме: b.ts',
+      ],
+      [
+        'live не массив',
+        { app: 'x.ts', live: 'data' },
+        'call.live — массив каталогов живых данных',
+      ],
+      [
+        'live пустая строка',
+        { app: 'x.ts', live: [''] },
+        'call.live[0] — непустой путь каталога',
+      ],
+      [
+        'live не строка',
+        { app: 'x.ts', live: [1] },
+        'call.live[0] — непустой путь каталога',
+      ],
+      [
+        'live за корень',
+        { app: 'x.ts', live: ['../data'] },
+        'call.live[0] — путь от корня проекта или абсолютный, в нормальной форме',
+      ],
+      [
+        'live с ./',
+        { app: 'x.ts', live: ['./data'] },
+        'call.live[0] — путь от корня проекта или абсолютный, в нормальной форме',
+      ],
+      [
+        'live абсолютный не нормальный',
+        { app: 'x.ts', live: ['/srv//data'] },
+        'call.live[0] — путь от корня проекта или абсолютный, в нормальной форме',
+      ],
+      [
+        'live повтор',
+        { app: 'x.ts', live: ['data', '/srv', 'data'] },
+        'call.live[2] — повтор «data»',
+      ],
+      [
+        'неизвестное поле',
+        { app: 'x.ts', dataDir: 'data' },
+        'неизвестное поле «call.dataDir»',
+      ],
+    ];
+    const actual = rows.map(([name, json]) => [name, callRefusal(json)]);
+    expect(actual).toEqual(
+      rows.map(([name, , text]) => [name, `${PREFIX}${text}`]),
+    );
+  });
+});
+
 describe('parse: снятые секции доставки (D-129)', () => {
   const HINT = 'шаги подъёма — D-129 в node_modules/dmg-core/docs/decisions.md';
 

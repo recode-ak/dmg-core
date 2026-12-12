@@ -2,9 +2,10 @@
 /**
  * CLI пакета: каркас проекта, генератор модулей, чтение лога операций, документ графа
  * приложения, проверка дерева документации, записи реестров по ID, дерево
- * состояния из графа и запросы к графу. Команды — `USAGE` ниже.
+ * состояния из графа, запросы к графу и вызов UC по имени. Команды — `USAGE` ниже.
  */
 import { join } from 'node:path';
+import { CallCommand } from './call-command';
 import { DmgCoreCli } from './dmg-core-cli';
 import { DocsCommand } from './docs-command';
 import type { DocsResult } from './docs-command.types';
@@ -24,6 +25,7 @@ const USAGE = [
   '               dmg-core docs --check',
   '               dmg-core docs gen [<файл>] [--check]',
   '               dmg-core docs show [--titles] <ID…>',
+  "               APP_DATA_DIR=<каталог> dmg-core call <модуль>.<uc> [--input '<json>'] [--user <uuid>] [--live]",
 ].join('\n');
 
 const [command, ...flags] = process.argv.slice(2);
@@ -45,21 +47,24 @@ if (command === 'oplog') {
   process.exit(done.ok ? 0 : 2);
 }
 
-// graph, docs и запросы — тоже без пакета проекта: graph читает файл
+// graph, docs, запросы и call — тоже без пакета проекта: graph читает файл
 // приложения и `package.json` корня, docs — дерево документации от входов и
 // реестры проекта, ядра (корень пакета самого CLI) и поставщиков, docs gen и
-// запросы — файл приложения (аргумент или `graph.app`) и `.dmg/config.json`.
-// Ошибка ввода — код 2 и справка, отказ по состоянию проекта — код 1; `out` —
-// в stdout при любом итоге.
+// запросы — файл приложения (аргумент или `graph.app`) и `.dmg/config.json`,
+// call — фабрику `call.app` и `APP_DATA_DIR` (окружение передаётся данными,
+// ARC-09). Ошибка ввода — код 2 и справка, отказ по состоянию проекта или
+// `Err` — код 1; `out` — в stdout при любом итоге.
 const query = QueryCommand.NAMES.find((name) => name === command);
 const project =
   command === 'graph'
     ? new GraphCommand(process.cwd())
     : command === 'docs'
       ? new DocsCommand(process.cwd(), join(import.meta.dir, '../..'))
-      : query !== undefined
-        ? new QueryCommand(process.cwd(), query)
-        : undefined;
+      : command === 'call'
+        ? new CallCommand(process.cwd(), process.env)
+        : query !== undefined
+          ? new QueryCommand(process.cwd(), query)
+          : undefined;
 if (project) {
   const done: DocsResult = await project.run(flags);
   for (const line of done.out ?? []) console.log(line);

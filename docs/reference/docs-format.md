@@ -108,7 +108,7 @@ verified: 50a1e3e
 
 Без секции — вход `llms.txt` и бюджеты по умолчанию. Секцию читает `ProjectConfig` (D-113): неизвестное поле — отказ с путём поля.
 
-Другие секции файла — `gen`, `layers`, `providers` и `graph`: `graph.app` — путь файла приложения для `graph`, `docs gen` и запросов, к документации не относится ([graph.md](./graph.md) §7, D-123).
+Другие секции файла — `gen`, `layers`, `providers`, `graph` и `call`, к документации не относятся: `graph.app` — путь файла приложения для `graph`, `docs gen` и запросов ([graph.md](./graph.md) §7, D-123); `call` — фабрика приложения `app` и каталоги живых данных `live` для `dmg-core call` (гайд «Вызов UC по имени», `docs/guides/call.md`).
 
 ## 8. Специалист и навык слоя (DOC-09)
 

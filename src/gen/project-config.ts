@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import type { GenLayoutSettings } from './layout';
 import type {
+  CallSection,
   DocsExempt,
   DocsLimits,
   DocsSection,
@@ -16,7 +17,7 @@ export class ProjectConfigError extends Error {}
 type Json = Record<string, unknown>;
 
 /** Прочие ключи верхнего уровня — отказ: опечатка не должна молча оставлять значение по умолчанию. */
-const SECTIONS = ['providers', 'layers', 'gen', 'docs', 'graph'];
+const SECTIONS = ['providers', 'layers', 'gen', 'docs', 'graph', 'call'];
 
 /** Ключи секции `docs` и её бюджетов (`docs-format.md` § 7). */
 const DOCS_FIELDS = ['entries', 'exempt', 'generated', 'limits'];
@@ -84,6 +85,8 @@ export class ProjectConfig {
   readonly docs?: DocsSection;
   /** Файл приложения для команд графа без аргумента; нет — файл только аргументом */
   readonly graph?: GraphSection;
+  /** Фабрика приложения и живые каталоги для `dmg-core call`; нет — команда отказывает */
+  readonly call?: CallSection;
 
   private constructor(sections: ProjectSections) {
     this.providers = sections.providers;
@@ -91,6 +94,7 @@ export class ProjectConfig {
     this.gen = sections.gen;
     this.docs = sections.docs;
     this.graph = sections.graph;
+    this.call = sections.call;
   }
 
   /** Конфиг из корня проекта; нет файла — undefined; бросает `ProjectConfigError` */
@@ -125,6 +129,7 @@ export class ProjectConfig {
       layers: ProjectConfig.layers(data.layers),
       docs: ProjectConfig.docsSection(data.docs),
       graph: ProjectConfig.graphSection(data.graph),
+      call: ProjectConfig.callSection(data.call),
     });
   }
 
@@ -351,6 +356,48 @@ export class ProjectConfig {
     const place = ProjectConfig.pathProblem(app);
     if (place) ProjectConfig.fail(`graph.app — ${place}`);
     return { app };
+  }
+
+  /**
+   * Секция `call`: `app` — как `graph.app`; `live` — непустые пути каталогов
+   * без повторов: от корня внутри проекта или абсолютные, в нормальной форме.
+   */
+  private static callSection(json: unknown): CallSection | undefined {
+    if (json === undefined) return undefined;
+    const data = ProjectConfig.object(json, 'call');
+    ProjectConfig.known(data, ['app', 'live'], 'call.');
+    const { app, live } = data;
+    if (typeof app !== 'string' || app === '') {
+      return ProjectConfig.fail(
+        'call.app — непустой путь файла фабрики приложения',
+      );
+    }
+    if (app.endsWith('/')) {
+      ProjectConfig.fail('call.app — файл, не каталог (убери «/» в конце)');
+    }
+    const place = ProjectConfig.pathProblem(app);
+    if (place) ProjectConfig.fail(`call.app — ${place}`);
+    if (live === undefined) return { app };
+    if (!Array.isArray(live)) {
+      return ProjectConfig.fail('call.live — массив каталогов живых данных');
+    }
+    live.forEach((item, i) => {
+      if (typeof item !== 'string' || item === '') {
+        ProjectConfig.fail(`call.live[${i}] — непустой путь каталога`);
+      }
+      const bad = posix.isAbsolute(item)
+        ? posix.normalize(item) !== item
+        : ProjectConfig.pathProblem(item) !== undefined;
+      if (bad) {
+        ProjectConfig.fail(
+          `call.live[${i}] — путь от корня проекта или абсолютный, в нормальной форме`,
+        );
+      }
+      if (live.indexOf(item) !== i) {
+        ProjectConfig.fail(`call.live[${i}] — повтор «${item}»`);
+      }
+    });
+    return { app, live: live as string[] };
   }
 
   /** Исключение: путь внутри корня и причина (DOC-05) */
