@@ -569,6 +569,46 @@ test('конфликт имени импорта: правка и её груп�
   ]);
 });
 
+test('группа атомарна: упала поздняя правка — ранняя тоже не вставлена', () => {
+  const mod = [
+    '// gen:defs:imports',
+    '',
+    'export const M = define({',
+    '  dependsOn: [],',
+    '});',
+    '',
+  ].join('\n');
+  writeFileSync(p('m.module.ts'), mod);
+  const imp = {
+    path: p('m.module.ts'),
+    marker: '// gen:defs:imports',
+    line: "import { UsersModuleDef } from '../users/contract';",
+    group: 'dependsOn:users',
+  };
+  const dep = {
+    path: p('m.module.ts'),
+    marker: '// gen:defs:dependsOn',
+    line: '    UsersModuleDef,',
+    group: 'dependsOn:users',
+  };
+  const other = {
+    path: p('m.module.ts'),
+    marker: '// gen:defs:imports',
+    line: "import { X } from './x';",
+  };
+  const r = applyPlan({ files: [], edits: [imp, dep, other] }, { write: true });
+  expect(readFileSync(p('m.module.ts'), 'utf8')).toBe(
+    mod.replace(
+      '// gen:defs:imports',
+      "import { X } from './x';\n// gen:defs:imports",
+    ),
+  );
+  expect(r.hints).toEqual([
+    { ...imp, reason: 'не вставлена связанная правка группы dependsOn:users' },
+    dep,
+  ]);
+});
+
 test('зависимость уже объявлена: package.json не меняется и не в edited', () => {
   const text = '{\n  "dependencies": { "@acme/todo": "workspace:*" }\n}\n';
   writeFileSync(p('package.json'), text);

@@ -121,6 +121,21 @@ test('--calls: только у er, значение <модуль>.<uc>, мод�
       `--calls: ожидается <модуль>.<uc>, получено «${bad}»`,
     );
   }
+  expect(msg(['job', 'todo.task', 'x', '--calls', 'users.get-user'])).toBe(
+    '--calls — только у gen er: UC чужого модуля зовёт реакция',
+  );
+  const twice = ['er', 'todo.task', 'x', '--calls', 'users.get-user'];
+  expect(msg([...twice, '--calls', 'users.get-user'])).toBe(
+    '--calls: «users.get-user» указан дважды',
+  );
+  expect(msg([...twice, '--calls', 'shop.get-user'])).toBe(
+    '--calls: GetUserUcDef — у users.get-user и shop.get-user; одно имя Def в реакции — по одному вызову',
+  );
+  for (const name of ['ok', 'caller', 'trace']) {
+    expect(msg(['er', 'todo.task', 'x', '--calls', `users.${name}`])).toBe(
+      `--calls: UC «${name}» — имя занято в react заготовки; вызов — руками`,
+    );
+  }
   expect(msg(['er', 'todo.task', 'x', '--calls', 'todo.get-task'])).toBe(
     '--calls: «todo» — свой модуль; UC своего модуля реакция не зовёт — операция домена (D-43)',
   );

@@ -10,7 +10,8 @@
 #    месте, в корне только .dmg (consumer-check.ts); biome потребителя
 #    загружает плагины пакета.
 # 4. gen создаёт модуль, тесты заготовок зелёные на установленном пакете.
-# 5. Профили single и monorepo: init --profile → gen module/aggregate/uc
+# 5. Профили single и monorepo: init --profile → gen module/aggregate/uc,
+#    реакция второго модуля с gen er --calls
 #    (модуль подключает сам gen) → без ручных правок раннер вызывает UC
 #    создания (`call --user`) → bun run check проекта зелёный; TODO
 #    заготовок: arch:check — предупреждения (0), --strict — MAN-01 (1);
@@ -180,6 +181,22 @@ profile_e2e() {
   bunx dmg-core gen aggregate todo.task --write >/dev/null
   bunx dmg-core gen uc todo.task create-task --write >/dev/null
   bunx dmg-core gen uc todo.task complete-task --write >/dev/null
+  # Реакция, зовущая UC чужого модуля (gen er --calls): в monorepo импорт
+  # контракта в домене — относительный и при domainImport (линт домена).
+  local domain
+  domain="$(dirname "$appdef")"
+  bunx dmg-core gen module notes --write >/dev/null
+  bunx dmg-core gen aggregate notes.note --write >/dev/null
+  bunx dmg-core gen uc notes.note create-note --write >/dev/null
+  bunx dmg-core gen er notes.note note-task --calls todo.create-task \
+    --write >/dev/null
+  # Шаги автора вызываемого модуля по подсказке gen: Def — в контракт (D-45),
+  # 'system' — в callers (D-43).
+  perl -pi -e "s/callers: \['user'\],/callers: ['user', 'system'],/" \
+    "$domain/todo/task/uc/create-task.uc.ts"
+  echo "export { CreateTaskUcDef } from './task/uc/create-task.uc';" \
+    >>"$domain/todo/contract.ts"
+  bunx biome check --write "$domain/todo/contract.ts" >/dev/null
   # Как велит gen module (project.md): в monorepo пакет модуля появляется в
   # node_modules после установки — без неё arch:check даёт ARC-15 (D-108).
   bun install --linker isolated >/dev/null

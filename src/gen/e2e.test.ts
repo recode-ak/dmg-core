@@ -78,11 +78,11 @@ beforeAll(() => {
     ['er', LONG_AGG, 'react-to-questionnaire-response-revision'],
     ['job', LONG_AGG, 'sweep-stale-questionnaire-response-revisions'],
     // Реакция, зовущая UC чужого модуля (вход UC создания пуст — заготовка
-    // компилируется без правок).
+    // компилируется без правок); длинное имя — перенос параметра `_event`.
     [
       'er',
       `${MODULE}.student`,
-      'note-revision',
+      'note-questionnaire-response-revision-created',
       '--calls',
       `${LONG}.${CALLED}`,
     ],
@@ -104,17 +104,20 @@ beforeAll(() => {
  */
 function calledByOtherModule(layout: GenLayout): void {
   const dir = layout.domainDir(LONG);
-  const uc = join(dir, LONG_AGG.split('.')[1] ?? '', 'uc', `${CALLED}.uc.ts`);
+  const agg = LONG_AGG.split('.')[1] ?? '';
+  const uc = join(dir, agg, 'uc', `${CALLED}.uc.ts`);
   const text = readFileSync(uc, 'utf8');
-  writeFileSync(
-    uc,
-    text.replace("callers: ['user'],", "callers: ['user', 'system'],"),
+  const opened = text.replace(
+    "callers: ['user'],",
+    "callers: ['user', 'system'],",
   );
+  // Шаблон UC сменился — шаг пробы надо поправить, а не молча пропустить.
+  if (opened === text) throw new Error(`${uc}: нет строки callers заготовки`);
+  writeFileSync(uc, opened);
   const contract = join(dir, 'contract.ts');
-  const rel = `./${LONG_AGG.split('.')[1]}/uc/${CALLED}.uc`;
   writeFileSync(
     contract,
-    `${readFileSync(contract, 'utf8')}export { CreateQuestionnaireResponseRevisionUcDef } from '${rel}';\n`,
+    `${readFileSync(contract, 'utf8')}export { CreateQuestionnaireResponseRevisionUcDef } from './${agg}/uc/${CALLED}.uc';\n`,
   );
 }
 afterAll(() => rmSync(project, { recursive: true, force: true }));

@@ -26,7 +26,7 @@ covers:
 
 ## 2. Команда
 
-Генератора фасада нет и не нужен. Вызываемый UC — `dmg-core gen uc`, в его `callers` — `'system'` (только такие UC принимает `Facade<M>.handle`). Фасад кладётся в `ModuleFacades` при сборке модуля-потребителя.
+Генератора фасада нет и не нужен. Вызываемый UC — `dmg-core gen uc`, в его `callers` — `'system'` (только такие UC принимает `Facade<M>.handle`). Вызывающая реакция — `dmg-core gen er … --calls <модуль>.<uc>` ([gen.md](../reference/gen.md)). Фасад кладётся в `ModuleFacades` при сборке модуля-потребителя.
 
 ## 3. Образец
 

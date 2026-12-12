@@ -83,6 +83,87 @@ function insertBeforeMarker(text: string, edit: PlannedEdit): EditResult {
   return { text: lines.join('\n') };
 }
 
+/** Итог правок по маркерам: тексты существующих и создаваемых файлов, подсказки */
+type EditsResult = {
+  pending: Map<string, string>;
+  edited: string[];
+  hints: HintedEdit[];
+  /** Тексты создаваемых файлов после правок */
+  contents: Map<string, string>;
+};
+
+/**
+ * Правки по маркерам. Группа атомарна: не вставлена любая правка группы —
+ * не вставлена ни одна (проход повторяется без упавших групп); у упавшей
+ * правки — своя причина, у прочих правок группы — «не вставлена связанная».
+ */
+function applyEdits(
+  edits: readonly PlannedEdit[],
+  files: readonly PlannedFile[],
+): EditsResult {
+  const failed = new Set<string>();
+  const own = new Map<PlannedEdit, string | undefined>();
+  for (;;) {
+    const known = failed.size;
+    const result = editPass(edits, files, failed, own);
+    if (failed.size === known) return result;
+  }
+}
+
+/** Один проход правок; упавшие правки групп дописываются в `failed`, `own` */
+function editPass(
+  edits: readonly PlannedEdit[],
+  files: readonly PlannedFile[],
+  failed: Set<string>,
+  own: Map<PlannedEdit, string | undefined>,
+): EditsResult {
+  const pending = new Map<string, string>();
+  const contents = new Map(files.map((f) => [f.path, f.content]));
+  const edited: string[] = [];
+  const hints: HintedEdit[] = [];
+  const hint = (edit: PlannedEdit, reason: string | undefined) => {
+    hints.push(reason === undefined ? edit : { ...edit, reason });
+  };
+  const fail = (edit: PlannedEdit, reason: string | undefined) => {
+    if (edit.group !== undefined) {
+      failed.add(edit.group);
+      own.set(edit, reason);
+    }
+    hint(edit, reason);
+  };
+  for (const edit of edits) {
+    if (edit.group !== undefined && failed.has(edit.group)) {
+      hint(
+        edit,
+        own.has(edit)
+          ? own.get(edit)
+          : `не вставлена связанная правка группы ${edit.group}`,
+      );
+      continue;
+    }
+    const source =
+      pending.get(edit.path) ??
+      contents.get(edit.path) ??
+      (existsSync(edit.path) ? readFileSync(edit.path, 'utf8') : undefined);
+    if (source === undefined) {
+      fail(edit, undefined);
+      continue;
+    }
+    const result = insertBeforeMarker(source, edit);
+    if ('skipped' in result) continue;
+    if ('hint' in result) {
+      fail(edit, result.hint);
+      continue;
+    }
+    if (contents.has(edit.path)) contents.set(edit.path, result.text);
+    else pending.set(edit.path, result.text);
+    if (!edited.includes(edit.path) && !contents.has(edit.path)) {
+      edited.push(edit.path);
+    }
+  }
+  return { pending, edited, hints, contents };
+}
+
 export function applyPlan(
   plan: GenPlan,
   options: { write: boolean; adopt?: boolean },
@@ -108,38 +189,9 @@ export function applyPlan(
   }
 
   // Правки считаем целиком до записи: сбой чтения не оставит половину результата.
-  const pending = new Map<string, string>();
-  const edited: string[] = [];
-  const hints: HintedEdit[] = [];
-  const failed = new Set<string>();
-  const hint = (edit: PlannedEdit, reason: string | undefined) => {
-    hints.push(reason === undefined ? edit : { ...edit, reason });
-    if (edit.group !== undefined) failed.add(edit.group);
-  };
-  for (const edit of plan.edits) {
-    if (edit.group !== undefined && failed.has(edit.group)) {
-      hint(edit, `не вставлена связанная правка группы ${edit.group}`);
-      continue;
-    }
-    const planned = files.find((f) => f.path === edit.path);
-    const source =
-      pending.get(edit.path) ??
-      planned?.content ??
-      (existsSync(edit.path) ? readFileSync(edit.path, 'utf8') : undefined);
-    if (source === undefined) {
-      hint(edit, undefined);
-      continue;
-    }
-    const result = insertBeforeMarker(source, edit);
-    if ('skipped' in result) continue;
-    if ('hint' in result) {
-      hint(edit, result.hint);
-      continue;
-    }
-    if (planned) planned.content = result.text;
-    else pending.set(edit.path, result.text);
-    if (!edited.includes(edit.path) && !planned) edited.push(edit.path);
-  }
+  const { pending, edited, hints, contents } = applyEdits(plan.edits, files);
+  for (const file of files)
+    file.content = contents.get(file.path) ?? file.content;
   const dependencyHints: PlannedDependency[] = [];
   for (const dep of plan.dependencies ?? []) {
     const source =

@@ -2,6 +2,7 @@
 import { GenError } from './gen-error';
 import { GenFlags } from './gen-flags';
 import type { GenLayout } from './layout';
+import { kindNames } from './naming';
 
 export { GenError };
 
@@ -128,6 +129,7 @@ function parseCalls(
 ): CalledUc[] | undefined {
   if (values.length === 0) return undefined;
   if (kind !== 'er') throw new GenError(CALLS_ONLY_ER);
+  const seen = new Map<string, string>();
   return values.map((value) => {
     const [called = '', uc = '', ...tail] = value.split('.');
     if (called === '' || uc === '' || tail.length > 0) {
@@ -140,6 +142,25 @@ function parseCalls(
         `--calls: «${called}» — свой модуль; UC своего модуля реакция не зовёт — операция домена (D-43)`,
       );
     }
+    if (TAKEN_IN_REACT.includes(uc)) {
+      throw new GenError(
+        `--calls: UC «${uc}» — имя занято в react заготовки; вызов — руками`,
+      );
+    }
+    const def = kindNames('uc', uc).defName;
+    const before = seen.get(def);
+    if (before === value) {
+      throw new GenError(`--calls: «${value}» указан дважды`);
+    }
+    if (before !== undefined) {
+      throw new GenError(
+        `--calls: ${def} — у ${before} и ${value}; одно имя Def в реакции — по одному вызову`,
+      );
+    }
+    seen.set(def, value);
     return { module: called, uc };
   });
 }
+
+/** Имена в `react` заготовки (`ok`, параметры): переменная вызова их затенила бы */
+const TAKEN_IN_REACT = ['ok', 'caller', 'trace'];

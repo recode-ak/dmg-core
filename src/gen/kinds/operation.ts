@@ -1,6 +1,6 @@
 /** `gen uc|er|job <m>.<agg> <name>` — пара контракт ↔ реализация (naming.md §3). */
 import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import type { GenArgs } from '../cli';
 import {
   LINE_WIDTH,
@@ -560,9 +560,9 @@ ${fit(
     caller: SystemCaller,
     trace: Trace,
   ) {
-    // TODO: вход вызова — из события (_event.payload)
+    // TODO: вход вызова — из события (event.payload; сними «_» у параметра)
 ${calls.join('\n')}
-    // TODO: операция домена по ответу и uow.register
+    // TODO: операция домена по ответу и uow.register (сними «_» у uow)
     return ok();
   }
 }
@@ -728,16 +728,21 @@ export function planOperation(args: GenArgs): GenPlan {
     base: names.fileName.replace(/\.ts$/, ''),
     domain: args.layout.domainImport(m, join(backendDir, a, kind)),
     calls: (args.calls ?? []).map((called) => {
-      const contract = (fromDir: string) =>
-        `${args.layout.domainImport(called.module, fromDir)}/contract`;
+      const contract = join(args.layout.domainDir(called.module), 'contract');
+      // Файлы домена лежат в пакете домена: импорт — относительный и при
+      // `gen.domainImport` (линт домена не пускает свой пакет по имени).
+      const within = (fromDir: string) => {
+        const path = relative(fromDir, contract).split(sep).join('/');
+        return path.startsWith('.') ? path : `./${path}`;
+      };
       return {
         module: called.module,
         uc: called.uc,
         defName: kindNames('uc', called.uc).defName,
         moduleDef: `${toPascal(called.module)}ModuleDef`,
-        fromContract: contract(join(domainDir, a, kind)),
-        fromImplementation: contract(join(backendDir, a, kind)),
-        fromModule: contract(domainDir),
+        fromContract: within(join(domainDir, a, kind)),
+        fromImplementation: `${args.layout.domainImport(called.module, join(backendDir, a, kind))}/contract`,
+        fromModule: within(domainDir),
       };
     }),
   };

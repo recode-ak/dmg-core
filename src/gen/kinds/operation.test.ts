@@ -375,11 +375,12 @@ const planCalls = (...calls: string[]) =>
 test('er --calls: контракт объявляет calls, Def — из контракта чужого модуля', () => {
   const p = planCalls('users.get-user', 'audit.log-entry');
   const def = content(p, '/d/stream/student/er/notify-users.er.ts');
+  // Домен — относительно и при domainImport: линт домена не пускает свой пакет по имени.
   expect(def).toContain(
-    "import { GetUserUcDef } from '@acme/domain/users/contract';",
+    "import { GetUserUcDef } from '../../../users/contract';",
   );
   expect(def).toContain(
-    "import { LogEntryUcDef } from '@acme/domain/audit/contract';",
+    "import { LogEntryUcDef } from '../../../audit/contract';",
   );
   expect(def).toContain('calls: [GetUserUcDef, LogEntryUcDef],');
 });
@@ -423,7 +424,7 @@ test('er --calls: dependsOn паспорта — импорт и строка о
     {
       path: '/d/stream/stream.module.ts',
       marker: '// gen:defs:imports',
-      line: "import { UsersModuleDef } from '@acme/domain/users/contract';",
+      line: "import { UsersModuleDef } from '../users/contract';",
       group: 'dependsOn:users',
     },
     {

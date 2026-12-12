@@ -23,7 +23,7 @@ covers:
 
 ## 2. Команда
 
-`dmg-core gen er <m>.<a> <имя> --write` — пара Def + реализация (теста-заготовки нет: у пустого `react` нет сценария), строка в `<M>ModuleDef.reactions` и в карте модуля. Заполнить: `label`/`description`, `on`, `touches`, `calls`, `emits`. Реакция, зовущая UC чужого модуля, — с `--calls <модуль>.<uc>`: `calls`, `this.call` и `dependsOn` уже в заготовке ([gen.md](../reference/gen.md)).
+`dmg-core gen er <m>.<a> <имя> --write` — пара Def + реализация (теста-заготовки нет: у пустого `react` нет сценария), строка в `<M>ModuleDef.reactions` и в карте модуля. Заполнить: `label`/`description`, `on`, `touches`, `calls`, `emits`. Реакция, зовущая UC чужого модуля, — с `--calls <модуль>.<uc>`: `calls` и `this.call` — в заготовке, `dependsOn` — в паспорт по маркеру ([gen.md](../reference/gen.md)).
 
 ## 3. Устройство реализации
 
