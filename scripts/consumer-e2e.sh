@@ -5,6 +5,7 @@
 #   bun run e2e
 #
 # 1. npm publish --dry-run без исправлений package.json; состав tarball.
+# 1а. Поставка деревом выпуска: release-tree, установка по git, состав.
 # 2. Установка tarball в пустой проект → импорт, ArchChecker и Monorepo.
 # 3. dmg-core init (и sync — подсказка, код 2); документация и ссылки на
 #    месте, в корне только .dmg (consumer-check.ts); biome потребителя
@@ -58,6 +59,38 @@ if [ -n "$EXTRA" ]; then
   echo "$EXTRA" >&2
   exit 1
 fi
+
+# Поставка по git (D-132): Bun ставит из git всё дерево тега, `files` не
+# применяется — тег стоит на коммите выпуска с деревом `bun pm pack`.
+# Источник — закоммиченный HEAD; ветки и теги репо пакета не трогаются.
+echo "e2e: поставка деревом выпуска (установка по git)"
+RELEASE="$(cd "$PKG" && bun src/cli/main.ts release-tree)"
+(cd "$PKG" && bun src/cli/main.ts release-tree --verify "$RELEASE" >/dev/null)
+git init -q --bare "$WORK/release.git"
+git -C "$PKG" push -q "$WORK/release.git" "$RELEASE:refs/tags/v0.0.0-e2e"
+mkdir "$WORK/from-git"
+(
+  cd "$WORK/from-git"
+  echo '{ "name": "from-git", "private": true, "type": "module" }' >package.json
+  bun add valibot @valibot/to-json-schema \
+    "git+file://$WORK/release.git#v0.0.0-e2e" >/dev/null
+  INSTALLED="$(cd node_modules/dmg-core && find . -type f | sed 's|^\./||')"
+  for need in LICENSE llms.txt docs/index.md src/cli/main.ts \
+    biome-plugins/dom-14-no-clock.grit; do
+    if ! grep -qx "$need" <<<"$INSTALLED"; then
+      echo "e2e: в node_modules/dmg-core из git нет $need" >&2
+      exit 1
+    fi
+  done
+  GIT_EXTRA="$(grep -E '^(work|scripts|lint-fixtures|acceptance)/|^(AGENTS\.md|biome\.json|bun\.lock|tsconfig\.json|RELEASING\.md)$|\.test\.ts$' \
+    <<<"$INSTALLED" | grep -v '^src/testing/example/' || true)"
+  if [ -n "$GIT_EXTRA" ]; then
+    echo "e2e: лишнее в node_modules/dmg-core из git:" >&2
+    echo "$GIT_EXTRA" >&2
+    exit 1
+  fi
+  bunx dmg-core init >/dev/null
+)
 
 echo "e2e: установка tarball в пустой проект"
 mkdir "$WORK/consumer"

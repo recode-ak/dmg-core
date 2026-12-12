@@ -13,6 +13,7 @@ import { GraphCommand } from './graph-command';
 import { OplogCommand } from './oplog-command';
 import { PackageSource } from './package-source';
 import { QueryCommand } from './query-command';
+import { ReleaseTreeCommand } from './release-tree-command';
 
 const USAGE = [
   'Использование: dmg-core init | gen <вид> <модуль>[.<агрегат>] [<имя>] [--write] [--dry-run] [--adopt]',
@@ -26,6 +27,7 @@ const USAGE = [
   '               dmg-core docs gen [<файл>] [--check]',
   '               dmg-core docs show [--titles] <ID…>',
   "               APP_DATA_DIR=<каталог> dmg-core call <модуль>.<uc> [--input '<json>'] [--user <uuid>] [--live]",
+  '               dmg-core release-tree [<rev>] [--branch <имя>] [--verify <ref>]   (для авторов пакетов: коммит выпуска, D-132)',
 ].join('\n');
 
 const [command, ...flags] = process.argv.slice(2);
@@ -62,9 +64,11 @@ const project =
       ? new DocsCommand(process.cwd(), join(import.meta.dir, '../..'))
       : command === 'call'
         ? new CallCommand(process.cwd(), process.env)
-        : query !== undefined
-          ? new QueryCommand(process.cwd(), query)
-          : undefined;
+        : command === 'release-tree'
+          ? new ReleaseTreeCommand(process.cwd())
+          : query !== undefined
+            ? new QueryCommand(process.cwd(), query)
+            : undefined;
 if (project) {
   const done: DocsResult = await project.run(flags);
   for (const line of done.out ?? []) console.log(line);
