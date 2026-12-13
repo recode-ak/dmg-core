@@ -3,7 +3,7 @@ covers:
   - src/testing/example/platform/domain/todo/**
   - src/testing/example/backend/todo/**
   - src/gen/kinds/**
-verified: f0de4fd
+verified: 24c4d3d
 ---
 
 # Как читать модуль
@@ -32,7 +32,7 @@ flowchart TD
 4. **Правила** — [task.ar.ts](../../src/testing/example/platform/domain/todo/task/task.ar.ts) (операции и методы-вопросы), [task.policy.ts](../../src/testing/example/platform/domain/todo/task/task.policy.ts) (кто может), [task.rules.ts](../../src/testing/example/platform/domain/todo/task/task.rules.ts) (что допустимо при текущих состояниях). Решения модуля — только здесь и в DCS/DQS.
 5. **Операции домена** — `platform/domain/todo/task/uc/*.uc.ts`: Def UC — вход, выход, ошибки, вызывающие, Policy, правила, события. Этого хватает, чтобы понять операцию без реализации.
 6. **Реализация** — `backend/todo/task/uc/*.uc.ts`: что загружается, что спрашивается у других модулей, какой метод Ar вызывается. Ветвлений по полям здесь нет (API-01). Карта «Def → класс» — [backend/todo/todo.module.ts](../../src/testing/example/backend/todo/todo.module.ts).
-7. **Тесты** рядом с файлами: именованные сценарии отказов и сбоев — самое точное описание поведения.
+7. **Тесты** рядом с файлами: именованные сценарии отказов и сбоев — самое точное описание поведения. Вход [testing.ts](../../src/testing/example/platform/domain/todo/testing.ts) — что модуль отдаёт тестовому коду других: Def агрегата для сева мира тестов, фикстуры владельца (TST-07).
 
 Файл, которого нет в этой раскладке, — сигнал: либо модуль отклонился от правил, либо это инфраструктура (`infra/`, репозитории).
 
