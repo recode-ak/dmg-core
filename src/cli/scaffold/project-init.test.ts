@@ -340,7 +340,7 @@ describe('ProjectInit: AGENTS.md', () => {
     const lines = await run({ name: 'acme' });
     expect(lines).toContain('Создан: AGENTS.md');
     const agents = await read('AGENTS.md');
-    expect(agents).toStartWith('# acme\n\nПроект на `dmg-core`.');
+    expect(agents).toStartWith('# acme\n\n**Первое действие любой сессии');
     expect(agents).toContain('`node_modules/dmg-core/docs/product/entry.md`');
     expect(agents).not.toContain('manager.md');
     expect(agents).toEndWith(
