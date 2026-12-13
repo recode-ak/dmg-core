@@ -1,0 +1,166 @@
+import * as v from 'valibot';
+import type { StateOf } from '../domain/aggregate/aggregate.types';
+import type { AnyAggregateDef } from '../domain/aggregate/aggregate-def.types';
+import type { PersonCaller } from '../kernel/caller/caller';
+import type { Identified } from '../kernel/caller/caller.types';
+import type { Timestamp } from '../kernel/time/timestamp';
+import { testParts } from './app-context';
+import { AwaitingBus } from './awaiting-bus';
+import type { LogRecord } from './memory-logger';
+import { testUuid } from './test-uuid';
+import type {
+  WorldPerson,
+  WorldPorts,
+  WorldSpec,
+  WorldWaiter,
+} from './test-world.types';
+
+export type {
+  WorldPerson,
+  WorldPorts,
+  WorldSpec,
+  WorldWaiter,
+} from './test-world.types';
+
+/** Больше кругов «шина → ожидающие» — цепочка не кончается: дефект мира. */
+const MAX_ROUNDS = 100;
+
+const UNIT_MS: Readonly<Record<string, number>> = {
+  s: 1000,
+  m: 60 * 1000,
+  h: 60 * 60 * 1000,
+  d: 24 * 60 * 60 * 1000,
+};
+const TIME = /^T(?:([+-])(\d+)([smhd]))?$/;
+
+/**
+ * Мир тестов сценария над сборкой продукта (D-136): порты из частей
+ * `testAppContext` (часы с `setNow`, `MemoryLogger`) и шина `AwaitingBus`;
+ * `settled()` ждёт, пока реакции и ожидающие слоя осели, — без пауз. Люди —
+ * по ключу, `Caller` — резолвером продукта; сев — снимками по схеме Def.
+ * Тест UC — `testAppContext`, сценарий через модули — мир.
+ * @see docs/reference/testing.md
+ */
+export class TestWorld<A, P = never, U extends Identified = Identified> {
+  readonly bus: AwaitingBus;
+  readonly logs: readonly LogRecord[];
+  readonly now: () => Timestamp;
+  readonly setNow: (at: Timestamp) => void;
+  private readonly waiters: WorldWaiter[] = [];
+  private stopReactions: (() => void) | undefined;
+
+  private constructor(
+    /** Сборка продукта. */
+    readonly app: A,
+    private readonly spec: WorldSpec<A, P, U, TestWorld<A, P>>,
+    private readonly at: Timestamp,
+    ports: WorldPorts,
+    parts: ReturnType<typeof testParts>,
+  ) {
+    this.bus = ports.bus;
+    this.logs = parts.logs;
+    this.now = parts.clock;
+    this.setNow = parts.setNow;
+  }
+
+  /** Сборка → сев → запуск реакций. Ошибка конфигурации — исключение. */
+  static async create<A, P = never, U extends Identified = Identified>(
+    spec: WorldSpec<A, P, U, TestWorld<A, P>>,
+  ): Promise<TestWorld<A, P, U>> {
+    const parts = testParts(spec.at);
+    const ports: WorldPorts = {
+      bus: new AwaitingBus(),
+      logger: parts.logger,
+      clock: parts.clock,
+    };
+    const world = new TestWorld(
+      spec.app(ports),
+      spec,
+      parts.clock(),
+      ports,
+      parts,
+    );
+    await spec.seed?.(world);
+    world.stopReactions = spec.start?.(world.app);
+    return world;
+  }
+
+  /** Человек по ключу; ключ вне `persons` — исключение. */
+  person(key: string): WorldPerson<P> {
+    const persons = this.spec.persons ?? {};
+    if (!Object.hasOwn(persons, key)) {
+      throw new Error(`TestWorld: человека «${key}» нет в persons`);
+    }
+    return { key, uuid: testUuid(key), data: persons[key] as P };
+  }
+
+  /** `Caller` человека резолвером продукта; без `caller` — исключение. */
+  async as(key: string): Promise<PersonCaller<U>> {
+    const { uuid } = this.person(key);
+    if (this.spec.caller === undefined) {
+      throw new Error('TestWorld: as() без caller — резолвер не передан');
+    }
+    return this.spec.caller(this.app, uuid);
+  }
+
+  /**
+   * Снимки сева, сверенные схемой state Def; не прошёл — исключение с
+   * именем Def и номером снимка. Записывает их продукт.
+   */
+  rows<D extends AnyAggregateDef>(
+    def: D,
+    states: readonly StateOf<D>[],
+  ): StateOf<D>[] {
+    return states.map((state, i) => {
+      const parsed = v.safeParse(def.state, state);
+      if (!parsed.success) {
+        const issues = parsed.issues
+          .map((issue) => `${v.getDotPath(issue) ?? '.'}: ${issue.message}`)
+          .join('; ');
+        throw new Error(
+          `${def.name}: снимок ${i} не проходит схему state — ${issues}`,
+        );
+      }
+      return parsed.output as StateOf<D>;
+    });
+  }
+
+  /** Момент от опоры: `'T'`, `'T±<n><s|m|h|d>'`; иное — исключение. */
+  time(expr: string): Timestamp {
+    const match = TIME.exec(expr);
+    if (match === null) {
+      throw new Error(
+        `TestWorld.time: «${expr}» — ждём 'T' или 'T±<n><s|m|h|d>'`,
+      );
+    }
+    const [, sign, amount, unit] = match;
+    if (sign === undefined) return this.at;
+    const offset = Number(amount) * (UNIT_MS[unit as string] as number);
+    return sign === '-' ? this.at - offset : this.at + offset;
+  }
+
+  /** Ожидающий слоя (беседы, уведомления): `settled()` зовёт его по кругу. */
+  awaiting(waiter: WorldWaiter): void {
+    this.waiters.push(waiter);
+  }
+
+  /**
+   * Ждёт, пока мир осел: доставка шины, затем ожидающие по порядку
+   * регистрации; повтор, пока ожидающие порождают доставки. Ошибка реакции
+   * или ожидающего — бросок; больше 100 кругов — исключение.
+   */
+  async settled(): Promise<void> {
+    for (let round = 0; round < MAX_ROUNDS; round++) {
+      await this.bus.delivered();
+      for (const waiter of this.waiters) await waiter();
+      if (this.bus.idle) return;
+    }
+    throw new Error(`TestWorld: мир не оседает за ${MAX_ROUNDS} кругов`);
+  }
+
+  /** Останавливает реакции; повтор — без ошибки. */
+  stop(): void {
+    this.stopReactions?.();
+    this.stopReactions = undefined;
+  }
+}

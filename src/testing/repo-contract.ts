@@ -1,6 +1,7 @@
 import { expect, it, describe as suite } from 'bun:test';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { VersionConflict } from '../app/uow/repository';
+import { asNewState } from '../domain/aggregate/aggregate';
 import type { MemoryAr, MemorySnapshot } from './memory-repo';
 import type {
   ContractRepo,
@@ -81,7 +82,7 @@ export class RepoContract<
   private async savesNew(dir: TempDir): Promise<void> {
     const repo = this.kit.real(dir.file(FILE));
     expect(await repo.findById(ID)).toBeUndefined();
-    const ar = this.kit.sample(ID);
+    const ar = this.fresh(ID);
     await repo.save(ar);
     expect((await repo.findById(ID))?.snapshot()).toEqual(ar.snapshot());
     expect(await repo.findById(OTHER)).toBeUndefined();
@@ -91,7 +92,7 @@ export class RepoContract<
   private async rejectsTakenUuid(dir: TempDir): Promise<void> {
     const text = this.writeRows(dir, [this.row(ID, 2)]);
     const repo = this.kit.real(dir.file(FILE));
-    await this.expectConflict(repo, this.kit.sample(ID));
+    await this.expectConflict(repo, this.fresh(ID));
     expect(this.readText(dir)).toBe(text);
   }
 
@@ -129,7 +130,7 @@ export class RepoContract<
     const text = this.writeRows(dir, [this.row(ID, 2), BROKEN]);
     const repo = this.kit.real(dir.file(FILE));
     await expect(repo.findById(ID)).rejects.toThrow();
-    await expect(repo.save(this.kit.sample(OTHER))).rejects.toThrow();
+    await expect(repo.save(this.fresh(OTHER))).rejects.toThrow();
     expect(this.readText(dir)).toBe(text);
   }
 
@@ -171,9 +172,25 @@ export class RepoContract<
     await expect(repo.save(ar)).rejects.toBeInstanceOf(VersionConflict);
   }
 
+  /**
+   * Новый агрегат образца: `sample` вернул агрегат — он; снимок — `restore`
+   * снимка с меткой нового. `restore`, теряющий метку, — исключение.
+   */
+  private fresh(uuid: string): A {
+    const sample = this.kit.sample(uuid);
+    if (isAggregate<A, S>(sample)) return sample;
+    const ar = this.kit.restore(asNewState(sample));
+    if (ar.storedVersion !== undefined) {
+      throw new Error(
+        `${this.kit.name}: restore снимка потерял метку нового (storedVersion = ${ar.storedVersion}) — sample — агрегатом`,
+      );
+    }
+    return ar;
+  }
+
   /** Сырая запись: снимок нового агрегата с версией `version`. */
   private row(uuid: string, version: number): S {
-    return { ...this.kit.sample(uuid).snapshot(), version };
+    return { ...this.fresh(uuid).snapshot(), version };
   }
 
   /** Кладёт записи в файл; возвращает его текст для сравнения после. */
@@ -190,4 +207,11 @@ export class RepoContract<
   private readRows(dir: TempDir): MemorySnapshot[] {
     return JSON.parse(this.readText(dir));
   }
+}
+
+/** Агрегат, а не снимок: у снимка (данные JSON) метода `snapshot` нет. */
+function isAggregate<A extends MemoryAr<S>, S extends MemorySnapshot>(
+  sample: A | S,
+): sample is A {
+  return typeof (sample as Partial<A>).snapshot === 'function';
 }

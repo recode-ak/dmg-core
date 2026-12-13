@@ -27,7 +27,9 @@ verified: d0ee918
 | `ArchApp` (`{ ...ExampleGraph, layout, … }`) | `example.arch.ts` |
 | вход `dmg-core/testing/example` | `index.ts` |
 | `ArchApp` расширения графа | `screen.arch.ts` |
+| вход тестового кода модуля (TST-07): Def для сева мира тестов | `platform/domain/todo/testing.ts` |
 | сборка | `runners/assembly/app.ts` |
+| сценарий через модули на мире тестов (D-136) | `runners/assembly/app-world.test.ts` |
 | раннер | `runners/cli/` |
 | расширение графа и проверок: описание | `screen/` |
 | расширение графа и проверок: исполнение | `screen-code/` |
