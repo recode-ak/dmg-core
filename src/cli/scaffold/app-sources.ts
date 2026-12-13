@@ -336,11 +336,15 @@ import {
   expectErr,
   expectOk,
   MemoryLogger,
+  TestWorld,
+  testUuid,
 } from 'dmg-core/testing';
 import { App } from './app';
 
 // Приложение целиком: окружение → контекст, резолвер Caller, запуск и
 // остановка реакций. Порты подменены, данные — во временном каталоге.
+// Сценарий через модули — на мире тестов (\`TestWorld\` из
+// dmg-core/testing): мир строит это же приложение над своими портами.
 
 const USER = '5e3d1c2b-7a6f-4e8d-b9c0-a1f2e3d4c5b6';
 const PRINCIPAL = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
@@ -409,6 +413,24 @@ describe('App.callers', () => {
     expect(expectErr(res, 'DELEGATION_DENIED').payload).toEqual({
       reason: 'disabled',
     });
+  });
+});
+
+describe('App на мире тестов', () => {
+  it('мир собирает App над своими портами: человек по ключу — Caller резолвера', async () => {
+    const world = await TestWorld.create({
+      app: (ports) => new App({ mode: 'test', dataDir: dir }, ports),
+      persons: { olga: {} },
+      start: (app) => app.start(),
+      caller: async (app, uuid) =>
+        expectOk(await app.callers.resolve(uuid, CLI)),
+    });
+
+    const olga = await world.as('olga');
+    await world.settled();
+
+    expect(olga.toLog()).toEqual({ kind: 'user', subjectId: testUuid('olga') });
+    world.stop();
   });
 });
 `;
