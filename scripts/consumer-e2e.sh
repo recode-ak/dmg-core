@@ -42,7 +42,7 @@ echo "e2e: bun pm pack и состав tarball"
 (cd "$PKG" && bun pm pack --destination "$WORK" >/dev/null)
 TARBALL="$(ls "$WORK"/dmg-core-*.tgz)"
 FILES="$(tar -tzf "$TARBALL")"
-for need in LICENSE llms.txt README.md docs/index.md docs/reference/rules.md \
+for need in LICENSE llms.txt README.md CHANGELOG.md docs/index.md docs/reference/rules.md \
   docs/product/manager.md docs/guides/index.md docs/roadmap/debt.md \
   biome-plugins/dom-14-no-clock.grit src/index.ts src/cli/main.ts \
   src/testing/example/screen/screen.graph.ts src/testing/example/index.ts; do

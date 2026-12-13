@@ -28,6 +28,26 @@ describe('вид по признакам', () => {
     );
   });
 
+  test('журнал выпусков — файл CHANGELOG.md в любом каталоге; похожие имена — лист', () => {
+    expect(kindOf('CHANGELOG.md')).toBe('journal');
+    expect(kindOf('packages/a/CHANGELOG.md')).toBe('journal');
+    expect(kindOf('docs/CHANGELOG.md.bak')).toBe('leaf');
+    expect(kindOf('docs/MY-CHANGELOG.md')).toBe('leaf');
+    expect(kindOf('docs/changelog.md')).toBe('leaf');
+  });
+
+  test('журнал слабее входа и генерируемого, сильнее реестра', () => {
+    expect(kindOf('CHANGELOG.md', '# Т\n', { entries: ['CHANGELOG.md'] })).toBe(
+      'entry',
+    );
+    expect(
+      kindOf('docs/state/CHANGELOG.md', '# Т\n', {
+        generated: ['docs/state/'],
+      }),
+    ).toBe('generated');
+    expect(kindOf('CHANGELOG.md', REGISTRY)).toBe('journal');
+  });
+
   test('оглавление — index.md в любом каталоге', () => {
     expect(kindOf('index.md')).toBe('index');
     expect(kindOf('docs/index.md')).toBe('index');

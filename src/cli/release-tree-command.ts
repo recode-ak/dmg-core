@@ -8,6 +8,13 @@ class ReleaseTreeError extends Error {}
 /** Ошибка ввода: код 2 и справка. */
 class ReleaseTreeArgsError extends Error {}
 
+/** Журнал выпусков в корне репо пакета */
+const JOURNAL = 'CHANGELOG.md';
+/** Раздел журнала: строки будущего выпуска */
+const PENDING = 'Готовится';
+/** Заголовок раздела версии: `## [X.Y.Z] — дата` */
+const VERSION_RE = /^\[([^\]]+)\]/;
+
 type Args = {
   readonly rev: string;
   readonly branch: string | undefined;
@@ -20,8 +27,11 @@ type Args = {
  * тега, не применяя `files`; поэтому тег ставится на коммит, дерево которого —
  * содержимое `bun pm pack` коммита `<rev>` (по умолчанию `HEAD`). Родители:
  * прошлый выпуск (ветка `release`, а без неё `origin/release`) и `<rev>`.
- * Печатает sha; ветка двигается только с `--branch`. `--verify` сверяет дерево
- * коммита выпуска с пересборкой из его последнего родителя.
+ * Печатает sha; ветка двигается только с `--branch` — и только если журнал
+ * `CHANGELOG.md` коммита готов: верхний раздел версии равен версии пакета,
+ * «Готовится» пуст (D-138); текст раздела идёт в сообщение коммита выпуска.
+ * `--verify` сверяет дерево коммита выпуска с пересборкой из его последнего
+ * родителя.
  * Работает в `cwd` — корне репо пакета; пакет проекта не нужен.
  * @see src/cli/main-release-tree.test.ts
  */
@@ -75,6 +85,8 @@ export class ReleaseTreeCommand {
   private async release(args: Args): Promise<DocsResult> {
     const main = this.git(['rev-parse', '--verify', `${args.rev}^{commit}`]);
     const { tree, version } = await this.packTree(main);
+    const notes =
+      args.branch === undefined ? undefined : this.notes(main, version);
     const previous = this.previous(args.branch ?? 'release');
     const parents = [...new Set([previous, main])].filter(
       (p) => p !== undefined,
@@ -84,10 +96,52 @@ export class ReleaseTreeCommand {
       tree,
       ...parents.flatMap((p) => ['-p', p]),
       '-m',
-      `release v${version}`,
+      notes ? `release v${version}\n\n${notes}` : `release v${version}`,
     ]);
     if (args.branch !== undefined) this.moveBranch(args.branch, commit);
     return { ok: true, messages: [], out: [commit] };
+  }
+
+  /**
+   * Текст раздела версии журнала коммита: журнал есть, «Готовится» пуст,
+   * верхний раздел версии — версия пакета; иначе отказ с подсказкой.
+   */
+  private notes(commit: string, version: string): string {
+    const heading = `«## [${version}] — <дата>»`;
+    const text = this.tryGit(['show', `${commit}:${JOURNAL}`]);
+    if (text === undefined) {
+      throw new ReleaseTreeError(
+        `${JOURNAL}: нет файла в коммите выпуска — заведи журнал выпусков с разделом ${heading}`,
+      );
+    }
+    const sections = text
+      .split(/^## +/m)
+      .slice(1)
+      .map((section) => {
+        const end = section.indexOf('\n');
+        return end === -1
+          ? { title: section.trim(), body: '' }
+          : { title: section.slice(0, end).trim(), body: section.slice(end) };
+      });
+    const pending = sections.find(({ title }) => title === PENDING);
+    if (pending && pending.body.trim() !== '') {
+      throw new ReleaseTreeError(
+        `${JOURNAL}: раздел «${PENDING}» не пуст — перенеси его строки в раздел версии ${heading}`,
+      );
+    }
+    const top = sections.find(({ title }) => VERSION_RE.test(title));
+    const found = top && VERSION_RE.exec(top.title)?.[1];
+    if (!top || found === undefined) {
+      throw new ReleaseTreeError(
+        `${JOURNAL}: нет раздела версии — добавь ${heading}`,
+      );
+    }
+    if (found !== version) {
+      throw new ReleaseTreeError(
+        `${JOURNAL}: верхний раздел версии — [${found}], версия пакета — ${version}: переименуй «${PENDING}» в ${heading}`,
+      );
+    }
+    return top.body.trim();
   }
 
   /** Ветка выпуска: не `main` и не текущая; обновление — только от прочитанного значения. */

@@ -17,6 +17,7 @@
     "!src/*.test.ts",
     "docs",
     "llms.txt",
+    "CHANGELOG.md",
     "biome-plugins"
   ],
   "bin": {

@@ -25,8 +25,30 @@ function runIn(cwd: string, ...args: string[]) {
   };
 }
 
-/** Репо-образец: поставляется `src` без тестов; рабочее — рядом. */
-function sampleRepo(): void {
+/** Журнал выпусков образца: раздел версии `1.0.0`, «Готовится» пуст */
+const JOURNAL = [
+  '# Журнал выпусков',
+  '',
+  '## Готовится',
+  '',
+  '## [1.0.0] — 2026-01-01',
+  '',
+  '**Ломает:** ничего.',
+  '',
+  '- первая строка',
+  '- вторая строка',
+  '',
+  '## [0.9.0] — 2025-12-01',
+  '',
+  '- старое',
+  '',
+].join('\n');
+
+/**
+ * Репо-образец: поставляется `src` без тестов; рабочее — рядом. `journal` —
+ * текст `CHANGELOG.md` (вне поставки); `null` — файла нет.
+ */
+function sampleRepo(journal: string | null = JOURNAL): void {
   const dir = temp().path;
   sh(dir, 'git', 'init', '-q', '-b', 'main');
   sh(dir, 'git', 'config', 'user.email', 't@t');
@@ -45,6 +67,7 @@ function sampleRepo(): void {
   writeFileSync(join(dir, 'src/a.test.ts'), '// test\n');
   writeFileSync(join(dir, 'work/w.md'), 'work\n');
   writeFileSync(join(dir, 'AGENTS.md'), 'agents\n');
+  if (journal !== null) writeFileSync(join(dir, 'CHANGELOG.md'), journal);
   sh(dir, 'git', 'add', '-A');
   sh(dir, 'git', 'commit', '-q', '-m', 'main 1');
 }
@@ -134,5 +157,74 @@ describe('dmg-core release-tree', () => {
     expect(sh(dir, 'git', 'rev-list', '--parents', '-n1', second)).toBe(
       `${second} ${first} ${sh(dir, 'git', 'rev-parse', 'HEAD')}`,
     );
+  });
+
+  test('--branch: раздел версии журнала — в сообщении коммита выпуска', () => {
+    sampleRepo();
+    const dir = temp().path;
+    const done = run('--branch', 'release');
+    expect(done.code).toBe(0);
+    expect(sh(dir, 'git', 'log', '-1', '--format=%B', done.stdout)).toBe(
+      'release v1.0.0\n\n**Ломает:** ничего.\n\n- первая строка\n- вторая строка',
+    );
+  });
+
+  test('--branch: нет CHANGELOG.md в коммите — отказ, ветка не создана', () => {
+    sampleRepo(null);
+    const dir = temp().path;
+    const done = run('--branch', 'release');
+    expect(done.code).toBe(1);
+    expect(done.stdout).toBe('');
+    expect(done.stderr).toContain(
+      'CHANGELOG.md: нет файла в коммите выпуска — заведи журнал выпусков с разделом «## [1.0.0] — <дата>»',
+    );
+    expect(sh(dir, 'git', 'branch', '--list', 'release')).toBe('');
+  });
+
+  test('--branch: верхний раздел версии журнала не равен версии пакета — отказ', () => {
+    sampleRepo(
+      JOURNAL.replace('## [1.0.0] — 2026-01-01', '## [0.9.5] — 2026-01-01'),
+    );
+    const done = run('--branch', 'release');
+    expect(done.code).toBe(1);
+    expect(done.stderr).toContain(
+      'CHANGELOG.md: верхний раздел версии — [0.9.5], версия пакета — 1.0.0: переименуй «Готовится» в «## [1.0.0] — <дата>»',
+    );
+  });
+
+  test('--branch: в журнале нет ни одного раздела версии — отказ', () => {
+    sampleRepo('# Журнал выпусков\n\n## Готовится\n');
+    const done = run('--branch', 'release');
+    expect(done.code).toBe(1);
+    expect(done.stderr).toContain('CHANGELOG.md: нет раздела версии');
+  });
+
+  test('--branch: раздел «Готовится» не пуст — отказ', () => {
+    sampleRepo(
+      JOURNAL.replace('## Готовится\n', '## Готовится\n\n- забытая строка\n'),
+    );
+    const dir = temp().path;
+    const done = run('--branch', 'release');
+    expect(done.code).toBe(1);
+    expect(done.stderr).toContain(
+      'CHANGELOG.md: раздел «Готовится» не пуст — перенеси его строки в раздел версии «## [1.0.0] — <дата>»',
+    );
+    expect(sh(dir, 'git', 'branch', '--list', 'release')).toBe('');
+  });
+
+  test('--branch: журнал без раздела «Готовится» — выпуск собирается', () => {
+    sampleRepo(JOURNAL.replace('## Готовится\n\n', ''));
+    expect(run('--branch', 'release').code).toBe(0);
+  });
+
+  test('без --branch и с --verify журнал не нужен: сухой прогон и сверка прежнего выпуска — как были', () => {
+    sampleRepo(null);
+    const dir = temp().path;
+    const dry = run();
+    expect(dry.code).toBe(0);
+    expect(sh(dir, 'git', 'log', '-1', '--format=%B', dry.stdout)).toBe(
+      'release v1.0.0',
+    );
+    expect(run('--verify', dry.stdout).code).toBe(0);
   });
 });

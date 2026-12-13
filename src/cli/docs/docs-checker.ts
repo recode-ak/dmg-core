@@ -60,7 +60,8 @@ export class DocsChecker {
   }
 
   private budget(doc: MarkdownDoc, kind: DocKind, report: DocReport): void {
-    if (kind === 'generated' || kind === 'registry') return;
+    if (kind === 'generated' || kind === 'registry' || kind === 'journal')
+      return;
     const limit = this.settings.limits[kind];
     if (doc.lineCount <= limit) return;
     report.add(

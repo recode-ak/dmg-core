@@ -4,7 +4,13 @@ import type { DocReport } from './doc-report';
 import type { MarkdownDoc } from './markdown-doc';
 
 /** Вид документа в дереве: от него зависят бюджет и подпись (`docs-format.md` § 1) */
-export type DocKind = 'generated' | 'entry' | 'registry' | 'index' | 'leaf';
+export type DocKind =
+  | 'generated'
+  | 'entry'
+  | 'journal'
+  | 'registry'
+  | 'index'
+  | 'leaf';
 
 /** Строка тела документа: текст, номер строки файла (с 1), в блоке кода ли (границы блока — тоже) */
 export type DocLine = {
