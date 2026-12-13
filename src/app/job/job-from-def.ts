@@ -25,7 +25,7 @@ export type JobRun = {
  * Реализация Job по Def (API-05). Наследник пишет `run`: пройти записи через
  * `job.forEach` — у каждой своя UoW, сбой записи не прерывает обход (API-06).
  * Вызывающий — `SystemCaller` без человека; прогон — одна запись лога
- * операций.
+ * операций, пустой прогон — без записи (D-135).
  * @see docs/guides/job.md
  */
 export abstract class JobFromDef<
@@ -49,19 +49,25 @@ export abstract class JobFromDef<
   /**
    * Один прогон со следом вызывающего (`Trace.forJob` — свой `runId`): след —
    * причина и `correlationId` всех его событий. Сбой вне записей
-   * (загрузка) — `SERVER_INTERNAL` + лог.
+   * (загрузка) — `SERVER_INTERNAL` + лог. Пустой прогон в лог не пишется
+   * (`isIdleRun`, D-135).
    */
   handle(trace: Trace): Promise<Result<JobReport, DomainError>> {
     const call = { input: null, caller: this.caller, trace };
-    return this.journal(call, (run) => {
-      const job: JobRun = {
-        trace,
-        forEach: (items, step) => this.forEach(items, step, trace, run),
-      };
-      return runLogged(this.resolve.app, this.def.name, async () =>
-        ok(await this.run(job)),
-      );
-    });
+    return this.journal(
+      call,
+      (run) => {
+        const job: JobRun = {
+          trace,
+          forEach: (items, step) => this.forEach(items, step, trace, run),
+        };
+        return runLogged(this.resolve.app, this.def.name, async () =>
+          ok(await this.run(job)),
+        );
+      },
+      'full',
+      isIdleRun,
+    );
   }
 
   private async forEach<T>(
@@ -92,4 +98,15 @@ export abstract class JobFromDef<
     const committed = await uow.commit();
     return committed.ok ? ok() : committed;
   }
+}
+
+/**
+ * Пустой прогон (D-135): успех, обрабатывать было нечего, сбоев нет. Записей
+ * агрегатов и событий тогда нет: UoW прогона — только у записей обхода.
+ * Частый Job без работы не забивает лог; прогон, обработавший записи,
+ * пишется, даже если ничего не изменил, — шаг мог сделать работу мимо UoW
+ * (порт уведомлений).
+ */
+function isIdleRun(result: Result<JobReport, DomainError>): boolean {
+  return result.ok && result.value.processed === 0 && result.value.failed === 0;
 }

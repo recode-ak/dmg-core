@@ -1,9 +1,10 @@
 import * as v from 'valibot';
-import type { Err, Result } from '#core/kernel/result/result';
+import { type Err, ok, type Result } from '#core/kernel/result/result';
 import type { Timestamp } from '#core/kernel/time/timestamp';
 import type {
   EventsOf,
   RejectOf,
+  RepeatOf,
   StateOf,
   TransitionOf,
 } from './aggregate.types';
@@ -175,12 +176,18 @@ export abstract class Aggregate<D extends AnyAggregateDef, V = StateOf<D>> {
   /**
    * Переход статуса `op` по Def: из статуса вне `from` — отказ из `rejects`,
    * иначе черновик получает статус `to` и проходит `apply`, как в `change`.
-   * Правила жизненного цикла живут в Def; метод Ar пишет только сам переход.
+   * Повтор (`idempotent`) из статуса `to` — `ok()` без `apply`, версии и
+   * событий (D-135). Правила жизненного цикла живут в Def; метод Ar пишет
+   * только сам переход.
    */
   protected transition<
     K extends TransitionOf<D>,
     R extends Result<unknown, unknown>,
-  >(op: K, at: Timestamp, apply: Apply<D, R>): R | Err<RejectOf<D, K>> {
+  >(
+    op: K,
+    at: Timestamp,
+    apply: Apply<D, R>,
+  ): R | Err<RejectOf<D, K>> | RepeatOf<D, K> {
     const declared = this.def.transitions?.[op];
     if (declared === undefined) {
       throw new Error(`Агрегат ${this.def.name}: переход ${op} не объявлен`);
@@ -188,6 +195,10 @@ export abstract class Aggregate<D extends AnyAggregateDef, V = StateOf<D>> {
     const from = statusOf(this.live);
     if (from !== undefined && declared.from.includes(from)) {
       return this.mutate(at, apply, declared.to);
+    }
+    if (declared.idempotent === true && from === declared.to) {
+      // Повтор объявлен в Def — значит `RepeatOf<D, K>` здесь `Ok<void>`.
+      return ok() as RepeatOf<D, K>;
     }
     const reject = from === undefined ? undefined : declared.rejects[from];
     if (reject === undefined) {

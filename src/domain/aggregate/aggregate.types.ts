@@ -1,5 +1,6 @@
 import type * as v from 'valibot';
 import type { AnyErrorDef, ErrorOf } from '#core/kernel/errors/error-def';
+import type { Ok } from '#core/kernel/result/result';
 import type { EventOf } from '../events/event-def';
 import type { AnyAggregateDef } from './aggregate-def';
 
@@ -25,6 +26,14 @@ export type TransitionOf<D extends AnyAggregateDef> = [
 ] extends [never]
   ? never
   : keyof TransitionsOf<D> & string;
+
+/** Успех повтора перехода `K` (`idempotent`): `Ok<void>`; без повтора — `never`. */
+export type RepeatOf<
+  D extends AnyAggregateDef,
+  K extends TransitionOf<D>,
+> = TransitionsOf<D>[K] extends { readonly idempotent: true }
+  ? Ok<void>
+  : never;
 
 /** Отказы перехода `K`: ошибки из его `rejects`. */
 export type RejectOf<

@@ -72,7 +72,8 @@ type Entry = {
 
 /**
  * Единица работы одной операции (D-15): зарегистрированные агрегаты
- * сохраняются последовательно, затем их события уходят в outbox. Отката
+ * с новой версией сохраняются последовательно (без изменений — пропуск,
+ * D-135), затем их события уходят в outbox. Отката
  * нет — JSON-хранилище не атомарно; сбой сохранения отменяет публикацию.
  */
 export class UnitOfWork {
@@ -129,10 +130,16 @@ export class UnitOfWork {
     for (const { name } of batches.flat()) {
       this.emits.assert(name, `UoW: событие ${name} не заявлено в emits`);
     }
-    let written = 0;
+    let done = 0;
     try {
       for (const entry of this.entries) {
         const { ar, aggregate } = entry;
+        // Загружен и не менялся — писать нечего (D-135): версия не
+        // сдвинулась, событий у него нет. Созданный пишется всегда.
+        if (ar.storedVersion === ar.version) {
+          done++;
+          continue;
+        }
         const from = ar.storedVersion ?? null;
         await entry.save();
         // Патч — до markStored: он переносит baselineState на currentState.
@@ -145,10 +152,10 @@ export class UnitOfWork {
           to: ar.version,
           ...(changes === undefined ? {} : { changes }),
         });
-        written++;
+        done++;
       }
     } catch (error) {
-      const stored = batches.slice(0, written).flat();
+      const stored = batches.slice(0, done).flat();
       if (!(error instanceof VersionConflict)) {
         await this.send(stored).catch((outboxError: unknown) => {
           throw withOutboxFailure(error, outboxError);

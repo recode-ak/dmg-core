@@ -134,12 +134,14 @@ export abstract class OperationFromDef<
    * Вызов операции с записью в лог операций последним шагом при любом
    * исходе; `body` не бросает. Сбой записи лога — только `warn`: данные уже
    * зафиксированы, отказ вызвал бы повтор и дубль. `output` — как писать
-   * выход: query пишет сводку размера (D-73).
+   * выход: query пишет сводку размера (D-73). `idle` — вызов, который
+   * в лог не пишется (пустой прогон Job, D-135); без него пишется любой.
    */
   protected async journal<T, E extends DomainError>(
     call: OperationCall,
     body: (run: OperationRun) => Promise<Result<T, E>>,
     output: OutputMode = 'full',
+    idle?: (result: Result<T, E>) => boolean,
   ): Promise<Result<T, E>> {
     const { logger } = this.resolve.app;
     const mask = RecordMask.of(this.def, (message) =>
@@ -147,7 +149,7 @@ export abstract class OperationFromDef<
     );
     const run = new OperationRun(this.ref, this.now(), call, output, mask);
     const result = await body(run);
-    await this.append(run.record(result));
+    if (idle?.(result) !== true) await this.append(run.record(result));
     return result;
   }
 
