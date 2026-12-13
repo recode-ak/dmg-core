@@ -1,13 +1,13 @@
 {
   "name": "dmg-core",
-  "version": "0.21.4",
+  "version": "0.21.5",
   "description": "Фреймворк DMG (Domain Manifest Graph): манифесты, агрегаты, use-case, события, фасады и проверка архитектуры.",
   "license": "MIT",
   "author": "Nur",
   "type": "module",
   "sideEffects": false,
   "engines": {
-    "bun": ">=1.3.1"
+    "bun": ">=1.3.9"
   },
   "files": [
     "src",
