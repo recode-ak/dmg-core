@@ -51,6 +51,28 @@ export type DocReportPart = {
   report(into: DocReport): void;
 };
 
+/** Запись каталога `work/`: имя и каталог ли она */
+export type WorkEntry = {
+  readonly name: string;
+  readonly dir: boolean;
+};
+
+/** Вход проверки индекса работ (DOC-12): два индекса и записи каталогов `work/` без скрытых */
+export type WorkIndexInput = {
+  /** `work/index.md`; нет — проверка молчит */
+  readonly index: MarkdownDoc | undefined;
+  /** `work/archive/index.md` */
+  readonly archiveIndex: MarkdownDoc | undefined;
+  readonly root: readonly WorkEntry[];
+  readonly works: readonly WorkEntry[];
+  readonly maps: readonly WorkEntry[];
+  readonly archive: readonly WorkEntry[];
+  /** Индекс входит в дерево документов: его висячую ссылку держит DOC-04 */
+  readonly inTree: (path: string) => boolean;
+  /** Существует ли путь от корня, как `DocsTreeRead.exists` */
+  readonly exists: (path: string) => boolean;
+};
+
 /** Упоминание ID в тексте: написание, префикс серии, номер числом, позиция в тексте */
 export type IdMention = {
   readonly id: string;

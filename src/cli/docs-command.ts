@@ -13,6 +13,7 @@ import { DocsTree } from './docs/docs-tree';
 import { IdGrammar } from './docs/id-grammar';
 import { MarkdownDoc } from './docs/markdown-doc';
 import { PackagePaths } from './docs/package-paths';
+import { WorkIndex } from './docs/work-index';
 import type { DocsResult } from './docs-command.types';
 import { DocsGenCommand } from './docs-gen-command';
 import { ProviderError } from './provider-package';
@@ -87,6 +88,7 @@ export class DocsCommand {
       new DocIds(registries, tree.docs, sources),
       new BaseCopies(tree.docs, (path) => this.readDoc(tree, path)),
       new PackagePaths(tree.docs, tree.exists, this.ownName()),
+      WorkIndex.read(this.root, tree, (path) => this.readDoc(tree, path)),
     ]);
     const warnings = (await docsTree.orphans(tree)).map(
       (path) =>

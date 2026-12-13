@@ -64,6 +64,29 @@ describe('dmg-core docs --check: результат', () => {
   });
 });
 
+describe('dmg-core docs --check: индекс работ (DOC-12)', () => {
+  test('запись work/works/ не названа в work/index.md — код 1, DOC-12; названа — код 0', async () => {
+    const work = {
+      ...CLEAN,
+      'work/index.md': '# Работы\n\n## В работе\n\nПусто.\n',
+      'work/works/2026-12-14-a/work.md': '# А\n',
+    };
+    await put(temp().path, work);
+    const lost = run('--check');
+    expect(lost.code).toBe(1);
+    expect(lost.stderr).toContain('DOC-12: work/works/2026-12-14-a — ');
+    expect(lost.stderr).toContain('нарушений — 1');
+
+    await put(temp().path, {
+      'work/index.md':
+        '# Работы\n\n## В работе\n\n- [а](./works/2026-12-14-a/work.md) — малая\n',
+    });
+    const named = run('--check');
+    expect(named.stderr).toBe('');
+    expect(named.code).toBe(0);
+  });
+});
+
 describe('dmg-core docs --check: вход и секция docs', () => {
   test('нет конфига: вход llms.txt; его нет — DOC-05, код 1', async () => {
     await put(temp().path, { 'README.md': '# Демо\n' });
