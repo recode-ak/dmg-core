@@ -36,8 +36,12 @@ export type RepoContractKit<
   readonly real: (filePath: string) => R;
   /** Фейк (наследник `MemoryRepo`); нет — выборки только на настоящем. */
   readonly fake?: () => R & { seed(...rows: S[]): unknown };
-  /** Новый агрегат (`storedVersion` не задан), валидный по схеме. */
-  readonly sample: (uuid: string) => A;
+  /**
+   * Образец с этим uuid, валидный по схеме: новый агрегат (`storedVersion` не
+   * задан) или снимок — тогда новый агрегат строит набор через `restore`
+   * (агрегат без `create`, DISC-36).
+   */
+  readonly sample: (uuid: string) => A | S;
   /** Как `restore` Ar и как у `MemoryRepo`. */
   readonly restore: (snapshot: S) => A;
   readonly queries?: readonly RepoQuery<S, R>[];

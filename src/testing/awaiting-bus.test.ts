@@ -79,4 +79,26 @@ describe('AwaitingBus', () => {
     await bus.delivered();
     expect(bus.published).toHaveLength(1);
   });
+
+  test('idle — нет запущенных обработчиков, которых delivered() ещё не дождался', async () => {
+    const bus = new AwaitingBus();
+    bus.subscribe(TaskEvents.created, async () => {
+      await later();
+    });
+    expect(bus.idle).toBe(true);
+    bus.publish(envelope(TaskEvents.created.name, 'e-1'));
+    expect(bus.idle).toBe(false);
+    await bus.delivered();
+    expect(bus.idle).toBe(true);
+  });
+
+  test('idle — false и для завершившегося, но не забранного delivered() обработчика', async () => {
+    const bus = new AwaitingBus();
+    bus.subscribe(TaskEvents.created, async () => {});
+    bus.publish(envelope(TaskEvents.created.name, 'e-1'));
+    await later();
+    expect(bus.idle).toBe(false);
+    await bus.delivered();
+    expect(bus.idle).toBe(true);
+  });
 });

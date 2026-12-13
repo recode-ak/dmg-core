@@ -13,6 +13,23 @@ import { MemoryOperationLog } from './memory-operation-log';
 export const TEST_NOW: Timestamp = Date.UTC(2026, 0, 1);
 
 /**
+ * Части тестового контекста, общие для `testAppContext` и мира тестов: часы
+ * на `at` с переводом `setNow`, `MemoryLogger` с записями `logs`, лог
+ * операций в памяти. Шину каждый берёт свою.
+ */
+export function testParts(at: Timestamp = TEST_NOW) {
+  let now = at;
+  const clock = (): Timestamp => now;
+  const setNow = (next: Timestamp): void => {
+    now = next;
+  };
+  const logs: LogRecord[] = [];
+  const logger = new MemoryLogger(logs);
+  const oplog = new MemoryOperationLog();
+  return { clock, setNow, logger, logs, oplog };
+}
+
+/**
  * Контекст приложения для тестов прикладного слоя: опубликованное — в
  * `published`, лог операций — в `oplog.records`, outbox/inbox/replay
  * in-proc; часы стоят на `at`, `setNow` их переводит. `options.oplog` —
@@ -26,23 +43,17 @@ export function testAppContext(
   } = {},
 ) {
   const published: EventEnvelope[] = [];
-  const logs: LogRecord[] = [];
-  const oplog = new MemoryOperationLog();
-  let at = options.at ?? TEST_NOW;
+  const { clock, setNow, logger, logs, oplog } = testParts(options.at);
   const bus = new RecordingBus(published);
-  const clock = (): Timestamp => at;
   const app: AppContext = {
     bus,
     outbox: new InProcOutbox(bus),
     inbox: new InProcInbox(),
     replay: new InProcReplayStore({ clock }),
     clock,
-    logger: new MemoryLogger(logs),
+    logger,
     mode: options.mode ?? 'test',
     oplog: options.oplog ?? oplog,
-  };
-  const setNow = (next: Timestamp): void => {
-    at = next;
   };
   return { app, published, logs, oplog, setNow };
 }

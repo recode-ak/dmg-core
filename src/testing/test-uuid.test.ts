@@ -3,6 +3,9 @@ import * as v from 'valibot';
 import { F } from '#core/kernel/fields/fields';
 import { testUuid } from '#core/testing/index';
 
+/** sha256('person:olga') с версией 4 и вариантом a|b — закреплён. */
+const OLGA = '5a8b9033-1336-4724-ba84-a308795d9f64';
+
 describe('testUuid', () => {
   test('n — последние 12 hex-знаков, префикс по умолчанию 00000000', () => {
     expect(testUuid(1)).toBe('00000000-0000-4000-8000-000000000001');
@@ -30,4 +33,31 @@ describe('testUuid', () => {
       expect(() => testUuid(n)).toThrow('testUuid');
     },
   );
+
+  describe('по ключу', () => {
+    test('один ключ — один uuid, разные ключи — разные', () => {
+      expect(testUuid('person:olga')).toBe(testUuid('person:olga'));
+      expect(testUuid('person:olga')).not.toBe(testUuid('person:aliya'));
+    });
+
+    test('результат проходит F.uuid', () => {
+      expect(
+        v.safeParse(F.uuid('теста'), testUuid('stream:js-2')).success,
+      ).toBe(true);
+    });
+
+    test('пространство не пересекается с числовым: четвёртая группа — a или b', () => {
+      for (const key of ['a', 'person:olga', '1', '00000000']) {
+        expect(testUuid(key).split('-')[3]).toMatch(/^[ab][0-9a-f]{3}$/);
+      }
+    });
+
+    test('стабилен между прогонами — значение закреплено', () => {
+      expect(testUuid('person:olga')).toBe(OLGA);
+    });
+
+    test('пустой ключ — исключение', () => {
+      expect(() => testUuid('')).toThrow('testUuid');
+    });
+  });
 });

@@ -366,3 +366,33 @@ describe('RepoContract — мутанты наследника', () => {
     expect(base.filter((n) => !caught.has(n))).toEqual([]);
   });
 });
+
+describe('RepoContract — sample снимком (агрегат без create, DISC-36)', () => {
+  const stateKit = (
+    overrides: Partial<RepoContractKit<TaskAr, TaskState, TaskRepo>> = {},
+  ) => kit({ sample: (uuid) => row(uuid, 'open'), ...overrides });
+
+  it('снимок вместо агрегата — эталон проходит все сценарии', async () => {
+    expect(await failures(new RepoContract(stateKit()))).toEqual([]);
+  });
+
+  it('снимок вместо агрегата — мутанты ловятся теми же сценариями', async () => {
+    for (const [, real, expected] of versionMutants) {
+      const contract = new RepoContract(
+        stateKit({ real, fake: undefined, queries: undefined }),
+      );
+      expect((await failures(contract)).map(numberOf)).toEqual([...expected]);
+    }
+  });
+
+  it('restore теряет метку нового — исключение с подсказкой «sample — агрегатом»', async () => {
+    const contract = new RepoContract(
+      stateKit({ restore: (s) => TaskAr.restore(v.parse(TaskState, s)) }),
+    );
+    const first = contract.scenarios()[0];
+    using dir = TempDir.create('repo-contract-');
+    await expect(first?.run(dir) ?? Promise.resolve()).rejects.toThrow(
+      'sample — агрегатом',
+    );
+  });
+});
