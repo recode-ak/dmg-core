@@ -42,7 +42,7 @@ bun install && bun run check
 | kernel и домен | `src/platform/kernel/app-user.ts` — тип пользователя (без `index.ts`, сборка импортирует файл); домен — `src/platform/domain` | `platform/kernel/` — пакет `@<scope>/kernel`, вход `src/index.ts` (`AppUser`); `platform/domain/` — пакет `@<scope>/domain` с `exports` `./*/contract`, `./*/testing`, `./*` |
 | корень сборки | `src/runners/assembly/app.ts`, резолвер `Caller`, тест (и сборка на мире тестов `TestWorld` — образец сценария через модули, [app.md](./app.md) §6) | `runners/assembly/` — пакет `@<scope>/assembly` (зависит от `@<scope>/domain` и `@<scope>/kernel`) |
 | раннер | `src/runners/cli/`: окружение, CLI, `main.ts`, тесты | `runners/cli/` (зависит от `@<scope>/domain` и `@<scope>/assembly`) |
-| `.gitignore`; агенты | `.gitignore` (`node_modules/`, `data/`, `.dmg/graph.json`); `AGENTS.md` — одна строка маршрута на лист входа `node_modules/dmg-core/docs/product/entry.md` и `check`; `work/index.md` и `work/archive/index.md` — пустые индексы работ; что из них есть у проекта — не трогается | то же |
+| `.gitignore`; агенты | `.gitignore` (`node_modules/`, `data/`, `.dmg/graph.json`); `AGENTS.md` — строка маршрута на лист входа `node_modules/dmg-core/docs/product/entry.md` первым абзацем и `check`; `work/index.md` и `work/archive/index.md` — пустые индексы работ; что из них есть у проекта — не трогается | то же |
 
 Раннер сразу работает (`<раннер>` — `src/runners/cli` | `runners/cli/src`):
 
