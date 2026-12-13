@@ -356,6 +356,10 @@ describe('TestWorld.time — момент от опоры', () => {
       world.time('T−2d'),
       // @ts-expect-error — пробелы
       world.time('T - 2d'),
+      // @ts-expect-error — пробел после знака
+      world.time('T- 2d'),
+      // @ts-expect-error — ведущий ноль: тип строже рантайма
+      world.time('T-02d'),
       // @ts-expect-error — пробел перед единицей
       world.time('T-2 d'),
       // @ts-expect-error — единицы нет в наборе
@@ -387,18 +391,20 @@ describe('TestWorld.time — момент от опоры', () => {
     'T-2D',
     'T−2d',
     'T-1.5h',
-    // мимо типа: `${bigint}` принимает знак и шестнадцатеричное
+    // мимо типа: `${bigint}` принимает знак и префиксы 0x/0o/0b
     'T--2d',
     'T+-2d',
     'T-0x1fd',
+    'T-0b11d',
   ])('%p мимо типа — исключение в рантайме', async (expr) => {
     const world = await TestWorld.create({ app: plain, at: AT });
     expect(() => world.time(expr as WorldTimeExpr)).toThrow('time');
   });
 
-  test('значения мимо типа, которые рантайм отвергает: T--2d, T+-2d, T-0x1fd проходят тип', () => {
+  test('значения мимо типа, которые рантайм отвергает: знак и префиксы проходят тип', () => {
     expectTypeOf<'T--2d'>().toExtend<WorldTimeExpr>();
     expectTypeOf<'T+-2d'>().toExtend<WorldTimeExpr>();
     expectTypeOf<'T-0x1fd'>().toExtend<WorldTimeExpr>();
+    expectTypeOf<'T-0b11d'>().toExtend<WorldTimeExpr>();
   });
 });
