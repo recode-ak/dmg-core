@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, expectTypeOf, test } from 'bun:test';
 import type { EventEnvelope } from '../app/events/event-envelope';
 import { UserCaller } from '../kernel/caller/caller';
 import { TEST_NOW } from './app-context';
@@ -7,7 +7,7 @@ import { TaskArDef } from './example/platform/domain/todo/task/task.ar';
 import { TaskEvents } from './example/platform/domain/todo/task/task.events';
 import { MemoryLogger } from './memory-logger';
 import { testUuid } from './test-uuid';
-import { TestWorld, type WorldPorts } from './test-world';
+import { TestWorld, type WorldPorts, type WorldTimeExpr } from './test-world';
 
 const DAY = 24 * 60 * 60 * 1000;
 const AT = Date.UTC(2026, 11, 13, 9, 0);
@@ -184,6 +184,65 @@ describe('TestWorld.settled', () => {
     expect(order).toEqual(['первый', 'второй']);
   });
 
+  test('awaiting возвращает отписку: снятый ожидающий не зовётся, повтор — без ошибки', async () => {
+    const calls: string[] = [];
+    const world = await TestWorld.create({ app: plain });
+    const off = world.awaiting(async () => {
+      calls.push('снятый');
+    });
+    world.awaiting(async () => {
+      calls.push('живой');
+    });
+    await world.settled();
+    off();
+    off();
+    await world.settled();
+    expect(calls).toEqual(['снятый', 'живой', 'живой']);
+  });
+
+  test('один fn дважды — две регистрации: отписка снимает только свою', async () => {
+    let calls = 0;
+    const waiter = async () => {
+      calls++;
+    };
+    const world = await TestWorld.create({ app: plain });
+    const off = world.awaiting(waiter);
+    world.awaiting(waiter);
+    off();
+    await world.settled();
+    expect(calls).toBe(1);
+  });
+
+  test('снятие во время settled: ещё не звавшийся в круге не зовётся', async () => {
+    const calls: string[] = [];
+    const world = await TestWorld.create({ app: plain });
+    world.awaiting(async () => {
+      calls.push('первый');
+      offSecond();
+    });
+    const offSecond = world.awaiting(async () => {
+      calls.push('второй');
+    });
+    await world.settled();
+    expect(calls).toEqual(['первый']);
+  });
+
+  test('ожидающий, добавленный во время settled, зовётся в том же круге', async () => {
+    const calls: string[] = [];
+    const world = await TestWorld.create({ app: plain });
+    let added = false;
+    world.awaiting(async () => {
+      calls.push('первый');
+      if (added) return;
+      added = true;
+      world.awaiting(async () => {
+        calls.push('добавленный');
+      });
+    });
+    await world.settled();
+    expect(calls).toEqual(['первый', 'добавленный']);
+  });
+
   test('мир не оседает больше 100 кругов — исключение', async () => {
     const world = await TestWorld.create({
       app: plain,
@@ -266,7 +325,7 @@ describe('TestWorld.rows — снимки сева', () => {
 });
 
 describe('TestWorld.time — момент от опоры', () => {
-  test.each([
+  test.each<[WorldTimeExpr, number]>([
     ['T', AT],
     ['T-2d', AT - 2 * DAY],
     ['T+3h', AT + 3 * 60 * 60 * 1000],
@@ -283,11 +342,63 @@ describe('TestWorld.time — момент от опоры', () => {
     expect(world.time('T')).toBe(AT);
   });
 
-  test.each(['вчера', 'T-2y', 'T-d', '2d', 'T - 2d'])(
-    '%p — исключение',
-    async (expr) => {
-      const world = await TestWorld.create({ app: plain, at: AT });
-      expect(() => world.time(expr)).toThrow('time');
-    },
-  );
+  test('опечатка в смещении — ошибка tsc, а не бросок в тесте', async () => {
+    const world = await TestWorld.create({ app: plain, at: AT });
+    expectTypeOf<
+      Parameters<typeof world.time>[0]
+    >().toEqualTypeOf<WorldTimeExpr>();
+    expectTypeOf<'T-2d'>().toExtend<WorldTimeExpr>();
+    expectTypeOf<'T+120m'>().toExtend<WorldTimeExpr>();
+    const typos = () => [
+      // @ts-expect-error — единица заглавной
+      world.time('T-2D'),
+      // @ts-expect-error — типографский минус
+      world.time('T−2d'),
+      // @ts-expect-error — пробелы
+      world.time('T - 2d'),
+      // @ts-expect-error — пробел перед единицей
+      world.time('T-2 d'),
+      // @ts-expect-error — единицы нет в наборе
+      world.time('T-2y'),
+      // @ts-expect-error — без числа
+      world.time('T-d'),
+      // @ts-expect-error — без опоры
+      world.time('2d'),
+      // @ts-expect-error — без знака
+      world.time('T2d'),
+      // @ts-expect-error — дробь
+      world.time('T-1.5h'),
+      // @ts-expect-error — экспонента
+      world.time('T-1e3s'),
+      // @ts-expect-error — произвольная строка
+      world.time('вчера'),
+      // @ts-expect-error — string шире выражения
+      world.time('T-2d' as string),
+    ];
+    expect(typeof typos).toBe('function');
+  });
+
+  test.each([
+    'вчера',
+    'T-2y',
+    'T-d',
+    '2d',
+    'T - 2d',
+    'T-2D',
+    'T−2d',
+    'T-1.5h',
+    // мимо типа: `${bigint}` принимает знак и шестнадцатеричное
+    'T--2d',
+    'T+-2d',
+    'T-0x1fd',
+  ])('%p мимо типа — исключение в рантайме', async (expr) => {
+    const world = await TestWorld.create({ app: plain, at: AT });
+    expect(() => world.time(expr as WorldTimeExpr)).toThrow('time');
+  });
+
+  test('значения мимо типа, которые рантайм отвергает: T--2d, T+-2d, T-0x1fd проходят тип', () => {
+    expectTypeOf<'T--2d'>().toExtend<WorldTimeExpr>();
+    expectTypeOf<'T+-2d'>().toExtend<WorldTimeExpr>();
+    expectTypeOf<'T-0x1fd'>().toExtend<WorldTimeExpr>();
+  });
 });

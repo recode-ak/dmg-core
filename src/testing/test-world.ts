@@ -12,6 +12,7 @@ import type {
   WorldPerson,
   WorldPorts,
   WorldSpec,
+  WorldTimeExpr,
   WorldWaiter,
 } from './test-world.types';
 
@@ -19,6 +20,7 @@ export type {
   WorldPerson,
   WorldPorts,
   WorldSpec,
+  WorldTimeExpr,
   WorldWaiter,
 } from './test-world.types';
 
@@ -46,7 +48,12 @@ export class TestWorld<A, P = never, U extends Identified = Identified> {
   readonly logs: readonly LogRecord[];
   readonly now: () => Timestamp;
   readonly setNow: (at: Timestamp) => void;
-  private readonly waiters: WorldWaiter[] = [];
+  /**
+   * Регистрации ожидающих: обход `Set` видит добавленных во время обхода и
+   * пропускает снятых, кто ещё не звался. Обёртка — один `fn` дважды даёт
+   * две регистрации.
+   */
+  private readonly waiters = new Set<{ readonly run: WorldWaiter }>();
   private stopReactions: (() => void) | undefined;
 
   private constructor(
@@ -125,8 +132,11 @@ export class TestWorld<A, P = never, U extends Identified = Identified> {
     });
   }
 
-  /** Момент от опоры: `'T'`, `'T±<n><s|m|h|d>'`; иное — исключение. */
-  time(expr: string): Timestamp {
+  /**
+   * Момент от опоры: `'T'`, `'T±<n><s|m|h|d>'`; опечатка — ошибка `tsc`
+   * (`WorldTimeExpr`), значение мимо типа — исключение.
+   */
+  time(expr: WorldTimeExpr): Timestamp {
     const match = TIME.exec(expr);
     if (match === null) {
       throw new Error(
@@ -139,9 +149,16 @@ export class TestWorld<A, P = never, U extends Identified = Identified> {
     return sign === '-' ? this.at - offset : this.at + offset;
   }
 
-  /** Ожидающий слоя (беседы, уведомления): `settled()` зовёт его по кругу. */
-  awaiting(waiter: WorldWaiter): void {
-    this.waiters.push(waiter);
+  /**
+   * Ожидающий слоя (беседы, уведомления): `settled()` зовёт его по кругу.
+   * Возвращает отписку этой регистрации; повтор — без ошибки.
+   */
+  awaiting(waiter: WorldWaiter): () => void {
+    const entry = { run: waiter };
+    this.waiters.add(entry);
+    return () => {
+      this.waiters.delete(entry);
+    };
   }
 
   /**
@@ -152,7 +169,7 @@ export class TestWorld<A, P = never, U extends Identified = Identified> {
   async settled(): Promise<void> {
     for (let round = 0; round < MAX_ROUNDS; round++) {
       await this.bus.delivered();
-      for (const waiter of this.waiters) await waiter();
+      for (const entry of this.waiters) await entry.run();
       if (this.bus.idle) return;
     }
     throw new Error(`TestWorld: мир не оседает за ${MAX_ROUNDS} кругов`);

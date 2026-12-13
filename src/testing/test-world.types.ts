@@ -47,5 +47,14 @@ export type WorldSpec<A, P, U extends Identified, W> = {
   readonly caller?: (app: A, uuid: string) => Promise<PersonCaller<U>>;
 };
 
+/**
+ * Момент от опоры мира для `time`: `'T'` или `'T±<n><s|m|h|d>'`. Опечатка
+ * (`'T-2D'`, типографский минус, пробел, дробь) — ошибка `tsc`; значение мимо
+ * типа (`as`, JS, `'T--2d'`) отвергает проверка в рантайме.
+ */
+export type WorldTimeExpr =
+  | 'T'
+  | `T${'+' | '-'}${bigint}${'s' | 'm' | 'h' | 'd'}`;
+
 /** Ожидающий слоя: `settled()` зовёт его после доставки шины. */
 export type WorldWaiter = () => Promise<void>;
