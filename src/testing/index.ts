@@ -47,5 +47,6 @@ export {
   type WorldPerson,
   type WorldPorts,
   type WorldSpec,
+  type WorldTimeExpr,
   type WorldWaiter,
 } from './test-world';
