@@ -1,19 +1,17 @@
 import { posix } from 'node:path';
 import type { DocReport } from './doc-report';
 import type { ProjectEntryInput } from './docs.types';
+import { PackagePaths } from './package-paths';
 
 const AGENTS = 'AGENTS.md';
 const CORE = 'node_modules/dmg-core/';
 /** Лист входа от корня пакета ядра */
 const ENTRY = 'docs/product/entry.md';
-/** Вставка кода в строке: содержимое между парными бэктиками */
-const CODE_SPAN_RE = /(`+)([^`\n]+?)\1/g;
-/** Хвост после пути: якорь `#…` или запрос `?…` */
-const TAIL_RE = /[#?].*$/;
 
 /**
  * Вход проекта (DOC-13): файл инструкций `AGENTS.md` называет лист входа
- * основы — ссылкой или путём кодом вне блоков кода; лист существует. У
+ * основы — ссылкой или путём кодом вне блоков кода (хвост — якорь, запрос,
+ * `:строка` — отбрасывается); лист существует. У
  * продукта и пакета-потомка лист — в установленном ядре (не установлено —
  * существование не проверяется), в репозитории ядра — свой. Нет `AGENTS.md`
  * — молчит.
@@ -32,7 +30,7 @@ export class ProjectEntry {
         'DOC-13',
         AGENTS,
         undefined,
-        `вход проекта не ведёт на лист входа: добавь строку маршрута на ${entry}`,
+        `вход проекта не ведёт на лист входа: впиши строку маршрута на ${entry} — её форма в разделе «Файл инструкций проекта» листа`,
       );
     } else if (core && !exists(entry)) {
       into.add(
@@ -55,17 +53,12 @@ export class ProjectEntry {
   private namedAt(entry: string): number | undefined {
     const agents = this.input.agents;
     if (!agents) return undefined;
-    const lines = agents
-      .links()
-      .filter((link) => posix.normalize(link.target) === entry)
-      .map((link) => link.line);
-    for (const { text, line, code } of agents.lines()) {
-      if (code) continue;
-      for (const span of text.matchAll(CODE_SPAN_RE)) {
-        const path = (span[2] ?? '').trim().replace(TAIL_RE, '');
-        if (posix.normalize(path) === entry) lines.push(line);
-      }
-    }
-    return lines.length === 0 ? undefined : Math.min(...lines);
+    const named = [
+      ...agents.links().map(({ target, line }) => ({ text: target, line })),
+      ...agents.codeSpans(),
+    ]
+      .filter(({ text }) => posix.normalize(PackagePaths.path(text)) === entry)
+      .map(({ line }) => line);
+    return named.length === 0 ? undefined : Math.min(...named);
   }
 }

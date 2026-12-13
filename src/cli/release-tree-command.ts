@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { MarkdownDoc } from './docs/markdown-doc';
 import type { DocsResult } from './docs-command.types';
 
 /** Ошибка ввода или состояния репо: сообщение — пользователю. */
@@ -28,8 +29,9 @@ type Args = {
  * содержимое `bun pm pack` коммита `<rev>` (по умолчанию `HEAD`). Родители:
  * прошлый выпуск (ветка `release`, а без неё `origin/release`) и `<rev>`.
  * Печатает sha; ветка двигается только с `--branch` — и только если журнал
- * `CHANGELOG.md` коммита готов: верхний раздел версии равен версии пакета,
- * «Готовится» пуст (D-138); текст раздела идёт в сообщение коммита выпуска.
+ * `CHANGELOG.md` коммита готов (D-138): верхний раздел версии равен версии
+ * пакета и не пуст, «Готовится» пуст; текст раздела идёт в сообщение коммита
+ * выпуска.
  * `--verify` сверяет дерево коммита выпуска с пересборкой из его последнего
  * родителя.
  * Работает в `cwd` — корне репо пакета; пакет проекта не нужен.
@@ -104,7 +106,7 @@ export class ReleaseTreeCommand {
 
   /**
    * Текст раздела версии журнала коммита: журнал есть, «Готовится» пуст,
-   * верхний раздел версии — версия пакета; иначе отказ с подсказкой.
+   * верхний раздел версии — версия пакета и не пуст; иначе отказ с подсказкой.
    */
   private notes(commit: string, version: string): string {
     const heading = `«## [${version}] — <дата>»`;
@@ -114,17 +116,11 @@ export class ReleaseTreeCommand {
         `${JOURNAL}: нет файла в коммите выпуска — заведи журнал выпусков с разделом ${heading}`,
       );
     }
-    const sections = text
-      .split(/^## +/m)
-      .slice(1)
-      .map((section) => {
-        const end = section.indexOf('\n');
-        return end === -1
-          ? { title: section.trim(), body: '' }
-          : { title: section.slice(0, end).trim(), body: section.slice(end) };
-      });
-    const pending = sections.find(({ title }) => title === PENDING);
-    if (pending && pending.body.trim() !== '') {
+    const sections = this.sections(text);
+    const pending = sections.find(
+      ({ title }) => title === PENDING || title.startsWith(`${PENDING} `),
+    );
+    if (pending && pending.body !== '') {
       throw new ReleaseTreeError(
         `${JOURNAL}: раздел «${PENDING}» не пуст — перенеси его строки в раздел версии ${heading}`,
       );
@@ -138,10 +134,31 @@ export class ReleaseTreeCommand {
     }
     if (found !== version) {
       throw new ReleaseTreeError(
-        `${JOURNAL}: верхний раздел версии — [${found}], версия пакета — ${version}: переименуй «${PENDING}» в ${heading}`,
+        `${JOURNAL}: верхний раздел версии — [${found}], версия пакета — ${version}: верхним должен стоять раздел ${heading} — добавь его или поправь version в package.json`,
       );
     }
-    return top.body.trim();
+    if (top.body === '') {
+      throw new ReleaseTreeError(
+        `${JOURNAL}: раздел версии [${version}] пуст — впиши строки изменений выпуска`,
+      );
+    }
+    return top.body;
+  }
+
+  /** Разделы журнала: заголовок `##` вне блока кода и текст до следующего */
+  private sections(text: string): { title: string; body: string }[] {
+    const doc = new MarkdownDoc(JOURNAL, text.replace(/\r\n/g, '\n'));
+    const lines = doc.lines();
+    const heads = doc.headings().filter(({ level }) => level === 2);
+    return heads.map((head, i) => {
+      const end = heads[i + 1]?.line ?? Number.POSITIVE_INFINITY;
+      const body = lines
+        .filter(({ line }) => line > head.line && line < end)
+        .map((line) => line.text)
+        .join('\n')
+        .trim();
+      return { title: head.text, body };
+    });
   }
 
   /** Ветка выпуска: не `main` и не текущая; обновление — только от прочитанного значения. */

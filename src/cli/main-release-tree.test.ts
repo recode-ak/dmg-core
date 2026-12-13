@@ -185,10 +185,54 @@ describe('dmg-core release-tree', () => {
     sampleRepo(
       JOURNAL.replace('## [1.0.0] — 2026-01-01', '## [0.9.5] — 2026-01-01'),
     );
+    const dir = temp().path;
     const done = run('--branch', 'release');
     expect(done.code).toBe(1);
     expect(done.stderr).toContain(
-      'CHANGELOG.md: верхний раздел версии — [0.9.5], версия пакета — 1.0.0: переименуй «Готовится» в «## [1.0.0] — <дата>»',
+      'CHANGELOG.md: верхний раздел версии — [0.9.5], версия пакета — 1.0.0: верхним должен стоять раздел «## [1.0.0] — <дата>» — добавь его или поправь version в package.json',
+    );
+    expect(sh(dir, 'git', 'branch', '--list', 'release')).toBe('');
+  });
+
+  test('--branch: раздел версии без строк — отказ', () => {
+    sampleRepo(
+      JOURNAL.replace(
+        '**Ломает:** ничего.\n\n- первая строка\n- вторая строка\n\n',
+        '',
+      ),
+    );
+    const done = run('--branch', 'release');
+    expect(done.code).toBe(1);
+    expect(done.stderr).toContain(
+      'CHANGELOG.md: раздел версии [1.0.0] пуст — впиши строки изменений выпуска',
+    );
+  });
+
+  test('--branch: заголовки в блоках кода — не разделы журнала', () => {
+    sampleRepo(
+      JOURNAL.replace(
+        '## Готовится\n',
+        '```md\n## Готовится\n- образец строки\n```\n\n## Готовится\n',
+      ).replace(
+        '- вторая строка\n',
+        '- вторая строка\n\n```md\n## пример\n```\n\n- третья строка\n',
+      ),
+    );
+    const dir = temp().path;
+    const done = run('--branch', 'release');
+    expect(done.code).toBe(0);
+    expect(sh(dir, 'git', 'log', '-1', '--format=%B', done.stdout)).toBe(
+      'release v1.0.0\n\n**Ломает:** ничего.\n\n- первая строка\n- вторая строка\n\n```md\n## пример\n```\n\n- третья строка',
+    );
+  });
+
+  test('--branch: журнал с переводами строк CRLF — сообщение коммита без `\\r`', () => {
+    sampleRepo(JOURNAL.replaceAll('\n', '\r\n'));
+    const dir = temp().path;
+    const done = run('--branch', 'release');
+    expect(done.code).toBe(0);
+    expect(sh(dir, 'git', 'log', '-1', '--format=%B', done.stdout)).toBe(
+      'release v1.0.0\n\n**Ломает:** ничего.\n\n- первая строка\n- вторая строка',
     );
   });
 
@@ -210,6 +254,18 @@ describe('dmg-core release-tree', () => {
       'CHANGELOG.md: раздел «Готовится» не пуст — перенеси его строки в раздел версии «## [1.0.0] — <дата>»',
     );
     expect(sh(dir, 'git', 'branch', '--list', 'release')).toBe('');
+  });
+
+  test('--branch: «Готовится» с припиской в заголовке и строками — тот же отказ', () => {
+    sampleRepo(
+      JOURNAL.replace(
+        '## Готовится\n',
+        '## Готовится (1.1.0)\n\n- забытая строка\n',
+      ),
+    );
+    const done = run('--branch', 'release');
+    expect(done.code).toBe(1);
+    expect(done.stderr).toContain('CHANGELOG.md: раздел «Готовится» не пуст');
   });
 
   test('--branch: журнал без раздела «Готовится» — выпуск собирается', () => {

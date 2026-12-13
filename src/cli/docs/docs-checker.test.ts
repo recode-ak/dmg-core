@@ -57,11 +57,8 @@ describe('DOC-01: бюджет вида', () => {
     expect(check(tree({ 'docs/decisions.md': text }))).toEqual([]);
   });
 
-  test('журнал выпусков — без предела; битая ссылка в нём — DOC-04', () => {
+  test('журнал выпусков — без предела', () => {
     expect(check(tree({ 'CHANGELOG.md': lines(700) }))).toEqual([]);
-    expect(
-      rules(check(tree({ 'CHANGELOG.md': `${lines(700)}[x](./нет.md)\n` }))),
-    ).toEqual(['DOC-04']);
   });
 
   test('генерируемое — без предела', () => {

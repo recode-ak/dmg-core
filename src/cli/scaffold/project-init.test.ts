@@ -318,11 +318,17 @@ describe('ProjectInit: заготовки work/', () => {
     expect(lines).toContain('Создан: work/archive/index.md');
   });
 
-  it('есть индекс архива — не тронут, строка «Есть»', async () => {
+  it('есть файл инструкций и оба индекса — не тронуты, строки «Есть» в порядке каркаса', async () => {
+    await put('AGENTS.md', '# Свои правила\n');
+    await put('work/index.md', '# Свои работы\n');
     await put('work/archive/index.md', '# Свой архив\n');
     const lines = await run({ name: 'acme' });
     expect(await read('work/archive/index.md')).toBe('# Свой архив\n');
-    expect(lines).toContain('Есть: work/archive/index.md — не тронут');
+    expect(lines.filter((line) => line.startsWith('Есть: '))).toEqual([
+      expect.stringContaining('Есть: AGENTS.md — не тронут'),
+      'Есть: work/index.md — не тронут',
+      'Есть: work/archive/index.md — не тронут',
+    ]);
   });
 });
 

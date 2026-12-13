@@ -1,5 +1,6 @@
 import { readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
+import { DocLinks } from './doc-links';
 import type { DocReport } from './doc-report';
 import type {
   DocLink,
@@ -15,7 +16,6 @@ const ARCHIVE_INDEX = 'work/archive/index.md';
 const RECORD_DIRS = ['work/works/', 'work/maps/', 'work/archive/'];
 /** Разделы индекса, где строка называет идущую работу */
 const LIVE = new Set(['В работе', 'Ждёт выпуска']);
-const HEADING_RE = /^(#{1,2})\s+(.*?)\s*$/;
 /** Имя записи работы: начинается датой `ГГГГ-ММ-ДД-` */
 const DATED_RE = /^\d{4}-\d{2}-\d{2}-/;
 const HOW_TO_NAME =
@@ -73,13 +73,15 @@ export class WorkIndex {
   /** Записи `work/works/`, карты `work/maps/` и записи с датой в корне */
   private works(into: DocReport, named: readonly string[]): void {
     const { root, works, maps } = this.input;
-    for (const { name } of root) {
+    for (const { name, dir } of root) {
       if (!DATED_RE.test(name)) continue;
+      const stem = name.replace(/\.[^.]+$/, '');
+      const target = dir ? 'work/works/' : `work/works/${stem}/work.md`;
       into.add(
         'DOC-12',
         `work/${name}`,
         undefined,
-        'запись работы лежит в корне work/: перенеси в work/works/',
+        `запись работы лежит в корне work/: перенеси в ${target}`,
       );
     }
     for (const { name, dir } of works) {
@@ -154,34 +156,29 @@ export class WorkIndex {
     for (const link of links) {
       const path = this.resolve(index, link);
       if (!RECORD_DIRS.some((dir) => path.startsWith(dir))) continue;
-      if (path === ARCHIVE_INDEX || this.input.exists(path)) continue;
+      if (this.input.exists(path)) continue;
       const shown = posix.relative(posix.dirname(index), path);
       into.add(
         'DOC-12',
         index,
         link.line,
-        `ссылка ведёт на несуществующую запись ${shown}: поправь путь или убери строку`,
+        `пути ${shown} нет: поправь ссылку или убери строку`,
       );
     }
   }
 
   /** Ссылки разделов «В работе» и «Ждёт выпуска»: от заголовка `##` до следующего `#`–`##` */
   private liveLinks(index: MarkdownDoc): DocLink[] {
-    const live = new Set<number>();
-    let inside = false;
-    for (const { text, line, code } of index.lines()) {
-      const heading = code ? null : HEADING_RE.exec(text);
-      if (heading) inside = heading[1] === '##' && LIVE.has(heading[2] ?? '');
-      else if (inside) live.add(line);
-    }
-    return index.links().filter((link) => live.has(link.line));
+    const sections = index.headings().filter(({ level }) => level <= 2);
+    return index.links().filter((link) => {
+      const section = sections.findLast(({ line }) => line < link.line);
+      return section?.level === 2 && LIVE.has(section.text);
+    });
   }
 
   /** Цель ссылки путём от корня, без `/` на конце */
   private resolve(index: string, link: DocLink): string {
-    return posix
-      .normalize(posix.join(posix.dirname(index), link.target))
-      .replace(/\/$/, '');
+    return DocLinks.resolve(index, link.target).replace(/\/$/, '');
   }
 
   /** Среди целей есть сама запись или путь внутри неё */

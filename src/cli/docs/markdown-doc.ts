@@ -1,10 +1,18 @@
-import type { DocLine, DocLink, DocListItem } from './docs.types';
+import type {
+  DocCodeSpan,
+  DocHeading,
+  DocLine,
+  DocLink,
+  DocListItem,
+} from './docs.types';
 
 /** Front-matter в начале файла: `---`, строки, `---` (как `covers-check`) */
 const FRONT_MATTER_RE = /^---\n[\s\S]*?\n---\n/;
 /** Строка-граница блока кода ``` или ~~~ */
 const FENCE_RE = /^\s*(?:```|~~~)/;
-const HEADING_RE = /^#{1,6}\s+(.*?)\s*#*\s*$/;
+const HEADING_RE = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
+/** Вставка кода в строке: содержимое между парными бэктиками */
+const CODE_SPAN_RE = /(`+)([^`\n]+?)\1/g;
 /**
  * Вставка кода в бэктиках или ссылка `[текст](href)`; срабатывает то, что
  * левее. Вставка поглощает ссылку внутри себя, а код в тексте ссылки
@@ -67,10 +75,8 @@ export class MarkdownDoc {
     if (this.anchorSet) return this.anchorSet;
     const anchors = new Set<string>();
     const seen = new Map<string, number>();
-    for (const { text } of this.textLines()) {
-      const heading = HEADING_RE.exec(text);
-      if (!heading) continue;
-      const slug = (heading[1] ?? '')
+    for (const { text } of this.headings()) {
+      const slug = text
         .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
         .toLowerCase()
         .replace(/[^\p{L}\p{N}\p{M} _-]/gu, '')
@@ -81,6 +87,27 @@ export class MarkdownDoc {
     }
     this.anchorSet = anchors;
     return anchors;
+  }
+
+  /** Заголовки вне кода, в порядке текста */
+  headings(): DocHeading[] {
+    return this.textLines().flatMap(({ text, line }) => {
+      const heading = HEADING_RE.exec(text);
+      if (!heading) return [];
+      return [
+        { level: (heading[1] ?? '').length, text: heading[2] ?? '', line },
+      ];
+    });
+  }
+
+  /** Вставки кода в бэктиках вне блоков кода, в порядке текста */
+  codeSpans(): DocCodeSpan[] {
+    return this.textLines().flatMap(({ text, line }) =>
+      [...text.matchAll(CODE_SPAN_RE)].map((span) => ({
+        text: span[2] ?? '',
+        line,
+      })),
+    );
   }
 
   /**

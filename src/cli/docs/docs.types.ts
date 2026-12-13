@@ -19,6 +19,19 @@ export type DocLine = {
   readonly code: boolean;
 };
 
+/** Заголовок вне кода: уровень (число `#`), текст без закрывающих `#`, строка файла */
+export type DocHeading = {
+  readonly level: number;
+  readonly text: string;
+  readonly line: number;
+};
+
+/** Вставка кода в бэктиках вне блоков кода: содержимое и строка файла */
+export type DocCodeSpan = {
+  readonly text: string;
+  readonly line: number;
+};
+
 /** Ссылка `[текст](href)` вне кода: цель без якоря, якорь, номер строки файла (с 1) */
 export type DocLink = {
   readonly href: string;
