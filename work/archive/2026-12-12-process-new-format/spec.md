@@ -1,6 +1,6 @@
 # Spec: «Процесс `dmg-core` в новом формате» (трек К)
 
-Вид — рефакторинг (`~/dev/kalki/u7-school/docs/product/processes/refactoring.md`): моделирование — только рамка; модели нет (границы доменных модулей не двигаются). Шляпа product в пакете — **keeper** (продукт платформы — фреймворк, пользователи — специалисты продуктов; ценности — `~/dev/kalki/u7-school/docs/product/platform/about.md`). Карта — `~/dev/kalki/u7-school/work/maps/legacy-process.md`; опись — [inventory.md](./inventory.md).
+Вид — рефакторинг (`docs/product/processes/refactoring.md` u7-school (теперь open-school, `~/dev/gis-expert/open-school`)): моделирование — только рамка; модели нет (границы доменных модулей не двигаются). Шляпа product в пакете — **keeper** (продукт платформы — фреймворк, пользователи — специалисты продуктов; ценности — `~/dev/gis-expert/open-school/docs/product/platform/about.md`). Карта — `~/dev/gis-expert/open-school/work/maps/legacy-process.md`; опись — `inventory.md` в истории git (удалена при архиве).
 
 ## 0. Саммари
 
