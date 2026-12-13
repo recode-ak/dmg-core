@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import {
   checkCovers,
   coversOf,
+  coversReport,
   exitCode,
   impactOf,
   lastCodeChangeAt,
@@ -71,6 +72,23 @@ describe('checkCovers: исходник позже документа', () => {
     });
   });
 
+  it('без changedAt (check без --strict) — отставание не считается, нарушения те же', () => {
+    const docs = [
+      doc(['src/app/use-case/**', 'src/app/gone.ts']),
+      {
+        path: 'docs/y.md',
+        text: '---\nverified: abc123\ncovers:\n  - src/app/uow.ts\n---\n# Y\n',
+      },
+    ];
+    expect(checkCovers(docs, exists, undefined, verifiedAt)).toEqual({
+      missing: [
+        'docs/concepts/uc-path.md: covers — нет файлов src/app/gone.ts',
+        'docs/y.md: verified — нет коммита abc123',
+      ],
+      stale: [],
+    });
+  });
+
   it('covers: в неразобранной форме — нарушение, а не тишина', () => {
     const inline: DocFile = {
       path: 'docs/x.md',
@@ -81,6 +99,31 @@ describe('checkCovers: исходник позже документа', () => {
     ).toEqual([
       'docs/x.md: covers — не разобран, нужен список строк «  - путь»',
     ]);
+  });
+});
+
+describe('coversReport: режим шага', () => {
+  const input = {
+    docs: [doc(['src/app/uow.ts', 'src/app/gone.ts'])],
+    exists: (path: string) => path !== 'src/app/gone.ts',
+    changedAt: (path: string) => (path === 'src/app/uow.ts' ? 300 : 200),
+    verifiedAt: () => undefined,
+  };
+  const missing = [
+    'docs/concepts/uc-path.md: covers — нет файлов src/app/gone.ts',
+  ];
+
+  it('check (без --strict) — пути без файлов, отставание не считается', () => {
+    expect(coversReport(input, false)).toEqual({ missing, stale: [] });
+  });
+
+  it('--strict (гейт выпуска) — ещё и отставание', () => {
+    expect(coversReport(input, true)).toEqual({
+      missing,
+      stale: [
+        'docs/concepts/uc-path.md: src/app/uow.ts менялся позже документа',
+      ],
+    });
   });
 });
 

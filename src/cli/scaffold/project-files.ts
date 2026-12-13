@@ -151,9 +151,13 @@ export class ProjectFiles {
       scripts: {
         'arch:check': 'bun scripts/arch-check.ts',
         graph: `dmg-core graph ${this.layout.appDef.graphFile}`,
+        // Гейт не останавливается на первом красном и печатает статус шагов
+        // (D-134); шаги параллельны — тесты пишут во временный каталог ОС.
         check:
-          'biome check . && tsc --noEmit && bun run arch:check && bun test',
+          'bun run --parallel --no-exit-on-error lint tslint arch:check test',
         lint: 'biome check .',
+        tslint: 'tsc --noEmit',
+        test: 'bun test',
         format: 'biome check . --write',
       },
       ...(workspaces === undefined

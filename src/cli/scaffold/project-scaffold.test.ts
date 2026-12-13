@@ -146,12 +146,15 @@ describe('ProjectScaffold single: package.json', () => {
     expect(json('package.json').version).toBe('0.1.0');
   });
 
-  it('скрипты check, arch:check, graph, lint, format', () => {
+  it('скрипты: check — шаги параллельно, без остановки на первом красном', () => {
     expect(json('package.json').scripts).toEqual({
       'arch:check': 'bun scripts/arch-check.ts',
       graph: 'dmg-core graph scripts/acme.graph.ts',
-      check: 'biome check . && tsc --noEmit && bun run arch:check && bun test',
+      check:
+        'bun run --parallel --no-exit-on-error lint tslint arch:check test',
       lint: 'biome check .',
+      tslint: 'tsc --noEmit',
+      test: 'bun test',
       format: 'biome check . --write',
     });
   });

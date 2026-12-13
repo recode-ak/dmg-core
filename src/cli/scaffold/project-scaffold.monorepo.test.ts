@@ -121,8 +121,10 @@ describe('ProjectScaffold monorepo: package.json', () => {
         'arch:check': 'bun scripts/arch-check.ts',
         graph: 'dmg-core graph scripts/acme.graph.ts',
         check:
-          'biome check . && tsc --noEmit && bun run arch:check && bun test',
+          'bun run --parallel --no-exit-on-error lint tslint arch:check test',
         lint: 'biome check .',
+        tslint: 'tsc --noEmit',
+        test: 'bun test',
         format: 'biome check . --write',
       },
     });

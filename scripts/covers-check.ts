@@ -2,8 +2,8 @@
  * Актуальность документов с `covers:` во front-matter (D-59): пути и шаблоны
  * исходников находят файлы; исходник, закоммиченный позже документа или его
  * сверки (`verified: <sha>` — документ сверен с кодом на этом коммите), —
- * предупреждение. `bun run docs:covers` в `check` предупреждает,
- * `--strict` в гейте релиза (`RELEASING.md`) блокирует.
+ * отставание. `bun run docs:covers` в `check` проверяет только пути,
+ * `--strict` в гейте релиза (`RELEASING.md`) ещё и блокирует отставание (D-134).
  *
  * Чистые функции над файлами в памяти; диск и время коммитов — в `readCovers`.
  */
@@ -37,11 +37,13 @@ export function coversOf(text: string): string[] {
 /**
  * Время `changedAt` и `verifiedAt` — секунды коммита; без истории или коммита —
  * `undefined`. Документ свеж с позднего из двух: своей правки и `verified`.
+ * Без `changedAt` отставание не считается: `check` без `--strict` его не
+ * показывает, а `git log -p` по каждому шаблону — основная цена шага.
  */
 export function checkCovers(
   docs: readonly DocFile[],
   exists: (pattern: string) => boolean,
-  changedAt: (pattern: string) => number | undefined,
+  changedAt: ((pattern: string) => number | undefined) | undefined,
   verifiedAt: (sha: string) => number | undefined,
 ): CoversReport {
   const report: CoversReport = { missing: [], stale: [] };
@@ -53,7 +55,7 @@ export function checkCovers(
     if (sha !== undefined && shaTime === undefined) {
       report.missing.push(`${doc.path}: verified — нет коммита ${sha}`);
     }
-    const editTime = changedAt(doc.path);
+    const editTime = changedAt?.(doc.path);
     const docTime =
       editTime === undefined ? undefined : Math.max(editTime, shaTime ?? 0);
     if (patterns.length === 0 && COVERS_KEY_RE.test(front)) {
@@ -66,6 +68,7 @@ export function checkCovers(
         report.missing.push(`${doc.path}: covers — нет файлов ${pattern}`);
         continue;
       }
+      if (changedAt === undefined) continue;
       const srcTime = changedAt(pattern);
       if (docTime !== undefined && srcTime !== undefined && srcTime > docTime) {
         report.stale.push(`${doc.path}: ${pattern} менялся позже документа`);
@@ -193,12 +196,18 @@ export function readCovers(root: string) {
   return { docs, exists, changedAt, verifiedAt };
 }
 
+/** Отчёт шага: `check` — только пути, `--strict` (гейт выпуска) — ещё отставание (D-134) */
+export function coversReport(
+  input: ReturnType<typeof readCovers>,
+  strict: boolean,
+): CoversReport {
+  const { docs, exists, changedAt, verifiedAt } = input;
+  return checkCovers(docs, exists, strict ? changedAt : undefined, verifiedAt);
+}
+
 if (import.meta.main) {
   const strict = process.argv.includes('--strict');
-  const { docs, exists, changedAt, verifiedAt } = readCovers(
-    join(import.meta.dir, '..'),
-  );
-  const report = checkCovers(docs, exists, changedAt, verifiedAt);
+  const report = coversReport(readCovers(join(import.meta.dir, '..')), strict);
   for (const line of report.missing) console.error(`error: ${line}`);
   for (const line of report.stale) console.warn(`warn: ${line}`);
   process.exit(exitCode(report, strict));

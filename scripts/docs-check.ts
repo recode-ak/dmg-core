@@ -1,7 +1,7 @@
 /**
  * Свои проверки документации пакета сверх `dmg-core docs --check`: направления
  * ссылок D-59 и `@see` в `src/`; `readDocs` — документы и исходники с диска
- * для них и для `covers-check`, `jsdoc-check`. Ссылки, якоря и ID серий
+ * для них и для `covers-check`. Ссылки, якоря и ID серий
  * реестров — команда `docs --check` в `check` (скрипт `docs:check`).
  * @see scripts/docs-check.test.ts
  */
