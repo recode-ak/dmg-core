@@ -30,7 +30,7 @@ export class ProjectInit {
 
   /** Строка вывода: `AGENTS.md` проекта уже есть и не тронут. */
   static readonly agentsExists =
-    'Есть: AGENTS.md — не тронут; впиши строку маршрута на лист входа: node_modules/dmg-core/docs/product/entry.md';
+    'Есть: AGENTS.md — не тронут; впиши первым абзацем строку маршрута на лист входа node_modules/dmg-core/docs/product/entry.md — её форма в разделе «Файл инструкций проекта» листа';
 
   /** Файлы каркаса, которые у проекта свои: есть — не трогаются. */
   private static readonly kept = [

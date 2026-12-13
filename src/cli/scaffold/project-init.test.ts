@@ -334,7 +334,7 @@ describe('ProjectInit: заготовки work/', () => {
 
 describe('ProjectInit: AGENTS.md', () => {
   const EXISTS =
-    'Есть: AGENTS.md — не тронут; впиши строку маршрута на лист входа: node_modules/dmg-core/docs/product/entry.md';
+    'Есть: AGENTS.md — не тронут; впиши первым абзацем строку маршрута на лист входа node_modules/dmg-core/docs/product/entry.md — её форма в разделе «Файл инструкций проекта» листа';
 
   it('нет файла — создан с маршрутом, имя проекта подставлено', async () => {
     const lines = await run({ name: 'acme' });

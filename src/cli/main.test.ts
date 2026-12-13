@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const INIT_ENTRY =
-  'Лист входа: node_modules/dmg-core/docs/product/entry.md — впиши строку маршрута в файл инструкций агентов проекта';
+  'Лист входа: node_modules/dmg-core/docs/product/entry.md — впиши строку маршрута первым абзацем файла инструкций агентов проекта; её форма — в разделе «Файл инструкций проекта» листа';
 const MAIN = join(import.meta.dir, 'main.ts');
 let root: string;
 
