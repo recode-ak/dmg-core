@@ -9,12 +9,12 @@
 | Работа | Что это | Где сейчас |
 |---|---|---|
 | [2026-12-12-process-new-format](./2026-12-12-process-new-format/tasks.md) | трек К карты u7-school `~/dev/kalki/u7-school/work/maps/legacy-process.md`: что пакет поставляет вместо ролей `dmg-*`, `docs/process.md` и доставки `sync`; как дочерние пакеты и продукты дополняют и меняют основу | `v0.20.0` выпущен и запушен, установка `git+ssh` зелёная; остались фасилитация (одна на карту, в u7-school) и архив; итог — [summary.md](./2026-12-12-process-new-format/summary.md) |
+| [2026-12-13-transition-repeat](./2026-12-13-transition-repeat/tasks.md) | трек 15 [карты заявок](./maps/platform-requests.md) «повтор перехода»: переход `idempotent` (DISC-44, R-16), UoW без записи агрегата без изменений (DISC-24), пустой прогон Job без записи в лог (DISC-18) — D-135; патч `0.21.6` | выпуск готов: коммит релиза `v0.21.6` на main, push и тег — координатор; затем архив |
 
 ## Очередь
 
 | Работа | Что это | Откуда |
 |---|---|---|
-| трек 15 «повтор перехода» | DISC-44 + DISC-24; по оценке DISC-18, вход графа `ArchApp` из `graph.app` (C-DEBT-78 open-school) | заявка R-16, [карта](./maps/platform-requests.md) |
 | тестовый мир (трек с `dmg-ui`) | DISC-45 — после двух работ выше и работ `dmg-ui` по заявкам (решение Нурболата 2026-12-12) | заявка agora R-20 |
 
 Кандидаты пакета — [обсуждение](../docs/roadmap/discussion.md), долг — [долг](../docs/roadmap/debt.md); заявки продуктов — шаг «Вход» [заявки платформе](../docs/product/platform/processes/request.md).

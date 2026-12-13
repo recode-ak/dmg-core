@@ -5,7 +5,7 @@ covers:
   - src/app/replay/command-replay.ts
   - src/app/operation/**
   - src/app/use-case/**
-verified: dabd26d
+verified: b801e4a
 ---
 
 # Путь вызова UC
