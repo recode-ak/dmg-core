@@ -29,6 +29,8 @@ const SINGLE_FILES = [
   'biome.json',
   '.dmg/config.json',
   'AGENTS.md',
+  'work/index.md',
+  'work/archive/index.md',
   'scripts/arch-check.ts',
   'scripts/acme.graph.ts',
   'src/platform/domain/acme.app.ts',
@@ -47,16 +49,14 @@ const SINGLE_FILES = [
   'src/runners/cli/runner-env.test.ts',
 ];
 
-/** Текст `AGENTS.md` каркаса (бриф Ф5 § 5): маршрут без меток и версии */
+/** Текст `AGENTS.md` каркаса: одна строка маршрута на лист входа, без меток и версии */
 const agentsText = (name: string) => `# ${name}
 
-Проект на \`dmg-core\`. Файл — маршрут для агентов и людей; правь его как обычный текст проекта.
+Проект на \`dmg-core\`. Файл — то, что агент знает в любой сессии: язык, данные, запреты, гейт; правь его как обычный текст проекта.
 
 ## Маршрут
 
-- **Знание пакета** — \`node_modules/dmg-core/llms.txt\`: справочник, гайды, навык слоя, решения.
-- **Процесс** — менеджер \`node_modules/dmg-core/docs/product/manager.md\`; процессы и специалисты — \`node_modules/dmg-core/docs/product/index.md\`.
-- **Свой процесс** — листы и дополнения основы в \`docs/product/\` проекта по \`node_modules/dmg-core/docs/product/extending.md\`.
+- **Вход** — \`node_modules/dmg-core/docs/product/entry.md\`: прочитай в начале любой сессии, с задачей или с вопросом, — кто ты, что читать, в какой процесс идти, где искать ответ.
 
 ## Гейт
 
@@ -222,8 +222,24 @@ describe('ProjectScaffold single: прочие конфиги', () => {
     expect(ProjectConfig.parse(data).gen).toEqual(gen);
   });
 
-  it('AGENTS.md — маршрут по § 5, имя проекта подставлено', () => {
+  it('AGENTS.md — одна строка маршрута на лист входа, имя проекта подставлено', () => {
     expect(file('AGENTS.md')).toBe(agentsText(NAME));
+  });
+
+  it('work/index.md — разрешение «нет» и живые разделы с именами, которые сверяет DOC-12', () => {
+    const index = file('work/index.md');
+    expect(index).toStartWith('# Работы\n');
+    expect(index).toContain('`node_modules/dmg-core/docs/product/works.md`');
+    expect(index).toContain('\n**Разрешение:** нет\n');
+    expect(index).toContain('\n## В работе\n\nПусто.\n');
+    expect(index).toContain('\n## Ждёт выпуска\n\nПусто.\n');
+    expect(index).toContain('[архив работ](./archive/index.md)');
+  });
+
+  it('work/archive/index.md — шапка таблицы без строк', () => {
+    expect(file('work/archive/index.md')).toEndWith(
+      '| Работа | Что это | Итог |\n|---|---|---|\n',
+    );
   });
 
   it('скрытые каталоги корня плана — только .dmg', () => {

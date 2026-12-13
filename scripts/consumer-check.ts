@@ -107,14 +107,14 @@ export function checkHidden(
     .sort();
 }
 
-/** Каркас `init --profile`: `AGENTS.md` на месте, ведёт во вход пакета, пути живые */
+/** Каркас `init --profile`: `AGENTS.md` на месте, ведёт на лист входа пакета, пути живые */
 export function checkScaffold(root: string): string[] {
   const file = join(root, 'AGENTS.md');
   if (!existsSync(file)) return ['нет AGENTS.md'];
   const text = readFileSync(file, 'utf8');
   const violations: string[] = [];
-  if (!text.includes(`${PKG}/llms.txt`)) {
-    violations.push(`AGENTS.md: нет ссылки на ${PKG}/llms.txt`);
+  if (!text.includes(`${PKG}/docs/product/entry.md`)) {
+    violations.push(`AGENTS.md: нет ссылки на ${PKG}/docs/product/entry.md`);
   }
   violations.push(
     ...checkPackagePaths([{ path: 'AGENTS.md', text }], (path) =>

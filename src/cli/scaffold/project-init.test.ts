@@ -301,17 +301,42 @@ describe('ProjectInit: существующий package.json', () => {
   });
 });
 
+describe('ProjectInit: заготовки work/', () => {
+  it('нет файлов — индекс работ и индекс архива созданы', async () => {
+    const lines = await run({ name: 'acme' });
+    expect(lines).toContain('Создан: work/index.md');
+    expect(lines).toContain('Создан: work/archive/index.md');
+    expect(await read('work/index.md')).toContain('## В работе');
+  });
+
+  it('есть индекс работ проекта — не конфликт: байт-в-байт, строка «Есть»; недостающий индекс архива создан', async () => {
+    await put('work/index.md', '# Свои работы\n');
+    const lines = await run({ name: 'acme' });
+    expect(await read('work/index.md')).toBe('# Свои работы\n');
+    expect(lines).toContain('Есть: work/index.md — не тронут');
+    expect(lines).not.toContain('Создан: work/index.md');
+    expect(lines).toContain('Создан: work/archive/index.md');
+  });
+
+  it('есть индекс архива — не тронут, строка «Есть»', async () => {
+    await put('work/archive/index.md', '# Свой архив\n');
+    const lines = await run({ name: 'acme' });
+    expect(await read('work/archive/index.md')).toBe('# Свой архив\n');
+    expect(lines).toContain('Есть: work/archive/index.md — не тронут');
+  });
+});
+
 describe('ProjectInit: AGENTS.md', () => {
   const EXISTS =
-    'Есть: AGENTS.md — не тронут; впиши маршрут: node_modules/dmg-core/llms.txt, node_modules/dmg-core/docs/product/manager.md, bun run check';
+    'Есть: AGENTS.md — не тронут; впиши строку маршрута на лист входа: node_modules/dmg-core/docs/product/entry.md';
 
   it('нет файла — создан с маршрутом, имя проекта подставлено', async () => {
     const lines = await run({ name: 'acme' });
     expect(lines).toContain('Создан: AGENTS.md');
     const agents = await read('AGENTS.md');
     expect(agents).toStartWith('# acme\n\nПроект на `dmg-core`.');
-    expect(agents).toContain('`node_modules/dmg-core/llms.txt`');
-    expect(agents).toContain('`node_modules/dmg-core/docs/product/manager.md`');
+    expect(agents).toContain('`node_modules/dmg-core/docs/product/entry.md`');
+    expect(agents).not.toContain('manager.md');
     expect(agents).toEndWith(
       '## Гейт\n\n`bun run check` — гейт любой правки.\n',
     );

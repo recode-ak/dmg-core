@@ -4,10 +4,9 @@
 
 ## Маршрут
 
-- **Кто мы и как работаем** — [docs/product/platform/about.md](docs/product/platform/about.md): ценности, «для кого», специалисты keeper и platform-architect, подмена шляп основы, знания платформы.
-- **Процесс** — основа пакета: [менеджер](docs/product/manager.md), [процессы и специалисты](docs/product/index.md). Пакет работает по ней сам, с подменой шляп из `about.md`.
-- **Знание пакета** — вход [llms.txt](llms.txt): справочник, гайды, решения.
-- **Работы** — [work/index.md](work/index.md); **очереди** — [docs/roadmap/](docs/roadmap/index.md).
+- **Вход** — [docs/product/entry.md](docs/product/entry.md): прочитай в начале любой сессии, с задачей или с вопросом, — кто ты, что читать, в какой процесс идти, где искать ответ.
+- **Своё платформы** — [docs/product/platform/about.md](docs/product/platform/about.md): ценности, «для кого», специалисты keeper и platform-architect, подмена шляп основы, знания платформы. Пакет работает по своей основе сам.
+- **Работы** — [work/index.md](work/index.md); **очереди** — [docs/roadmap/](docs/roadmap/index.md); **знание пакета** — вход [llms.txt](llms.txt).
 
 ## Начало работы
 

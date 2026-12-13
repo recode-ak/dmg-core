@@ -18,7 +18,7 @@ const LEGACY = {
 };
 
 const ENTRY =
-  'Вход пакета: node_modules/dmg-core/llms.txt — впиши маршрут в файл инструкций агентов проекта (D-129)';
+  'Лист входа: node_modules/dmg-core/docs/product/entry.md — впиши строку маршрута в файл инструкций агентов проекта';
 const REMOVED_ROLES =
   '.dmg/config.json: секция roles снята (D-129) — удали её; шаги подъёма — D-129 в node_modules/dmg-core/docs/decisions.md';
 

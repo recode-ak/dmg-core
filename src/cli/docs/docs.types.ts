@@ -73,6 +73,16 @@ export type WorkIndexInput = {
   readonly exists: (path: string) => boolean;
 };
 
+/** Вход проверки входа проекта (DOC-13) */
+export type ProjectEntryInput = {
+  /** Файл инструкций проекта `AGENTS.md`; нет — проверка молчит */
+  readonly agents: MarkdownDoc | undefined;
+  /** Корень — репозиторий самого ядра: лист входа свой, не в `node_modules` */
+  readonly core: boolean;
+  /** Существует ли путь от корня, как `DocsTreeRead.exists` */
+  readonly exists: (path: string) => boolean;
+};
+
 /** Упоминание ID в тексте: написание, префикс серии, номер числом, позиция в тексте */
 export type IdMention = {
   readonly id: string;

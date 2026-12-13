@@ -28,6 +28,8 @@ const MONOREPO_FILES = [
   'biome.json',
   '.dmg/config.json',
   'AGENTS.md',
+  'work/index.md',
+  'work/archive/index.md',
   'scripts/arch-check.ts',
   'scripts/acme.graph.ts',
   'platform/kernel/package.json',

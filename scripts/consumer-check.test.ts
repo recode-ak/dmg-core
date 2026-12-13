@@ -180,17 +180,17 @@ describe('скрытые каталоги корня и режим --scaffold', 
     ]);
   });
 
-  it('checkScaffold: AGENTS.md без ссылки на llms.txt пакета — нарушение', () => {
+  it('checkScaffold: AGENTS.md без строки маршрута на лист входа пакета — нарушение', () => {
     expect(checkScaffold(project({ 'AGENTS.md': '# acme\n' }))).toEqual([
-      'AGENTS.md: нет ссылки на node_modules/dmg-core/llms.txt',
+      'AGENTS.md: нет ссылки на node_modules/dmg-core/docs/product/entry.md',
     ]);
   });
 
   it('checkScaffold: битый путь node_modules/dmg-core/… — нарушение; живые — нет', () => {
     const root = project({
       'AGENTS.md':
-        '- `node_modules/dmg-core/llms.txt`\n- `node_modules/dmg-core/docs/product/gone.md`\n- `node_modules/dmg-core/docs/product/manager.md`\n',
-      'node_modules/dmg-core/llms.txt': '# dmg-core\n',
+        '- `node_modules/dmg-core/docs/product/entry.md`\n- `node_modules/dmg-core/docs/product/gone.md`\n- `node_modules/dmg-core/docs/product/manager.md`\n',
+      'node_modules/dmg-core/docs/product/entry.md': '# Вход\n',
       'node_modules/dmg-core/docs/product/manager.md': '# М\n',
     });
     expect(checkScaffold(root)).toEqual([
@@ -198,14 +198,11 @@ describe('скрытые каталоги корня и режим --scaffold', 
     ]);
   });
 
-  it('checkScaffold: каркас по § 5 с живыми путями — без нарушений', () => {
+  it('checkScaffold: строка маршрута с живым листом входа — без нарушений', () => {
     const root = project({
       'AGENTS.md':
-        '`node_modules/dmg-core/llms.txt`, `node_modules/dmg-core/docs/product/manager.md`, `node_modules/dmg-core/docs/product/index.md`, `node_modules/dmg-core/docs/product/extending.md`\n',
-      'node_modules/dmg-core/llms.txt': '#\n',
-      'node_modules/dmg-core/docs/product/manager.md': '#\n',
-      'node_modules/dmg-core/docs/product/index.md': '#\n',
-      'node_modules/dmg-core/docs/product/extending.md': '#\n',
+        '- **Вход** — `node_modules/dmg-core/docs/product/entry.md`: начало\n',
+      'node_modules/dmg-core/docs/product/entry.md': '#\n',
     });
     expect(checkScaffold(root)).toEqual([]);
   });

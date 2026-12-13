@@ -87,6 +87,24 @@ describe('dmg-core docs --check: индекс работ (DOC-12)', () => {
   });
 });
 
+describe('dmg-core docs --check: вход проекта (DOC-13)', () => {
+  test('AGENTS.md без строки маршрута на лист входа — код 1, DOC-13; со строкой — код 0', async () => {
+    await put(temp().path, { ...CLEAN, 'AGENTS.md': '# Демо\n\nПравила.\n' });
+    const lost = run('--check');
+    expect(lost.code).toBe(1);
+    expect(lost.stderr).toContain('DOC-13: AGENTS.md — ');
+    expect(lost.stderr).toContain('нарушений — 1');
+
+    await put(temp().path, {
+      'AGENTS.md':
+        '# Демо\n\n- **Вход** — `node_modules/dmg-core/docs/product/entry.md`\n',
+    });
+    const named = run('--check');
+    expect(named.stderr).toBe('');
+    expect(named.code).toBe(0);
+  });
+});
+
 describe('dmg-core docs --check: вход и секция docs', () => {
   test('нет конфига: вход llms.txt; его нет — DOC-05, код 1', async () => {
     await put(temp().path, { 'README.md': '# Демо\n' });

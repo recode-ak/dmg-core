@@ -20,7 +20,8 @@ const DMG_CORE = 'dmg-core';
  * Каркас в каталог проекта (`dmg-core init --profile`): имя, план
  * `ProjectScaffold`, запись `applyPlan` без перезаписи; `package.json`
  * проекта сливается и пишется последним. Конфликт или коллизия — `GenError`
- * до любой записи. `AGENTS.md` проекта не трогается: в выводе — подсказка.
+ * до любой записи. `AGENTS.md` и индексы `work/` проекта не трогаются: в
+ * выводе — строка «Есть».
  * @see src/cli/scaffold/project-init.test.ts
  */
 export class ProjectInit {
@@ -29,7 +30,14 @@ export class ProjectInit {
 
   /** Строка вывода: `AGENTS.md` проекта уже есть и не тронут. */
   static readonly agentsExists =
-    'Есть: AGENTS.md — не тронут; впиши маршрут: node_modules/dmg-core/llms.txt, node_modules/dmg-core/docs/product/manager.md, bun run check';
+    'Есть: AGENTS.md — не тронут; впиши строку маршрута на лист входа: node_modules/dmg-core/docs/product/entry.md';
+
+  /** Файлы каркаса, которые у проекта свои: есть — не трогаются. */
+  private static readonly kept = [
+    AGENTS,
+    'work/index.md',
+    'work/archive/index.md',
+  ];
 
   constructor(private readonly pkg: PackageSource) {}
 
@@ -56,11 +64,14 @@ export class ProjectInit {
         scaffold && this.merge(scaffold.content, manifest, root, options);
     }
 
-    // AGENTS.md проекта — его текст: из плана вон, в выводе подсказка.
-    const agentsPath = join(root, AGENTS);
-    const agentsExist = await Bun.file(agentsPath).exists();
-    if (agentsExist)
-      plan.files = plan.files.filter((f) => f.path !== agentsPath);
+    // Свои файлы проекта — его текст: из плана вон, в выводе строка «Есть».
+    const kept: string[] = [];
+    for (const path of ProjectInit.kept) {
+      const full = join(root, path);
+      if (!(await Bun.file(full).exists())) continue;
+      kept.push(path);
+      plan.files = plan.files.filter((f) => f.path !== full);
+    }
 
     const write = !options.dryRun;
     const result = applyPlan(plan, { write });
@@ -71,7 +82,12 @@ export class ProjectInit {
     const created = write ? 'Создан' : 'Будет создан';
     for (const path of result.written)
       lines.push(`${created}: ${relative(root, path)}`);
-    if (agentsExist) lines.push(ProjectInit.agentsExists);
+    for (const path of kept)
+      lines.push(
+        path === AGENTS
+          ? ProjectInit.agentsExists
+          : `Есть: ${path} — не тронут`,
+      );
     if (merged !== undefined)
       lines.push(`${write ? 'Дополнен' : 'Будет дополнен'}: ${MANIFEST}`);
     if (!write) lines.push('Это dry-run. Для записи убери --dry-run.');

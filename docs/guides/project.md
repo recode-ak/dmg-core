@@ -15,7 +15,7 @@ verified: d82b5fc
 - **single** — один пакет, всё в `src/` по осям D-106: kernel `src/platform/kernel`, домен `src/platform/domain`, реализации `src/backend/<m>`, сборка `src/runners/assembly`, раннер `src/runners/cli`. Для старта, учебных и небольших проектов; раскладка как у учебного приложения пакета. Проверки единицы выноса в нём молчат — ARC-14, ARC-15 и ARC-16 по `package.json` единиц; вход графа проверяется и здесь: его замыкание не доходит до реализаций (ARC-16, D-111). Проект, который будет расти, — `monorepo`.
 - **monorepo** — те же оси пакетами workspaces `@<scope>/*`: kernel `platform/kernel` (`@<scope>/kernel`), домен `platform/domain` (`@<scope>/domain`), пакет реализации на модуль `backend/<m>` (`@<scope>/be-<m>`), сборка `runners/assembly` (`@<scope>/assembly`), раннеры-процессы `runners/<r>`. Когда модулей несколько и границы должны держаться на уровне пакетов; `scope` — из имени проекта (`@acme/school` → `acme`). Пакет объявляет всё, что импортирует; между пакетами — имя и `exports` (ARC-14…16, D-108); пакет реализации модуля — единица выноса в сервис ([extract-module.md](./extract-module.md)).
 - Профиль выбирается один раз: переход между ними — перенос каталогов и правка секции `gen` `.dmg/config.json`, генератора для него нет.
-- Уже есть проект — `dmg-core init` без профиля (только `.dmg/config.json` с секцией `gen`; печатает вход пакета `node_modules/dmg-core/llms.txt` — впиши маршрут в файл инструкций агентов проекта) и раскладка в секции `gen` ([gen.md](../reference/gen.md)).
+- Уже есть проект — `dmg-core init` без профиля (только `.dmg/config.json` с секцией `gen`; печатает лист входа `node_modules/dmg-core/docs/product/entry.md` — впиши строку маршрута на него в файл инструкций агентов проекта) и раскладка в секции `gen` ([gen.md](../reference/gen.md)).
 - Файлы DMG проекта — в каталоге `.dmg/`: конфиг `.dmg/config.json` (коммитится) и граф `.dmg/graph.json` (артефакт, в `.gitignore`). Конфиг кроме `gen` несёт `providers` и `layers` — пакеты-поставщики сверх `dmg-core` и места их слоёв ([provider-extension.md](./provider-extension.md)); прежний `dmg-core.json` в корне — отказ с подсказкой переноса.
 
 ## 2. Команда
@@ -42,7 +42,7 @@ bun install && bun run check
 | kernel и домен | `src/platform/kernel/app-user.ts` — тип пользователя (без `index.ts`, сборка импортирует файл); домен — `src/platform/domain` | `platform/kernel/` — пакет `@<scope>/kernel`, вход `src/index.ts` (`AppUser`); `platform/domain/` — пакет `@<scope>/domain` с `exports` `./*/contract`, `./*/testing`, `./*` |
 | корень сборки | `src/runners/assembly/app.ts`, резолвер `Caller`, тест (и сборка на мире тестов `TestWorld` — образец сценария через модули, [app.md](./app.md) §6) | `runners/assembly/` — пакет `@<scope>/assembly` (зависит от `@<scope>/domain` и `@<scope>/kernel`) |
 | раннер | `src/runners/cli/`: окружение, CLI, `main.ts`, тесты | `runners/cli/` (зависит от `@<scope>/domain` и `@<scope>/assembly`) |
-| `.gitignore`; агенты | `.gitignore` (`node_modules/`, `data/`, `.dmg/graph.json`); `AGENTS.md` — маршрут: вход пакета, менеджер, `check`; есть у проекта — не трогается | то же |
+| `.gitignore`; агенты | `.gitignore` (`node_modules/`, `data/`, `.dmg/graph.json`); `AGENTS.md` — одна строка маршрута на лист входа `node_modules/dmg-core/docs/product/entry.md` и `check`; `work/index.md` и `work/archive/index.md` — пустые индексы работ; что из них есть у проекта — не трогается | то же |
 
 Раннер сразу работает (`<раннер>` — `src/runners/cli` | `runners/cli/src`):
 
@@ -103,7 +103,7 @@ APP_DATA_DIR=data bun <раннер>/main.ts call todo.create --user "$(bun -e '
 - **Каркас** пишется один раз: дальше `app.ts`, файл `AppDef`, `arch-check.ts`, вход графа, раннер и конфиги — код проекта, `init` их не обновляет. Маркеры `// gen:…` (в `app.ts`, файле `AppDef`, `index.ts`) не удаляй — по ним генератор подключает модули.
 - **Генератор** создаёт заготовки и правит существующие файлы только по маркерам: паспорт и карту модуля, `index.ts`, `Deps`, корень сборки, `modules` файла `AppDef`, `dependencies` пакета корня сборки.
 - **Автор** заполняет `TODO` заготовок (названия, схемы, поля state, операции Ar), контракт модуля для других модулей (D-45), `dependsOn`, `callers` и `policy` UC.
-- **`AGENTS.md`** каркас пишет один раз; дальше — обычный текст проекта. `biome.json` и `tsconfig.json` после обновления пакета сверяй с картой линтера сам.
+- **`AGENTS.md`** и индексы `work/` каркас пишет один раз; дальше — обычный текст проекта: повторный `init --profile` существующее пропускает. Строку маршрута и индекс работ сверяет `dmg-core docs --check` (DOC-13, DOC-12). `biome.json` и `tsconfig.json` после обновления пакета сверяй с картой линтера сам.
 
 ## 6. Чеклист правил
 
