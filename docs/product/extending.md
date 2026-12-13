@@ -68,14 +68,14 @@
 
 ## Пример 1 — продукт добавляет шаг в проектирование
 
-Файл продукта `docs/product/processes/shared/design.md`:
+Файл продукта `docs/product/processes/stages/design.md`:
 
 ```markdown
 # Проектирование — дополнение my-product
 
-**Основа:** [проектирование](../../../../node_modules/dmg-core/docs/product/processes/shared/design.md)
+**Основа:** [проектирование](../../../../node_modules/dmg-core/docs/product/processes/stages/design.md)
 
-## Дополнительно к [«План трека»](../../../../node_modules/dmg-core/docs/product/processes/shared/design.md#план-трека)
+## Дополнительно к [«План трека»](../../../../node_modules/dmg-core/docs/product/processes/stages/design.md#план-трека)
 
 | После шага | Шаг | Шляпа | Вопрос | Раздел plan |
 |---|---|---|---|---|
@@ -91,7 +91,7 @@
 
 ---
 
-- [Проектирование](./processes/shared/design.md) — ведёшь проектирование: свой шаг «Внешние системы»
+- [Проектирование](./processes/stages/design.md) — ведёшь проектирование: свой шаг «Внешние системы»
 ```
 
 Менеджер, дойдя до проектирования, находит строку в оглавлении продукта, читает основу, затем шаг продукта после «Устройства».

@@ -44,11 +44,11 @@ people: [manager, product]
 
 | Стадия | Процесс | Выход |
 |---|---|---|
-| Моделирование | [shared/modeling.md](./shared/modeling.md) | `spec.md` |
-| Проектирование | [shared/design.md](./shared/design.md) | `plan.md`, `tasks.md`, брифы фаз |
-| Реализация | [shared/implementation.md](./shared/implementation.md) | тесты, код, коммиты |
-| Приёмка | [shared/acceptance.md](./shared/acceptance.md) | замечания, хвосты |
-| Фасилитация | [shared/facilitation.md](./shared/facilitation.md) | правки системы |
+| Моделирование | [stages/modeling.md](./stages/modeling.md) | `spec.md` |
+| Проектирование | [stages/design.md](./stages/design.md) | `plan.md`, `tasks.md`, брифы фаз |
+| Реализация | [stages/implementation.md](./stages/implementation.md) | тесты, код, коммиты |
+| Приёмка | [stages/acceptance.md](./stages/acceptance.md) | замечания, хвосты |
+| Фасилитация | [stages/facilitation.md](./stages/facilitation.md) | правки системы |
 
 Проектирование, реализация и ревью идут циклом по фазам плана; остальная приёмка — после последней фазы.
 
