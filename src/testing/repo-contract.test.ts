@@ -367,7 +367,7 @@ describe('RepoContract — мутанты наследника', () => {
   });
 });
 
-describe('RepoContract — sample снимком (агрегат без create, DISC-36)', () => {
+describe('RepoContract — sample снимком (агрегат без create, D-136)', () => {
   const stateKit = (
     overrides: Partial<RepoContractKit<TaskAr, TaskState, TaskRepo>> = {},
   ) => kit({ sample: (uuid) => row(uuid, 'open'), ...overrides });

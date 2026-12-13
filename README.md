@@ -92,7 +92,7 @@ bunx dmg-core init
    ```
 
    Какой плагин на какие пути — [карта линтера](docs/reference/rules.md#карта-линтера) в каталоге правил.
-5. **Тесты.** Хелперы — в `dmg-core/testing`: `testAppContext`, `expectOk`, контракт идемпотентности реакций и другие ([testing.md](docs/reference/testing.md)).
+5. **Тесты.** Хелперы — в `dmg-core/testing`: `testAppContext`, мир тестов сценария `TestWorld`, `expectOk`, контракт идемпотентности реакций и другие ([testing.md](docs/reference/testing.md)).
 
 ## Подпути
 

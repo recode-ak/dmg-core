@@ -25,7 +25,7 @@ function isNewEntity(state: object): boolean {
 /**
  * Снимок с меткой «создан»: `restore` такого снимка даёт новый агрегат
  * (`storedVersion` не задан), как `create`. Для образца `RepoContract` у
- * агрегата без `create` (DISC-36); во вход пакета не выходит.
+ * агрегата без `create` (D-136); во вход пакета не выходит.
  */
 export function asNewState<S extends object>(state: S): S {
   return Object.assign({ ...state }, { [NEW_ENTITY]: true });

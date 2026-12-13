@@ -233,17 +233,8 @@ describe('App.callers', () => {
 });
 
 describe('App.start', () => {
-  it('после start() удаление пользователя доходит до реакции todo', async () => {
-    const { example, bus } = makeApp();
-    const { owner, taskId } = await assignedTask(example);
-    example.start();
-
-    await removeOther(example);
-    await bus.delivered();
-
-    expect(await assigneeOf(example, owner, taskId)).toBeUndefined();
-  });
-
+  // Доставка удаления до реакции todo после start() — сценарий на мире
+  // тестов (app-world.test.ts): одна цепочка — один тест (TST-04).
   it('повторный start() без остановки — исключение; после остановки — можно', () => {
     const { example } = makeApp();
     const stop = example.start();

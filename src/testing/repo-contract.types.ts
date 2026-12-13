@@ -39,7 +39,7 @@ export type RepoContractKit<
   /**
    * Образец с этим uuid, валидный по схеме: новый агрегат (`storedVersion` не
    * задан) или снимок — тогда новый агрегат строит набор через `restore`
-   * (агрегат без `create`, DISC-36).
+   * (агрегат без `create`, D-136).
    */
   readonly sample: (uuid: string) => A | S;
   /** Как `restore` Ar и как у `MemoryRepo`. */

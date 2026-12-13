@@ -42,3 +42,10 @@ export { type StubCall, StubFacade } from './stub-facade';
 export { TempDir, useTempDir } from './temp-dir';
 export { TEST_TRACE, testTrace } from './test-trace';
 export { testUuid } from './test-uuid';
+export {
+  TestWorld,
+  type WorldPerson,
+  type WorldPorts,
+  type WorldSpec,
+  type WorldWaiter,
+} from './test-world';
