@@ -4,13 +4,32 @@ import type { DocReport } from './doc-report';
 import type { MarkdownDoc } from './markdown-doc';
 
 /** Вид документа в дереве: от него зависят бюджет и подпись (`docs-format.md` § 1) */
-export type DocKind = 'generated' | 'entry' | 'registry' | 'index' | 'leaf';
+export type DocKind =
+  | 'generated'
+  | 'entry'
+  | 'journal'
+  | 'registry'
+  | 'index'
+  | 'leaf';
 
 /** Строка тела документа: текст, номер строки файла (с 1), в блоке кода ли (границы блока — тоже) */
 export type DocLine = {
   readonly text: string;
   readonly line: number;
   readonly code: boolean;
+};
+
+/** Заголовок вне кода: уровень (число `#`), текст без закрывающих `#`, строка файла */
+export type DocHeading = {
+  readonly level: number;
+  readonly text: string;
+  readonly line: number;
+};
+
+/** Вставка кода в бэктиках вне блоков кода: содержимое и строка файла */
+export type DocCodeSpan = {
+  readonly text: string;
+  readonly line: number;
 };
 
 /** Ссылка `[текст](href)` вне кода: цель без якоря, якорь, номер строки файла (с 1) */
@@ -49,6 +68,38 @@ export type DocsTreeRead = {
 /** Часть общего отчёта `docs --check`: добавляет свои нарушения в отчёт */
 export type DocReportPart = {
   report(into: DocReport): void;
+};
+
+/** Запись каталога `work/`: имя и каталог ли она */
+export type WorkEntry = {
+  readonly name: string;
+  readonly dir: boolean;
+};
+
+/** Вход проверки индекса работ (DOC-12): два индекса и записи каталогов `work/` без скрытых */
+export type WorkIndexInput = {
+  /** `work/index.md`; нет — проверка молчит */
+  readonly index: MarkdownDoc | undefined;
+  /** `work/archive/index.md` */
+  readonly archiveIndex: MarkdownDoc | undefined;
+  readonly root: readonly WorkEntry[];
+  readonly works: readonly WorkEntry[];
+  readonly maps: readonly WorkEntry[];
+  readonly archive: readonly WorkEntry[];
+  /** Индекс входит в дерево документов: его висячую ссылку держит DOC-04 */
+  readonly inTree: (path: string) => boolean;
+  /** Существует ли путь от корня, как `DocsTreeRead.exists` */
+  readonly exists: (path: string) => boolean;
+};
+
+/** Вход проверки входа проекта (DOC-13) */
+export type ProjectEntryInput = {
+  /** Файл инструкций проекта `AGENTS.md`; нет — проверка молчит */
+  readonly agents: MarkdownDoc | undefined;
+  /** Корень — репозиторий самого ядра: лист входа свой, не в `node_modules` */
+  readonly core: boolean;
+  /** Существует ли путь от корня, как `DocsTreeRead.exists` */
+  readonly exists: (path: string) => boolean;
 };
 
 /** Упоминание ID в тексте: написание, префикс серии, номер числом, позиция в тексте */

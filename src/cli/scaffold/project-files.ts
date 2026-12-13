@@ -59,26 +59,59 @@ export class ProjectFiles {
         content: this.json({ gen: this.layout.gen }),
       },
       { path: 'AGENTS.md', content: this.agents() },
+      { path: 'work/index.md', content: this.workIndex() },
+      { path: 'work/archive/index.md', content: this.archiveIndex() },
       { path: 'scripts/arch-check.ts', content: this.archCheck() },
       { path: this.layout.appDef.graphFile, content: this.graphEntry() },
     ];
   }
 
-  /** `AGENTS.md` проекта: обычный текст, без меток и версии (D-129). */
+  /** `AGENTS.md` проекта: строка маршрута на лист входа первым абзацем, без меток и версии (D-129, D-138). */
   private agents(): string {
     return `# ${this.name}
 
-Проект на \`dmg-core\`. Файл — маршрут для агентов и людей; правь его как обычный текст проекта.
+**Первое действие любой сессии — с задачей или с вопросом — прочитать целиком \`node_modules/dmg-core/docs/product/entry.md\`.** До этого не отвечай, не ищи по дереву и ничего не меняй: лист говорит, кто ты, что читать, в какой процесс идти и где лежит ответ на вопрос.
 
-## Маршрут
-
-- **Знание пакета** — \`node_modules/dmg-core/llms.txt\`: справочник, гайды, навык слоя, решения.
-- **Процесс** — менеджер \`node_modules/dmg-core/docs/product/manager.md\`; процессы и специалисты — \`node_modules/dmg-core/docs/product/index.md\`.
-- **Свой процесс** — листы и дополнения основы в \`docs/product/\` проекта по \`node_modules/dmg-core/docs/product/extending.md\`.
+Проект на \`dmg-core\`. Файл — то, что агент знает в любой сессии: язык, данные, запреты, гейт; правь его как обычный текст проекта.
 
 ## Гейт
 
 \`bun run check\` — гейт любой правки.
+`;
+  }
+
+  /** Индекс работ: разделы с именами, которые сверяет `docs --check` (DOC-12). */
+  private workIndex(): string {
+    return `# Работы
+
+Работы проекта: как заводятся, ведутся и закрываются — \`node_modules/dmg-core/docs/product/works.md\`.
+
+**Разрешение:** нет
+
+## В работе
+
+Пусто.
+
+## Ждёт выпуска
+
+Пусто.
+
+## Очередь
+
+Пусто.
+
+Закрытое — [архив работ](./archive/index.md).
+`;
+  }
+
+  /** Индекс архива работ: строка на запись \`work/archive/\`. */
+  private archiveIndex(): string {
+    return `# Архив работ
+
+Закрытые работы: строка на запись \`work/archive/\`, свежие сверху.
+
+| Работа | Что это | Итог |
+|---|---|---|
 `;
   }
 

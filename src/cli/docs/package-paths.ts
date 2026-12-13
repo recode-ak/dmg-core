@@ -1,8 +1,6 @@
 import type { DocReport } from './doc-report';
 import type { MarkdownDoc } from './markdown-doc';
 
-/** Вставка кода в строке: содержимое между парными бэктиками */
-const CODE_SPAN_RE = /(`+)([^`\n]+?)\1/g;
 /** Путь в пакет `dmg-*`: имя пакета и путь в нём, без пробелов */
 const PACKAGE_PATH_RE = /^node_modules\/(dmg-[a-z0-9-]+)\/(\S*)$/;
 /** Шаблон, а не путь: `<имя>`, `*`, `{a,b}`, `…` */
@@ -30,19 +28,21 @@ export class PackagePaths {
   report(into: DocReport): void {
     for (const doc of this.docs) {
       if (doc.isRegistry()) continue;
-      for (const { text, line, code } of doc.lines()) {
-        if (code) continue;
-        for (const span of text.matchAll(CODE_SPAN_RE)) {
-          const problem = this.problem(span[2] ?? '');
-          if (problem) into.add('DOC-04', doc.path, line, problem);
-        }
+      for (const { text, line } of doc.codeSpans()) {
+        const problem = this.problem(text);
+        if (problem) into.add('DOC-04', doc.path, line, problem);
       }
     }
   }
 
+  /** Путь без хвоста: якоря `#…`, запроса `?…`, номера строки `:N` */
+  static path(text: string): string {
+    return text.trim().replace(TAIL_RE, '');
+  }
+
   /** Текст нарушения для вставки кода; путь есть или не проверяется — undefined */
   private problem(span: string): string | undefined {
-    const path = span.trim().replace(TAIL_RE, '');
+    const path = PackagePaths.path(span);
     const match = PACKAGE_PATH_RE.exec(path);
     if (!match || PATTERN_RE.test(path)) return undefined;
     if (path.split('/').includes('..')) return undefined;

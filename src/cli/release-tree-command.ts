@@ -1,12 +1,20 @@
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { MarkdownDoc } from './docs/markdown-doc';
 import type { DocsResult } from './docs-command.types';
 
 /** Ошибка ввода или состояния репо: сообщение — пользователю. */
 class ReleaseTreeError extends Error {}
 /** Ошибка ввода: код 2 и справка. */
 class ReleaseTreeArgsError extends Error {}
+
+/** Журнал выпусков в корне репо пакета */
+const JOURNAL = 'CHANGELOG.md';
+/** Раздел журнала: строки будущего выпуска */
+const PENDING = 'Готовится';
+/** Заголовок раздела версии: `## [X.Y.Z] — дата` */
+const VERSION_RE = /^\[([^\]]+)\]/;
 
 type Args = {
   readonly rev: string;
@@ -20,8 +28,12 @@ type Args = {
  * тега, не применяя `files`; поэтому тег ставится на коммит, дерево которого —
  * содержимое `bun pm pack` коммита `<rev>` (по умолчанию `HEAD`). Родители:
  * прошлый выпуск (ветка `release`, а без неё `origin/release`) и `<rev>`.
- * Печатает sha; ветка двигается только с `--branch`. `--verify` сверяет дерево
- * коммита выпуска с пересборкой из его последнего родителя.
+ * Печатает sha; ветка двигается только с `--branch` — и только если журнал
+ * `CHANGELOG.md` коммита готов (D-138): верхний раздел версии равен версии
+ * пакета и не пуст, «Готовится» пуст; текст раздела идёт в сообщение коммита
+ * выпуска.
+ * `--verify` сверяет дерево коммита выпуска с пересборкой из его последнего
+ * родителя.
  * Работает в `cwd` — корне репо пакета; пакет проекта не нужен.
  * @see src/cli/main-release-tree.test.ts
  */
@@ -75,6 +87,8 @@ export class ReleaseTreeCommand {
   private async release(args: Args): Promise<DocsResult> {
     const main = this.git(['rev-parse', '--verify', `${args.rev}^{commit}`]);
     const { tree, version } = await this.packTree(main);
+    const notes =
+      args.branch === undefined ? undefined : this.notes(main, version);
     const previous = this.previous(args.branch ?? 'release');
     const parents = [...new Set([previous, main])].filter(
       (p) => p !== undefined,
@@ -84,10 +98,67 @@ export class ReleaseTreeCommand {
       tree,
       ...parents.flatMap((p) => ['-p', p]),
       '-m',
-      `release v${version}`,
+      notes ? `release v${version}\n\n${notes}` : `release v${version}`,
     ]);
     if (args.branch !== undefined) this.moveBranch(args.branch, commit);
     return { ok: true, messages: [], out: [commit] };
+  }
+
+  /**
+   * Текст раздела версии журнала коммита: журнал есть, «Готовится» пуст,
+   * верхний раздел версии — версия пакета и не пуст; иначе отказ с подсказкой.
+   */
+  private notes(commit: string, version: string): string {
+    const heading = `«## [${version}] — <дата>»`;
+    const text = this.tryGit(['show', `${commit}:${JOURNAL}`]);
+    if (text === undefined) {
+      throw new ReleaseTreeError(
+        `${JOURNAL}: нет файла в коммите выпуска — заведи журнал выпусков с разделом ${heading}`,
+      );
+    }
+    const sections = this.sections(text);
+    const pending = sections.find(
+      ({ title }) => title === PENDING || title.startsWith(`${PENDING} `),
+    );
+    if (pending && pending.body !== '') {
+      throw new ReleaseTreeError(
+        `${JOURNAL}: раздел «${PENDING}» не пуст — перенеси его строки в раздел версии ${heading}`,
+      );
+    }
+    const top = sections.find(({ title }) => VERSION_RE.test(title));
+    const found = top && VERSION_RE.exec(top.title)?.[1];
+    if (!top || found === undefined) {
+      throw new ReleaseTreeError(
+        `${JOURNAL}: нет раздела версии — добавь ${heading}`,
+      );
+    }
+    if (found !== version) {
+      throw new ReleaseTreeError(
+        `${JOURNAL}: верхний раздел версии — [${found}], версия пакета — ${version}: верхним должен стоять раздел ${heading} — добавь его или поправь version в package.json`,
+      );
+    }
+    if (top.body === '') {
+      throw new ReleaseTreeError(
+        `${JOURNAL}: раздел версии [${version}] пуст — впиши строки изменений выпуска`,
+      );
+    }
+    return top.body;
+  }
+
+  /** Разделы журнала: заголовок `##` вне блока кода и текст до следующего */
+  private sections(text: string): { title: string; body: string }[] {
+    const doc = new MarkdownDoc(JOURNAL, text.replace(/\r\n/g, '\n'));
+    const lines = doc.lines();
+    const heads = doc.headings().filter(({ level }) => level === 2);
+    return heads.map((head, i) => {
+      const end = heads[i + 1]?.line ?? Number.POSITIVE_INFINITY;
+      const body = lines
+        .filter(({ line }) => line > head.line && line < end)
+        .map((line) => line.text)
+        .join('\n')
+        .trim();
+      return { title: head.text, body };
+    });
   }
 
   /** Ветка выпуска: не `main` и не текущая; обновление — только от прочитанного значения. */

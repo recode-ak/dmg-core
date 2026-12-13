@@ -12,7 +12,7 @@ covers:
   - src/cli/package-source.ts
   - src/cli/dmg-core-cli.ts
   - src/testing/example-provider/**
-verified: cf9e73a
+verified: 37789bd
 ---
 
 # Расширение `gen` пакетом-поставщиком — гайд

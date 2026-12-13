@@ -32,9 +32,9 @@ interface Loaded {
  * поставщиков. Код входов поставщиков исполняет только `gen`.
  */
 export class DmgCoreCli {
-  /** Строка вывода `init` без профиля: куда вписать маршрут (D-129) */
+  /** Строка вывода `init` без профиля: какую строку маршрута вписать (DOC-13) */
   static readonly entry =
-    'Вход пакета: node_modules/dmg-core/llms.txt — впиши маршрут в файл инструкций агентов проекта (D-129)';
+    'Лист входа: node_modules/dmg-core/docs/product/entry.md — впиши строку маршрута первым абзацем файла инструкций агентов проекта; её форма — в разделе «Файл инструкций проекта» листа';
 
   constructor(private readonly pkg: PackageSource) {}
 
