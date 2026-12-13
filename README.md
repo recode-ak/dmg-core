@@ -32,7 +32,7 @@
 
 ## Установка
 
-Нужен Bun ≥ 1.3.1. `valibot` и `@valibot/to-json-schema` — peer-зависимости (каркас `init --profile` добавляет их сам).
+Нужен Bun ≥ 1.3.9. `valibot` и `@valibot/to-json-schema` — peer-зависимости (каркас `init --profile` добавляет их сам).
 
 ## Быстрый старт: новый проект
 

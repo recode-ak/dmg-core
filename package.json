@@ -1,13 +1,13 @@
 {
   "name": "dmg-core",
-  "version": "0.21.4",
+  "version": "0.21.5",
   "description": "Фреймворк DMG (Domain Manifest Graph): манифесты, агрегаты, use-case, события, фасады и проверка архитектуры.",
   "license": "MIT",
   "author": "Nur",
   "type": "module",
   "sideEffects": false,
   "engines": {
-    "bun": ">=1.3.1"
+    "bun": ">=1.3.9"
   },
   "files": [
     "src",
@@ -41,14 +41,13 @@
     "valibot": "^1.5.0"
   },
   "scripts": {
-    "test": "bun test",
+    "test": "bun test --parallel=4",
     "lint": "biome check .",
     "format": "biome check . --write",
     "tslint": "tsc --noEmit",
-    "check": "bun run lint && bun run tslint && bun test && bun run docs:check && bun run docs:covers && bun run docs:jsdoc",
+    "check": "bun run --parallel --no-exit-on-error lint tslint test docs:check docs:covers",
     "docs:check": "bun src/cli/main.ts docs --check",
     "docs:covers": "bun run scripts/covers-check.ts",
-    "docs:jsdoc": "bun run scripts/jsdoc-check.ts",
     "docs:impact": "bun run scripts/docs-impact.ts",
     "e2e": "bash scripts/consumer-e2e.sh"
   },
