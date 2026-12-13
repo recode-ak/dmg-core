@@ -66,27 +66,30 @@ function world() {
 describe('учебное приложение на мире тестов', () => {
   it('удаление исполнителя: после settled() задача без исполнителя', async () => {
     const w = await world();
-    const olga = await w.as('olga');
-    expectOk(
-      await w.app.api.dispatch(
-        UsersModuleDef,
-        RemoveUserUcDef.command({ userId: w.person('aliya').uuid }),
-        new SystemCaller<AppUser>(admin),
-        req(),
-      ),
-    );
+    try {
+      const olga = await w.as('olga');
+      expectOk(
+        await w.app.api.dispatch(
+          UsersModuleDef,
+          RemoveUserUcDef.command({ userId: w.person('aliya').uuid }),
+          new SystemCaller<AppUser>(admin),
+          req(),
+        ),
+      );
 
-    await w.settled();
+      await w.settled();
 
-    const task = expectOk(
-      await w.app.api.dispatch(
-        TodoModuleDef,
-        GetTaskUcDef.command({ taskId: BREAD }),
-        new SystemCaller<AppUser>(admin, olga),
-        req(),
-      ),
-    );
-    expect(task.assignment).toBeUndefined();
-    w.stop();
+      const task = expectOk(
+        await w.app.api.dispatch(
+          TodoModuleDef,
+          GetTaskUcDef.command({ taskId: BREAD }),
+          new SystemCaller<AppUser>(admin, olga),
+          req(),
+        ),
+      );
+      expect(task.assignment).toBeUndefined();
+    } finally {
+      w.stop();
+    }
   });
 });

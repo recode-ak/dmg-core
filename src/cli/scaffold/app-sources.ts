@@ -417,7 +417,7 @@ describe('App.callers', () => {
 });
 
 describe('App на мире тестов', () => {
-  it('мир собирает App над своими портами: человек по ключу — Caller резолвера', async () => {
+  it('сборка встаёт в мир: start и stop — через мир, человек по ключу — Caller резолвера', async () => {
     const world = await TestWorld.create({
       app: (ports) => new App({ mode: 'test', dataDir: dir }, ports),
       persons: { olga: {} },
@@ -425,12 +425,18 @@ describe('App на мире тестов', () => {
       caller: async (app, uuid) =>
         expectOk(await app.callers.resolve(uuid, CLI)),
     });
+    try {
+      const olga = await world.as('olga');
 
-    const olga = await world.as('olga');
-    await world.settled();
-
-    expect(olga.toLog()).toEqual({ kind: 'user', subjectId: testUuid('olga') });
-    world.stop();
+      expect(olga.toLog()).toEqual({
+        kind: 'user',
+        subjectId: testUuid('olga'),
+      });
+      expect(() => world.app.start()).toThrow();
+    } finally {
+      world.stop();
+    }
+    expect(() => world.app.start()).not.toThrow();
   });
 });
 `;
