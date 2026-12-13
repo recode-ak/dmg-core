@@ -170,6 +170,37 @@ describe('JobFromDef — лог операций (D-43, Р6)', () => {
     expect(ctx.oplog.records[0]?.events).toHaveLength(2);
   });
 
+  test('пустой прогон — нечего обрабатывать, ничего не записано — в лог не пишется (D-135)', async () => {
+    tasks.rows.clear();
+    expect(expectOk(await job.handle(run))).toEqual({
+      processed: 0,
+      failed: 0,
+    });
+    expect(ctx.oplog.records).toEqual([]);
+  });
+
+  test('записи обработаны без изменений — прогон пишется: это работа, а не пустой обход', async () => {
+    job.step = async () => ok();
+    await job.handle(run);
+    expect(ctx.oplog.records).toHaveLength(1);
+    expect(ctx.oplog.records[0]?.result).toEqual({
+      ok: true,
+      output: { processed: 2, failed: 0 },
+    });
+  });
+
+  test('сорвались все записи (processed: 0) — прогон пишется: сбой видит оператор', async () => {
+    job.step = async () => {
+      throw new Error('порт недоступен');
+    };
+    await job.handle(run);
+    expect(ctx.oplog.records).toHaveLength(1);
+    expect(ctx.oplog.records[0]?.result).toEqual({
+      ok: true,
+      output: { processed: 0, failed: 2 },
+    });
+  });
+
   test('сбой записи — в отчёте, события остальных — в записи', async () => {
     const archive = job.step;
     job.step = async (task, uow) => {

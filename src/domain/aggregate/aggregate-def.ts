@@ -26,7 +26,8 @@ export type {
 /**
  * Манифест агрегата: схема entity, статусы и переходы (если в состоянии есть
  * `status`, статусы обязаны покрыть все его значения, а отказы перехода — все
- * статусы вне `from`), группы событий и ошибок. `state` читает запись без
+ * статусы вне `from`, у повтора `idempotent` — кроме `to`), группы событий и
+ * ошибок. `state` читает запись без
  * `updatedAt` как `updatedAt = createdAt` (`withEntityDefaults`).
  */
 export class AggregateDef<
@@ -80,6 +81,8 @@ export class AggregateDef<
               {
                 from: t.from,
                 to: t.to,
+                // Признак — только у объявившего: граф прочих не меняется.
+                ...(t.idempotent === true ? { idempotent: true } : {}),
                 rejects: Object.fromEntries(
                   Object.entries(t.rejects).flatMap(([status, e]) =>
                     e === undefined ? [] : [[status, e.code]],

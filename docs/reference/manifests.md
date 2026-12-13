@@ -10,7 +10,7 @@
 |---|---|---|
 | `AppDef.define` | domain | доменное приложение (D-93): `name`, `label`, `description`, `visible?`, `modules` — полный состав (ссылки на `ModuleDef`, в форме — имена), `scale?` — метка масштаба (слово словаря проекта); размещения, раскладки и версии нет |
 | `ModuleDef.define` | domain | `name`, `label`, `description`, `dependsOn`, состав (агрегаты, UC, ER, Job); `external: true` — модуль вне приложения (ещё не переведённый код, другой сервис): только контракт (события, Def UC без реализации), события публикует внешняя сторона |
-| `AggregateDef.define` | domain | схема entity, статусы и переходы (`from`, `to`, `rejects` — отказ для каждого статуса вне `from`), группы событий и ошибок; класс `Aggregate` — база для Ar |
+| `AggregateDef.define` | domain | схема entity, статусы и переходы (`from`, `to`, `rejects` — отказ для каждого статуса вне `from`; `idempotent` — повтор из `to` без изменений), группы событий и ошибок; класс `Aggregate` — база для Ar |
 | `EventDef.define` | domain | группа событий агрегата (словарь `EventDef`): FQN-префикс `module.aggregate`, на событие — `label`, `description`, схема payload |
 | `ErrorDef.define` | domain | группа ошибок агрегата (словарь `ErrorDef`): `code`, `kind`, `label`, `description`, схема payload |
 | `PolicyDef.define` / `Rule.of` | domain | вопросы «можно ли?» → правила над субъектом: именованные (`Rule.of`, `Rule.hasRole`) с `label` и `denyMessage`, композиция `Rule.allOf`/`Rule.anyOf`, явное `allowAll` |
@@ -31,7 +31,7 @@
 
 **Обратные связи** (какие UC управляют агрегатом, кто слушает событие) не пишутся — их вычисляет граф.
 
-**Жизненный цикл — только в Def.** Метод Ar меняет статус через `this.transition('<op>', at, apply)`: база проверяет `from`, возвращает отказ из `rejects` и ставит `to`; `apply` пишет только суть операции. `this.change(at, apply)` статус не меняет. Проверки статуса в методах Ar не дублируются (D-35, MAN-12).
+**Жизненный цикл — только в Def.** Метод Ar меняет статус через `this.transition('<op>', at, apply)`: база проверяет `from`, возвращает отказ из `rejects` и ставит `to`; у перехода с `idempotent: true` из статуса `to` — `ok()` без изменений и событий (D-135); `apply` пишет только суть операции. `this.change(at, apply)` статус не меняет. Проверки статуса в методах Ar не дублируются (D-35, MAN-12).
 
 ## 2. Обязательные описания
 

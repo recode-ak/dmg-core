@@ -98,6 +98,48 @@ describe('AggregateDef', () => {
     });
   });
 
+  it('повтор (`idempotent`) — отказ не нужен и для статуса `to`', () => {
+    const def = AggregateDef.define({
+      name: 'note',
+      label: 'Заметка',
+      description: 'Заметка со статусом.',
+      state: NoteState,
+      statuses: { draft: { label: 'Черновик' }, closed: { label: 'Закрыта' } },
+      transitions: {
+        close: { from: ['draft'], to: 'closed', idempotent: true, rejects: {} },
+      },
+      events: NoteEvents,
+      errors: NoteErrors,
+    });
+    expect(def.normalize().transitions?.close).toEqual({
+      from: ['draft'],
+      to: 'closed',
+      idempotent: true,
+      rejects: {},
+    });
+  });
+
+  it('повтор при `to` в `from` — ошибка типа (MAN-12): два смысла сразу', () => {
+    AggregateDef.define({
+      name: 'note',
+      label: 'Заметка',
+      description: 'Заметка со статусом.',
+      state: NoteState,
+      statuses: { draft: { label: 'Черновик' }, closed: { label: 'Закрыта' } },
+      transitions: {
+        close: {
+          from: ['draft', 'closed'],
+          to: 'closed',
+          // @ts-expect-error `idempotent` при `to` в `from`
+          idempotent: true,
+          rejects: {},
+        },
+      },
+      events: NoteEvents,
+      errors: NoteErrors,
+    });
+  });
+
   it('normalize() — схема state, переходы с кодами отказов, имена групп', () => {
     expect(NoteArDef.normalize()).toEqual({
       dmg: 'aggregate',
@@ -118,6 +160,10 @@ describe('AggregateDef', () => {
       errors: ['NOTE_CLOSED'],
     });
     expect(TagArDef.normalize().transitions).toBeUndefined();
+    // Признак повтора — только у объявившего его перехода.
+    expect(NoteArDef.normalize().transitions?.close).not.toHaveProperty(
+      'idempotent',
+    );
   });
 
   it('describe() — схема state', () => {

@@ -240,13 +240,34 @@ export class DefChecker {
     return out;
   }
 
-  /** MAN-12: отказы переходов — ошибки из группы самого агрегата. */
+  /**
+   * MAN-12: отказы переходов — ошибки из группы самого агрегата; повтор
+   * (`idempotent`) — только при `to` вне `from` и без отказа для `to`.
+   */
   private checkRejects(): Violation[] {
     const out: Violation[] = [];
     for (const m of this.index.modules) {
       for (const a of m.aggregates) {
         const own = new Set(Object.values(a.errors));
         for (const [op, t] of Object.entries(a.transitions ?? {})) {
+          if (t.idempotent === true && t.from.includes(t.to)) {
+            out.push(
+              new Violation(
+                'MAN-12',
+                `агрегат ${m.localId(a)}, переход ${op}: повтор (idempotent) при статусе ${t.to} в from — переход и повтор сразу`,
+              ),
+            );
+          }
+          const repeatReject =
+            t.idempotent === true ? t.rejects[t.to] : undefined;
+          if (repeatReject !== undefined) {
+            out.push(
+              new Violation(
+                'MAN-12',
+                `агрегат ${m.localId(a)}, переход ${op}: отказ ${repeatReject.code} для статуса ${t.to}, а из него — повтор (idempotent)`,
+              ),
+            );
+          }
           for (const e of Object.values(t.rejects)) {
             if (e === undefined || own.has(e)) continue;
             out.push(

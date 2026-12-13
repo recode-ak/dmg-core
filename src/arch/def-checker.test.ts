@@ -601,6 +601,85 @@ describe('DefChecker', () => {
         'MAN-12: агрегат delta.door, переход close: отказ OTHER_CLOSED не из ошибок агрегата',
       ]);
     });
+
+    it('повтор (`idempotent`) с отказом для `to`: граф показал бы отказ, которого нет', () => {
+      const Own = ErrorDef.define('DOOR', {
+        CLOSED: { kind: 'conflict', label: 'Закрыта', description: 'Своя.' },
+      });
+      const DoorEvents = EventDef.define('delta.door', {});
+      const DoorArDef = AggregateDef.define({
+        name: 'door',
+        label: 'Дверь',
+        description: 'Дверь для фикстуры переходов.',
+        state: v.object({
+          ...BaseEntityFields,
+          status: F.picklist(['open', 'closed'], 'Положение'),
+        }),
+        statuses: { open: { label: 'Открыта' }, closed: { label: 'Закрыта' } },
+        transitions: {
+          close: {
+            from: ['open'],
+            to: 'closed',
+            idempotent: true,
+            // @ts-expect-error отказ для `to` у повтора — тип ловит, тест — для обхода типа
+            rejects: { closed: Own.CLOSED },
+          },
+        },
+        events: DoorEvents,
+        errors: Own,
+      });
+      const m = ModuleDef.define({
+        name: 'delta',
+        label: 'Дельта',
+        description: 'Модуль фикстуры переходов.',
+        dependsOn: [],
+        aggregates: [DoorArDef],
+        useCases: [],
+        reactions: [],
+        jobs: [],
+      });
+      expect(report(m).filter((l) => l.startsWith('MAN-12'))).toEqual([
+        'MAN-12: агрегат delta.door, переход close: отказ DOOR_CLOSED для статуса closed, а из него — повтор (idempotent)',
+      ]);
+    });
+
+    it('повтор (`idempotent`) при статусе `to` в `from`', () => {
+      const DoorEvents = EventDef.define('delta.door', {});
+      const DoorArDef = AggregateDef.define({
+        name: 'door',
+        label: 'Дверь',
+        description: 'Дверь для фикстуры переходов.',
+        state: v.object({
+          ...BaseEntityFields,
+          status: F.picklist(['open', 'closed'], 'Положение'),
+        }),
+        statuses: { open: { label: 'Открыта' }, closed: { label: 'Закрыта' } },
+        transitions: {
+          close: {
+            from: ['open', 'closed'],
+            to: 'closed',
+            // @ts-expect-error `idempotent` при `to` в `from` — тип ловит, тест — для обхода типа
+            idempotent: true,
+            rejects: {},
+          },
+        },
+        events: DoorEvents,
+        errors: {},
+      });
+      const m = ModuleDef.define({
+        name: 'delta',
+        label: 'Дельта',
+        description: 'Модуль фикстуры переходов.',
+        dependsOn: [],
+        aggregates: [DoorArDef],
+        useCases: [],
+        reactions: [],
+        jobs: [],
+      });
+      expect(report(m).filter((l) => l.startsWith('MAN-12'))).toEqual([
+        'MAN-12: агрегат delta.door, переход close: повтор (idempotent) при статусе closed в from — переход и повтор сразу',
+      ]);
+    });
   });
 
   describe('MAN-06 — внешний модуль (только контракт)', () => {

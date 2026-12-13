@@ -25,15 +25,29 @@ export type RejectErrorDef = AnyErrorDef & { readonly payload: undefined };
 /**
  * Переход статуса операцией агрегата (ключ — имя метода Ar). `rejects` —
  * отказ для каждого статуса вне `from`: Def — единственное место правил
- * жизненного цикла, метод Ar их не повторяет.
+ * жизненного цикла, метод Ar их не повторяет. `idempotent` — повтор из
+ * статуса `to` (закрыть закрытое) — `ok` без изменений и событий, отказ
+ * для `to` не нужен; `to` при этом не в `from` (D-135).
  */
 export type Transition<X extends string> = {
   readonly from: readonly X[];
   readonly to: X;
+  readonly idempotent?: true;
   readonly rejects: { readonly [K in X]?: RejectErrorDef };
 };
 
-/** Отказы каждого перехода покрывают все статусы вне его `from`. */
+/** Статус повтора перехода: `to` у `idempotent`, иначе `never`. */
+type RepeatStatus<T> = T extends {
+  readonly to: infer To;
+  readonly idempotent: true;
+}
+  ? To
+  : never;
+
+/**
+ * Отказы каждого перехода покрывают все статусы вне его `from` (и вне `to`
+ * у повтора); у повтора отказ для `to` и `to` в `from` — ошибки типа (MAN-12).
+ */
 export type RejectsComplete<A> = A extends {
   readonly statuses: infer St;
   readonly transitions: infer T;
@@ -45,9 +59,20 @@ export type RejectsComplete<A> = A extends {
         }
           ? {
               readonly rejects: {
-                readonly [X in Exclude<keyof St & string, F>]: RejectErrorDef;
+                readonly [X in Exclude<
+                  keyof St & string,
+                  F | RepeatStatus<T[K]>
+                >]: RejectErrorDef;
               };
-            }
+            } & ([RepeatStatus<T[K]>] extends [never]
+              ? unknown
+              : [Extract<RepeatStatus<T[K]>, F>] extends [never]
+                ? {
+                    readonly rejects: {
+                      readonly [X in RepeatStatus<T[K]> & string]?: never;
+                    };
+                  }
+                : { readonly idempotent: never })
           : never;
       };
     }
@@ -71,10 +96,11 @@ export type LifecycleField<
   K extends 'statuses' | 'transitions',
 > = A extends { readonly [P in K]: infer X } ? X : undefined;
 
-/** Переход: отказы — коды ошибок по статусам вне `from`. */
+/** Переход: отказы — коды ошибок по статусам вне `from`; повтор — если объявлен. */
 export type NormalizedTransition = {
   readonly from: readonly string[];
   readonly to: string;
+  readonly idempotent?: true;
   readonly rejects: Readonly<Record<string, string>>;
 };
 

@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, expectTypeOf, it } from 'bun:test';
 import * as v from 'valibot';
 import { ErrorDef } from '#core/kernel/errors/error-def';
 import { BaseEntityFields, F } from '#core/kernel/fields/fields';
-import { ok, type Result } from '#core/kernel/result/result';
+import { type Err, type Ok, ok, type Result } from '#core/kernel/result/result';
 import type { Timestamp } from '#core/kernel/time/timestamp';
 import { expectErr, expectOk } from '#core/testing/index';
 import { EventDef } from '../events/event-def';
@@ -54,6 +54,8 @@ const TaskArDef = AggregateDef.define({
       to: 'done',
       rejects: { done: TaskErrors.ALREADY_DONE },
     },
+    // Повтор из `done` — ok без изменений (D-135).
+    finish: { from: ['open'], to: 'done', idempotent: true, rejects: {} },
   },
   events: TaskEvents,
   errors: TaskErrors,
@@ -91,6 +93,17 @@ class TaskAr extends Aggregate<typeof TaskArDef> {
     return this.transition('complete', at, (draft, emit) => {
       emit(TaskEvents.completed.make({ taskId: draft.uuid }));
       return ok();
+    });
+  }
+
+  /** Сколько раз переход `finish` дошёл до `apply`. */
+  applied = 0;
+
+  finish(at: Timestamp) {
+    return this.transition('finish', at, (draft, emit) => {
+      this.applied++;
+      emit(TaskEvents.completed.make({ taskId: draft.uuid }));
+      return ok(this.applied);
     });
   }
 
@@ -316,6 +329,31 @@ describe('Aggregate', () => {
       expectErr(ar.complete(T1), 'TASK_ALREADY_DONE');
       expect(ar.snapshot()).toEqual(stored('done'));
       expect(ar.pullEvents()).toEqual([]);
+    });
+
+    it('повтор (`idempotent`): из `to` — ok без apply, версии, updatedAt и событий', () => {
+      const ar = TaskAr.restore(stored('done'));
+      expect(ar.finish(T1)).toEqual({ ok: true, value: undefined });
+      expect(ar.applied).toBe(0);
+      expect(ar.snapshot()).toEqual(stored('done'));
+      expect(ar.version).toBe(ar.storedVersion as number);
+      expect(ar.pullEvents()).toEqual([]);
+    });
+
+    it('повтор (`idempotent`): из `from` — обычный переход', () => {
+      const ar = TaskAr.restore(stored('open'));
+      expect(ar.finish(T1)).toEqual({ ok: true, value: 1 });
+      expect(ar.isDone()).toBe(true);
+      expect(ar.version).toBe(4);
+      expect(ar.pullEvents()).toHaveLength(1);
+    });
+
+    it('повтор (`idempotent`): в типе результата — `Ok<void>` повтора, у прочих переходов его нет', () => {
+      const ar = TaskAr.restore(stored('open'));
+      expectTypeOf(ar.finish(T1)).toEqualTypeOf<
+        Ok<number> | Ok<void> | Err<never>
+      >();
+      expectTypeOf(ar.complete(T1)).toEqualTypeOf<Result<void, TaskError>>();
     });
 
     it('статус `to` ставит база; apply не меняет его', () => {

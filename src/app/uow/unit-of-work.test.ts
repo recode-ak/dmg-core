@@ -241,6 +241,45 @@ describe('UnitOfWork.commit', () => {
     expectOk(await next.commit());
   });
 
+  test('агрегат без изменений не пишется и не попадает в writes (D-135)', async () => {
+    const untouched = TaskAr.restore({ ...task(A).snapshot(), version: 2 });
+    const changed = TaskAr.restore({ ...task(B).snapshot(), version: 2 });
+    expectOk(changed.complete(AT));
+    uow.register(untouched, slowRepo(log));
+    uow.register(changed, slowRepo(log));
+    expectOk(await uow.commit());
+    expect(log.filter((line) => line.startsWith('save '))).toEqual([
+      `save ${B}`,
+    ]);
+    expect(uow.writes.map((w) => w.uuid)).toEqual([B]);
+  });
+
+  test('пропуск без изменений не сдвигает партии: конфликт после него — события записанных уходят', async () => {
+    const C = 'a1b2c3d4-0000-4000-8000-00000000000c';
+    const untouched = TaskAr.restore({ ...task(A).snapshot(), version: 2 });
+    const changed = TaskAr.restore({ ...task(B).snapshot(), version: 2 });
+    expectOk(changed.complete(AT));
+    const conflicting: Repository<TaskAr> = {
+      aggregate: TaskArDef,
+      async save(ar) {
+        throw new VersionConflict(TaskArDef, ar.uuid);
+      },
+    };
+    uow.register(untouched, slowRepo(log));
+    uow.register(changed, slowRepo(log));
+    uow.register(task(C), conflicting);
+    expectErr(await uow.commit(), 'VERSION_CONFLICT');
+    expect(published.map((e) => [e.name, e.aggregateId])).toEqual([
+      ['todo.task.completed', B],
+    ]);
+  });
+
+  test('новый агрегат пишется всегда, даже без мутаций после create', async () => {
+    uow.register(task(A), slowRepo(log));
+    expectOk(await uow.commit());
+    expect(log).toContain(`saved ${A}`);
+  });
+
   test('после записи сохранённой версией считается текущая', async () => {
     const ar = TaskAr.restore({ ...task(A).snapshot(), version: 2 });
     expectOk(ar.complete(AT));
