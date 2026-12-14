@@ -243,6 +243,34 @@ describe('dmg-core launch: ошибки', () => {
     expect(existsSync(join(temp().path, 'docs'))).toBe(false);
   });
 
+  test.each([
+    ['настройка сломана', { launch: { own: 'values' } }],
+    ['поставщик не установлен', { providers: ['ghost-ui'] }],
+  ])(
+    'флаги разбираются до настройки и поставщиков: %s, ввод неверен — код 2',
+    async (_, config) => {
+      await put(temp().path, {
+        ...PACKAGE,
+        '.dmg/config.json': JSON.stringify(config),
+      });
+      for (const [args, message] of [
+        [['--bogus'], 'launch: неизвестный флаг --bogus'],
+        [
+          ['--check', '--write'],
+          'launch: --check и --write вместе не идут — проверка ничего не пишет',
+        ],
+        [
+          ['values'],
+          'launch: пункт называется после --write: dmg-core launch --write values',
+        ],
+      ] as const) {
+        const result = run(...args);
+        expect(result.code).toBe(2);
+        expect(result.stderr).toStartWith(`${message}\n`);
+      }
+    },
+  );
+
   test('отказ настройки — код 1, сообщение без стека и справки', async () => {
     await put(temp().path, {
       ...PACKAGE,

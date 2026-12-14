@@ -63,6 +63,7 @@ export class LaunchCommand {
 
   async run(argv: readonly string[]): Promise<DocsResult> {
     try {
+      const args = LaunchCommand.parse(argv);
       const config = await ProjectConfig.read(this.root);
       const providers = config?.providers ?? [];
       const catalog = new LaunchCatalog({
@@ -71,7 +72,7 @@ export class LaunchCommand {
         own: config?.launch?.own,
         base: this.base(providers),
       });
-      const args = LaunchCommand.parse(argv, catalog.items());
+      LaunchCommand.known(args, catalog.items());
       const project = this.files.project();
       if (args.check) return await this.check(catalog, project);
       const plan = new LaunchPlan(catalog, project).build(args.items);
@@ -227,11 +228,12 @@ export class LaunchCommand {
     ];
   }
 
-  /** `--check` либо `--write` и пункты после него; пункт — из каталога */
-  private static parse(
-    argv: readonly string[],
-    known: readonly string[],
-  ): LaunchArgs {
+  /**
+   * `--check` либо `--write` и пункты после него. Разбор — до настройки и
+   * поставщиков: ошибка ввода не прячется за их отказом; имена пунктов
+   * сверяет `known`, когда каталог собран.
+   */
+  private static parse(argv: readonly string[]): LaunchArgs {
     let write = false;
     let check = false;
     const items: string[] = [];
@@ -246,10 +248,6 @@ export class LaunchCommand {
         throw new LaunchArgsError(
           `launch: пункт называется после --write: dmg-core launch --write ${arg}`,
         );
-      } else if (!known.includes(arg)) {
-        throw new LaunchArgsError(
-          `launch: неизвестный пункт ${arg}; пункты: ${known.join(', ')}`,
-        );
       } else {
         items.push(arg);
       }
@@ -260,6 +258,16 @@ export class LaunchCommand {
       );
     }
     return items.length === 0 ? { write, check } : { write, check, items };
+  }
+
+  /** Названные пункты — из каталога `items` */
+  private static known(args: LaunchArgs, items: readonly string[]): void {
+    const unknown = args.items?.find((item) => !items.includes(item));
+    if (unknown !== undefined) {
+      throw new LaunchArgsError(
+        `launch: неизвестный пункт ${unknown}; пункты: ${items.join(', ')}`,
+      );
+    }
   }
 
   /** Имя проекта — `name` корневого `package.json`; нет — имя каталога */
