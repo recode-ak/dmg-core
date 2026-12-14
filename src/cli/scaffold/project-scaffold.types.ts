@@ -1,4 +1,5 @@
 import type { GenLayoutSettings } from '../../gen/layout';
+import type { LaunchProject } from '../launch/launch-plan.types';
 import type { PackageSource } from '../package-source';
 import type { LintMap } from './lint-map';
 
@@ -19,6 +20,8 @@ export type ScaffoldOptions = {
   readonly pkg: PackageSource;
   /** Корень проекта; нет — пути плана относительные (как у `GenLayout`). */
   readonly root?: string;
+  /** Состояние проекта для листов контура; нет — проект пуст, листы все. */
+  readonly project?: LaunchProject;
 };
 
 /** Файл каркаса до привязки к корню: путь от корня проекта. */

@@ -129,6 +129,8 @@ describe('init --profile: без доставки', () => {
     expect(await read('AGENTS.md')).toStartWith('# acme\n');
     expect(JSON.parse(await read('.dmg/config.json'))).toEqual({
       gen: expect.any(Object),
+      graph: expect.any(Object),
+      docs: expect.any(Object),
     });
     const hidden = (await readdir(root)).filter((name) => name.startsWith('.'));
     expect(hidden.filter((name) => name !== '.gitignore')).toEqual(['.dmg']);
@@ -148,6 +150,19 @@ describe('gen', () => {
     expect(await read('src/backend/todo/todo.module.ts')).toContain(
       "import { TodoModuleDef } from '../../platform/domain/todo';",
     );
+  });
+
+  test('запись при заданном docs.generated — последней строкой подсказка пересобрать состояние; dry-run и проект без состояния — без неё', async () => {
+    const HINT = 'Дальше: bun run docs:gen — состояние изменилось';
+    const gen = async (module: string, ...flags: string[]) =>
+      (await (await cli()).gen(root, ['module', module, ...flags])).messages;
+    expect(await gen('todo', '--write')).not.toContain(HINT);
+    await write(
+      '.dmg/config.json',
+      JSON.stringify({ docs: { generated: ['docs/state/'] } }),
+    );
+    expect(await gen('notes')).not.toContain(HINT);
+    expect((await gen('notes', '--write')).at(-1)).toBe(HINT);
   });
 
   test('dmg-core.json — отказ, а не раскладка по умолчанию; ничего не записано', async () => {

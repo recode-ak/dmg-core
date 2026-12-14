@@ -714,6 +714,78 @@ describe('parse: call', () => {
   });
 });
 
+describe('parse: launch', () => {
+  const launchRefusal = (json: unknown) => refusal({ launch: json });
+
+  test('форма { own: [{ sheet, path }] } — как есть; пустая секция — без объявлений', () => {
+    const launch = {
+      own: [
+        { sheet: 'values', path: 'docs/product/about/product.md' },
+        { sheet: 'commands', path: 'docs/guides/ops/commands.md' },
+      ],
+    };
+    expect(ProjectConfig.parse({ launch }).launch).toEqual(launch);
+    expect(ProjectConfig.parse({ launch: {} }).launch).toEqual({ own: [] });
+    expect(ProjectConfig.parse({}).launch).toBe(undefined);
+  });
+
+  test('отказы по таблице — тексты отказов', () => {
+    const own = (item: unknown) => ({ own: [item] });
+    const rows: [string, unknown, string][] = [
+      ['не объект', ['values'], 'launch — объект'],
+      [
+        'неизвестный ключ секции',
+        { sheets: [] },
+        'неизвестное поле «launch.sheets»',
+      ],
+      [
+        'own не массив',
+        { own: {} },
+        'launch.own — массив объявлений { sheet, path }',
+      ],
+      [
+        'неизвестный ключ объявления',
+        own({ sheet: 'values', path: 'a.md', reason: 'r' }),
+        'неизвестное поле «launch.own[0].reason»',
+      ],
+      [
+        'sheet не строка',
+        own({ sheet: 1, path: 'a.md' }),
+        'launch.own[0].sheet — непустое имя листа',
+      ],
+      [
+        'path не строка',
+        own({ sheet: 'values' }),
+        'launch.own[0].path — путь файла листа',
+      ],
+      [
+        'повтор sheet',
+        {
+          own: [
+            { sheet: 'values', path: 'a.md' },
+            { sheet: 'values', path: 'b.md' },
+          ],
+        },
+        'launch.own[1].sheet — повтор «values»',
+      ],
+      [
+        'путь с ./',
+        own({ sheet: 'values', path: './a.md' }),
+        'launch.own[0].path — путь в нормальной форме: a.md',
+      ],
+      [
+        'выход за корень',
+        own({ sheet: 'values', path: '../a.md' }),
+        'launch.own[0].path — путь внутри проекта, от его корня',
+      ],
+    ];
+    const actual = rows.map(([name, json]) => [name, launchRefusal(json)]);
+    expect(actual).toEqual(
+      rows.map(([name, , text]) => [name, `${PREFIX}${text}`]),
+    );
+  });
+});
+
 describe('parse: снятые секции доставки (D-129)', () => {
   const HINT = 'шаги подъёма — D-129 в node_modules/dmg-core/docs/decisions.md';
 

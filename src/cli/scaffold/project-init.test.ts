@@ -318,13 +318,15 @@ describe('ProjectInit: заготовки work/', () => {
     expect(lines).toContain('Создан: work/archive/index.md');
   });
 
-  it('есть файл инструкций и оба индекса — не тронуты, строки «Есть» в порядке каркаса', async () => {
+  it('есть вход документации, файл инструкций и оба индекса — не тронуты, строки «Есть» в порядке каркаса', async () => {
+    await put('llms.txt', '# Свой вход\n');
     await put('AGENTS.md', '# Свои правила\n');
     await put('work/index.md', '# Свои работы\n');
     await put('work/archive/index.md', '# Свой архив\n');
     const lines = await run({ name: 'acme' });
     expect(await read('work/archive/index.md')).toBe('# Свой архив\n');
     expect(lines.filter((line) => line.startsWith('Есть: '))).toEqual([
+      'Есть: llms.txt — не тронут',
       expect.stringContaining('Есть: AGENTS.md — не тронут'),
       'Есть: work/index.md — не тронут',
       'Есть: work/archive/index.md — не тронут',
@@ -335,18 +337,6 @@ describe('ProjectInit: заготовки work/', () => {
 describe('ProjectInit: AGENTS.md', () => {
   const EXISTS =
     'Есть: AGENTS.md — не тронут; впиши первым абзацем строку маршрута на лист входа node_modules/dmg-core/docs/product/entry.md — её форма в разделе «Файл инструкций проекта» листа';
-
-  it('нет файла — создан с маршрутом, имя проекта подставлено', async () => {
-    const lines = await run({ name: 'acme' });
-    expect(lines).toContain('Создан: AGENTS.md');
-    const agents = await read('AGENTS.md');
-    expect(agents).toStartWith('# acme\n\n**Первое действие любой сессии');
-    expect(agents).toContain('`node_modules/dmg-core/docs/product/entry.md`');
-    expect(agents).not.toContain('manager.md');
-    expect(agents).toEndWith(
-      '## Гейт\n\n`bun run check` — гейт любой правки.\n',
-    );
-  });
 
   it('есть файл проекта — не конфликт: байт-в-байт, строка «Есть», остальной каркас записан', async () => {
     await put('AGENTS.md', '# Правила проекта\n');
@@ -366,10 +356,66 @@ describe('ProjectInit: AGENTS.md', () => {
     expect(await read('AGENTS.md')).toBe('# Правила проекта\n');
   });
 
-  it('конфиг каркаса — только gen', async () => {
+  it('конфиг каркаса — gen, файл приложения и каталог состояния', async () => {
     await run({ name: 'acme' });
     expect(Object.keys(JSON.parse(await read('.dmg/config.json')))).toEqual([
       'gen',
+      'graph',
+      'docs',
     ]);
+  });
+});
+
+describe('ProjectInit: листы контура', () => {
+  const PRODUCT = 'docs/product/about/product.md';
+
+  it('нет листов — контур создан вместе с кодом', async () => {
+    const lines = await run({ name: 'acme' });
+    expect(lines).toContain('Создан: llms.txt');
+    expect(lines).toContain('Создан: AGENTS.md');
+    expect(lines).toContain(`Создан: ${PRODUCT}`);
+    expect(await read(PRODUCT)).toStartWith('# Продукт acme\n');
+    expect(lines.join('\n')).not.toMatch(/Впиши|По-своему/);
+  });
+
+  it('файл, где листы названы, уже есть (CRLF) — байт-в-байт; строки новых листов — «Впиши» в выводе', async () => {
+    const COMMON = 'docs/product/people/common.md';
+    const text = '# Общий блок\r\n\r\n## Знания проекта\r\n\r\n- Своё.\r\n';
+    await put(COMMON, text);
+    for (const dryRun of [true, false]) {
+      const lines = await run({ name: 'acme', dryRun });
+      expect(lines).toContain(`Есть: ${COMMON} — не тронут`);
+      expect(lines).toContain(
+        `Впиши: ${COMMON}, раздел «Знания проекта»: - [Ценности](../about/values.md) — всегда, до первой шляпы: на чём стоит каждое решение продукта`,
+      );
+      expect(await read(COMMON)).toBe(text);
+    }
+  });
+
+  it('раскладка планов своя — листы планов не ставятся, строка «По-своему»; созданное оглавление не ведёт в отсутствующее', async () => {
+    await put('docs/roadmap/index.md', '# Планы свои\n');
+    const lines = await run({ name: 'acme' });
+    expect(lines).toContain(
+      'По-своему: раскладка планов своя — docs/roadmap/index.md',
+    );
+    expect(lines.join('\n')).not.toMatch(/decisions\.md|numbering\.md/);
+    expect(await read('docs/roadmap/index.md')).toBe('# Планы свои\n');
+    const index = await read('docs/index.md');
+    expect(index).toContain('(./roadmap/index.md)');
+    expect(index).not.toContain('decisions.md');
+  });
+
+  it('лист контура уже есть — не конфликт: байт-в-байт, строка «Есть», остальные листы созданы', async () => {
+    await put(PRODUCT, '# Наш продукт\n');
+    for (const dryRun of [true, false]) {
+      const lines = await run({ name: 'acme', dryRun });
+      expect(lines).toContain(`Есть: ${PRODUCT} — не тронут`);
+      expect(lines).not.toContain(`Создан: ${PRODUCT}`);
+      expect(lines).not.toContain(`Будет создан: ${PRODUCT}`);
+      expect(await read(PRODUCT)).toBe('# Наш продукт\n');
+    }
+    expect(await read('docs/product/about/values.md')).toStartWith(
+      '# Ценности acme\n',
+    );
   });
 });

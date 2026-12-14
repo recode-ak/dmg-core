@@ -43,6 +43,20 @@ export type CallSection = {
   readonly live: readonly string[];
 };
 
+/** Свой лист продукта: имя листа каркаса контура и путь файла от корня проекта */
+export type LaunchOwn = {
+  readonly sheet: string;
+  readonly path: string;
+};
+
+/**
+ * Секция `launch` (`dmg-core launch`): `own` — листы каркаса контура, которые
+ * у продукта лежат не по умолчанию; заготовка такого листа не создаётся.
+ */
+export type LaunchSection = {
+  readonly own: readonly LaunchOwn[];
+};
+
 /** Разобранные секции конфига проекта — поля `ProjectConfig` */
 export type ProjectSections = {
   readonly providers: readonly string[];
@@ -51,4 +65,5 @@ export type ProjectSections = {
   readonly docs?: DocsSection;
   readonly graph?: GraphSection;
   readonly call?: CallSection;
+  readonly launch?: LaunchSection;
 };

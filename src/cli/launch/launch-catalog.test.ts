@@ -1,0 +1,462 @@
+import { describe, expect, test } from 'bun:test';
+import { join } from 'node:path';
+import type { LaunchSheet } from '../../gen/launch-provider.types';
+import { LaunchCatalog, LaunchCatalogError } from './launch-catalog';
+import type { LaunchCatalogOptions } from './launch-catalog.types';
+import { LAUNCH_TEMPLATES } from './launch-templates';
+
+const core = (options: Partial<LaunchCatalogOptions> = {}) =>
+  new LaunchCatalog({
+    name: '@acme/open-school',
+    owned: [LAUNCH_TEMPLATES],
+    ...options,
+  });
+
+/** Лист чужого владельца: поля сверх имени, пути и текста — как у теста */
+const sheet = (
+  name: string,
+  path: string,
+  content: string,
+  links?: LaunchSheet['links'],
+): LaunchSheet => ({
+  name,
+  item: 'ui',
+  path,
+  content,
+  step: 'Слой',
+  required: false,
+  risk: 'без листа слой не описан',
+  links,
+});
+
+const entry = (catalog: LaunchCatalog, name: string) => {
+  const found = catalog.sheets().find((item) => item.name === name);
+  if (found === undefined) throw new Error(`Нет листа: ${name}`);
+  return found;
+};
+
+function refusal(create: () => unknown): string {
+  try {
+    create();
+  } catch (error) {
+    expect(error).toBeInstanceOf(LaunchCatalogError);
+    return (error as Error).message;
+  }
+  throw new Error('ожидался отказ каталога');
+}
+
+describe('LaunchCatalog.code: код серий из имени проекта', () => {
+  test.each([
+    ['open-school', 'OS'],
+    ['bakery', 'BA'],
+    ['@acme/my-big-app', 'MBA'],
+    ['x', 'XX'],
+    ['app-2go', 'AG'],
+    ['пекарня', 'XX'],
+    ['123', 'XX'],
+    ['', 'XX'],
+    ['@acme/a', 'AX'],
+  ])('%s → %s', (name, code) => {
+    expect(LaunchCatalog.code(name)).toBe(code);
+  });
+});
+
+describe('LaunchCatalog: листы ядра', () => {
+  test('имена уникальны; у каждого пункт, путь, шаг и риск; в тексте и строке нет подстановок', () => {
+    const sheets = core().sheets();
+    const names = sheets.map((item) => item.name);
+    expect(new Set(names).size).toBe(names.length);
+    expect(new Set(sheets.map((item) => item.path)).size).toBe(names.length);
+    for (const item of sheets) {
+      for (const field of [item.item, item.path, item.step, item.risk]) {
+        expect(field).not.toBe('');
+      }
+      expect(item.content).not.toContain('{{');
+      for (const { line } of [...item.links, ...item.mentions]) {
+        expect(line).not.toContain('{{');
+      }
+      expect(item.content).toEndWith('\n');
+    }
+  });
+
+  test('пункты — в порядке каталога', () => {
+    expect(core().items()).toEqual([
+      'docs',
+      'contour',
+      'product',
+      'values',
+      'personas',
+      'founder',
+      'stack',
+      'plans',
+      'instructions',
+    ]);
+  });
+
+  test('имя — без области, код серий — в шапках реестров', () => {
+    const catalog = core();
+    expect(entry(catalog, 'product').content).toStartWith(
+      '# Продукт open-school\n',
+    );
+    expect(entry(catalog, 'debt').content).toContain(
+      '**Серия:** `OS-DEBT-<n>`\n\n**Последний выданный ID:** OS-DEBT-0\n',
+    );
+    expect(entry(catalog, 'decisions').content).toContain('`D-OS-<n>`');
+  });
+
+  test('«Основа» дополнения ведёт на пакет из base по пути листа от docs/product/', () => {
+    const asked: string[] = [];
+    const catalog = core({
+      base: (path) => {
+        asked.push(path);
+        return path === 'people/common.md' ? 'acme-ui' : 'dmg-core';
+      },
+    });
+    expect(entry(catalog, 'common').content).toContain(
+      '**Основа:** [общий блок](../../../node_modules/acme-ui/docs/product/people/common.md)',
+    );
+    expect(entry(catalog, 'contour').content).toContain(
+      '**Основа:** [процесс dmg-core](../../node_modules/dmg-core/docs/product/index.md)',
+    );
+    expect(asked).toContain('index.md');
+  });
+
+  test('ссылки между листами — от каталога файла; у входа — от корня', () => {
+    const catalog = core();
+    expect(entry(catalog, 'personas').content).toContain(
+      'Склад — [что движет человеком](./traits.md).',
+    );
+    expect(entry(catalog, 'docs-index').links).toEqual([
+      {
+        in: 'entry',
+        file: 'llms.txt',
+        item: 'docs',
+        own: false,
+        line: expect.stringContaining('- [Документация](docs/index.md): '),
+      },
+    ]);
+  });
+
+  test('место строки — лист каталога: файл, пункт и раздел его заготовки; строка считается от его файла', () => {
+    expect(entry(core(), 'commands').links).toEqual([
+      {
+        in: 'manager',
+        file: 'docs/product/manager.md',
+        item: 'contour',
+        own: false,
+        under: 'Знания проекта',
+        line: expect.stringContaining(
+          '- [Команды и гейт](../guides/commands.md) — ',
+        ),
+      },
+      {
+        in: 'common',
+        file: 'docs/product/people/common.md',
+        item: 'contour',
+        own: false,
+        under: 'Знания проекта',
+        line: expect.stringContaining(
+          '- [Команды и гейт](../../guides/commands.md) — ',
+        ),
+      },
+      {
+        in: 'docs-index',
+        file: 'docs/index.md',
+        item: 'docs',
+        own: false,
+        under: 'Гайды',
+        line: expect.stringContaining(
+          '- [Команды и гейт](./guides/commands.md) — ',
+        ),
+      },
+    ]);
+  });
+});
+
+describe('LaunchCatalog: тексты листов ядра', () => {
+  test('файл инструкций — строка маршрута на лист входа первым абзацем, разделы «Язык», «Данные», «Запреты» с пометками, гейт', () => {
+    expect(entry(core(), 'instructions')).toMatchObject({
+      path: 'AGENTS.md',
+      content: `# open-school
+
+**Первое действие любой сессии — с задачей или с вопросом — прочитать целиком \`node_modules/dmg-core/docs/product/entry.md\`.** До этого не отвечай, не ищи по дереву и ничего не меняй: лист говорит, кто ты, что читать, в какой процесс идти и где лежит ответ на вопрос.
+
+Проект на \`dmg-core\`. Файл — то, что агент знает в любой сессии: язык, данные, запреты, гейт; правь его как обычный текст проекта.
+
+## Язык
+
+> **Заполнить:** на каком языке ответы, документы и комментарии — шаг «Файл инструкций» листа запуска
+
+## Данные
+
+> **Заполнить:** какие данные нельзя потерять и где они лежат; «живых данных пока нет» — тоже ответ — шаг «Файл инструкций» листа запуска
+
+## Запреты
+
+> **Заполнить:** чего агенту нельзя делать без человека — шаг «Файл инструкций» листа запуска
+
+## Гейт
+
+\`bun run check\` — гейт любой правки.
+`,
+    });
+  });
+
+  test('шаги листов и настроек — шаги таблицы листа запуска; пометка «Заполнить» называет шаг своего листа', async () => {
+    const sheet = await Bun.file(
+      join(import.meta.dir, '../../../docs/product/processes/launch.md'),
+    ).text();
+    const steps = [...sheet.matchAll(/^\| \d+ \| ([^|]+) \|/gm)].map((row) =>
+      (row[1] ?? '').trim(),
+    );
+    expect(steps.length).toBeGreaterThan(8);
+    const sheets = core().sheets();
+    for (const { step } of [...sheets, ...LaunchCatalog.settings()]) {
+      expect(steps).toContain(step);
+    }
+    const notes = sheets.flatMap((item) =>
+      [...item.content.matchAll(/^> \*\*Заполнить:\*\* .*$/gm)].map((note) => ({
+        step: item.step,
+        note: note[0],
+      })),
+    );
+    expect(notes.length).toBeGreaterThan(12);
+    for (const { step, note } of notes) {
+      expect(note).toEndWith(` — шаг «${step}» листа запуска`);
+    }
+  });
+});
+
+describe('LaunchCatalog: свои листы продукта (launch.own)', () => {
+  const own = [
+    { sheet: 'values', path: 'docs/product/about/product.md' },
+    { sheet: 'common', path: 'docs/team/common.md' },
+    { sheet: 'gone', path: 'docs/gone.md' },
+  ];
+
+  test('свой лист лежит по объявленному пути; ссылка заготовки ведёт на него', () => {
+    const catalog = core({ own });
+    expect(entry(catalog, 'values')).toMatchObject({
+      own: true,
+      path: 'docs/product/about/product.md',
+    });
+    expect(entry(catalog, 'product')).toMatchObject({ own: false });
+    expect(entry(catalog, 'values').links[1]).toMatchObject({
+      in: 'product-specialist',
+      file: 'docs/product/people/product.md',
+      line: expect.stringContaining('- [Ценности](../about/product.md) — '),
+    });
+  });
+
+  test('место — свой путь листа-оглавления, строка считается от него', () => {
+    expect(entry(core({ own }), 'tech-stack').links[0]).toMatchObject({
+      in: 'common',
+      file: 'docs/team/common.md',
+      own: true,
+      line: expect.stringContaining('(../product/about/tech-stack.md)'),
+    });
+  });
+
+  test('имя, которого нет в каталоге, — не отказ: названо отдельно', () => {
+    expect(core({ own }).unknownOwn()).toEqual(['gone']);
+  });
+});
+
+describe('LaunchCatalog: листы поставщиков и отказы', () => {
+  test('листы владельцев идут в порядке списка; подстановки действуют и у поставщика', () => {
+    const catalog = core({
+      owned: [
+        LAUNCH_TEMPLATES,
+        {
+          owner: 'acme-ui',
+          sheets: [
+            sheet('tone', 'docs/product/about/tone.md', '# Тон\n'),
+            sheet(
+              'voice',
+              'docs/product/about/voice.md',
+              '# Голос {{name}}\n\nСверяй с [тоном]({{sheet:tone}}).\n',
+            ),
+          ],
+        },
+      ],
+    });
+    expect(catalog.sheets().at(-1)).toMatchObject({
+      name: 'voice',
+      content: '# Голос open-school\n\nСверяй с [тоном](./tone.md).\n',
+    });
+    expect(catalog.items().at(-1)).toBe('ui');
+  });
+
+  test('имя листа повторилось — отказ с обоими владельцами', () => {
+    const create = () =>
+      core({
+        owned: [
+          LAUNCH_TEMPLATES,
+          { owner: 'acme-ui', sheets: [sheet('values', 'docs/v.md', '# V\n')] },
+        ],
+      });
+    expect(refusal(create)).toBe(
+      'лист «values» объявлен дважды: dmg-core и acme-ui',
+    );
+  });
+
+  test('текст заготовки ссылается на лист другого пункта — отказ: такой лист мог не появиться', () => {
+    const create = () =>
+      core({
+        owned: [
+          LAUNCH_TEMPLATES,
+          {
+            owner: 'acme-ui',
+            sheets: [sheet('voice', 'docs/v.md', '[ц]({{sheet:values}})\n')],
+          },
+        ],
+      });
+    expect(refusal(create)).toBe(
+      'лист «voice» (acme-ui): подстановка {{sheet:values}} в тексте заготовки — лист другого пункта: его называет строка mentions заготовки либо links самого листа',
+    );
+  });
+
+  test('mentions: строка о листе чужого пункта считается от файла листа; неизвестное имя — отказ', () => {
+    const voice = (name: string) => ({
+      ...sheet('voice', 'docs/product/people/voice.md', '# Голос\n'),
+      mentions: [{ sheet: name, line: `- [Ц]({{sheet:${name}}}) — сверяешь` }],
+    });
+    const create = (name: string) => () =>
+      core({
+        owned: [LAUNCH_TEMPLATES, { owner: 'acme-ui', sheets: [voice(name)] }],
+        own: [{ sheet: 'values', path: 'docs/credo.md' }],
+      });
+    expect(create('values')().sheets().at(-1)?.mentions).toEqual([
+      { sheet: 'values', line: '- [Ц](../../credo.md) — сверяешь' },
+    ]);
+    expect(refusal(create('nope'))).toBe(
+      'лист «voice» (acme-ui): mentions называет лист «nope» — такого листа нет',
+    );
+  });
+
+  test('путь совпал у двух листов — отказ с обоими именами', () => {
+    const create = () =>
+      core({
+        owned: [
+          LAUNCH_TEMPLATES,
+          {
+            owner: 'acme-ui',
+            sheets: [sheet('credo', 'docs/product/about/values.md', '# Ц\n')],
+          },
+        ],
+      });
+    expect(refusal(create)).toBe(
+      'путь docs/product/about/values.md у двух листов: values и credo',
+    );
+  });
+
+  test('место строки: неизвестный лист или раздел, которого нет в его заготовке, — отказ', () => {
+    const voice = (links: LaunchSheet['links']) => () =>
+      core({
+        owned: [
+          LAUNCH_TEMPLATES,
+          {
+            owner: 'acme-ui',
+            sheets: [sheet('voice', 'docs/v.md', '# Голос\n', links)],
+          },
+        ],
+      });
+    const line = '- [Голос]({{sheet:voice}}) — пишешь';
+    expect(refusal(voice([{ in: 'docs/index.md', line }]))).toBe(
+      'лист «voice» (acme-ui): links называет лист «docs/index.md» — такого листа нет',
+    );
+    expect(
+      refusal(voice([{ in: 'common', under: 'Знания проэкта', line }])),
+    ).toBe(
+      'лист «voice» (acme-ui): links: в заготовке листа «common» нет раздела «Знания проэкта»',
+    );
+    expect(
+      voice([{ in: 'common', under: 'Знания проекта', line }])()
+        .sheets()
+        .at(-1)?.links[0]?.line,
+    ).toBe('- [Голос](../../v.md) — пишешь');
+  });
+
+  test('{{sheet:…}} в строке: в links — только сам лист, в mentions — только названный', () => {
+    const voice = (extra: Partial<LaunchSheet>) => () =>
+      core({
+        owned: [
+          LAUNCH_TEMPLATES,
+          {
+            owner: 'acme-ui',
+            sheets: [
+              {
+                ...sheet('voice', 'docs/v.md', '# Голос\n\n## Знания\n'),
+                ...extra,
+              },
+            ],
+          },
+        ],
+      });
+    expect(
+      refusal(
+        voice({ links: [{ in: 'entry', line: '- [Ц]({{sheet:values}})' }] }),
+      ),
+    ).toBe(
+      'лист «voice» (acme-ui): подстановка {{sheet:values}} в строке links — только сам лист «voice»',
+    );
+    expect(
+      refusal(
+        voice({
+          mentions: [{ sheet: 'values', line: '- [П]({{sheet:product}})' }],
+        }),
+      ),
+    ).toBe(
+      'лист «voice» (acme-ui): подстановка {{sheet:product}} в строке mentions — только лист «values»',
+    );
+    expect(
+      refusal(
+        voice({
+          mentions: [
+            {
+              sheet: 'values',
+              under: 'Знание',
+              line: '- [Ц]({{sheet:values}})',
+            },
+          ],
+        }),
+      ),
+    ).toBe(
+      'лист «voice» (acme-ui): mentions: в заготовке листа «voice» нет раздела «Знание»',
+    );
+  });
+
+  test('подстановка — только {{слово}} и {{слово:имя}} без пробелов; прочее с {{ — текст', () => {
+    const text =
+      '# Голос {{name}}\n\n```\n{{ user.name }} {{#each items}} {{Name}} {{a.b}} {{}}\n```\n';
+    const catalog = new LaunchCatalog({
+      name: 'acme',
+      owned: [{ owner: 'acme-ui', sheets: [sheet('voice', 'v.md', text)] }],
+    });
+    expect(catalog.sheets()[0]?.content).toBe(
+      '# Голос acme\n\n```\n{{ user.name }} {{#each items}} {{Name}} {{a.b}} {{}}\n```\n',
+    );
+  });
+
+  test('неизвестный лист или подстановка в тексте — отказ с именем листа', () => {
+    const one = (content: string) => () =>
+      new LaunchCatalog({
+        name: 'acme',
+        owned: [
+          { owner: 'acme-ui', sheets: [sheet('voice', 'v.md', content)] },
+        ],
+      });
+    expect(refusal(one('[x]({{sheet:nope}})\n'))).toBe(
+      'лист «voice» (acme-ui): подстановка {{sheet:nope}} — такого листа нет',
+    );
+    expect(refusal(one('{{title}}\n'))).toBe(
+      'лист «voice» (acme-ui): неизвестная подстановка {{title}}',
+    );
+    expect(refusal(one('{{name:x}}\n'))).toBe(
+      'лист «voice» (acme-ui): неизвестная подстановка {{name:x}}',
+    );
+    expect(refusal(one('{{base}}\n'))).toBe(
+      'лист «voice» (acme-ui): подстановка {{base}} — только у листа под docs/product/',
+    );
+  });
+});
