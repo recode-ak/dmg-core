@@ -14,7 +14,9 @@
 # 5. Профили single и monorepo: init --profile → gen module/aggregate/uc,
 #    реакция второго модуля с gen er --calls
 #    (модуль подключает сам gen) → без ручных правок раннер вызывает UC
-#    создания (`call --user`) → bun run check проекта зелёный; TODO
+#    создания (`call --user`) → bun run check проекта зелёный, в нём шаги
+#    docs:check и docs:gen:check (состояние — `bun run docs:gen` после
+#    установки и после среза gen); TODO
 #    заготовок: arch:check — предупреждения (0), --strict — MAN-01 (1);
 #    AGENTS.md каркаса — consumer-check --scaffold; путь к tarball в
 #    зависимости (и overrides monorepo) — от корня проекта.
@@ -204,8 +206,13 @@ profile_e2e() {
     echo "e2e: monorepo — установка не изолированная" >&2
     exit 1
   fi
+  # Снимок состояния входит в гейт (DOC-11): собирается из графа после
+  # установки — без него ссылка входа на состояние битая.
+  run_logged "$WORK/$profile-init-docs-gen.log" \
+    "$profile — bun run docs:gen красный сразу после init" bun run docs:gen
   run_logged "$WORK/$profile-init-check.log" \
     "$profile — bun run check красный сразу после init" bun run check
+  gate_steps "$profile" "$WORK/$profile-init-check.log"
   bunx dmg-core gen module todo --write >/dev/null
   bunx dmg-core gen aggregate todo.task --write >/dev/null
   bunx dmg-core gen uc todo.task create-task --write >/dev/null
@@ -275,9 +282,25 @@ profile_e2e() {
     exit 1
   fi
   call_e2e "$profile" "$main"
+  # Срез gen изменил граф: состояние пересобирается, как велит подсказка gen.
+  run_logged "$WORK/$profile-docs-gen.log" \
+    "$profile — bun run docs:gen красный после среза gen" bun run docs:gen
   run_logged "$WORK/$profile-check.log" "$profile — bun run check красный" \
     bun run check
+  gate_steps "$profile" "$WORK/$profile-check.log"
   graph_e2e "$profile" "$name"
+}
+
+# Гейт каркаса включает проверку документов и снимок состояния: оба шага
+# дошли до итоговой строки своей команды.
+gate_steps() {
+  local profile="$1" log="$2"
+  if ! grep -q 'docs:check .*docs --check: нарушений нет' "$log" ||
+    ! grep -q 'docs:gen:check .*docs gen --check: расхождений нет' "$log"; then
+    tail -40 "$log" >&2
+    echo "e2e: $profile — в bun run check нет зелёных шагов docs:check и docs:gen:check" >&2
+    exit 1
+  fi
 }
 
 # Команда пакета `dmg-core call` (R-19): фабрика поверх App каркаса —
