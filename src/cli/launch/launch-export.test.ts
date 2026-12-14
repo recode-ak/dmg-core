@@ -26,7 +26,7 @@ const one = (patch: Record<string, unknown>) =>
   refusal({ sheets: [SHEET, { ...SHEET, name: 'tone', ...patch }] });
 
 describe('LaunchExport: форма экспорта launch', () => {
-  test('листы по форме возвращаются как есть; листы ядра проходят ту же сверку', () => {
+  test('листы по форме возвращаются как есть; листы ядра проходят ту же сверку — кроме входа llms.txt: путь не .md у ядра свой', () => {
     const sheets = [
       SHEET,
       {
@@ -38,8 +38,12 @@ describe('LaunchExport: форма экспорта launch', () => {
       },
     ];
     expect(new LaunchExport({ sheets }).sheets()).toBe(sheets);
-    expect(new LaunchExport({ sheets: LAUNCH_TEMPLATES.sheets }).sheets()).toBe(
-      LAUNCH_TEMPLATES.sheets,
+    const core = LAUNCH_TEMPLATES.sheets.filter(
+      (sheet) => sheet.name !== 'entry',
+    );
+    expect(new LaunchExport({ sheets: core }).sheets()).toBe(core);
+    expect(refusal({ sheets: LAUNCH_TEMPLATES.sheets })).toBe(
+      'launch.sheets[0].path — путь документа .md',
     );
     expect(new LaunchExport({ sheets: [] }).sheets()).toEqual([]);
   });
@@ -71,7 +75,15 @@ describe('LaunchExport: форма экспорта launch', () => {
       { path: './docs/tone.md' },
       'path — путь в нормальной форме: docs/tone.md',
     ],
+    [{ path: '../tone.md' }, 'path — путь внутри проекта, от его корня'],
     [{ path: 'docs/tone/' }, 'path — путь файла листа'],
+    [{ path: 'docs/tone.txt' }, 'path — путь документа .md'],
+    [{ path: 'TONE' }, 'path — путь документа .md'],
+    [
+      { path: 'node_modules/acme-ui/docs/tone.md' },
+      'path — файл проекта, не в node_modules/',
+    ],
+    [{ path: 'docs\\tone.md' }, 'path — разделитель каталогов «/», без «\\»'],
     [{ path: 3 }, 'path — путь файла листа'],
     [{ content: '# Тон' }, 'content — текст, кончается переводом строки'],
     [{ content: 1 }, 'content — текст, кончается переводом строки'],
@@ -99,6 +111,44 @@ describe('LaunchExport: форма экспорта launch', () => {
     ],
   ])('места и строки %j — отказ с путём поля', (patch, reason) => {
     expect(one(patch)).toBe(`launch.sheets[1].${reason}`);
+  });
+
+  test.each([
+    [
+      { link: [] },
+      'link — неизвестное поле; поля листа: name, item, path, content, step, required, risk, links, mentions',
+    ],
+    [
+      { links: [{ in: 'voice', line: '-', inside: 'Знания' }] },
+      'links[0].inside — неизвестное поле; поля места: in, under, line',
+    ],
+    [
+      { mentions: [{ sheet: 'values', line: '-', name: 'values' }] },
+      'mentions[0].name — неизвестное поле; поля упоминания: sheet, under, line',
+    ],
+  ])(
+    'неизвестное поле %j — отказ с путём поля и списком известных',
+    (patch, reason) => {
+      expect(one(patch)).toBe(`launch.sheets[1].${reason}`);
+    },
+  );
+
+  test('упоминание — сам лист или вторая строка о том же листе — отказ', () => {
+    const line = '- [Ценности](./values.md)';
+    expect(one({ mentions: [{ sheet: 'tone', line }] })).toBe(
+      'launch.sheets[1].mentions[0].sheet — сам лист «tone»: строка — о другом листе',
+    );
+    expect(
+      one({
+        mentions: [
+          { sheet: 'values', line },
+          { sheet: 'voice', line },
+          { sheet: 'values', under: 'Знания', line },
+        ],
+      }),
+    ).toBe(
+      'launch.sheets[1].mentions[2].sheet — вторая строка о листе «values»: о листе — одна строка',
+    );
   });
 
   test('место — сам лист или второе место в том же листе — отказ', () => {
