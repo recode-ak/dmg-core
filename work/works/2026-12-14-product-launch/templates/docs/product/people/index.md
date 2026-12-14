@@ -1,6 +1,6 @@
 # Специалисты {{name}}
 
-**Основа:** [специалисты dmg-core](../../../node_modules/dmg-core/docs/product/people/index.md)
+**Основа:** [специалисты {{base}}](../../../node_modules/{{base}}/docs/product/people/index.md)
 
 **Назначение:** дополнения проекта к листам специалистов. Специалист без строки здесь — лист основы.
 

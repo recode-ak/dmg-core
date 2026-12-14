@@ -1,6 +1,6 @@
 # product — дополнение {{name}}
 
-**Основа:** [product](../../../node_modules/dmg-core/docs/product/people/product.md)
+**Основа:** [product](../../../node_modules/{{base}}/docs/product/people/product.md)
 
 ## Знания проекта
 
@@ -11,6 +11,6 @@
 - [Планы](../../roadmap/index.md) — рядом запланировано похожее: вместе или не мешаем
 - [Нумерация](../../guides/numbering.md) — заводишь запись очереди
 
-## Дополнительно к [«Что правишь сам»](../../../node_modules/dmg-core/docs/product/people/product.md#что-правишь-сам)
+## Дополнительно к [«Что правишь сам»](../../../node_modules/{{base}}/docs/product/people/product.md#что-правишь-сам)
 
 - `docs/product/about/product.md`, `docs/product/about/founder.md`, файлы персон, планы `docs/roadmap/`; `docs/product/about/values.md` — только словом владельца продукта.

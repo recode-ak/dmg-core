@@ -1,6 +1,6 @@
 # Общий блок специалистов — дополнение {{name}}
 
-**Основа:** [общий блок](../../../node_modules/dmg-core/docs/product/people/common.md)
+**Основа:** [общий блок](../../../node_modules/{{base}}/docs/product/people/common.md)
 
 ## Знания проекта
 

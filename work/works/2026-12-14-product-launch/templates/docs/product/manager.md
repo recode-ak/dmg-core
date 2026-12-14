@@ -1,6 +1,6 @@
 # Менеджер — дополнение {{name}}
 
-**Основа:** [менеджер](../../node_modules/dmg-core/docs/product/manager.md)
+**Основа:** [менеджер](../../node_modules/{{base}}/docs/product/manager.md)
 
 ## Знания проекта
 
