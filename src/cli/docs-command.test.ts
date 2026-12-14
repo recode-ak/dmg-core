@@ -265,6 +265,23 @@ describe('--check: связка с реестрами и ID', () => {
     expect(rows[2]).toContain('нарушений — 2');
   });
 
+  test('inspect: те же нарушения и дерево от входа — данными, без строк отчёта', async () => {
+    await put(project().path, {
+      'llms.txt': ENTRY,
+      'docs/a.md': md('**Назначение:** см. D-99'),
+      'docs/decisions.md': md('# Решения', '', '**Серия:** `D-<n>`'),
+      'docs/orphan.md': md('**Назначение:** вне дерева'),
+    });
+    const found = await new DocsCommand(project().path, core().path).inspect();
+    expect(found.violations.map(({ rule }) => rule)).toEqual(['DOC-07']);
+    expect(found.tree.docs.map((doc) => doc.path)).toEqual([
+      'llms.txt',
+      'docs/a.md',
+      'docs/decisions.md',
+    ]);
+    expect(found.orphans).toEqual(['docs/orphan.md']);
+  });
+
   test('ID из исходника .ts без записи — DOC-07', async () => {
     await put(project().path, {
       'llms.txt': ENTRY,

@@ -17,7 +17,7 @@ import { PackagePaths } from './docs/package-paths';
 import { ProjectEntry } from './docs/project-entry';
 import { SheetHeader } from './docs/sheet-header';
 import { WorkIndex } from './docs/work-index';
-import type { DocsResult } from './docs-command.types';
+import type { DocsInspection, DocsResult } from './docs-command.types';
 import { DocsGenCommand } from './docs-gen-command';
 import { ProviderError } from './provider-package';
 
@@ -86,6 +86,36 @@ export class DocsCommand {
 
   private async check(argv: readonly string[]): Promise<DocsResult> {
     this.parseCheck(argv);
+    const { tree, violations, orphans } = await this.inspect();
+    const warnings = orphans.map(
+      (path) =>
+        `warn: DOC-05: ${path} — вне дерева документации: сошлись из оглавления или добавь в docs.exempt с причиной`,
+    );
+    if (violations.length === 0) {
+      return {
+        ok: true,
+        messages: [
+          ...warnings,
+          `docs --check: нарушений нет (документов — ${tree.docs.length})`,
+        ],
+      };
+    }
+    return {
+      ok: false,
+      messages: [
+        ...violations.map((violation) => violation.format()),
+        ...warnings,
+        `docs --check: нарушений — ${violations.length}`,
+      ],
+    };
+  }
+
+  /**
+   * Проверка документов проекта данными: дерево от входов, нарушения и
+   * листы вне дерева. Отказ конфига или поставщика — исключением
+   * (`ProjectConfigError`, `ProviderError`).
+   */
+  async inspect(): Promise<DocsInspection> {
     const { settings, docsTree, tree, registries, providers } =
       await this.load();
     const sources = await new DocSources(this.root, settings).read();
@@ -108,27 +138,7 @@ export class DocsCommand {
       }),
       new SheetHeader(tree.docs, settings),
     ]);
-    const warnings = (await docsTree.orphans(tree)).map(
-      (path) =>
-        `warn: DOC-05: ${path} — вне дерева документации: сошлись из оглавления или добавь в docs.exempt с причиной`,
-    );
-    if (violations.length === 0) {
-      return {
-        ok: true,
-        messages: [
-          ...warnings,
-          `docs --check: нарушений нет (документов — ${tree.docs.length})`,
-        ],
-      };
-    }
-    return {
-      ok: false,
-      messages: [
-        ...violations.map((violation) => violation.format()),
-        ...warnings,
-        `docs --check: нарушений — ${violations.length}`,
-      ],
-    };
+    return { tree, violations, orphans: await docsTree.orphans(tree) };
   }
 
   /** Документ по пути от корня: из дерева, из прочитанных целей или с диска */
