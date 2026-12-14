@@ -181,7 +181,7 @@ const SHEETS: readonly LaunchSheet[] = [
 
 ## Дополнительно к [«Что правишь сам»](../../../node_modules/{{base}}/docs/product/people/user.md#что-правишь-сам)
 
-- Файлы персон — \`docs/product/about/personas/<имя>.md\`.
+- Файлы персон — рядом с оглавлением персон.
 `,
   },
   {

@@ -202,6 +202,12 @@ describe('LaunchCatalog: тексты листов ядра', () => {
     });
   });
 
+  test('дополнение user называет место файлов персон словами, без пути: оглавление персон у продукта может лежать иначе', () => {
+    const { content } = entry(core(), 'user-specialist');
+    expect(content).toContain('- Файлы персон — рядом с оглавлением персон.\n');
+    expect(content).not.toContain('docs/product/about/personas');
+  });
+
   test('шаги листов и настроек — шаги таблицы листа запуска; пометка «Заполнить» называет шаг своего листа', async () => {
     const sheet = await Bun.file(
       join(import.meta.dir, '../../../docs/product/processes/launch.md'),
@@ -377,6 +383,30 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
     ).toBe('- [Голос](../../v.md) — пишешь');
   });
 
+  test('раздел under сверяется с текстом заготовки после подстановок: заголовок с подстановкой называется готовым текстом', () => {
+    const pair = (under: string) => () =>
+      core({
+        owned: [
+          LAUNCH_TEMPLATES,
+          {
+            owner: 'acme-ui',
+            sheets: [
+              sheet('tone', 'docs/t.md', '# Тон\n\n## Знания {{name}}\n'),
+              sheet('voice', 'docs/v.md', '# Голос\n', [
+                { in: 'tone', under, line: '- [Голос]({{sheet:voice}})' },
+              ]),
+            ],
+          },
+        ],
+      });
+    expect(refusal(pair('Знания {{name}}'))).toBe(
+      'лист «voice» (acme-ui): links: в заготовке листа «tone» нет раздела «Знания {{name}}»',
+    );
+    expect(
+      pair('Знания open-school')().sheets().at(-1)?.links[0],
+    ).toMatchObject({ under: 'Знания open-school' });
+  });
+
   test('{{sheet:…}} в строке: в links — только сам лист, в mentions — только названный', () => {
     const voice = (extra: Partial<LaunchSheet>) => () =>
       core({
@@ -435,6 +465,17 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
     });
     expect(catalog.sheets()[0]?.content).toBe(
       '# Голос acme\n\n```\n{{ user.name }} {{#each items}} {{Name}} {{a.b}} {{}}\n```\n',
+    );
+  });
+
+  test('{{слово}} без пробелов — подстановка и в блоке кода; пример кода пишется с пробелами', () => {
+    const text = '# Голос\n\n```\n{{name}} {{ name }}\n```\n';
+    const catalog = new LaunchCatalog({
+      name: 'acme',
+      owned: [{ owner: 'acme-ui', sheets: [sheet('voice', 'v.md', text)] }],
+    });
+    expect(catalog.sheets()[0]?.content).toBe(
+      '# Голос\n\n```\nacme {{ name }}\n```\n',
     );
   });
 
