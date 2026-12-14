@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { basename, join, relative, resolve } from 'node:path';
 import { applyPlan } from '../../gen/apply';
 import { GenError } from '../../gen/cli';
+import { LAUNCH_TEMPLATES } from '../launch/launch-templates';
 import type { PackageSource } from '../package-source';
 import { ProjectManifest } from './project-manifest';
 import { ProjectScaffold } from './project-scaffold';
@@ -20,13 +21,14 @@ const DMG_CORE = 'dmg-core';
  * Каркас в каталог проекта (`dmg-core init --profile`): имя, план
  * `ProjectScaffold`, запись `applyPlan` без перезаписи; `package.json`
  * проекта сливается и пишется последним. Конфликт или коллизия — `GenError`
- * до любой записи. `AGENTS.md` и индексы `work/` проекта не трогаются: в
- * выводе — строка «Есть».
+ * до любой записи. Листы контура (в их числе `AGENTS.md`) и индексы `work/`
+ * проекта не трогаются: в выводе — строка «Есть».
  * @see src/cli/scaffold/project-init.test.ts
  */
 export class ProjectInit {
   /** Подсказка следующего шага после записи каркаса. */
-  static readonly next = 'Дальше: bun install, затем bun run check';
+  static readonly next =
+    'Дальше: bun install, bun run docs:gen, bun run check; затем скажи агенту «запусти продукт»';
 
   /** Строка вывода: `AGENTS.md` проекта уже есть и не тронут. */
   static readonly agentsExists =
@@ -34,7 +36,7 @@ export class ProjectInit {
 
   /** Файлы каркаса, которые у проекта свои: есть — не трогаются. */
   private static readonly kept = [
-    AGENTS,
+    ...LAUNCH_TEMPLATES.sheets.map((sheet) => sheet.path),
     'work/index.md',
     'work/archive/index.md',
   ];

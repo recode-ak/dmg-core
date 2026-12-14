@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { GenError, PackageDefectError } from '../gen/cli';
+import { GenFlags } from '../gen/gen-flags';
 import { GenKinds } from '../gen/gen-kinds';
 import type { ProvidedKinds } from '../gen/gen-kinds.types';
 import { GenLayout } from '../gen/layout';
@@ -29,9 +30,13 @@ interface Loaded {
 /**
  * Команды пакета в проекте (`USAGE` — в `main.ts`): `init` — конфиг, с
  * `--profile` — каркас `ProjectInit`; `gen` — файлы модуля и виды
- * поставщиков. Код входов поставщиков исполняет только `gen`.
+ * поставщиков, после записи при заданном `docs.generated` — подсказка
+ * пересобрать состояние. Код входов поставщиков исполняет только `gen`.
  */
 export class DmgCoreCli {
+  /** Строка вывода `gen` после записи в проекте со снимком состояния (DOC-11) */
+  static readonly stale = 'Дальше: bun run docs:gen — состояние изменилось';
+
   /** Строка вывода `init` без профиля: какую строку маршрута вписать (DOC-13) */
   static readonly entry =
     'Лист входа: node_modules/dmg-core/docs/product/entry.md — впиши строку маршрута первым абзацем файла инструкций агентов проекта; её форма — в разделе «Файл инструкций проекта» листа';
@@ -107,7 +112,18 @@ export class DmgCoreCli {
       loaded === undefined
         ? new GenLayout({ ...ProjectConfig.genDefaults }, root)
         : GenLayout.from(loaded.config, root);
-    return this.generate(argv, layout, kinds, await this.declared(root));
+    const result = this.generate(
+      argv,
+      layout,
+      kinds,
+      await this.declared(root),
+    );
+    // Снимок состояния входит в гейт: после записи он отстаёт от графа.
+    const stateful = (loaded?.config.docs?.generated ?? []).length > 0;
+    if (result.ok && stateful && GenFlags.parse(argv, '').write) {
+      result.messages.push(DmgCoreCli.stale);
+    }
+    return result;
   }
 
   /**

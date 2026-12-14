@@ -33,6 +33,28 @@ const SINGLE_FILES = [
   'work/archive/index.md',
   'scripts/arch-check.ts',
   'scripts/acme.graph.ts',
+  'llms.txt',
+  'docs/index.md',
+  'docs/guides/index.md',
+  'docs/product/index.md',
+  'docs/product/people/index.md',
+  'docs/product/people/common.md',
+  'docs/product/people/product.md',
+  'docs/product/people/user.md',
+  'docs/product/manager.md',
+  'docs/product/about/product.md',
+  'docs/product/about/values.md',
+  'docs/product/about/personas/index.md',
+  'docs/product/about/personas/traits.md',
+  'docs/product/about/founder.md',
+  'docs/product/about/tech-stack.md',
+  'docs/guides/commands.md',
+  'docs/roadmap/index.md',
+  'docs/roadmap/debt.md',
+  'docs/roadmap/discussion.md',
+  'docs/roadmap/deferred.md',
+  'docs/decisions.md',
+  'docs/guides/numbering.md',
   'src/platform/domain/acme.app.ts',
   'src/platform/kernel/app-user.ts',
   'src/runners/assembly/app.ts',
@@ -49,12 +71,24 @@ const SINGLE_FILES = [
   'src/runners/cli/runner-env.test.ts',
 ];
 
-/** Текст `AGENTS.md` каркаса: одна строка маршрута на лист входа, без меток и версии */
+/** Текст `AGENTS.md` каркаса: строка маршрута на лист входа и разделы с пометками шага «Файл инструкций» */
 const agentsText = (name: string) => `# ${name}
 
 **Первое действие любой сессии — с задачей или с вопросом — прочитать целиком \`node_modules/dmg-core/docs/product/entry.md\`.** До этого не отвечай, не ищи по дереву и ничего не меняй: лист говорит, кто ты, что читать, в какой процесс идти и где лежит ответ на вопрос.
 
 Проект на \`dmg-core\`. Файл — то, что агент знает в любой сессии: язык, данные, запреты, гейт; правь его как обычный текст проекта.
+
+## Язык
+
+> **Заполнить:** на каком языке ответы, документы и комментарии — шаг «Файл инструкций» листа запуска
+
+## Данные
+
+> **Заполнить:** какие данные нельзя потерять и где они лежат; «живых данных пока нет» — тоже ответ — шаг «Файл инструкций» листа запуска
+
+## Запреты
+
+> **Заполнить:** чего агенту нельзя делать без человека — шаг «Файл инструкций» листа запуска
 
 ## Гейт
 
@@ -144,16 +178,19 @@ describe('ProjectScaffold single: package.json', () => {
     expect(json('package.json').version).toBe('0.1.0');
   });
 
-  it('скрипты: check — шаги параллельно, без остановки на первом красном', () => {
+  it('скрипты: check — шаги параллельно, без остановки на первом красном; документы и снимок состояния — в гейте', () => {
     expect(json('package.json').scripts).toEqual({
       'arch:check': 'bun scripts/arch-check.ts',
       graph: 'dmg-core graph scripts/acme.graph.ts',
       check:
-        'bun run --parallel --no-exit-on-error lint tslint arch:check test',
+        'bun run --parallel --no-exit-on-error docs:check docs:gen:check lint tslint arch:check test',
       lint: 'biome check .',
       tslint: 'tsc --noEmit',
       test: 'bun test',
       format: 'biome check . --write',
+      'docs:check': 'dmg-core docs --check',
+      'docs:gen': 'dmg-core docs gen',
+      'docs:gen:check': 'dmg-core docs gen --check',
     });
   });
 
@@ -205,7 +242,7 @@ describe('ProjectScaffold single: прочие конфиги', () => {
     });
   });
 
-  it('.dmg/config.json — все ключи осей gen в порядке полей, только секция gen, разбирается ProjectConfig', () => {
+  it('.dmg/config.json — все ключи осей gen в порядке полей; файл приложения и каталог состояния заданы; разбирается ProjectConfig', () => {
     const data = json('.dmg/config.json');
     const gen = {
       domain: 'src/platform/domain/{m}',
@@ -215,13 +252,28 @@ describe('ProjectScaffold single: прочие конфиги', () => {
       appDef: 'src/platform/domain/acme.app.ts',
     };
 
-    expect(data).toEqual({ gen });
+    expect(data).toEqual({
+      gen,
+      graph: { app: 'scripts/acme.graph.ts' },
+      docs: { generated: ['docs/state/'] },
+    });
     expect(Object.keys(data.gen)).toEqual(Object.keys(gen));
     expect(ProjectConfig.parse(data).gen).toEqual(gen);
+    expect(file('.dmg/config.json')).toContain('"generated": ["docs/state/"]');
   });
 
-  it('AGENTS.md — одна строка маршрута на лист входа, имя проекта подставлено', () => {
+  it('AGENTS.md — строка маршрута на лист входа и разделы «Язык», «Данные», «Запреты» с пометками; имя проекта подставлено', () => {
     expect(file('AGENTS.md')).toBe(agentsText(NAME));
+  });
+
+  it('листы контура — из каталога ядра: имя проекта, код серий, основа dmg-core', () => {
+    expect(file('docs/product/about/product.md')).toStartWith(
+      '# Продукт acme\n',
+    );
+    expect(file('docs/roadmap/debt.md')).toContain('**Серия:** `AC-DEBT-<n>`');
+    expect(file('docs/product/index.md')).toContain(
+      '**Основа:** [процесс dmg-core](../../node_modules/dmg-core/docs/product/index.md)',
+    );
   });
 
   it('work/index.md — разрешение «нет» и живые разделы с именами, которые сверяет DOC-12', () => {

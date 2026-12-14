@@ -318,13 +318,15 @@ describe('ProjectInit: заготовки work/', () => {
     expect(lines).toContain('Создан: work/archive/index.md');
   });
 
-  it('есть файл инструкций и оба индекса — не тронуты, строки «Есть» в порядке каркаса', async () => {
+  it('есть вход документации, файл инструкций и оба индекса — не тронуты, строки «Есть» в порядке каркаса', async () => {
+    await put('llms.txt', '# Свой вход\n');
     await put('AGENTS.md', '# Свои правила\n');
     await put('work/index.md', '# Свои работы\n');
     await put('work/archive/index.md', '# Свой архив\n');
     const lines = await run({ name: 'acme' });
     expect(await read('work/archive/index.md')).toBe('# Свой архив\n');
     expect(lines.filter((line) => line.startsWith('Есть: '))).toEqual([
+      'Есть: llms.txt — не тронут',
       expect.stringContaining('Есть: AGENTS.md — не тронут'),
       'Есть: work/index.md — не тронут',
       'Есть: work/archive/index.md — не тронут',
@@ -366,10 +368,38 @@ describe('ProjectInit: AGENTS.md', () => {
     expect(await read('AGENTS.md')).toBe('# Правила проекта\n');
   });
 
-  it('конфиг каркаса — только gen', async () => {
+  it('конфиг каркаса — gen, файл приложения и каталог состояния', async () => {
     await run({ name: 'acme' });
     expect(Object.keys(JSON.parse(await read('.dmg/config.json')))).toEqual([
       'gen',
+      'graph',
+      'docs',
     ]);
+  });
+});
+
+describe('ProjectInit: листы контура', () => {
+  const PRODUCT = 'docs/product/about/product.md';
+
+  it('нет листов — контур создан вместе с кодом', async () => {
+    const lines = await run({ name: 'acme' });
+    expect(lines).toContain('Создан: llms.txt');
+    expect(lines).toContain(`Создан: ${PRODUCT}`);
+    expect(await read(PRODUCT)).toStartWith('# Продукт acme\n');
+    expect(await read('docs/roadmap/discussion.md')).toContain('DISC-AC-0');
+  });
+
+  it('лист контура уже есть — не конфликт: байт-в-байт, строка «Есть», остальные листы созданы', async () => {
+    await put(PRODUCT, '# Наш продукт\n');
+    for (const dryRun of [true, false]) {
+      const lines = await run({ name: 'acme', dryRun });
+      expect(lines).toContain(`Есть: ${PRODUCT} — не тронут`);
+      expect(lines).not.toContain(`Создан: ${PRODUCT}`);
+      expect(lines).not.toContain(`Будет создан: ${PRODUCT}`);
+      expect(await read(PRODUCT)).toBe('# Наш продукт\n');
+    }
+    expect(await read('docs/product/about/values.md')).toStartWith(
+      '# Ценности acme\n',
+    );
   });
 });

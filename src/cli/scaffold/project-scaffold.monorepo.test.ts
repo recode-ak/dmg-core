@@ -32,6 +32,28 @@ const MONOREPO_FILES = [
   'work/archive/index.md',
   'scripts/arch-check.ts',
   'scripts/acme.graph.ts',
+  'llms.txt',
+  'docs/index.md',
+  'docs/guides/index.md',
+  'docs/product/index.md',
+  'docs/product/people/index.md',
+  'docs/product/people/common.md',
+  'docs/product/people/product.md',
+  'docs/product/people/user.md',
+  'docs/product/manager.md',
+  'docs/product/about/product.md',
+  'docs/product/about/values.md',
+  'docs/product/about/personas/index.md',
+  'docs/product/about/personas/traits.md',
+  'docs/product/about/founder.md',
+  'docs/product/about/tech-stack.md',
+  'docs/guides/commands.md',
+  'docs/roadmap/index.md',
+  'docs/roadmap/debt.md',
+  'docs/roadmap/discussion.md',
+  'docs/roadmap/deferred.md',
+  'docs/decisions.md',
+  'docs/guides/numbering.md',
   'platform/kernel/package.json',
   'platform/kernel/tsconfig.json',
   'platform/kernel/src/index.ts',
@@ -123,11 +145,14 @@ describe('ProjectScaffold monorepo: package.json', () => {
         'arch:check': 'bun scripts/arch-check.ts',
         graph: 'dmg-core graph scripts/acme.graph.ts',
         check:
-          'bun run --parallel --no-exit-on-error lint tslint arch:check test',
+          'bun run --parallel --no-exit-on-error docs:check docs:gen:check lint tslint arch:check test',
         lint: 'biome check .',
         tslint: 'tsc --noEmit',
         test: 'bun test',
         format: 'biome check . --write',
+        'docs:check': 'dmg-core docs --check',
+        'docs:gen': 'dmg-core docs gen',
+        'docs:gen:check': 'dmg-core docs gen --check',
       },
     });
   });
@@ -257,7 +282,7 @@ describe('ProjectScaffold monorepo: tsconfig', () => {
 });
 
 describe('ProjectScaffold monorepo: прочие конфиги', () => {
-  it('.dmg/config.json — все ключи осей gen в порядке полей (пакет be-{m}), только секция gen, разбирается ProjectConfig', () => {
+  it('.dmg/config.json — все ключи осей gen в порядке полей (пакет be-{m}); файл приложения и каталог состояния заданы; разбирается ProjectConfig', () => {
     const data = json('.dmg/config.json');
     const gen = {
       domain: 'platform/domain/src/{m}',
@@ -269,13 +294,20 @@ describe('ProjectScaffold monorepo: прочие конфиги', () => {
       appDef: 'platform/domain/src/acme.app.ts',
     };
 
-    expect(data).toEqual({ gen });
+    expect(data).toEqual({
+      gen,
+      graph: { app: 'scripts/acme.graph.ts' },
+      docs: { generated: ['docs/state/'] },
+    });
     expect(Object.keys(data.gen)).toEqual(Object.keys(gen));
     expect(ProjectConfig.parse(data).gen).toEqual(gen);
   });
 
-  it('AGENTS.md в составе, заголовок — имя проекта со scope', () => {
-    expect(file('AGENTS.md', '@acme/app')).toStartWith('# @acme/app\n');
+  it('имя со scope: в листах — имя без области, код серий — по нему', () => {
+    expect(file('AGENTS.md', '@acme/app')).toStartWith('# app\n');
+    expect(file('docs/decisions.md', '@acme/open-school')).toContain(
+      '**Серия:** `D-OS-<n>`',
+    );
   });
 
   it('arch-check.ts — каталоги слоёв из GenLayout.dirs(), раннер runners/cli/src', () => {

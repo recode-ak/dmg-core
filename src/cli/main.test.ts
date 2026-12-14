@@ -133,8 +133,10 @@ describe('init --profile', () => {
       expect(result.stdout).toStartWith(`Каркас ${profile}: acme\n`);
       expect(result.stdout).toContain(`Создан: ${entry}`);
       expect(result.stdout).toContain('Создан: AGENTS.md');
-      expect(result.stdout).toContain('bun install');
-      expect(result.stdout).toContain('bun run check');
+      expect(result.stdout).toContain('Создан: docs/product/index.md');
+      expect(result.stdout).toEndWith(
+        'Дальше: bun install, bun run docs:gen, bun run check; затем скажи агенту «запусти продукт»\n',
+      );
       expect(existsSync(join(root, entry))).toBe(true);
     });
   }
