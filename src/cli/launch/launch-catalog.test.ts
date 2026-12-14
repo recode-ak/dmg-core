@@ -231,6 +231,29 @@ describe('LaunchCatalog: контракт для пакета слоя', () => {
       '«Знания проекта» — у `common`, `product-specialist`, `user-specialist`, `manager`; «Гайды» — у `docs-index`',
     );
   });
+
+  test('разделы листа запуска ядра, которые дополняет слой, есть в листе и названы в гайде поставщика', async () => {
+    const root = join(import.meta.dir, '../../..');
+    const LAUNCH = 'docs/product/processes/launch.md';
+    const sheet = new MarkdownDoc(
+      LAUNCH,
+      await Bun.file(join(root, LAUNCH)).text(),
+    );
+    const guide = await Bun.file(
+      join(root, 'docs/guides/provider-extension.md'),
+    ).text();
+    const stable = guide
+      .split('\n')
+      .find((row) => row.startsWith('- **Имена ядра'));
+    const sections = sheet
+      .headings()
+      .filter(({ level }) => level === 2)
+      .map(({ text }) => text);
+    for (const section of ['Шаги', 'Вопросы шагов']) {
+      expect(sections).toContain(section);
+      expect(stable).toContain(`«${section}»`);
+    }
+  });
 });
 
 describe('LaunchCatalog: тексты листов ядра', () => {
