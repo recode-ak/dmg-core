@@ -12,10 +12,14 @@ export class ProviderError extends Error {
   static supply(name: string, detail: string): ProviderError {
     return new ProviderError(`Ошибка поставки ${name}: ${detail}`);
   }
+}
 
-  /** Ошибка списка `providers` конфига проекта */
-  static config(detail: string): ProviderError {
-    return new ProviderError(`${ProjectConfig.file}: providers — ${detail}`);
+/** Пакет из `providers` не найден от корня проекта; `provider` — его имя */
+export class ProviderMissingError extends ProviderError {
+  constructor(readonly provider: string) {
+    super(
+      `${ProjectConfig.file}: providers — пакет «${provider}» не найден от корня проекта (нет входа ${provider}/dmg-core)`,
+    );
   }
 }
 
@@ -59,9 +63,7 @@ export class ProviderPackage {
     try {
       return Bun.resolveSync(`${name}/dmg-core`, projectRoot);
     } catch {
-      throw ProviderError.config(
-        `пакет «${name}» не найден от корня проекта (нет входа ${name}/dmg-core)`,
-      );
+      throw new ProviderMissingError(name);
     }
   }
 

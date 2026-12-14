@@ -7,6 +7,7 @@ import type { ProvidedKinds } from '../gen/gen-kinds.types';
 import { GenLayout } from '../gen/layout';
 import { runGen } from '../gen/main';
 import { ProjectConfig, ProjectConfigError } from '../gen/project-config';
+import { LaunchCatalogError } from './launch/launch-catalog';
 import type { DeclaredSpecs, PackageSource } from './package-source';
 import { ProviderError, ProviderPackage } from './provider-package';
 import { InitArgs } from './scaffold/init-args';
@@ -31,8 +32,8 @@ interface Loaded {
  * Команды пакета в проекте (`USAGE` — в `main.ts`): `init` — конфиг, с
  * `--profile` — каркас `ProjectInit`; `gen` — файлы модуля и виды
  * поставщиков, после записи при заданном `docs.generated` — подсказка
- * пересобрать состояние. Входы поставщиков импортируют только `gen` и
- * команда `launch` (`LaunchCommand`); `init` их не касается.
+ * пересобрать состояние. Входы поставщиков импортируют `gen`, команда
+ * `launch` (`LaunchCommand`) и `init` с `--provider`; `init` без него — нет.
  */
 export class DmgCoreCli {
   /** Строка вывода `gen` после записи в проекте со снимком состояния (DOC-11) */
@@ -62,6 +63,7 @@ export class DmgCoreCli {
       return this.scaffold(root, {
         profile: args.profile,
         name: args.name,
+        providers: args.providers,
         dryRun: args.dryRun,
       });
     const messages: string[] = [];
@@ -92,10 +94,15 @@ export class DmgCoreCli {
     return { ok: true, messages: [...lines, ProjectInit.next] };
   }
 
-  /** Ошибка ввода или коллизия (`GenError`) — не ok; прочее — дефект */
+  /**
+   * Ошибка ввода или коллизия (`GenError`), отказ поставки поставщика или
+   * каталога листов — не ok; прочее — дефект
+   */
   private failure(error: unknown): CliResult {
     if (error instanceof GenError)
       return { ok: false, messages: [`Ошибка: ${error.message}`] };
+    if (error instanceof ProviderError || error instanceof LaunchCatalogError)
+      return { ok: false, messages: [error.message] };
     throw error;
   }
 

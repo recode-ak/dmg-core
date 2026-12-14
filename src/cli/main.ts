@@ -19,7 +19,7 @@ import { ReleaseTreeCommand } from './release-tree-command';
 
 const USAGE = [
   'Использование: dmg-core init | gen <вид> <модуль>[.<агрегат>] [<имя>] [--write] [--dry-run] [--adopt]',
-  '               dmg-core init --profile single|monorepo [--name <имя>] [--dry-run]',
+  '               dmg-core init --profile single|monorepo [--name <имя>] [--provider <пакет>]… [--dry-run]',
   '               dmg-core oplog <dir> [--request <id>] [--aggregate <uuid>] [--subject <id>] [--actor <id>] [--module <m>] [--op <o>] [--failed] [--since <d>] [--until <d>] [--json]',
   '               dmg-core graph [<файл>] [--out <путь>]',
   '               dmg-core show <id> [<файл>] [--json]',
