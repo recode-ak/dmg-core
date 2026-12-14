@@ -61,7 +61,7 @@ export class InitArgs {
     /** Только план в stdout, ничего не записывать. */
     readonly dryRun: boolean,
     /** Поставщики слоёв в порядке флагов `--provider`; нет флага — undefined. */
-    readonly providers: readonly string[] | undefined,
+    readonly providers?: readonly string[],
   ) {}
 
   private static value(argv: readonly string[], i: number, flag: string) {
