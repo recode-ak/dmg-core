@@ -1,12 +1,12 @@
 import { basename, join, resolve } from 'node:path';
 import { applyPlan } from '../gen/apply';
 import { ProjectConfig, ProjectConfigError } from '../gen/project-config';
-import { MarkdownDoc } from './docs/markdown-doc';
-import { NearestBase } from './docs/nearest-base';
 import { DocsCommand } from './docs-command';
 import type { DocsResult } from './docs-command.types';
-import { LaunchCatalog, LaunchCatalogError } from './launch/launch-catalog';
-import type { LaunchBase, LaunchOwned } from './launch/launch-catalog.types';
+import {
+  type LaunchCatalog,
+  LaunchCatalogError,
+} from './launch/launch-catalog';
 import { LaunchFiles } from './launch/launch-files';
 import { LaunchPlan } from './launch/launch-plan';
 import type {
@@ -15,8 +15,9 @@ import type {
   LaunchProject,
 } from './launch/launch-plan.types';
 import { LaunchReadiness } from './launch/launch-readiness';
-import { LAUNCH_STEPS, LAUNCH_TEMPLATES } from './launch/launch-templates';
-import { ProviderError, ProviderPackage } from './provider-package';
+import { LaunchSources } from './launch/launch-sources';
+import { LAUNCH_STEPS } from './launch/launch-templates';
+import { ProviderError } from './provider-package';
 
 /** Разобранные аргументы `launch`; `items` нет — все пункты */
 type LaunchArgs = {
@@ -36,10 +37,11 @@ const PROJECT_FILES = ['package.json', ProjectConfig.file];
 
 /**
  * Команда `dmg-core launch [--check | --write [<пункт>…]]` — каркас контура
- * проекта по листам ядра и поставщиков `providers`: без флага — план, `--write`
- * создаёт недостающие листы (существующий файл не меняется), `--check` —
- * отчёт готовности в stdout. Ошибка ввода — `usage: true` (код 2); «не
- * готов», отказ настройки, поставщика, каталога или записи — код 1.
+ * проекта по каталогу `LaunchSources` (листы ядра и поставщиков `providers`):
+ * без флага — план, `--write` создаёт недостающие листы (существующий файл не
+ * меняется), `--check` — отчёт готовности в stdout. Ошибка ввода —
+ * `usage: true` (код 2); «не готов», отказ настройки, поставщика, каталога
+ * или записи — код 1.
  * @see src/cli/main-launch.test.ts
  * @see docs/reference/launch.md
  */
@@ -65,12 +67,10 @@ export class LaunchCommand {
     try {
       const args = LaunchCommand.parse(argv);
       const config = await ProjectConfig.read(this.root);
-      const providers = config?.providers ?? [];
-      const catalog = new LaunchCatalog({
+      const catalog = await new LaunchSources(this.root).catalog({
         name: this.name(),
-        owned: [LAUNCH_TEMPLATES, ...(await this.provided(providers))],
+        providers: config?.providers ?? [],
         own: config?.launch?.own,
-        base: this.base(providers),
       });
       LaunchCommand.known(args, catalog.items());
       const project = this.files.project();
@@ -100,34 +100,6 @@ export class LaunchCommand {
       }
       throw error;
     }
-  }
-
-  /** Листы поставщиков в порядке `providers`: их входы импортируются, данные экспорта — без исполнения */
-  private async provided(providers: readonly string[]): Promise<LaunchOwned[]> {
-    const owned: LaunchOwned[] = [];
-    for (const name of providers) {
-      const provider = await ProviderPackage.find(name, this.root);
-      owned.push({ owner: name, sheets: await provider.sheets() });
-    }
-    return owned;
-  }
-
-  /**
-   * Пакет ближайшей основы листа — правило DOC-10 (`NearestBase`) по файлам
-   * `node_modules` проекта; верхних несколько — первый по `providers`, листа
-   * нет ни у кого — ядро.
-   */
-  private base(providers: readonly string[]): LaunchBase {
-    const nearest = new NearestBase({
-      docs: [],
-      providers,
-      exists: (path) => this.files.read(path) !== undefined,
-      read: (path) => {
-        const text = this.files.read(path);
-        return text === undefined ? undefined : new MarkdownDoc(path, text);
-      },
-    });
-    return (path) => nearest.bases(path)[0] ?? LaunchCatalog.core;
   }
 
   /**
