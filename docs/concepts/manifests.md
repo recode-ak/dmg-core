@@ -7,7 +7,7 @@ covers:
   - src/kernel/def/**
   - src/graph/**
   - src/arch/**
-verified: a59fbb2
+verified: 8f46dcc
 ---
 
 # Манифест — один источник
