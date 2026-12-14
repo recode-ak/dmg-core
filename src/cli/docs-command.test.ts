@@ -392,6 +392,40 @@ describe('--check: копия основы и пути node_modules/dmg-*', () =
   });
 });
 
+describe('--check: ближайшая основа (DOC-10)', () => {
+  test('основа на ядро при листе у поставщика — DOC-10 у строки «Основа»; на поставщика — чисто', async () => {
+    const sheet = md('---', 'process: design', '---', '# Проектирование');
+    await put(project().path, {
+      ...config({ providers: ['prov'] }),
+      'llms.txt': md('# Демо', '', '- [Доп](docs/product/design.md): когда'),
+      'docs/product/design.md': md(
+        '# Проектирование — дополнение',
+        '',
+        '**Основа:** `node_modules/dmg-core/docs/product/design.md`',
+      ),
+      'node_modules/dmg-core/docs/product/design.md': sheet,
+    });
+    await installProvider(project().path, 'prov', {
+      'llms.txt': md('# Поставщик'),
+      'docs/product/design.md': sheet,
+    });
+    const far = await run('--check');
+    expect(far.ok).toBe(false);
+    expect(far.messages[0]).toStartWith(
+      'DOC-10: docs/product/design.md:3 — основа — не ближайшая: у prov',
+    );
+
+    await put(project().path, {
+      'docs/product/design.md': md(
+        '# Проектирование — дополнение',
+        '',
+        '**Основа:** `node_modules/prov/docs/product/design.md`',
+      ),
+    });
+    expect((await run('--check')).ok).toBe(true);
+  });
+});
+
 describe('--check: чтение основы и своё имя пакета — отказы молчат', () => {
   const ENTRY = md('# Демо', '', '- [А](docs/a.md): когда читать');
   const doc = (base: string, ...rest: string[]) =>

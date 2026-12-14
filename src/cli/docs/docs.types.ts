@@ -92,6 +92,18 @@ export type WorkIndexInput = {
   readonly exists: (path: string) => boolean;
 };
 
+/** Вход проверки ближайшей основы (DOC-10) */
+export type NearestBaseInput = {
+  /** Документы дерева проекта */
+  readonly docs: readonly MarkdownDoc[];
+  /** Поставщики `providers` из `.dmg/config.json` */
+  readonly providers: readonly string[];
+  /** Существует ли путь от корня, как `DocsTreeRead.exists` */
+  readonly exists: (path: string) => boolean;
+  /** Документ по пути от корня; не читается — undefined */
+  readonly read: (path: string) => MarkdownDoc | undefined;
+};
+
 /** Вход проверки входа проекта (DOC-13) */
 export type ProjectEntryInput = {
   /** Файл инструкций проекта `AGENTS.md`; нет — проверка молчит */
