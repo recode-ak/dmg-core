@@ -5,7 +5,7 @@ import { launch as exampleLaunch } from '../../testing/example-provider/dmg-core
 import { MarkdownDoc } from '../docs/markdown-doc';
 import { LaunchCatalog, LaunchCatalogError } from './launch-catalog';
 import type { LaunchCatalogOptions } from './launch-catalog.types';
-import { LAUNCH_TEMPLATES } from './launch-templates';
+import { LAUNCH_STEPS, LAUNCH_TEMPLATES } from './launch-templates';
 
 const core = (options: Partial<LaunchCatalogOptions> = {}) =>
   new LaunchCatalog({
@@ -224,6 +224,9 @@ describe('LaunchCatalog: контракт для пакета слоя', () => {
       'manager',
     ]);
     expect(having('Гайды')).toEqual(['docs-index']);
+    for (const step of LAUNCH_STEPS) expect(stable).toContain(`«${step}»`);
+    expect(core().items()).toContain('plans');
+    expect(stable).toContain('пункт `plans`');
     expect(stable).toContain(
       '«Знания проекта» — у `common`, `product-specialist`, `user-specialist`, `manager`; «Гайды» — у `docs-index`',
     );
