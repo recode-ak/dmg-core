@@ -385,6 +385,93 @@ describe('LaunchPlan: листы другого владельца', () => {
   });
 });
 
+describe('LaunchPlan: mentions — строки листа о других листах каталога', () => {
+  const VOICE = 'docs/product/people/voice.md';
+  const base = {
+    item: 'ui',
+    step: 'Слой',
+    required: false,
+    risk: 'слой не описан',
+  };
+  const UI = {
+    owner: 'acme-ui',
+    sheets: [
+      {
+        ...base,
+        name: 'voice-supplement',
+        path: VOICE,
+        content: '# voice — дополнение {{name}}\n\n## Знания проекта\n',
+        mentions: [
+          {
+            sheet: 'values',
+            under: 'Знания проекта',
+            line: '- [Ценности]({{sheet:values}}) — сверяешь голос с ценностями',
+          },
+        ],
+      },
+      {
+        ...base,
+        name: 'tone',
+        path: 'docs/product/about/tone.md',
+        content: '# Тон {{name}}\n',
+        link: {
+          from: VOICE,
+          under: 'Знания проекта',
+          line: '- [Тон]({{sheet:tone}}) — пишешь текст экрана',
+        },
+      },
+    ],
+  };
+  const owned = [LAUNCH_TEMPLATES, UI];
+  const voice = (result: ReturnType<typeof plan>) =>
+    result.files.find((file) => file.path === VOICE)?.content;
+  const HEAD = '# voice — дополнение bakery\n\n## Знания проекта\n';
+  const TONE = '- [Тон](../about/tone.md) — пишешь текст экрана\n';
+
+  test('названный лист создаётся — строка под разделом, после строк листов, названных в файле', () => {
+    const result = plan(SETTINGS, { owned });
+    expect(voice(result)).toBe(
+      `${HEAD}\n${TONE}- [Ценности](../about/values.md) — сверяешь голос с ценностями\n`,
+    );
+    expect(result.inserts).toEqual([]);
+  });
+
+  test('названный лист у проекта есть — строка есть', () => {
+    const result = plan({ ...SHEETS, ...SETTINGS }, { owned }, ['ui']);
+    expect(voice(result)).toEndWith(
+      '- [Ценности](../about/values.md) — сверяешь голос с ценностями\n',
+    );
+  });
+
+  test('названный лист объявлен своим — строка ведёт на его место у продукта', () => {
+    const own = [{ sheet: 'values', path: 'docs/credo.md' }];
+    const result = plan(SETTINGS, { owned, own }, ['ui']);
+    expect(voice(result)).toBe(
+      `${HEAD}\n${TONE}- [Ценности](../../credo.md) — сверяешь голос с ценностями\n`,
+    );
+  });
+
+  test('названного листа нет и он не создаётся — строки нет, ссылок в отсутствующее нет', () => {
+    const result = plan(SETTINGS, { owned }, ['ui']);
+    expect(voice(result)).toBe(`${HEAD}\n${TONE}`);
+    expect(dangling(result.files)).toEqual([]);
+  });
+
+  test('к «Впиши» не относятся: файл листа есть — о его mentions молчание', () => {
+    const result = plan(
+      {
+        ...SETTINGS,
+        [VOICE]: '# voice\n',
+        'docs/product/about/tone.md': '# Тон\n',
+      },
+      { owned },
+      ['ui', 'values'],
+    );
+    expect(result.create).toEqual([VALUES]);
+    expect(result.inserts.join('\n')).not.toContain(VOICE);
+  });
+});
+
 describe('LaunchPlan: строки «Впиши» настроек', () => {
   const sheets = { ...SHEETS };
 

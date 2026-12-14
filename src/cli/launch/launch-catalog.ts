@@ -5,6 +5,7 @@ import type {
   LaunchCatalogOptions,
   LaunchEntry,
   LaunchLink,
+  LaunchMention,
   LaunchSetting,
   LaunchSheet,
 } from './launch-catalog.types';
@@ -168,6 +169,14 @@ export class LaunchCatalog {
           ?.path ?? declared.from;
       return { ...declared, from, line: render(declared.line, from) };
     };
+    const mention = (declared: LaunchMention): LaunchMention => {
+      if (!placed.has(declared.sheet)) {
+        throw new LaunchCatalogError(
+          `лист «${sheet.name}» (${owner}): mentions называет лист «${declared.sheet}» — такого листа нет`,
+        );
+      }
+      return { ...declared, line: render(declared.line, sheet.path) };
+    };
     return {
       ...sheet,
       path,
@@ -176,6 +185,7 @@ export class LaunchCatalog {
       content: render(sheet.content, sheet.path, sheet.item),
       ...(sheet.link ? { link: link(sheet.link) } : {}),
       ...(sheet.also ? { also: sheet.also.map(link) } : {}),
+      ...(sheet.mentions ? { mentions: sheet.mentions.map(mention) } : {}),
     };
   }
 
@@ -210,7 +220,7 @@ export class LaunchCatalog {
       }
       if (item !== undefined && target.sheet.item !== item) {
         throw new LaunchCatalogError(
-          `подстановка ${slot} в тексте заготовки — лист другого пункта: его называет строка link или also самого листа`,
+          `подстановка ${slot} в тексте заготовки — лист другого пункта: его называет строка mentions заготовки либо link или also самого листа`,
         );
       }
       return LaunchCatalog.href(file, target.path);

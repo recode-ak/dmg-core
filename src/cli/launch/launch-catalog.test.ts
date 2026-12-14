@@ -233,7 +233,25 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
         ],
       });
     expect(refusal(create)).toBe(
-      'лист «voice» (acme-ui): подстановка {{sheet:values}} в тексте заготовки — лист другого пункта: его называет строка link или also самого листа',
+      'лист «voice» (acme-ui): подстановка {{sheet:values}} в тексте заготовки — лист другого пункта: его называет строка mentions заготовки либо link или also самого листа',
+    );
+  });
+
+  test('mentions: строка о листе чужого пункта считается от файла листа; неизвестное имя — отказ', () => {
+    const voice = (name: string) => ({
+      ...sheet('voice', 'docs/product/people/voice.md', '# Голос\n'),
+      mentions: [{ sheet: name, line: `- [Ц]({{sheet:${name}}}) — сверяешь` }],
+    });
+    const create = (name: string) => () =>
+      core({
+        owned: [LAUNCH_TEMPLATES, { owner: 'acme-ui', sheets: [voice(name)] }],
+        own: [{ sheet: 'values', path: 'docs/credo.md' }],
+      });
+    expect(create('values')().sheets().at(-1)?.mentions).toEqual([
+      { sheet: 'values', line: '- [Ц](../../credo.md) — сверяешь' },
+    ]);
+    expect(refusal(create('nope'))).toBe(
+      'лист «voice» (acme-ui): mentions называет лист «nope» — такого листа нет',
     );
   });
 

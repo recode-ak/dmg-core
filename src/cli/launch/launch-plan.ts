@@ -3,6 +3,9 @@ import type { LaunchEntry, LaunchSetting } from './launch-catalog.types';
 import { LaunchDoc } from './launch-doc';
 import type { LaunchPlanResult, LaunchProject } from './launch-plan.types';
 
+/** Строка листа в файле: текст и раздел, в конец которого она встаёт */
+type LaunchSpot = { readonly line: string; readonly under?: string };
+
 /** Пункт планов: с якорем не планируется целиком */
 const PLANS = 'plans';
 
@@ -76,25 +79,34 @@ export class LaunchPlan {
   }
 
   /**
-   * Тексты создаваемых файлов. Строку в создаваемый файл даёт каждый лист
-   * каталога, который в нём назван (`link`, `also`) и у проекта есть или
-   * создаётся этим планом; лист, которого нет, строки не даёт — ссылка не
-   * повиснет.
+   * Тексты создаваемых файлов. Строку даёт только лист, который у проекта есть
+   * или создаётся этим планом, — ссылка не повиснет. Сначала строки листов,
+   * названных в файле (`link`, `also`), в порядке каталога; затем строки
+   * самого листа о других (`mentions`) по списку. Файл уже ссылается на путь
+   * листа — строка не повторяется.
    */
   private texts(create: readonly LaunchEntry[]): Map<string, string> {
+    const sheets = this.catalog.sheets();
     const texts = new Map(create.map(({ path, content }) => [path, content]));
-    for (const sheet of this.catalog.sheets()) {
-      if (!this.here(sheet) && !create.includes(sheet)) continue;
+    const named = (file: string, sheet: LaunchEntry, link: LaunchSpot) => {
+      const text = texts.get(file);
+      if (text === undefined) return;
+      if (!this.here(sheet) && !create.includes(sheet)) return;
+      const doc = new LaunchDoc(file, text);
+      if (!doc.names(sheet.path))
+        texts.set(file, doc.with(link.line, link.under));
+    };
+    for (const sheet of sheets) {
       const links = [
         ...(sheet.link ? [sheet.link] : []),
         ...(sheet.also ?? []),
       ];
-      for (const link of links) {
-        const text = texts.get(link.from);
-        if (text === undefined) continue;
-        const doc = new LaunchDoc(link.from, text);
-        if (!doc.names(sheet.path))
-          texts.set(link.from, doc.with(link.line, link.under));
+      for (const link of links) named(link.from, sheet, link);
+    }
+    for (const { path, mentions } of create) {
+      for (const mention of mentions ?? []) {
+        const sheet = sheets.find((item) => item.name === mention.sheet);
+        if (sheet) named(path, sheet, mention);
       }
     }
     return texts;
