@@ -115,9 +115,9 @@ describe('LaunchReadiness: готов и не готов', () => {
 });
 
 describe('LaunchReadiness: исходы листа', () => {
-  test('файла нет — «не хватает» с пунктом записи', () => {
+  test('файла нет — «не хватает» с обоими путями: пункт записи или свой лист в launch.own', () => {
     expect(check(withFile(VALUES, undefined)).missing).toEqual([
-      `шаг «Ценности» — ${VALUES} — файла нет: dmg-core launch --write values; решения принимаются без опоры: нечем сверить, чем продукт не поступится`,
+      `шаг «Ценности» — ${VALUES} — файла нет: dmg-core launch --write values — или объяви свой лист: launch.own, лист values; решения принимаются без опоры: нечем сверить, чем продукт не поступится`,
     ]);
   });
 
@@ -145,6 +145,20 @@ describe('LaunchReadiness: исходы листа', () => {
       `шаг «Каркас» — ${COMMON} — вне дерева документов: впиши в ${INDEX} строку: - [Общий блок](./common.md) — входишь в комнату: основа и дополнение проекта, один раз до первой шляпы`,
       'шаг «Продукт» — llms.txt — вне дерева документов: назови его в документе дерева',
       `шаг «Ценности» — ${VALUES} — вне дерева документов: его называет ${COMMON}, а тот сам вне дерева`,
+    ]);
+  });
+
+  test('вне дерева, а файла основного места нет — сначала пункт места; место объявлено своим — сказано об объявлении', () => {
+    const files = withFile(COMMON, undefined);
+    const lines = (own?: Options['own']) =>
+      check(files, { outside: [VALUES], own })
+        .missing.filter((line) => line.includes(VALUES))
+        .map((line) => line.split('; ')[0]);
+    expect(lines()).toEqual([
+      `шаг «Ценности» — ${VALUES} — вне дерева документов: файла места ${COMMON} нет — сначала dmg-core launch --write contour`,
+    ]);
+    expect(lines([{ sheet: 'common', path: 'docs/team/common.md' }])).toEqual([
+      `шаг «Ценности» — ${VALUES} — вне дерева документов: файла места docs/team/common.md нет — путь листа common объявлен в launch.own`,
     ]);
   });
 
@@ -229,6 +243,38 @@ describe('LaunchReadiness: по-своему', () => {
     expect(result.own).toEqual([]);
   });
 
+  test('свой лист с пометкой «Заполнить» — «не хватает», в «по-своему» не идёт', () => {
+    const files = { ...READY, 'docs/credo.md': `# Кредо\n\n${FILL}\n` };
+    const result = check(files, {
+      own: [{ sheet: 'values', path: 'docs/credo.md' }],
+    });
+    expect(result.missing).toEqual([
+      'шаг «Ценности» — docs/credo.md — заполни по пометкам «Заполнить» (строки: 3); решения принимаются без опоры: нечем сверить, чем продукт не поступится',
+    ]);
+    expect(result.own).toEqual([]);
+  });
+
+  test('свой лист с путём не .md, когда лист по умолчанию — документ .md, — «не хватает»; у листа ядра с путём не .md правила нет', () => {
+    const files = { ...READY, 'docs/values.txt': 'Ценности.\n' };
+    const lines = (sheet: string, path: string) =>
+      check(files, { own: [{ sheet, path }] }).missing.map(
+        (line) => line.split('; ')[0],
+      );
+    expect(lines('values', 'docs/values.txt')).toEqual([
+      'шаг «Ценности» — docs/values.txt — launch.own называет docs/values.txt — лист должен быть документом .md',
+    ]);
+    expect(lines('entry', 'docs/start.txt')).toEqual([
+      'шаг «Продукт» — docs/start.txt — launch.own называет docs/start.txt, файла нет: создай файл или поправь объявление',
+    ]);
+  });
+
+  test('свой лист продукта без раздела «Для кого» — «по-своему»: своя форма не сверяется', () => {
+    const files = { ...READY, 'docs/about.md': '# О нас\n\nПечём хлеб.\n' };
+    expect(
+      check(files, { own: [{ sheet: 'product', path: 'docs/about.md' }] }),
+    ).toEqual({ ...EMPTY, own: ['product — docs/about.md'] });
+  });
+
   test('свой лист вне дерева — «не хватает» со строкой на его путь; имя не из каталога — «не хватает» без шага', () => {
     const files = { ...READY, 'docs/credo.md': '# Кредо\n' };
     const result = check(files, {
@@ -273,14 +319,23 @@ describe('LaunchReadiness: свои проверки листов ядра', () 
     ['файл в другом каталоге', '# Персоны\n\n- [Продукт](../product.md)\n'],
   ])('оглавление персон: %s — «не хватает»', (_, text) => {
     expect(check(withFile(PERSONAS, text)).missing).toEqual([
-      `шаг «Персоны» — ${PERSONAS} — оглавление не называет ни одного файла персоны: заведи файл рядом с оглавлением и назови его ссылкой; работу не на ком примерить: нет людей, от лица которых агент проверяет, нужна ли она`,
+      `шаг «Персоны» — ${PERSONAS} — оглавление не называет ни одного существующего файла персоны: заведи файл рядом с оглавлением и назови его ссылкой; работу не на ком примерить: нет людей, от лица которых агент проверяет, нужна ли она`,
     ]);
   });
 
-  test('нарушение DOC-13 относится к файлу инструкций, а не к строке о документах', () => {
+  test('нарушение DOC-13 относится к файлу инструкций, а не к строке о документах: в её счёт идут остальные', () => {
     const route = new Violation('DOC-13', 'AGENTS.md — вход проекта не ведёт');
-    expect(check(READY, { violations: [route] }).missing).toEqual([
-      'шаг «Файл инструкций» — AGENTS.md — строка маршрута на лист входа не на месте (DOC-13): dmg-core docs --check; сессия не знает языка, данных и запретов проекта и не приходит на лист входа',
+    const line =
+      'шаг «Файл инструкций» — AGENTS.md — строка маршрута на лист входа не на месте (DOC-13): dmg-core docs --check; сессия не приходит на лист входа';
+    expect(check(READY, { violations: [route] }).missing).toEqual([line]);
+    const violations = [
+      new Violation('DOC-04', 'docs/index.md:3 — ссылка в никуда'),
+      route,
+      new Violation('DOC-14', 'docs/x.md — у листа нет шапки'),
+    ];
+    expect(check(READY, { violations }).missing).toEqual([
+      line,
+      'документы не проходят проверку (нарушений — 2): dmg-core docs --check',
     ]);
   });
 

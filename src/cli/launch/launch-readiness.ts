@@ -4,7 +4,7 @@ import { MarkdownDoc } from '../docs/markdown-doc';
 import { ProjectEntry } from '../docs/project-entry';
 import type { LaunchEntry } from './launch-catalog.types';
 import { LaunchDoc } from './launch-doc';
-import { LaunchPlan, PLANS_ITEM } from './launch-plan';
+import { LaunchPlan } from './launch-plan';
 import type {
   LaunchReadinessInput,
   LaunchReadinessResult,
@@ -23,6 +23,11 @@ const LATER_FORM = '> **Позже:** <причина> — <когда верн�
 
 /** Правило документов о строке маршрута файла инструкций */
 const ROUTE_RULE = 'DOC-13';
+/** Чем грозит строка маршрута не на месте: риск листа — о его содержании */
+const ROUTE_RISK = 'сессия не приходит на лист входа';
+
+/** Расширение документа дерева: лист с таким путём по умолчанию — документ */
+const DOC_EXT = '.md';
 
 /** Пометка в документе: строка файла и текст после слова пометки */
 type Mark = { readonly line: number; readonly text: string };
@@ -52,21 +57,11 @@ export class LaunchReadiness {
   check(): LaunchReadinessResult {
     const { catalog, project } = this.input;
     const plan = new LaunchPlan(catalog, project);
-    const anchor = plan.anchor();
-    const sheets = catalog
-      .sheets()
-      .filter((sheet) => anchor === undefined || sheet.item !== PLANS_ITEM);
+    const { sheets, own } = plan.anchored();
     const found: Finding[] = [
       ...sheets.flatMap((sheet) => this.sheet(sheet)),
       ...this.settings(plan),
-      ...(anchor === undefined
-        ? []
-        : [
-            {
-              group: 'own',
-              text: `раскладка планов своя — ${anchor}`,
-            } as const,
-          ]),
+      ...(own === undefined ? [] : [{ group: 'own', text: own } as const]),
       ...this.beyond(sheets).map(
         (text) => ({ group: 'missing', text }) as const,
       ),
@@ -144,15 +139,21 @@ export class LaunchReadiness {
   private sheet(sheet: LaunchEntry): Finding[] {
     const { name, path, step, risk } = sheet;
     const head = `шаг «${step}» — ${path}`;
-    const missing = (what: string): Finding[] => [
-      { group: 'missing', step, text: `${head} — ${what}; ${risk}` },
+    const missing = (what: string, threat = risk): Finding[] => [
+      { group: 'missing', step, text: `${head} — ${what}; ${threat}` },
     ];
+    // Свой лист на месте документа — документ: иначе в дерево он не войдёт.
+    if (sheet.byDefault.endsWith(DOC_EXT) && !path.endsWith(DOC_EXT)) {
+      return missing(
+        `launch.own называет ${path} — лист должен быть документом ${DOC_EXT}`,
+      );
+    }
     const text = this.input.project.read(path);
     if (text === undefined) {
       return missing(
         sheet.own
           ? `launch.own называет ${path}, файла нет: создай файл или поправь объявление`
-          : `файла нет: dmg-core launch --write ${sheet.item}`,
+          : `файла нет: dmg-core launch --write ${sheet.item} — или объяви свой лист: launch.own, лист ${name}`,
       );
     }
     // Файл инструкций в дерево не входит: его место держит строка маршрута.
@@ -160,6 +161,7 @@ export class LaunchReadiness {
       if (this.input.violations.some(({ rule }) => rule === ROUTE_RULE)) {
         return missing(
           `строка маршрута на лист входа не на месте (${ROUTE_RULE}): dmg-core docs --check`,
+          ROUTE_RISK,
         );
       }
     } else if (!this.tree.has(path)) {
@@ -199,13 +201,19 @@ export class LaunchReadiness {
     return sheet.own ? [{ group: 'own', step, text: `${name} — ${path}` }] : [];
   }
 
-  /** Что сделать с листом вне дерева: строка его основного места */
+  /** Что сделать с листом вне дерева: строка его основного места или, если файла места нет, что сначала */
   private outside({ path, links }: LaunchEntry): string {
     const [place] = links;
     if (place === undefined) return 'назови его в документе дерева';
     const host = this.input.project.read(place.file);
-    const named =
-      host !== undefined && new LaunchDoc(place.file, host).names(path);
+    if (host === undefined) {
+      return `файла места ${place.file} нет — ${
+        place.own
+          ? `путь листа ${place.in} объявлен в launch.own`
+          : `сначала dmg-core launch --write ${place.item}`
+      }`;
+    }
+    const named = new LaunchDoc(place.file, host).names(path);
     if (named && !this.tree.has(place.file)) {
       return `его называет ${place.file}, а тот сам вне дерева`;
     }
@@ -214,9 +222,12 @@ export class LaunchReadiness {
     return `впиши в ${place.file}${section} строку: ${place.line}`;
   }
 
-  /** Своя проверка листа ядра по его имени; прошла или её нет — undefined */
+  /**
+   * Своя проверка листа ядра по его имени; прошла или её нет — undefined.
+   * Форма своего листа продукта (`launch.own`) не сверяется: она своя.
+   */
   private problem(sheet: LaunchEntry, doc: MarkdownDoc): string | undefined {
-    if (sheet.name === 'product') {
+    if (sheet.name === 'product' && !sheet.own) {
       return doc.headings().some((heading) => heading.text === 'Для кого')
         ? undefined
         : 'нет раздела «Для кого»: назови людей продукта';
@@ -224,7 +235,7 @@ export class LaunchReadiness {
     if (sheet.name === 'personas') {
       return this.personas(doc)
         ? undefined
-        : 'оглавление не называет ни одного файла персоны: заведи файл рядом с оглавлением и назови его ссылкой';
+        : 'оглавление не называет ни одного существующего файла персоны: заведи файл рядом с оглавлением и назови его ссылкой';
     }
     return undefined;
   }

@@ -42,6 +42,8 @@ export type LaunchPlace = LaunchLink & {
 export type LaunchEntry = Omit<LaunchSheet, 'links' | 'mentions'> & {
   /** Объявлен в `launch.own` */
   readonly own: boolean;
+  /** Путь листа по умолчанию — тот, что в каталоге владельца */
+  readonly byDefault: string;
   readonly links: readonly LaunchPlace[];
   readonly mentions: readonly LaunchMention[];
 };

@@ -273,6 +273,7 @@ export class LaunchCatalog {
       ...sheet,
       path,
       own,
+      byDefault: sheet.path,
       content: contents.get(sheet.name) ?? '',
       links: (sheet.links ?? []).map(link),
       mentions: (sheet.mentions ?? []).map(mention),

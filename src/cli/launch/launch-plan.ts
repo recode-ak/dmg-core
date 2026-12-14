@@ -13,6 +13,12 @@ type LaunchSpot = { readonly line: string; readonly under?: string };
 /** Пункт планов: с якорем не планируется целиком */
 export const PLANS_ITEM = 'plans';
 
+/** Листы без пункта планов под якорем и строка «по-своему» о нём; якоря нет — строки нет */
+type LaunchAnchored = {
+  readonly sheets: readonly LaunchEntry[];
+  readonly own?: string;
+};
+
 /** Якоря пункта планов: оглавление планов или своё дополнение листа «Очереди» */
 const PLANS_ANCHORS = ['docs/roadmap/index.md', 'docs/product/queues.md'];
 
@@ -34,10 +40,8 @@ export class LaunchPlan {
     const wanted = this.catalog
       .sheets()
       .filter((sheet) => items === undefined || items.includes(sheet.item));
-    const anchor = this.anchor(wanted);
-    const chosen = wanted.filter(
-      (sheet) => anchor === undefined || sheet.item !== PLANS_ITEM,
-    );
+    const anchored = this.anchored(wanted);
+    const chosen = anchored.sheets;
     const own = chosen.filter((sheet) => sheet.own);
     const exists = chosen.filter((sheet) => !sheet.own && this.kept(sheet));
     const create = chosen.filter((sheet) => !this.kept(sheet));
@@ -56,7 +60,7 @@ export class LaunchPlan {
             ? LaunchPlan.line(sheet)
             : `${LaunchPlan.line(sheet)} — файла нет`,
         ),
-        ...(anchor !== undefined ? [`раскладка планов своя — ${anchor}`] : []),
+        ...(anchored.own === undefined ? [] : [anchored.own]),
         ...this.catalog
           .unknownOwn()
           .map((name) => `launch.own: неизвестный лист ${name}`),
@@ -69,16 +73,22 @@ export class LaunchPlan {
   /**
    * Якорь пункта планов среди листов `wanted` — файл своей раскладки планов.
    * Срабатывает, когда лист пункта был бы создан: рядом со своей раскладкой
-   * заготовки не ставятся, пункт целиком идёт «по-своему».
+   * заготовки не ставятся, пункт целиком идёт «по-своему» одной строкой — и
+   * в плане, и в проверке готовности.
    */
-  anchor(
+  anchored(
     wanted: readonly LaunchEntry[] = this.catalog.sheets(),
-  ): string | undefined {
-    return wanted.some(
+  ): LaunchAnchored {
+    const anchor = wanted.some(
       (sheet) => sheet.item === PLANS_ITEM && !this.kept(sheet),
     )
       ? PLANS_ANCHORS.find((path) => this.exists(path))
       : undefined;
+    if (anchor === undefined) return { sheets: wanted };
+    return {
+      sheets: wanted.filter((sheet) => sheet.item !== PLANS_ITEM),
+      own: `раскладка планов своя — ${anchor}`,
+    };
   }
 
   /** Настройки, которые в проекте не заданы, в порядке каталога настроек */
