@@ -166,7 +166,7 @@ export class LaunchReadiness {
     const fill = LaunchReadiness.marks(doc, FILL_RE);
     if (fill.length > 0) {
       return missing(
-        `заполни: пометки «Заполнить», строки: ${fill.map(({ line }) => line).join(', ')}`,
+        `заполни по пометкам «Заполнить» (строки: ${fill.map(({ line }) => line).join(', ')})`,
       );
     }
     const problem = this.problem(sheet, doc);

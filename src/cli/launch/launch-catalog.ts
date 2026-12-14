@@ -18,9 +18,6 @@ import type {
 /** Отказ каталога листов: сообщение — пользователю, без стека */
 export class LaunchCatalogError extends Error {}
 
-/** Пакет ядра: владелец листов ядра и основа по умолчанию */
-const CORE = 'dmg-core';
-
 /**
  * Подстановка — `{{слово}}` и `{{слово:имя}}` без пробелов, всегда и везде,
  * в блоке кода тоже; прочее с `{{` остаётся текстом — шаблон в примере кода
@@ -58,7 +55,7 @@ export class LaunchCatalog {
   constructor(options: LaunchCatalogOptions) {
     this.name = options.name.replace(/^@[^/]+\//, '');
     this.code = LaunchCatalog.code(options.name);
-    this.base = options.base ?? (() => CORE);
+    this.base = options.base ?? (() => LaunchCatalog.core);
     const own = new Map(
       (options.own ?? []).map(({ sheet, path }) => [sheet, path]),
     );
@@ -117,6 +114,9 @@ export class LaunchCatalog {
         : words.map((word) => word.charAt(0)).join('');
     return letters.padEnd(2, 'X');
   }
+
+  /** Пакет ядра: владелец листов ядра и основа заготовки по умолчанию */
+  static readonly core = 'dmg-core';
 
   /** Каталог состояния из графа у нового проекта */
   static readonly state = 'docs/state/';

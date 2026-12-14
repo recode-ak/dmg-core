@@ -587,6 +587,6 @@ const SHEETS: readonly LaunchSheet[] = [
  * @see src/cli/launch/launch-catalog.test.ts
  */
 export const LAUNCH_TEMPLATES: LaunchOwned = {
-  owner: 'dmg-core',
+  owner: LaunchCatalog.core,
   sheets: SHEETS,
 };
