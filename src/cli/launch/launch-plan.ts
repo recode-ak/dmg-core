@@ -34,13 +34,7 @@ export class LaunchPlan {
     const wanted = this.catalog
       .sheets()
       .filter((sheet) => items === undefined || items.includes(sheet.item));
-    // Якорь срабатывает, когда лист пункта планов был бы создан: раскладка
-    // планов у проекта своя, рядом с ней заготовки не ставятся.
-    const anchor = wanted.some(
-      (sheet) => sheet.item === PLANS_ITEM && !this.kept(sheet),
-    )
-      ? PLANS_ANCHORS.find((path) => this.exists(path))
-      : undefined;
+    const anchor = this.anchor(wanted);
     const chosen = wanted.filter(
       (sheet) => anchor === undefined || sheet.item !== PLANS_ITEM,
     );
@@ -70,6 +64,37 @@ export class LaunchPlan {
       inserts: create.flatMap((sheet) => this.inserts(sheet, texts)),
       settings: items === undefined ? this.settings() : [],
     };
+  }
+
+  /**
+   * Якорь пункта планов среди листов `wanted` — файл своей раскладки планов.
+   * Срабатывает, когда лист пункта был бы создан: рядом со своей раскладкой
+   * заготовки не ставятся, пункт целиком идёт «по-своему».
+   */
+  anchor(
+    wanted: readonly LaunchEntry[] = this.catalog.sheets(),
+  ): string | undefined {
+    return wanted.some(
+      (sheet) => sheet.item === PLANS_ITEM && !this.kept(sheet),
+    )
+      ? PLANS_ANCHORS.find((path) => this.exists(path))
+      : undefined;
+  }
+
+  /** Настройки, которые в проекте не заданы, в порядке каталога настроек */
+  unset(): LaunchSetting[] {
+    const [app, ...rest] = this.project.graphs;
+    const found = rest.length === 0 ? app : undefined;
+    return LaunchCatalog.settings(found).filter(
+      (setting) => !this.set(setting),
+    );
+  }
+
+  /** Что вписать в файл настройки: ключ и значение, у шагов гейта — шаги */
+  static insert({ key, value, steps }: LaunchSetting): string {
+    return steps
+      ? `в ${key} — шаги ${[value].flat().join(' ')}`
+      : `${key} = ${JSON.stringify(value)}`;
   }
 
   private static line(sheet: LaunchEntry): string {
@@ -150,15 +175,9 @@ export class LaunchPlan {
 
   /** Строки «Впиши» настроек, которые в проекте не заданы */
   private settings(): string[] {
-    const [app, ...rest] = this.project.graphs;
-    const found = rest.length === 0 ? app : undefined;
-    return LaunchCatalog.settings(found)
-      .filter((setting) => !this.set(setting))
-      .map(({ file, key, value, steps }) =>
-        steps
-          ? `${file}: в ${key} — шаги ${[value].flat().join(' ')}`
-          : `${file}: ${key} = ${JSON.stringify(value)}`,
-      );
+    return this.unset().map(
+      (setting) => `${setting.file}: ${LaunchPlan.insert(setting)}`,
+    );
   }
 
   /** Задана ли настройка: ключ есть, а у шагов — команда называет каждый */

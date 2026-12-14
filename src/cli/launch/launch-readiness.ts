@@ -1,0 +1,255 @@
+import { posix } from 'node:path';
+import { ProjectConfig } from '../../gen/project-config';
+import { MarkdownDoc } from '../docs/markdown-doc';
+import { ProjectEntry } from '../docs/project-entry';
+import type { LaunchEntry } from './launch-catalog.types';
+import { LaunchDoc } from './launch-doc';
+import { LaunchPlan, PLANS_ITEM } from './launch-plan';
+import type {
+  LaunchReadinessInput,
+  LaunchReadinessResult,
+} from './launch-readiness.types';
+
+/** Пометка «лист ждёт ответа человека»: строка вне кода, с начала строки */
+const FILL_RE = /^> \*\*Заполнить:\*\*\s*(.*)$/;
+/** Пометка «человек решил вернуться позже» */
+const LATER_RE = /^> \*\*Позже:\*\*\s*(.*)$/;
+/** Текст пометки «Позже»: причина и когда вернуться */
+const LATER_TEXT_RE = /^\S.* — \S/;
+const LATER_FORM = '> **Позже:** <причина> — <когда вернуться>';
+
+/** Правило документов о строке маршрута файла инструкций */
+const ROUTE_RULE = 'DOC-13';
+
+/** Пометка в документе: строка файла и текст после слова пометки */
+type Mark = { readonly line: number; readonly text: string };
+
+/** Находка: группа вывода, строка и шаг, по которому она встаёт (нет — в конце) */
+type Finding = {
+  readonly group: keyof LaunchReadinessResult;
+  readonly step?: string;
+  readonly text: string;
+};
+
+/**
+ * Готовность продукта к первой работе по каталогу листов, состоянию проекта,
+ * дереву документов и итогу их проверки. У листа один исход — первый по
+ * порядку: файла нет, вне дерева (у файла инструкций — нет строки маршрута),
+ * «Заполнить», своя проверка листа ядра, «Позже», свой путь. Ничего не пишет.
+ * @see src/cli/launch/launch-readiness.test.ts
+ * @see docs/reference/launch.md
+ */
+export class LaunchReadiness {
+  private readonly tree: ReadonlySet<string>;
+
+  constructor(private readonly input: LaunchReadinessInput) {
+    this.tree = new Set(input.docs.map((doc) => doc.path));
+  }
+
+  check(): LaunchReadinessResult {
+    const { catalog, project } = this.input;
+    const plan = new LaunchPlan(catalog, project);
+    const anchor = plan.anchor();
+    const sheets = catalog
+      .sheets()
+      .filter((sheet) => anchor === undefined || sheet.item !== PLANS_ITEM);
+    const found: Finding[] = [
+      ...sheets.flatMap((sheet) => this.sheet(sheet)),
+      ...this.settings(plan),
+      ...(anchor === undefined
+        ? []
+        : [
+            {
+              group: 'own',
+              text: `раскладка планов своя — ${anchor}`,
+            } as const,
+          ]),
+      ...this.beyond(sheets).map(
+        (text) => ({ group: 'missing', text }) as const,
+      ),
+    ];
+    const order = this.order(sheets);
+    const lines = (group: Finding['group']) =>
+      found
+        .filter((finding) => finding.group === group)
+        .sort((a, b) => order(a.step) - order(b.step))
+        .map(({ text }) => text);
+    return {
+      missing: lines('missing'),
+      later: lines('later'),
+      own: lines('own'),
+    };
+  }
+
+  /** Незаданные настройки состояния и шаги гейта; имена скриптов не сверяются */
+  private settings(plan: LaunchPlan): Finding[] {
+    return plan
+      .unset()
+      .filter(({ file, steps }) => file === ProjectConfig.file || steps)
+      .map((setting) => ({
+        group: 'missing',
+        step: setting.step,
+        text: `шаг «${setting.step}» — ${setting.file} — впиши: ${LaunchPlan.insert(setting)}; ${setting.risk}`,
+      }));
+  }
+
+  /**
+   * «Не хватает» сверх листов `sheets`: неизвестные имена `launch.own`,
+   * пометки «Заполнить» в прочих документах дерева, нарушения документов
+   * одной строкой — без нарушения строки маршрута, если его назвал лист.
+   */
+  private beyond(sheets: readonly LaunchEntry[]): string[] {
+    const { catalog, docs, violations } = this.input;
+    const paths = new Set(sheets.map((sheet) => sheet.path));
+    const routed = paths.has(ProjectEntry.file);
+    const failed = violations.filter(
+      ({ rule }) => !routed || rule !== ROUTE_RULE,
+    ).length;
+    return [
+      ...catalog
+        .unknownOwn()
+        .map(
+          (name) =>
+            `launch.own: неизвестный лист ${name} — убери объявление или верни пакет, который принёс лист`,
+        ),
+      ...docs
+        .filter((doc) => !paths.has(doc.path))
+        .flatMap((doc) =>
+          LaunchReadiness.marks(doc, FILL_RE).map(
+            ({ line, text }) =>
+              `${doc.path}:${line} — пометка «Заполнить»: ${text}`,
+          ),
+        ),
+      ...(failed === 0
+        ? []
+        : [
+            `документы не проходят проверку (нарушений — ${failed}): dmg-core docs --check`,
+          ]),
+    ];
+  }
+
+  /** Место шага в выводе: шаги листа запуска, затем прочие по каталогу, без шага — в конце */
+  private order(sheets: readonly LaunchEntry[]) {
+    const steps = [
+      ...new Set([...this.input.steps, ...sheets.map((sheet) => sheet.step)]),
+    ];
+    return (step?: string) =>
+      step === undefined ? steps.length : steps.indexOf(step);
+  }
+
+  /** Находки листа: «не хватает» — одна, первая по порядку; «позже» — по пометке */
+  private sheet(sheet: LaunchEntry): Finding[] {
+    const { name, path, step, risk } = sheet;
+    const head = `шаг «${step}» — ${path}`;
+    const missing = (what: string): Finding[] => [
+      { group: 'missing', step, text: `${head} — ${what}; ${risk}` },
+    ];
+    const text = this.input.project.read(path);
+    if (text === undefined) {
+      return missing(
+        sheet.own
+          ? `launch.own называет ${path}, файла нет: создай файл или поправь объявление`
+          : `файла нет: dmg-core launch --write ${sheet.item}`,
+      );
+    }
+    // Файл инструкций в дерево не входит: его место держит строка маршрута.
+    if (path === ProjectEntry.file) {
+      if (this.input.violations.some(({ rule }) => rule === ROUTE_RULE)) {
+        return missing(
+          `строка маршрута на лист входа не на месте (${ROUTE_RULE}): dmg-core docs --check`,
+        );
+      }
+    } else if (!this.tree.has(path)) {
+      return missing(`вне дерева документов: ${this.outside(sheet)}`);
+    }
+    const doc = new MarkdownDoc(path, text);
+    const fill = LaunchReadiness.marks(doc, FILL_RE);
+    if (fill.length > 0) {
+      return missing(
+        `заполни: пометки «Заполнить», строки: ${fill.map(({ line }) => line).join(', ')}`,
+      );
+    }
+    const problem = this.problem(sheet, doc);
+    if (problem !== undefined) return missing(problem);
+    const later = LaunchReadiness.marks(doc, LATER_RE);
+    const bad = later.find((mark) => !LATER_TEXT_RE.test(mark.text));
+    if (bad) {
+      return missing(
+        `пометка «Позже» в строке ${bad.line} — без причины или срока: ${LATER_FORM}`,
+      );
+    }
+    const [first] = later;
+    if (first && sheet.required) {
+      return missing(
+        `пометка «Позже» в строке ${first.line} не принимается: шаг обязателен к первой работе`,
+      );
+    }
+    if (first) {
+      return later.map(
+        (mark): Finding => ({
+          group: 'later',
+          step,
+          text: `${head} — ${mark.text}`,
+        }),
+      );
+    }
+    return sheet.own ? [{ group: 'own', step, text: `${name} — ${path}` }] : [];
+  }
+
+  /** Что сделать с листом вне дерева: строка его основного места */
+  private outside({ path, links }: LaunchEntry): string {
+    const [place] = links;
+    if (place === undefined) return 'назови его в документе дерева';
+    const host = this.input.project.read(place.file);
+    const named =
+      host !== undefined && new LaunchDoc(place.file, host).names(path);
+    if (named && !this.tree.has(place.file)) {
+      return `его называет ${place.file}, а тот сам вне дерева`;
+    }
+    const section =
+      place.under === undefined ? '' : `, раздел «${place.under}»`;
+    return `впиши в ${place.file}${section} строку: ${place.line}`;
+  }
+
+  /** Своя проверка листа ядра по его имени; прошла или её нет — undefined */
+  private problem(sheet: LaunchEntry, doc: MarkdownDoc): string | undefined {
+    if (sheet.name === 'product') {
+      return doc.headings().some((heading) => heading.text === 'Для кого')
+        ? undefined
+        : 'нет раздела «Для кого»: назови людей продукта';
+    }
+    if (sheet.name === 'personas') {
+      return this.personas(doc)
+        ? undefined
+        : 'оглавление не называет ни одного файла персоны: заведи файл рядом с оглавлением и назови его ссылкой';
+    }
+    return undefined;
+  }
+
+  /** Оглавление персон называет существующий `.md` своего каталога — не себя и не лист склада */
+  private personas(doc: MarkdownDoc): boolean {
+    const dir = posix.dirname(doc.path);
+    const traits = this.input.catalog
+      .sheets()
+      .find((sheet) => sheet.name === 'traits')?.path;
+    return doc
+      .links()
+      .map(({ target }) => posix.normalize(posix.join(dir, target)))
+      .some(
+        (path) =>
+          path.endsWith('.md') &&
+          posix.dirname(path) === dir &&
+          path !== doc.path &&
+          path !== traits &&
+          this.input.project.read(path) !== undefined,
+      );
+  }
+
+  /** Пометки документа: строки вне кода, начинающиеся словом пометки */
+  private static marks(doc: MarkdownDoc, pattern: RegExp): Mark[] {
+    return doc.lines().flatMap(({ text, line, code }) => {
+      const mark = pattern.exec(text);
+      return mark && !code ? [{ line, text: (mark[1] ?? '').trim() }] : [];
+    });
+  }
+}
