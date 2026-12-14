@@ -386,6 +386,31 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
     );
   });
 
+  test('два поставщика: листы и пункты — в порядке списка владельцев; имя повторилось между ними — отказ с обоими', () => {
+    const two = (name: string) =>
+      core({
+        owned: [
+          LAUNCH_TEMPLATES,
+          {
+            owner: 'acme-chat',
+            sheets: [{ ...sheet('bot', 'docs/b.md', '# Б\n'), item: 'chat' }],
+          },
+          { owner: 'acme-ui', sheets: [sheet(name, 'docs/v.md', '# V\n')] },
+        ],
+      });
+    const catalog = two('voice');
+    expect(
+      catalog
+        .sheets()
+        .slice(-2)
+        .map((item) => item.name),
+    ).toEqual(['bot', 'voice']);
+    expect(catalog.items().slice(-2)).toEqual(['chat', 'ui']);
+    expect(refusal(() => two('bot'))).toBe(
+      'лист «bot» объявлен дважды: acme-chat и acme-ui',
+    );
+  });
+
   test('текст заготовки ссылается на лист другого пункта — отказ: такой лист мог не появиться', () => {
     const create = () =>
       core({
