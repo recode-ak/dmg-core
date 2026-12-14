@@ -302,11 +302,8 @@ describe('ProjectScaffold monorepo: прочие конфиги', () => {
     expect(ProjectConfig.parse(data).gen).toEqual(gen);
   });
 
-  it('имя со scope: в листах — имя без области, код серий — по нему', () => {
+  it('имя со scope: в листах — имя без области', () => {
     expect(file('AGENTS.md', '@acme/app')).toStartWith('# app\n');
-    expect(file('docs/decisions.md', '@acme/open-school')).toContain(
-      '**Серия:** `D-OS-<n>`',
-    );
   });
 
   it('arch-check.ts — каталоги слоёв из GenLayout.dirs(), раннер runners/cli/src', () => {

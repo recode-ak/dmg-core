@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { join } from 'node:path';
 import type { LaunchSheet } from '../../gen/launch-provider.types';
 import { LaunchCatalog, LaunchCatalogError } from './launch-catalog';
 import type { LaunchCatalogOptions } from './launch-catalog.types';
@@ -169,6 +170,60 @@ describe('LaunchCatalog: листы ядра', () => {
         ),
       },
     ]);
+  });
+});
+
+describe('LaunchCatalog: тексты листов ядра', () => {
+  test('файл инструкций — строка маршрута на лист входа первым абзацем, разделы «Язык», «Данные», «Запреты» с пометками, гейт', () => {
+    expect(entry(core(), 'instructions')).toMatchObject({
+      path: 'AGENTS.md',
+      content: `# open-school
+
+**Первое действие любой сессии — с задачей или с вопросом — прочитать целиком \`node_modules/dmg-core/docs/product/entry.md\`.** До этого не отвечай, не ищи по дереву и ничего не меняй: лист говорит, кто ты, что читать, в какой процесс идти и где лежит ответ на вопрос.
+
+Проект на \`dmg-core\`. Файл — то, что агент знает в любой сессии: язык, данные, запреты, гейт; правь его как обычный текст проекта.
+
+## Язык
+
+> **Заполнить:** на каком языке ответы, документы и комментарии — шаг «Файл инструкций» листа запуска
+
+## Данные
+
+> **Заполнить:** какие данные нельзя потерять и где они лежат; «живых данных пока нет» — тоже ответ — шаг «Файл инструкций» листа запуска
+
+## Запреты
+
+> **Заполнить:** чего агенту нельзя делать без человека — шаг «Файл инструкций» листа запуска
+
+## Гейт
+
+\`bun run check\` — гейт любой правки.
+`,
+    });
+  });
+
+  test('шаги листов и настроек — шаги таблицы листа запуска; пометка «Заполнить» называет шаг своего листа', async () => {
+    const sheet = await Bun.file(
+      join(import.meta.dir, '../../../docs/product/processes/launch.md'),
+    ).text();
+    const steps = [...sheet.matchAll(/^\| \d+ \| ([^|]+) \|/gm)].map((row) =>
+      (row[1] ?? '').trim(),
+    );
+    expect(steps.length).toBeGreaterThan(8);
+    const sheets = core().sheets();
+    for (const { step } of [...sheets, ...LaunchCatalog.settings()]) {
+      expect(steps).toContain(step);
+    }
+    const notes = sheets.flatMap((item) =>
+      [...item.content.matchAll(/^> \*\*Заполнить:\*\* .*$/gm)].map((note) => ({
+        step: item.step,
+        note: note[0],
+      })),
+    );
+    expect(notes.length).toBeGreaterThan(12);
+    for (const { step, note } of notes) {
+      expect(note).toEndWith(` — шаг «${step}» листа запуска`);
+    }
   });
 });
 
