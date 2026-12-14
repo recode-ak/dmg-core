@@ -66,7 +66,9 @@ describe('LaunchCatalog: листы ядра', () => {
         expect(field).not.toBe('');
       }
       expect(item.content).not.toContain('{{');
-      expect(item.link?.line ?? '').not.toContain('{{');
+      for (const link of [item.link, ...(item.also ?? [])]) {
+        expect(link?.line ?? '').not.toContain('{{');
+      }
       expect(item.content).toEndWith('\n');
     }
   });
@@ -115,17 +117,37 @@ describe('LaunchCatalog: листы ядра', () => {
 
   test('ссылки между листами — от каталога файла; у входа — от корня', () => {
     const catalog = core();
-    expect(entry(catalog, 'common').content).toContain(
-      '- [Ценности](../about/values.md) — ',
+    expect(entry(catalog, 'personas').content).toContain(
+      'Склад — [что движет человеком](./traits.md).',
     );
-    expect(entry(catalog, 'entry').content).toContain(
-      '- [Документация](docs/index.md): ',
-    );
+    expect(entry(catalog, 'docs-index').link).toEqual({
+      from: 'llms.txt',
+      line: expect.stringContaining('- [Документация](docs/index.md): '),
+    });
     expect(entry(catalog, 'values').link).toEqual({
       from: 'docs/product/people/common.md',
       under: 'Знания проекта',
       line: expect.stringContaining('- [Ценности](../about/values.md) — '),
     });
+  });
+
+  test('лист назван ещё в одном файле — строка also считается от этого файла', () => {
+    expect(entry(core(), 'commands').also).toEqual([
+      {
+        from: 'docs/product/people/common.md',
+        under: 'Знания проекта',
+        line: expect.stringContaining(
+          '- [Команды и гейт](../../guides/commands.md) — ',
+        ),
+      },
+      {
+        from: 'docs/index.md',
+        under: 'Гайды',
+        line: expect.stringContaining(
+          '- [Команды и гейт](./guides/commands.md) — ',
+        ),
+      },
+    ]);
   });
 });
 
@@ -143,9 +165,10 @@ describe('LaunchCatalog: свои листы продукта (launch.own)', () 
       path: 'docs/product/about/product.md',
     });
     expect(entry(catalog, 'product')).toMatchObject({ own: false });
-    expect(entry(catalog, 'product-specialist').content).toContain(
-      '- [Ценности](../about/product.md) — ',
-    );
+    expect(entry(catalog, 'values').also?.[0]).toMatchObject({
+      from: 'docs/product/people/product.md',
+      line: expect.stringContaining('- [Ценности](../about/product.md) — '),
+    });
   });
 
   test('link ведёт в свой путь листа-оглавления, строка считается от него', () => {
@@ -168,10 +191,11 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
         {
           owner: 'acme-ui',
           sheets: [
+            sheet('tone', 'docs/product/about/tone.md', '# Тон\n'),
             sheet(
               'voice',
               'docs/product/about/voice.md',
-              '# Голос {{name}}\n\nСверяй с [ценностями]({{sheet:values}}).\n',
+              '# Голос {{name}}\n\nСверяй с [тоном]({{sheet:tone}}).\n',
             ),
           ],
         },
@@ -179,7 +203,7 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
     });
     expect(catalog.sheets().at(-1)).toMatchObject({
       name: 'voice',
-      content: '# Голос open-school\n\nСверяй с [ценностями](./values.md).\n',
+      content: '# Голос open-school\n\nСверяй с [тоном](./tone.md).\n',
     });
     expect(catalog.items().at(-1)).toBe('ui');
   });
@@ -194,6 +218,22 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
       });
     expect(refusal(create)).toBe(
       'лист «values» объявлен дважды: dmg-core и acme-ui',
+    );
+  });
+
+  test('текст заготовки ссылается на лист другого пункта — отказ: такой лист мог не появиться', () => {
+    const create = () =>
+      core({
+        owned: [
+          LAUNCH_TEMPLATES,
+          {
+            owner: 'acme-ui',
+            sheets: [sheet('voice', 'docs/v.md', '[ц]({{sheet:values}})\n')],
+          },
+        ],
+      });
+    expect(refusal(create)).toBe(
+      'лист «voice» (acme-ui): подстановка {{sheet:values}} в тексте заготовки — лист другого пункта: его называет строка link или also самого листа',
     );
   });
 

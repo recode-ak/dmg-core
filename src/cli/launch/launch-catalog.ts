@@ -4,6 +4,7 @@ import type {
   LaunchBase,
   LaunchCatalogOptions,
   LaunchEntry,
+  LaunchLink,
   LaunchSetting,
   LaunchSheet,
 } from './launch-catalog.types';
@@ -150,9 +151,9 @@ export class LaunchCatalog {
     { sheet, owner, path, own }: Placed,
     placed: ReadonlyMap<string, Placed>,
   ): LaunchEntry {
-    const render = (text: string, file: string) => {
+    const render = (text: string, file: string, item?: string) => {
       try {
-        return this.render(text, file, placed);
+        return this.render(text, file, placed, item);
       } catch (error) {
         if (!(error instanceof LaunchCatalogError)) throw error;
         throw new LaunchCatalogError(
@@ -161,28 +162,33 @@ export class LaunchCatalog {
       }
     };
     // Файл, где лист назван, — лист каталога: строка встаёт туда, где он лежит.
-    const from =
-      sheet.link &&
-      ([...placed.values()].find((item) => item.sheet.path === sheet.link?.from)
-        ?.path ??
-        sheet.link.from);
+    const link = (declared: LaunchLink): LaunchLink => {
+      const from =
+        [...placed.values()].find((item) => item.sheet.path === declared.from)
+          ?.path ?? declared.from;
+      return { ...declared, from, line: render(declared.line, from) };
+    };
     return {
       ...sheet,
       path,
       own,
       // Заготовка пишется только по умолчанию: свой лист не создаётся.
-      content: render(sheet.content, sheet.path),
-      ...(sheet.link && from !== undefined
-        ? { link: { ...sheet.link, from, line: render(sheet.link.line, from) } }
-        : {}),
+      content: render(sheet.content, sheet.path, sheet.item),
+      ...(sheet.link ? { link: link(sheet.link) } : {}),
+      ...(sheet.also ? { also: sheet.also.map(link) } : {}),
     };
   }
 
-  /** Текст файла `file` с выполненными подстановками */
+  /**
+   * Текст файла `file` с выполненными подстановками. `item` — пункт листа, чей
+   * это текст заготовки: в нём `{{sheet:…}}` — только на лист того же пункта
+   * (такой лист есть или создаётся вместе с этим, ссылка не повиснет).
+   */
   private render(
     text: string,
     file: string,
     placed: ReadonlyMap<string, Placed>,
+    item?: string,
   ): string {
     return text.replace(SLOT_RE, (slot, key: string) => {
       if (key === 'name') return this.name;
@@ -201,6 +207,11 @@ export class LaunchCatalog {
       const target = placed.get(key.slice('sheet:'.length));
       if (target === undefined) {
         throw new LaunchCatalogError(`подстановка ${slot} — такого листа нет`);
+      }
+      if (item !== undefined && target.sheet.item !== item) {
+        throw new LaunchCatalogError(
+          `подстановка ${slot} в тексте заготовки — лист другого пункта: его называет строка link или also самого листа`,
+        );
       }
       return LaunchCatalog.href(file, target.path);
     });

@@ -100,12 +100,27 @@ describe('dmg-core launch --write', () => {
       '# Ценности bakery\n',
     );
     expect(await read('docs/roadmap/debt.md')).toContain('BA-DEBT-0');
-    expect(await paths()).toHaveLength(24);
+    expect(await paths()).toHaveLength(23);
 
     const again = run('--write');
     expect(again.code).toBe(0);
     expect(again.stdout).not.toContain('Создан:');
-    expect(await paths()).toHaveLength(24);
+    expect(await paths()).toHaveLength(23);
+  });
+
+  test('создавать нечего — план без строк «Пункты» и «Запись»; листы планов — «Есть», не якорь', async () => {
+    await put(temp().path, PACKAGE);
+    run('--write');
+    const rows = run().stdout.trimEnd().split('\n');
+    expect(rows).not.toContain('Будет создан:');
+    expect(rows).toContain('  roadmap — docs/roadmap/index.md');
+    expect(rows).not.toContain('По-своему:');
+    expect(rows.join('\n')).not.toContain('Пункты:');
+    expect(rows).not.toContain(WRITE);
+    expect(rows).not.toContain(REMINDER);
+    expect(rows.at(-1)).toBe(
+      '  package.json: в scripts.check — шаги docs:check docs:gen:check',
+    );
   });
 
   test('названный пункт — только его листы', async () => {

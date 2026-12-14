@@ -13,7 +13,7 @@ const PLANS_ANCHORS = ['docs/roadmap/index.md', 'docs/product/queues.md'];
  * План каркаса контура по каталогу и состоянию проекта. Исход листа: объявлен
  * в `launch.own` — «по-своему», файл по умолчанию есть — «есть», иначе
  * создаётся. Порядок: якорь планов → исходы → тексты создаваемых файлов →
- * строки `link` в порядке каталога → строки «Впиши». План ничего не пишет.
+ * строки листов в порядке каталога → строки «Впиши». План ничего не пишет.
  * @see src/cli/launch/launch-plan.test.ts
  */
 export class LaunchPlan {
@@ -24,20 +24,23 @@ export class LaunchPlan {
 
   /** План всех пунктов или только названных в `items` */
   build(items?: readonly string[]): LaunchPlanResult {
-    const anchor = PLANS_ANCHORS.find((path) => this.exists(path));
-    const chosen = this.catalog
+    const wanted = this.catalog
       .sheets()
-      .filter((sheet) => items === undefined || items.includes(sheet.item))
-      .filter((sheet) => anchor === undefined || sheet.item !== PLANS);
+      .filter((sheet) => items === undefined || items.includes(sheet.item));
+    // Якорь срабатывает, когда лист пункта планов был бы создан: раскладка
+    // планов у проекта своя, рядом с ней заготовки не ставятся.
+    const anchor = wanted.some(
+      (sheet) => sheet.item === PLANS && !this.here(sheet),
+    )
+      ? PLANS_ANCHORS.find((path) => this.exists(path))
+      : undefined;
+    const chosen = wanted.filter(
+      (sheet) => anchor === undefined || sheet.item !== PLANS,
+    );
     const own = chosen.filter((sheet) => sheet.own);
-    const exists = chosen.filter(
-      (sheet) => !sheet.own && this.exists(sheet.path),
-    );
-    const create = chosen.filter(
-      (sheet) => !sheet.own && !this.exists(sheet.path),
-    );
+    const exists = chosen.filter((sheet) => !sheet.own && this.here(sheet));
+    const create = chosen.filter((sheet) => !this.here(sheet));
     const texts = this.texts(create);
-    const all = items === undefined;
     return {
       files: create.map(({ path }) => ({
         path,
@@ -47,16 +50,14 @@ export class LaunchPlan {
       exists: exists.map(LaunchPlan.line),
       own: [
         ...own.map(LaunchPlan.line),
-        ...(anchor !== undefined && (all || items.includes(PLANS))
-          ? [`раскладка планов своя — ${anchor}`]
-          : []),
+        ...(anchor !== undefined ? [`раскладка планов своя — ${anchor}`] : []),
         ...this.catalog
           .unknownOwn()
           .map((name) => `launch.own: неизвестный лист ${name}`),
       ],
       inserts: [
         ...create.flatMap((sheet) => this.insert(sheet, texts)),
-        ...(all ? this.settings() : []),
+        ...(items === undefined ? this.settings() : []),
       ],
     };
   }
@@ -69,18 +70,32 @@ export class LaunchPlan {
     return this.project.read(path) !== undefined;
   }
 
+  /** Лист у проекта есть: объявлен своим или лежит по умолчанию */
+  private here(sheet: LaunchEntry): boolean {
+    return sheet.own || this.exists(sheet.path);
+  }
+
   /**
-   * Тексты создаваемых файлов: каждый лист каталога, чей `link.from`
-   * создаётся, дописывает свою строку, если файл его ещё не называет.
+   * Тексты создаваемых файлов. Строку в создаваемый файл даёт каждый лист
+   * каталога, который в нём назван (`link`, `also`) и у проекта есть или
+   * создаётся этим планом; лист, которого нет, строки не даёт — ссылка не
+   * повиснет.
    */
   private texts(create: readonly LaunchEntry[]): Map<string, string> {
     const texts = new Map(create.map(({ path, content }) => [path, content]));
-    for (const { path, link } of this.catalog.sheets()) {
-      const text = link && texts.get(link.from);
-      if (!link || text === undefined) continue;
-      const doc = new LaunchDoc(link.from, text);
-      if (!doc.names(path))
-        texts.set(link.from, doc.with(link.line, link.under));
+    for (const sheet of this.catalog.sheets()) {
+      if (!this.here(sheet) && !create.includes(sheet)) continue;
+      const links = [
+        ...(sheet.link ? [sheet.link] : []),
+        ...(sheet.also ?? []),
+      ];
+      for (const link of links) {
+        const text = texts.get(link.from);
+        if (text === undefined) continue;
+        const doc = new LaunchDoc(link.from, text);
+        if (!doc.names(sheet.path))
+          texts.set(link.from, doc.with(link.line, link.under));
+      }
     }
     return texts;
   }

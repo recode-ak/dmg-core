@@ -34,7 +34,6 @@ const MONOREPO_FILES = [
   'scripts/acme.graph.ts',
   'llms.txt',
   'docs/index.md',
-  'docs/guides/index.md',
   'docs/product/index.md',
   'docs/product/people/index.md',
   'docs/product/people/common.md',

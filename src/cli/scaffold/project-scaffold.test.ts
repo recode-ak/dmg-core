@@ -35,7 +35,6 @@ const SINGLE_FILES = [
   'scripts/acme.graph.ts',
   'llms.txt',
   'docs/index.md',
-  'docs/guides/index.md',
   'docs/product/index.md',
   'docs/product/people/index.md',
   'docs/product/people/common.md',
@@ -273,6 +272,18 @@ describe('ProjectScaffold single: прочие конфиги', () => {
     expect(file('docs/roadmap/debt.md')).toContain('**Серия:** `AC-DEBT-<n>`');
     expect(file('docs/product/index.md')).toContain(
       '**Основа:** [процесс dmg-core](../../node_modules/dmg-core/docs/product/index.md)',
+    );
+  });
+
+  it('оглавления и дополнения каркаса называют листы контура: строки листов встали под свои разделы', () => {
+    expect(file('llms.txt')).toEndWith(
+      '- [Документация](docs/index.md): разбираешься, как задумано и устроено приложение, что в планах и как принято в проекте\n- [Процесс](docs/product/index.md): ведёшь работу или надеваешь шляпу — дополнения проекта к основе пакета\n',
+    );
+    expect(file('docs/product/manager.md')).toEndWith(
+      '## Знания проекта\n\n- [Команды и гейт](../guides/commands.md) — запускаешь проверку или готовишь свежую копию\n- [Нумерация](../guides/numbering.md) — заводишь запись реестра или карту треков: серии и следующий номер\n',
+    );
+    expect(file('docs/index.md')).toContain(
+      '\n## Гайды\n\n- [Команды и гейт](./guides/commands.md) — ',
     );
   });
 

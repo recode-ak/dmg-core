@@ -97,16 +97,19 @@ export class LaunchCommand {
     );
   }
 
-  /** Хвост плана без записи: пункты, строка записи, напоминание о своём */
+  /**
+   * Хвост плана без записи — только когда есть что создавать: пункты, строка
+   * записи и, если часть листов уже есть, напоминание о своём.
+   */
   private static tail(
     plan: LaunchPlanResult,
     items: readonly string[],
   ): string[] {
-    const mixed = plan.create.length > 0 && plan.exists.length > 0;
+    if (plan.create.length === 0) return [];
     return [
       `Пункты: ${items.join(', ')}`,
       LaunchCommand.write,
-      ...(mixed ? [LaunchCommand.reminder] : []),
+      ...(plan.exists.length > 0 ? [LaunchCommand.reminder] : []),
     ];
   }
 

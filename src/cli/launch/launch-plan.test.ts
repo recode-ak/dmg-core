@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
+import { posix } from 'node:path';
+import { MarkdownDoc } from '../docs/markdown-doc';
 import { LaunchCatalog } from './launch-catalog';
-import type { LaunchCatalogOptions, LaunchSheet } from './launch-catalog.types';
+import type {
+  LaunchCatalogOptions,
+  LaunchLink,
+  LaunchSheet,
+} from './launch-catalog.types';
 import { LaunchPlan } from './launch-plan';
 import { LAUNCH_TEMPLATES } from './launch-templates';
 
@@ -46,6 +52,43 @@ const without = (files: Files, ...paths: string[]): Files =>
     Object.entries(files).filter(([path]) => !paths.includes(path)),
   );
 
+/**
+ * Ссылки создаваемых файлов на `.md` проекта, которого нет ни в проекте, ни
+ * среди создаваемых: `<файл> → <цель>`. Пакет и генерируемое — не цель.
+ */
+function dangling(
+  created: readonly { path: string; content: string }[],
+  files: Files = {},
+): string[] {
+  const known = new Set([
+    ...Object.keys(files),
+    ...created.map((file) => file.path),
+  ]);
+  return created.flatMap(({ path, content }) =>
+    new MarkdownDoc(path, content)
+      .links()
+      .map(({ target }) =>
+        posix.normalize(
+          posix.join(posix.dirname(path), target.replace(/#.*$/, '')),
+        ),
+      )
+      .filter(
+        (target) =>
+          target.endsWith('.md') &&
+          !target.includes('node_modules/') &&
+          !target.startsWith('docs/state/') &&
+          !known.has(target),
+      )
+      .map((target) => `${path} → ${target}`),
+  );
+}
+
+/** Все места, где лист назван: основное и дополнительные */
+const links = (sheet: LaunchSheet): readonly LaunchLink[] => [
+  ...(sheet.link ? [sheet.link] : []),
+  ...(sheet.also ?? []),
+];
+
 const VALUES = 'values — docs/product/about/values.md';
 const VALUES_LINE =
   '- [Ценности](../about/values.md) — всегда, до первой шляпы: на чём стоит каждое решение продукта';
@@ -53,7 +96,7 @@ const VALUES_LINE =
 describe('LaunchPlan: исходы листов', () => {
   test('пустой проект — все листы создаются, в порядке каталога; тексты без подстановок', () => {
     const result = plan();
-    expect(result.create).toHaveLength(23);
+    expect(result.create).toHaveLength(22);
     expect(result.create[0]).toBe('entry — llms.txt');
     expect(result.create.at(-1)).toBe('instructions — AGENTS.md');
     expect(result.exists).toEqual([]);
@@ -66,15 +109,14 @@ describe('LaunchPlan: исходы листов', () => {
     for (const file of result.files) expect(file.content).not.toContain('{{');
   });
 
-  test('полный проект — ничего не создаётся: листы «есть», планы — строкой якоря, «Впиши» пусто', () => {
+  test('полный проект — ничего не создаётся: все листы «есть», планы — обычными строками, «Впиши» пусто', () => {
     const result = plan({ ...SHEETS, ...SETTINGS });
     expect(result.files).toEqual([]);
     expect(result.create).toEqual([]);
-    expect(result.exists).toHaveLength(17);
+    expect(result.exists).toHaveLength(22);
     expect(result.exists).toContain(VALUES);
-    expect(result.own).toEqual([
-      'раскладка планов своя — docs/roadmap/index.md',
-    ]);
+    expect(result.exists).toContain('roadmap — docs/roadmap/index.md');
+    expect(result.own).toEqual([]);
     expect(result.inserts).toEqual([]);
   });
 
@@ -90,23 +132,45 @@ describe('LaunchPlan: исходы листов', () => {
     expect(result.exists).not.toContain(VALUES);
     expect(result.own).toEqual([
       'values — docs/product/about/product.md',
-      'раскладка планов своя — docs/roadmap/index.md',
       'launch.own: неизвестный лист voice',
     ]);
   });
 
   test.each(['docs/roadmap/index.md', 'docs/product/queues.md'])(
-    'якорь планов %s — пункт plans не планируется целиком',
+    'якорь планов %s и листа пункта не хватает — пункт plans не планируется целиком',
     (anchor) => {
       const result = plan({ [anchor]: '# Своё\n' });
       expect(result.own).toEqual([`раскладка планов своя — ${anchor}`]);
-      expect(result.create).toHaveLength(17);
+      expect(result.create).toHaveLength(16);
       expect(result.create.join('\n')).not.toMatch(
         /roadmap|decisions|numbering/,
       );
       expect(result.exists).toEqual([]);
     },
   );
+
+  test('якорь есть, не хватает одного листа пункта — остальные его листы в «есть» не идут', () => {
+    const result = plan({
+      ...without(SHEETS, 'docs/guides/numbering.md'),
+      ...SETTINGS,
+    });
+    expect(result.create).toEqual([]);
+    expect(result.exists).toHaveLength(16);
+    expect(result.exists.join('\n')).not.toMatch(/roadmap|decisions|debt/);
+    expect(result.own).toEqual([
+      'раскладка планов своя — docs/roadmap/index.md',
+    ]);
+  });
+
+  test('якорь есть, недостающий лист пункта объявлен своим — пункт обычными строками', () => {
+    const own = [{ sheet: 'numbering', path: 'docs/numbers.md' }];
+    const result = plan(
+      { ...without(SHEETS, 'docs/guides/numbering.md'), ...SETTINGS },
+      { own },
+    );
+    expect(result.exists).toHaveLength(21);
+    expect(result.own).toEqual(['numbering — docs/numbers.md']);
+  });
 
   test('названные пункты — только их листы; якорь и настройки — без них', () => {
     const result = plan({ 'docs/roadmap/index.md': '# Своё\n' }, {}, [
@@ -122,6 +186,89 @@ describe('LaunchPlan: исходы листов', () => {
     expect(result.own).toEqual([]);
     expect(result.inserts.join('\n')).not.toContain('package.json');
   });
+});
+
+describe('LaunchPlan: строки листов в создаваемых файлах', () => {
+  const text = (result: ReturnType<typeof plan>, path: string) =>
+    result.files.find((file) => file.path === path)?.content ?? '';
+
+  test('новый проект — каждый файл несёт строки всех листов, названных в нём; ссылок в отсутствующее нет', () => {
+    const result = plan();
+    const named = catalog().sheets().flatMap(links);
+    expect(named.length).toBeGreaterThan(25);
+    for (const { from, line } of named) {
+      expect(text(result, from).split('\n')).toContain(line);
+    }
+    expect(dangling(result.files)).toEqual([]);
+  });
+
+  test('образец: оглавление документов и дополнение product — строки в порядке каталога, под своим разделом', () => {
+    const result = plan();
+    expect(text(result, 'docs/index.md')).toBe(`# Документация bakery
+
+**Назначение:** оглавление документов проекта. Как устроена платформа — \`node_modules/dmg-core/llms.txt\`.
+
+---
+
+- [Процесс](./product/index.md) — ведёшь работу или надеваешь шляпу: дополнения проекта к основе пакета
+- [Планы](./roadmap/index.md) — ищешь, что отложено, в долге или обсуждается
+- [Решения](./decisions.md) — нужно знать, почему в проекте сделано так
+
+## Гайды
+
+- [Команды и гейт](./guides/commands.md) — ищешь команду проверки или готовишь свежую копию
+- [Нумерация](./guides/numbering.md) — заводишь запись реестра: серия и следующий номер
+`);
+    expect(
+      text(result, 'docs/product/people/product.md'),
+    ).toBe(`# product — дополнение bakery
+
+**Основа:** [product](../../../node_modules/dmg-core/docs/product/people/product.md)
+
+## Знания проекта
+
+- [Продукт](../about/product.md) — всегда: для кого продукт и какую ценность несёт
+- [Ценности](../about/values.md) — всегда: с ними сверяешь рамку, заключительный круг и готовое
+- [Персоны](../about/personas/index.md) — выбираешь персон и их склад по акторам рамки
+- [Персона product](../about/founder.md) — всегда: твоя персона, говоришь от её лица
+- [Планы](../../roadmap/index.md) — рядом запланировано похожее: вместе или не мешаем
+- [Нумерация](../../guides/numbering.md) — заводишь запись очереди
+
+## Дополнительно к [«Что правишь сам»](../../../node_modules/dmg-core/docs/product/people/product.md#что-правишь-сам)
+
+- \`docs/product/about/product.md\`, \`docs/product/about/founder.md\`, файлы персон, планы \`docs/roadmap/\`; \`docs/product/about/values.md\` — только словом владельца продукта.
+`);
+  });
+
+  test('раскладка планов своя: оглавление создаётся, лист планов есть — строка; пропущенные якорем строк не дают', () => {
+    const files = { 'docs/roadmap/index.md': '# Планы свои\n' };
+    const result = plan(files);
+    const index = text(result, 'docs/index.md');
+    expect(index).toContain('- [Планы](./roadmap/index.md) — ');
+    expect(index).toContain('- [Команды и гейт](./guides/commands.md) — ');
+    expect(index).not.toContain('decisions.md');
+    expect(index).not.toContain('numbering.md');
+    expect(index).toEndWith('готовишь свежую копию\n');
+    const manager = text(result, 'docs/product/manager.md');
+    expect(manager).toContain('(../guides/commands.md)');
+    expect(manager).not.toContain('numbering.md');
+    expect(dangling(result.files, files)).toEqual([]);
+  });
+
+  test('свой лист назван по объявленному пути, хотя заготовка не создаётся', () => {
+    const own = [{ sheet: 'values', path: 'docs/credo.md' }];
+    const result = plan({}, { own });
+    expect(text(result, 'docs/product/people/common.md')).toContain(
+      '- [Ценности](../../credo.md) — ',
+    );
+  });
+
+  test.each(catalog().items())(
+    'один пункт %s на пустом проекте — ссылок в отсутствующее нет',
+    (item) => {
+      expect(dangling(plan({}, {}, [item]).files)).toEqual([]);
+    },
+  );
 });
 
 describe('LaunchPlan: строки «Впиши» листов', () => {
@@ -158,6 +305,21 @@ describe('LaunchPlan: строки «Впиши» листов', () => {
     expect(result.inserts).toEqual([]);
     const common = result.files.find((file) => file.path === COMMON);
     expect(common?.content.split(VALUES_LINE)).toHaveLength(2);
+    expect(common?.content).not.toContain('../about/product.md');
+  });
+
+  test('«Впиши» — только основное место листа: дополнительные строки встают лишь в создаваемые файлы', () => {
+    const MANAGER = 'docs/product/manager.md';
+    const result = plan({
+      ...without(SHEETS, 'docs/guides/commands.md'),
+      ...SETTINGS,
+      [MANAGER]: '# Менеджер\n\n## Знания проекта\n',
+      [COMMON]: '# Общий блок\n\n## Знания проекта\n',
+    });
+    expect(result.create).toEqual(['commands — docs/guides/commands.md']);
+    expect(result.inserts).toEqual([
+      `${MANAGER}, раздел «Знания проекта»: - [Команды и гейт](../guides/commands.md) — запускаешь проверку или готовишь свежую копию`,
+    ]);
   });
 });
 
