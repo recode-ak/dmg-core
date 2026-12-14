@@ -3,10 +3,11 @@ import { GenError } from '../../gen/cli';
 import type { GenPlan } from '../../gen/plan';
 import { LaunchCatalog } from '../launch/launch-catalog';
 import { LaunchPlan } from '../launch/launch-plan';
+import type { LaunchPlanResult } from '../launch/launch-plan.types';
 import { LAUNCH_TEMPLATES } from '../launch/launch-templates';
 import { AppSources } from './app-sources';
 import { ProjectFiles } from './project-files';
-import type { ScaffoldFile, ScaffoldOptions } from './project-scaffold.types';
+import type { ScaffoldOptions } from './project-scaffold.types';
 import { ScaffoldLayout } from './scaffold-layout';
 
 /** Имя пакета npm: строчные, без пробелов, необязательный scope. */
@@ -17,8 +18,8 @@ const APP_NAME = /^[a-z][a-z0-9-]*$/;
 
 /**
  * Каркас нового проекта (`dmg-core init --profile`) как план файлов:
- * конфиги проекта, листы контура из каталога ядра (`LaunchCatalog`) и
- * исходники по раскладке профиля (`ScaffoldLayout`). План ничего не пишет —
+ * конфиги проекта, листы контура — план `LaunchPlan` по каталогу ядра и
+ * состоянию проекта — и исходники по раскладке профиля (`ScaffoldLayout`). План ничего не пишет —
  * запись делает `applyPlan` (без перезаписи: коллизия — ошибка, ничего не
  * записано). Неверное имя проекта — `GenError` (ошибка ввода CLI, как у `gen`).
  */
@@ -40,7 +41,7 @@ export class ProjectScaffold {
     const layout = ScaffoldLayout.of(profile, name);
     const files = [
       ...new ProjectFiles(name, pkg, layout).files(),
-      ...ProjectScaffold.sheets(name),
+      ...this.sheets().files,
       ...new AppSources(layout).files(),
     ];
     return {
@@ -52,12 +53,14 @@ export class ProjectScaffold {
     };
   }
 
-  /** Листы контура нового проекта: все листы ядра, ничего своего ещё нет */
-  private static sheets(name: string): readonly ScaffoldFile[] {
+  /**
+   * План листов контура: исходы, якорь планов и строки «Впиши» — те же, что
+   * у `dmg-core launch`; у пустого проекта создаются все листы ядра.
+   */
+  sheets(): LaunchPlanResult {
+    const { name, project = { read: () => undefined, graphs: [] } } =
+      this.options;
     const catalog = new LaunchCatalog({ name, owned: [LAUNCH_TEMPLATES] });
-    return new LaunchPlan(catalog, {
-      read: () => undefined,
-      graphs: [],
-    }).build().files;
+    return new LaunchPlan(catalog, project).build();
   }
 }

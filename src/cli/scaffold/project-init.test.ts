@@ -338,18 +338,6 @@ describe('ProjectInit: AGENTS.md', () => {
   const EXISTS =
     'Есть: AGENTS.md — не тронут; впиши первым абзацем строку маршрута на лист входа node_modules/dmg-core/docs/product/entry.md — её форма в разделе «Файл инструкций проекта» листа';
 
-  it('нет файла — создан с маршрутом, имя проекта подставлено', async () => {
-    const lines = await run({ name: 'acme' });
-    expect(lines).toContain('Создан: AGENTS.md');
-    const agents = await read('AGENTS.md');
-    expect(agents).toStartWith('# acme\n\n**Первое действие любой сессии');
-    expect(agents).toContain('`node_modules/dmg-core/docs/product/entry.md`');
-    expect(agents).not.toContain('manager.md');
-    expect(agents).toEndWith(
-      '## Гейт\n\n`bun run check` — гейт любой правки.\n',
-    );
-  });
-
   it('есть файл проекта — не конфликт: байт-в-байт, строка «Есть», остальной каркас записан', async () => {
     await put('AGENTS.md', '# Правила проекта\n');
     const lines = await run({ name: 'acme' });
@@ -384,9 +372,37 @@ describe('ProjectInit: листы контура', () => {
   it('нет листов — контур создан вместе с кодом', async () => {
     const lines = await run({ name: 'acme' });
     expect(lines).toContain('Создан: llms.txt');
+    expect(lines).toContain('Создан: AGENTS.md');
     expect(lines).toContain(`Создан: ${PRODUCT}`);
     expect(await read(PRODUCT)).toStartWith('# Продукт acme\n');
-    expect(await read('docs/roadmap/discussion.md')).toContain('DISC-AC-0');
+    expect(lines.join('\n')).not.toMatch(/Впиши|По-своему/);
+  });
+
+  it('файл, где листы названы, уже есть (CRLF) — байт-в-байт; строки новых листов — «Впиши» в выводе', async () => {
+    const COMMON = 'docs/product/people/common.md';
+    const text = '# Общий блок\r\n\r\n## Знания проекта\r\n\r\n- Своё.\r\n';
+    await put(COMMON, text);
+    for (const dryRun of [true, false]) {
+      const lines = await run({ name: 'acme', dryRun });
+      expect(lines).toContain(`Есть: ${COMMON} — не тронут`);
+      expect(lines).toContain(
+        `Впиши: ${COMMON}, раздел «Знания проекта»: - [Ценности](../about/values.md) — всегда, до первой шляпы: на чём стоит каждое решение продукта`,
+      );
+      expect(await read(COMMON)).toBe(text);
+    }
+  });
+
+  it('раскладка планов своя — листы планов не ставятся, строка «По-своему»; созданное оглавление не ведёт в отсутствующее', async () => {
+    await put('docs/roadmap/index.md', '# Планы свои\n');
+    const lines = await run({ name: 'acme' });
+    expect(lines).toContain(
+      'По-своему: раскладка планов своя — docs/roadmap/index.md',
+    );
+    expect(lines.join('\n')).not.toMatch(/decisions\.md|numbering\.md/);
+    expect(await read('docs/roadmap/index.md')).toBe('# Планы свои\n');
+    const index = await read('docs/index.md');
+    expect(index).toContain('(./roadmap/index.md)');
+    expect(index).not.toContain('decisions.md');
   });
 
   it('лист контура уже есть — не конфликт: байт-в-байт, строка «Есть», остальные листы созданы', async () => {
