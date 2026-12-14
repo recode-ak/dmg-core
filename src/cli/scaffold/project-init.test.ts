@@ -6,11 +6,20 @@ import {
   expect,
   it,
 } from 'bun:test';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { GenError } from '../../gen/cli';
+import { installProvider, linkExampleProvider } from '../cli.test-kit';
 import { PackageSource } from '../package-source';
+import { ProviderError } from '../provider-package';
 import { ProjectInit } from './project-init';
 import { ProjectScaffold } from './project-scaffold';
 import type { InitOptions } from './project-scaffold.types';
@@ -417,5 +426,148 @@ describe('ProjectInit: листы контура', () => {
     expect(await read('docs/product/about/values.md')).toStartWith(
       '# Ценности acme\n',
     );
+  });
+});
+
+// Каркас со слоем: поставщики установлены до `init` (`node_modules` проекта
+// собирается до первого вызова: промах `Bun.resolveSync` кэшируется на процесс).
+describe('ProjectInit: поставщики слоя', () => {
+  const COMMON = 'docs/product/people/common.md';
+  const UNITS = 'docs/product/about/example-units.md';
+  const RULES = 'docs/product/about/example-unit-rules.md';
+  const CONFIG = '.dmg/config.json';
+
+  /** Файлы проекта без `node_modules` */
+  async function own(): Promise<Map<string, string>> {
+    const files = new Map<string, string>();
+    for await (const path of new Bun.Glob('**/*').scan({
+      cwd: root,
+      dot: true,
+    })) {
+      if (path.startsWith('node_modules/')) continue;
+      files.set(path, await read(path));
+    }
+    return files;
+  }
+
+  /** Поставщик `acme-ui`: лист основы на пути общего блока ядра и лист специалиста слоя */
+  async function ui() {
+    await mkdir(join(root, 'node_modules'), { recursive: true });
+    await symlink(PACKAGE_ROOT, join(root, 'node_modules/dmg-core'));
+    await installProvider(root, 'acme-ui', {
+      'dmg-core.ts': `export const launch = { sheets: [{
+        name: 'ui-specialist', item: 'ui', path: 'docs/product/people/ui.md',
+        step: 'Слой UI', required: true, risk: 'ui не знает листов продукта',
+        content: '# ui — дополнение {{name}}\\n\\n**Основа:** [ui](../../../node_modules/acme-ui/docs/product/people/ui.md)\\n',
+        links: [{ in: 'people-index', line: '- [ui]({{sheet:ui-specialist}}) — рисуешь экран: дополнение проекта' }],
+      }] };\n`,
+      [COMMON]:
+        '# Общий блок — слой UI\n\n**Основа:** `node_modules/dmg-core/docs/product/people/common.md`\n',
+      'docs/product/people/ui.md': '# ui\n\n**Назначение:** экран.\n',
+    });
+  }
+
+  it('листы поставщика созданы вместе с листами ядра, их строки стоят в создаваемых файлах, «Впиши» пусто', async () => {
+    await linkExampleProvider(root);
+    const lines = await run({ name: 'acme', providers: ['example-provider'] });
+    expect(lines).toContain(`Создан: ${UNITS}`);
+    expect(lines).toContain(`Создан: ${RULES}`);
+    expect(lines.join('\n')).not.toMatch(/Впиши|По-своему/);
+    expect(await read(COMMON)).toContain(
+      '- [Единицы слоя](../about/example-units.md) — выбираешь, в какой единице делать работу\n',
+    );
+    expect(await read(UNITS)).toEndWith(
+      '## Листы слоя\n\n- [Правила единиц](./example-unit-rules.md) — заводишь новую единицу\n- [Ценности](./values.md) — сверяешь с ними состав единиц\n',
+    );
+    expect(await read(RULES)).toStartWith('# Правила единиц acme\n');
+  });
+
+  it.each(['single', 'monorepo'] as const)(
+    '%s: providers в настройке — первой секцией, в порядке флагов',
+    async (profile) => {
+      await linkExampleProvider(root);
+      await installProvider(root, 'acme-ui');
+      await run({ profile, providers: ['example-provider', 'acme-ui'] });
+      const config = JSON.parse(await read(CONFIG));
+      expect(Object.keys(config)).toEqual([
+        'providers',
+        'gen',
+        'graph',
+        'docs',
+      ]);
+      expect(config.providers).toEqual(['example-provider', 'acme-ui']);
+    },
+  );
+
+  it('«Основа» заготовки ядра — ближайший пакет с листом на том же пути; у остальных — ядро', async () => {
+    await ui();
+    const lines = await run({ name: 'acme', providers: ['acme-ui'] });
+    expect(lines).toContain('Создан: docs/product/people/ui.md');
+    expect(await read(COMMON)).toContain(
+      '**Основа:** [общий блок](../../../node_modules/acme-ui/docs/product/people/common.md)',
+    );
+    expect(await read('docs/product/manager.md')).toContain(
+      '**Основа:** [менеджер](../../node_modules/dmg-core/docs/product/manager.md)',
+    );
+    expect(await read('docs/product/people/index.md')).toEndWith(
+      '- [ui](./ui.md) — рисуешь экран: дополнение проекта\n',
+    );
+  });
+
+  it('dry-run — листы поставщика в плане, ничего не записано', async () => {
+    await linkExampleProvider(root);
+    const lines = await run({ providers: ['example-provider'], dryRun: true });
+    expect(lines).toContain(`Будет создан: ${UNITS}`);
+    expect((await own()).size).toBe(0);
+  });
+
+  it.each([false, true])(
+    'поставщик не установлен (dry-run: %p) — отказ со словами о порядке, каталог пуст',
+    async (dryRun) => {
+      expect(await failure({ providers: ['ghost-ui'], dryRun })).toBe(
+        'Поставщик «ghost-ui» не установлен: поставь его до init — bun add ghost-ui',
+      );
+      expect((await snapshot()).size).toBe(0);
+    },
+  );
+
+  it('пакет установлен, но не поставщик (нет входа dmg-core) — свой отказ без совета bun add, ничего не записано', async () => {
+    await mkdir(join(root, 'node_modules'), { recursive: true });
+    await symlink(PACKAGE_ROOT, join(root, 'node_modules/dmg-core'));
+    await put(
+      'node_modules/acme-lib/package.json',
+      '{ "name": "acme-lib", "exports": { ".": "./index.ts" } }\n',
+    );
+    for (const name of ['acme-lib', 'dmg-core']) {
+      expect(await failure({ providers: [name] })).toBe(
+        `У пакета «${name}» нет входа ${name}/dmg-core — это не поставщик`,
+      );
+    }
+    expect((await own()).size).toBe(0);
+  });
+
+  it('вход поставщика не той формы — отказ поставки, ничего не записано', async () => {
+    await installProvider(root, 'acme-ui', {
+      'dmg-core.ts': 'export const launch = { sheets: [{ name: "Voice" }] };\n',
+    });
+    const error = await run({ providers: ['acme-ui'] }).then(
+      () => undefined,
+      (caught: unknown) => caught,
+    );
+    expect(error).toBeInstanceOf(ProviderError);
+    expect((error as Error).message).toStartWith(
+      'Ошибка поставки acme-ui: вход acme-ui/dmg-core — launch.sheets[0].name',
+    );
+    expect((await own()).size).toBe(0);
+  });
+
+  it('настройка уже есть — коллизия, как без флага: файл не изменён, ничего не записано', async () => {
+    await installProvider(root, 'acme-ui');
+    const config = '{ "providers": ["acme-ui"] }\n';
+    await put(CONFIG, config);
+    const before = await own();
+    expect(await failure({ providers: ['acme-ui'] })).toContain(CONFIG);
+    expect(await own()).toEqual(before);
+    expect(await read(CONFIG)).toBe(config);
   });
 });

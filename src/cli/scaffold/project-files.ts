@@ -31,7 +31,7 @@ const isJson = (value: unknown): value is Json =>
 
 /**
  * Конфиги проекта от корня: `.gitignore`, `package.json` (у monorepo —
- * workspaces), `tsconfig.json`, `biome.json`, `.dmg/config.json` (секция
+ * workspaces), `tsconfig.json`, `biome.json`, `.dmg/config.json` (`providers`,
  * `gen`, файл приложения и каталог состояния), индексы работ `work/`, скрипты
  * `scripts/arch-check.ts` и `scripts/<имя>.graph.ts` (вход `dmg-core graph`);
  * у пакетов workspaces — свои `package.json` и `tsconfig.json`. Настройки
@@ -47,6 +47,8 @@ export class ProjectFiles {
     private readonly name: string,
     private readonly pkg: PackageSource,
     layout: ScaffoldLayout,
+    /** Поставщики слоёв — секция `providers` настройки; пусто — секции нет */
+    private readonly providers: readonly string[] = [],
   ) {
     this.layout = layout.data;
     this.settings = LaunchCatalog.settings(this.layout.appDef.graphFile);
@@ -71,7 +73,10 @@ export class ProjectFiles {
       {
         path: ProjectConfig.file,
         content: this.json(
-          this.settled(ProjectConfig.file, { gen: this.layout.gen }),
+          this.settled(ProjectConfig.file, {
+            ...(this.providers.length > 0 && { providers: this.providers }),
+            gen: this.layout.gen,
+          }),
         ),
       },
       { path: 'work/index.md', content: this.workIndex() },

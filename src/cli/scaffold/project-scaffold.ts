@@ -1,10 +1,9 @@
 import { join } from 'node:path';
 import { GenError } from '../../gen/cli';
 import type { GenPlan } from '../../gen/plan';
-import { LaunchCatalog } from '../launch/launch-catalog';
 import { LaunchPlan } from '../launch/launch-plan';
 import type { LaunchPlanResult } from '../launch/launch-plan.types';
-import { LAUNCH_TEMPLATES } from '../launch/launch-templates';
+import { LaunchSources } from '../launch/launch-sources';
 import { AppSources } from './app-sources';
 import { ProjectFiles } from './project-files';
 import type { ScaffoldOptions } from './project-scaffold.types';
@@ -18,10 +17,11 @@ const APP_NAME = /^[a-z][a-z0-9-]*$/;
 
 /**
  * Каркас нового проекта (`dmg-core init --profile`) как план файлов:
- * конфиги проекта, листы контура — план `LaunchPlan` по каталогу ядра и
- * состоянию проекта — и исходники по раскладке профиля (`ScaffoldLayout`). План ничего не пишет —
- * запись делает `applyPlan` (без перезаписи: коллизия — ошибка, ничего не
- * записано). Неверное имя проекта — `GenError` (ошибка ввода CLI, как у `gen`).
+ * конфиги проекта (с `providers` — поставщики слоёв), листы контура — план
+ * `LaunchPlan` по каталогу листов и состоянию проекта — и исходники по
+ * раскладке профиля (`ScaffoldLayout`). План ничего не пишет — запись делает
+ * `applyPlan` (без перезаписи: коллизия — ошибка, ничего не записано).
+ * Неверное имя проекта — `GenError` (ошибка ввода CLI, как у `gen`).
  */
 export class ProjectScaffold {
   constructor(private readonly options: ScaffoldOptions) {
@@ -37,10 +37,10 @@ export class ProjectScaffold {
   }
 
   plan(): GenPlan {
-    const { profile, name, pkg, root = '.' } = this.options;
+    const { profile, name, pkg, root = '.', providers } = this.options;
     const layout = ScaffoldLayout.of(profile, name);
     const files = [
-      ...new ProjectFiles(name, pkg, layout).files(),
+      ...new ProjectFiles(name, pkg, layout, providers).files(),
       ...this.sheets().files,
       ...new AppSources(layout).files(),
     ];
@@ -55,12 +55,14 @@ export class ProjectScaffold {
 
   /**
    * План листов контура: исходы, якорь планов и строки «Впиши» — те же, что
-   * у `dmg-core launch`; у пустого проекта создаются все листы ядра.
+   * у `dmg-core launch`; у пустого проекта создаются все листы каталога.
    */
   sheets(): LaunchPlanResult {
-    const { name, project = { read: () => undefined, graphs: [] } } =
-      this.options;
-    const catalog = new LaunchCatalog({ name, owned: [LAUNCH_TEMPLATES] });
+    const {
+      name,
+      project = { read: () => undefined, graphs: [] },
+      catalog = LaunchSources.core(name),
+    } = this.options;
     return new LaunchPlan(catalog, project).build();
   }
 }

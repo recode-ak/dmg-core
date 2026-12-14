@@ -29,6 +29,20 @@ describe('InitArgs: разбор', () => {
       ]),
     ).toEqual({ profile: 'monorepo', name: '@acme/school', dryRun: true });
   });
+
+  it('--provider повторяется: поставщики в порядке флагов; нет флага — undefined', () => {
+    expect(InitArgs.parse(['--profile', 'single']).providers).toBeUndefined();
+    expect(
+      InitArgs.parse([
+        '--provider',
+        '@acme/ui',
+        '--profile',
+        'single',
+        '--provider',
+        'acme-bot',
+      ]).providers,
+    ).toEqual(['@acme/ui', 'acme-bot']);
+  });
 });
 
 describe('InitArgs: ошибки ввода — GenError', () => {
@@ -45,6 +59,22 @@ describe('InitArgs: ошибки ввода — GenError', () => {
       'повтор флага',
       ['--profile', 'single', '--profile', 'monorepo'],
       '--profile',
+    ],
+    ['--provider без профиля', ['--provider', 'acme-ui'], '--profile'],
+    [
+      '--provider без значения',
+      ['--profile', 'single', '--provider'],
+      'У --provider нет значения',
+    ],
+    [
+      '--provider с пустым значением',
+      ['--profile', 'single', '--provider', ''],
+      'У --provider нет значения',
+    ],
+    [
+      'один поставщик дважды',
+      ['--profile', 'single', '--provider', 'acme-ui', '--provider', 'acme-ui'],
+      'Поставщик «acme-ui» указан дважды',
     ],
   ];
 

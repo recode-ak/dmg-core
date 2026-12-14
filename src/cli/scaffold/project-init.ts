@@ -3,8 +3,11 @@ import { basename, join, relative, resolve } from 'node:path';
 import { applyPlan } from '../../gen/apply';
 import { GenError } from '../../gen/cli';
 import { ProjectEntry } from '../docs/project-entry';
+import type { LaunchCatalog } from '../launch/launch-catalog';
 import { LaunchFiles } from '../launch/launch-files';
+import { LaunchSources } from '../launch/launch-sources';
 import type { PackageSource } from '../package-source';
+import { ProviderMissingError } from '../provider-package';
 import { ProjectManifest } from './project-manifest';
 import { ProjectScaffold } from './project-scaffold';
 import type { InitOptions } from './project-scaffold.types';
@@ -18,11 +21,10 @@ const DMG_CORE = 'dmg-core';
 /**
  * Каркас в каталог проекта (`dmg-core init --profile`): имя, план
  * `ProjectScaffold`, запись `applyPlan` без перезаписи; `package.json`
- * проекта сливается и пишется последним. Конфликт или коллизия — `GenError`
- * до любой записи. Листы контура (в их числе `AGENTS.md`) ставит план
- * `LaunchPlan` по состоянию проекта: что есть — строка «Есть», своя раскладка
- * планов — «По-своему», строки в существующие файлы — «Впиши»; индексы
- * `work/` проекта не трогаются.
+ * проекта сливается последним. Конфликт, коллизия или поставщик `--provider`
+ * не установлен — `GenError` до любой записи. Листы контура ядра и
+ * поставщиков ставит план `LaunchPlan` по каталогу `LaunchSources`: что
+ * есть — «Есть», своё — «По-своему», строки в существующие файлы — «Впиши».
  * @see src/cli/scaffold/project-init.test.ts
  */
 export class ProjectInit {
@@ -47,12 +49,15 @@ export class ProjectInit {
     const manifest =
       existing === undefined ? undefined : ProjectManifest.parse(existing);
     const name = options.name ?? manifest?.name() ?? basename(resolve(root));
+    const providers = options.providers ?? [];
     const scaffold = new ProjectScaffold({
       profile: options.profile,
       name,
       pkg: this.pkg,
       root,
       project: new LaunchFiles(root).project(),
+      providers,
+      catalog: await this.catalog(root, name, providers),
     });
     const plan = scaffold.plan();
     const sheets = scaffold.sheets();
@@ -95,6 +100,30 @@ export class ProjectInit {
       lines.push(`${write ? 'Дополнен' : 'Будет дополнен'}: ${MANIFEST}`);
     if (!write) lines.push('Это dry-run. Для записи убери --dry-run.');
     return lines;
+  }
+
+  /**
+   * Каталог листов нового проекта — тот же, что соберёт `launch` по
+   * `providers` записанной настройки. Входа поставщика нет — `GenError` своими
+   * словами (настройки ещё нет, слова `launch` о ней не годятся): пакет не
+   * установлен — о порядке, установлен без входа — «не поставщик».
+   */
+  private async catalog(
+    root: string,
+    name: string,
+    providers: readonly string[],
+  ): Promise<LaunchCatalog> {
+    try {
+      return await new LaunchSources(root).catalog({ name, providers });
+    } catch (error) {
+      if (!(error instanceof ProviderMissingError)) throw error;
+      const { provider, installed } = error;
+      throw new GenError(
+        installed
+          ? `У пакета «${provider}» нет входа ${provider}/dmg-core — это не поставщик`
+          : `Поставщик «${provider}» не установлен: поставь его до init — bun add ${provider}`,
+      );
+    }
   }
 
   /**

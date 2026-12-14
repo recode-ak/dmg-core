@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import type { GenProviderKind } from '../gen/gen-provider.types';
@@ -12,10 +13,20 @@ export class ProviderError extends Error {
   static supply(name: string, detail: string): ProviderError {
     return new ProviderError(`Ошибка поставки ${name}: ${detail}`);
   }
+}
 
-  /** Ошибка списка `providers` конфига проекта */
-  static config(detail: string): ProviderError {
-    return new ProviderError(`${ProjectConfig.file}: providers — ${detail}`);
+/**
+ * У пакета `provider` из `providers` нет входа `<имя>/dmg-core` от корня
+ * проекта; `installed` — сам пакет в `node_modules` есть (он не поставщик).
+ */
+export class ProviderMissingError extends ProviderError {
+  constructor(
+    readonly provider: string,
+    readonly installed: boolean,
+  ) {
+    super(
+      `${ProjectConfig.file}: providers — пакет «${provider}» не найден от корня проекта (нет входа ${provider}/dmg-core)`,
+    );
   }
 }
 
@@ -59,9 +70,20 @@ export class ProviderPackage {
     try {
       return Bun.resolveSync(`${name}/dmg-core`, projectRoot);
     } catch {
-      throw ProviderError.config(
-        `пакет «${name}» не найден от корня проекта (нет входа ${name}/dmg-core)`,
+      throw new ProviderMissingError(
+        name,
+        ProviderPackage.installed(name, projectRoot),
       );
+    }
+  }
+
+  /** Пакет лежит в `node_modules` корня проекта или каталога над ним */
+  private static installed(name: string, projectRoot: string): boolean {
+    for (let dir = projectRoot; ; dir = dirname(dir)) {
+      if (existsSync(join(dir, 'node_modules', name, 'package.json'))) {
+        return true;
+      }
+      if (dirname(dir) === dir) return false;
     }
   }
 

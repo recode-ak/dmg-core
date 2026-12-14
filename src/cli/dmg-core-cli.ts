@@ -7,6 +7,9 @@ import type { ProvidedKinds } from '../gen/gen-kinds.types';
 import { GenLayout } from '../gen/layout';
 import { runGen } from '../gen/main';
 import { ProjectConfig, ProjectConfigError } from '../gen/project-config';
+import type { DocsResult } from './docs-command.types';
+import { LaunchCatalogError } from './launch/launch-catalog';
+import { LaunchCommand } from './launch-command';
 import type { DeclaredSpecs, PackageSource } from './package-source';
 import { ProviderError, ProviderPackage } from './provider-package';
 import { InitArgs } from './scaffold/init-args';
@@ -20,6 +23,12 @@ export interface CliResult {
   messages: string[];
 }
 
+/**
+ * Итог `launch`: `out` — в stdout при любом итоге, `messages` — в stdout при
+ * `ok`, иначе в stderr; `usage` — ошибка ввода, код 2 (отказ без него — код 1).
+ */
+export type LaunchResult = DocsResult;
+
 /** Конфиг проекта и найденные поставщики */
 interface Loaded {
   config: ProjectConfig;
@@ -31,8 +40,8 @@ interface Loaded {
  * Команды пакета в проекте (`USAGE` — в `main.ts`): `init` — конфиг, с
  * `--profile` — каркас `ProjectInit`; `gen` — файлы модуля и виды
  * поставщиков, после записи при заданном `docs.generated` — подсказка
- * пересобрать состояние. Входы поставщиков импортируют только `gen` и
- * команда `launch` (`LaunchCommand`); `init` их не касается.
+ * пересобрать состояние; `launch` — каркас контура (`LaunchCommand`). Входы
+ * поставщиков импортируют `gen`, `launch` и `init` с `--provider`.
  */
 export class DmgCoreCli {
   /** Строка вывода `gen` после записи в проекте со снимком состояния (DOC-11) */
@@ -62,6 +71,7 @@ export class DmgCoreCli {
       return this.scaffold(root, {
         profile: args.profile,
         name: args.name,
+        providers: args.providers,
         dryRun: args.dryRun,
       });
     const messages: string[] = [];
@@ -75,6 +85,14 @@ export class DmgCoreCli {
     }
     messages.push(DmgCoreCli.entry);
     return { ok: true, messages };
+  }
+
+  /**
+   * Каркас контура и проверка готовности — команда `launch` как API; argv —
+   * аргументы после `launch`.
+   */
+  launch(root: string, argv: readonly string[] = []): Promise<LaunchResult> {
+    return new LaunchCommand(root, this.pkg.root).run(argv);
   }
 
   /** Каркас (без перезаписи); dry-run — только план */
@@ -92,10 +110,15 @@ export class DmgCoreCli {
     return { ok: true, messages: [...lines, ProjectInit.next] };
   }
 
-  /** Ошибка ввода или коллизия (`GenError`) — не ok; прочее — дефект */
+  /**
+   * Ошибка ввода или коллизия (`GenError`), отказ поставки поставщика или
+   * каталога листов — не ok; прочее — дефект
+   */
   private failure(error: unknown): CliResult {
     if (error instanceof GenError)
       return { ok: false, messages: [`Ошибка: ${error.message}`] };
+    if (error instanceof ProviderError || error instanceof LaunchCatalogError)
+      return { ok: false, messages: [error.message] };
     throw error;
   }
 

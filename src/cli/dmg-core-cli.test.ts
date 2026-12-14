@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { ProjectConfig } from '../gen/project-config';
 import { put } from './cli.test-kit';
 import { DmgCoreCli } from './dmg-core-cli';
+import type { LaunchResult } from './index';
 import { PackageSource } from './package-source';
 
 const PACKAGE_FILES: Record<string, string> = {
@@ -134,6 +135,28 @@ describe('init --profile: без доставки', () => {
     });
     const hidden = (await readdir(root)).filter((name) => name.startsWith('.'));
     expect(hidden.filter((name) => name !== '.gitignore')).toEqual(['.dmg']);
+  });
+});
+
+describe('launch', () => {
+  test('итог команды launch: план каркаса контура; ошибка ввода — usage; ничего не записано', async () => {
+    await write('package.json', '{ "name": "@acme/bakery" }\n');
+    const real = new DmgCoreCli(
+      await PackageSource.load(join(import.meta.dir, '../..')),
+    );
+    const plan: LaunchResult = await real.launch(root);
+    expect(plan.ok).toBe(true);
+    expect(plan.messages.slice(0, 3)).toEqual([
+      'Каркас контура: bakery, код серий BA',
+      'Будет создан:',
+      '  entry — llms.txt',
+    ]);
+    expect(await real.launch(root, ['--force'])).toEqual({
+      ok: false,
+      usage: true,
+      messages: ['launch: неизвестный флаг --force'],
+    });
+    expect(await readdir(root)).toEqual(['package.json']);
   });
 });
 
