@@ -2,7 +2,12 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { basename, join, relative, resolve } from 'node:path';
 import { applyPlan } from '../../gen/apply';
 import { GenError } from '../../gen/cli';
+import { ProjectEntry } from '../docs/project-entry';
+import type { LaunchCatalog } from '../launch/launch-catalog';
+import { LaunchFiles } from '../launch/launch-files';
+import { LaunchSources } from '../launch/launch-sources';
 import type { PackageSource } from '../package-source';
+import { ProviderMissingError } from '../provider-package';
 import { ProjectManifest } from './project-manifest';
 import { ProjectScaffold } from './project-scaffold';
 import type { InitOptions } from './project-scaffold.types';
@@ -10,34 +15,29 @@ import type { InitOptions } from './project-scaffold.types';
 /** Файл, который каркас сливает с существующим, а не создаёт. */
 const MANIFEST = 'package.json';
 
-/** Файл инструкций агентов: проекта не перезаписывается, не конфликт. */
-const AGENTS = 'AGENTS.md';
-
 /** Пакет, от которого зависят пакеты monorepo. */
 const DMG_CORE = 'dmg-core';
 
 /**
  * Каркас в каталог проекта (`dmg-core init --profile`): имя, план
  * `ProjectScaffold`, запись `applyPlan` без перезаписи; `package.json`
- * проекта сливается и пишется последним. Конфликт или коллизия — `GenError`
- * до любой записи. `AGENTS.md` и индексы `work/` проекта не трогаются: в
- * выводе — строка «Есть».
+ * проекта сливается последним. Конфликт, коллизия или поставщик `--provider`
+ * не установлен — `GenError` до любой записи. Листы контура ядра и
+ * поставщиков ставит план `LaunchPlan` по каталогу `LaunchSources`: что
+ * есть — «Есть», своё — «По-своему», строки в существующие файлы — «Впиши».
  * @see src/cli/scaffold/project-init.test.ts
  */
 export class ProjectInit {
   /** Подсказка следующего шага после записи каркаса. */
-  static readonly next = 'Дальше: bun install, затем bun run check';
+  static readonly next =
+    'Дальше: bun install, bun run docs:gen, bun run check; затем скажи агенту «запусти продукт»';
 
   /** Строка вывода: `AGENTS.md` проекта уже есть и не тронут. */
   static readonly agentsExists =
     'Есть: AGENTS.md — не тронут; впиши первым абзацем строку маршрута на лист входа node_modules/dmg-core/docs/product/entry.md — её форма в разделе «Файл инструкций проекта» листа';
 
-  /** Файлы каркаса, которые у проекта свои: есть — не трогаются. */
-  private static readonly kept = [
-    AGENTS,
-    'work/index.md',
-    'work/archive/index.md',
-  ];
+  /** Индексы работ: у проекта есть — не трогаются. */
+  private static readonly kept = ['work/index.md', 'work/archive/index.md'];
 
   constructor(private readonly pkg: PackageSource) {}
 
@@ -49,12 +49,18 @@ export class ProjectInit {
     const manifest =
       existing === undefined ? undefined : ProjectManifest.parse(existing);
     const name = options.name ?? manifest?.name() ?? basename(resolve(root));
-    const plan = new ProjectScaffold({
+    const providers = options.providers ?? [];
+    const scaffold = new ProjectScaffold({
       profile: options.profile,
       name,
       pkg: this.pkg,
       root,
-    }).plan();
+      project: new LaunchFiles(root).project(),
+      providers,
+      catalog: await this.catalog(root, name, providers),
+    });
+    const plan = scaffold.plan();
+    const sheets = scaffold.sheets();
 
     let merged: string | undefined;
     if (manifest !== undefined) {
@@ -65,7 +71,7 @@ export class ProjectInit {
     }
 
     // Свои файлы проекта — его текст: из плана вон, в выводе строка «Есть».
-    const kept: string[] = [];
+    const kept: string[] = [...sheets.kept];
     for (const path of ProjectInit.kept) {
       const full = join(root, path);
       if (!(await Bun.file(full).exists())) continue;
@@ -84,14 +90,40 @@ export class ProjectInit {
       lines.push(`${created}: ${relative(root, path)}`);
     for (const path of kept)
       lines.push(
-        path === AGENTS
+        path === ProjectEntry.file
           ? ProjectInit.agentsExists
           : `Есть: ${path} — не тронут`,
       );
+    for (const line of sheets.own) lines.push(`По-своему: ${line}`);
+    for (const line of sheets.inserts) lines.push(`Впиши: ${line}`);
     if (merged !== undefined)
       lines.push(`${write ? 'Дополнен' : 'Будет дополнен'}: ${MANIFEST}`);
     if (!write) lines.push('Это dry-run. Для записи убери --dry-run.');
     return lines;
+  }
+
+  /**
+   * Каталог листов нового проекта — тот же, что соберёт `launch` по
+   * `providers` записанной настройки. Входа поставщика нет — `GenError` своими
+   * словами (настройки ещё нет, слова `launch` о ней не годятся): пакет не
+   * установлен — о порядке, установлен без входа — «не поставщик».
+   */
+  private async catalog(
+    root: string,
+    name: string,
+    providers: readonly string[],
+  ): Promise<LaunchCatalog> {
+    try {
+      return await new LaunchSources(root).catalog({ name, providers });
+    } catch (error) {
+      if (!(error instanceof ProviderMissingError)) throw error;
+      const { provider, installed } = error;
+      throw new GenError(
+        installed
+          ? `У пакета «${provider}» нет входа ${provider}/dmg-core — это не поставщик`
+          : `Поставщик «${provider}» не установлен: поставь его до init — bun add ${provider}`,
+      );
+    }
   }
 
   /**

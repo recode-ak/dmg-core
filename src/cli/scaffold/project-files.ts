@@ -2,6 +2,8 @@ import { LINE_WIDTH, sortImports } from '../../gen/import-order';
 import { GenLayout } from '../../gen/layout';
 import { PackageManifest } from '../../gen/package-manifest';
 import { ProjectConfig } from '../../gen/project-config';
+import { LaunchCatalog } from '../launch/launch-catalog';
+import type { LaunchSetting } from '../launch/launch-catalog.types';
 import type { Dependencies, PackageSource } from '../package-source';
 import type {
   ScaffoldFile,
@@ -19,23 +21,37 @@ const INITIAL_VERSION = '0.1.0';
 /** Инструменты `check` проекта из `devDependencies` пакета. */
 const TOOLS = ['@biomejs/biome', 'typescript', '@types/bun'];
 
+/** Шаги гейта каркаса кода; шаги документов и состояния — настройки каталога листов */
+const GATE = ['lint', 'tslint', 'arch:check', 'test'];
+
+type Json = Record<string, unknown>;
+
+const isJson = (value: unknown): value is Json =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 /**
  * Конфиги проекта от корня: `.gitignore`, `package.json` (у monorepo —
- * workspaces), `tsconfig.json`, `biome.json`, `.dmg/config.json` (одна
- * секция `gen`), `AGENTS.md` — маршрут для агентов, скрипты
+ * workspaces), `tsconfig.json`, `biome.json`, `.dmg/config.json` (`providers`,
+ * `gen`, файл приложения и каталог состояния), индексы работ `work/`, скрипты
  * `scripts/arch-check.ts` и `scripts/<имя>.graph.ts` (вход `dmg-core graph`);
- * у пакетов workspaces — свои `package.json` и `tsconfig.json`.
+ * у пакетов workspaces — свои `package.json` и `tsconfig.json`. Настройки
+ * документов и состояния (ключи конфига, скрипты, шаги гейта) — из
+ * `LaunchCatalog.settings`.
  * @see src/cli/scaffold/project-scaffold.test.ts
  */
 export class ProjectFiles {
   private readonly layout: ScaffoldLayoutData;
+  private readonly settings: readonly LaunchSetting[];
 
   constructor(
     private readonly name: string,
     private readonly pkg: PackageSource,
     layout: ScaffoldLayout,
+    /** Поставщики слоёв — секция `providers` настройки; пусто — секции нет */
+    private readonly providers: readonly string[] = [],
   ) {
     this.layout = layout.data;
+    this.settings = LaunchCatalog.settings(this.layout.appDef.graphFile);
   }
 
   files(): ScaffoldFile[] {
@@ -56,9 +72,13 @@ export class ProjectFiles {
       { path: 'biome.json', content: this.json(this.biome()) },
       {
         path: ProjectConfig.file,
-        content: this.json({ gen: this.layout.gen }),
+        content: this.json(
+          this.settled(ProjectConfig.file, {
+            ...(this.providers.length > 0 && { providers: this.providers }),
+            gen: this.layout.gen,
+          }),
+        ),
       },
-      { path: 'AGENTS.md', content: this.agents() },
       { path: 'work/index.md', content: this.workIndex() },
       { path: 'work/archive/index.md', content: this.archiveIndex() },
       { path: 'scripts/arch-check.ts', content: this.archCheck() },
@@ -66,18 +86,25 @@ export class ProjectFiles {
     ];
   }
 
-  /** `AGENTS.md` проекта: строка маршрута на лист входа первым абзацем, без меток и версии (D-129, D-138). */
-  private agents(): string {
-    return `# ${this.name}
-
-**Первое действие любой сессии — с задачей или с вопросом — прочитать целиком \`node_modules/dmg-core/docs/product/entry.md\`.** До этого не отвечай, не ищи по дереву и ничего не меняй: лист говорит, кто ты, что читать, в какой процесс идти и где лежит ответ на вопрос.
-
-Проект на \`dmg-core\`. Файл — то, что агент знает в любой сессии: язык, данные, запреты, гейт; правь его как обычный текст проекта.
-
-## Гейт
-
-\`bun run check\` — гейт любой правки.
-`;
+  /**
+   * JSON файла `file` с настройками каталога листов: ключ через точку —
+   * вложенные объекты; шаги гейта (`steps`) ставит `packageJson`.
+   */
+  private settled(file: string, data: Json): Json {
+    for (const { key, value } of this.settings.filter(
+      (setting) => setting.file === file && !setting.steps,
+    )) {
+      const parts = key.split('.');
+      let at = data;
+      for (const part of parts.slice(0, -1)) {
+        const found = at[part];
+        const next = isJson(found) ? found : {};
+        at[part] = next;
+        at = next;
+      }
+      at[parts.at(-1) ?? key] = value;
+    }
+    return data;
   }
 
   /** Индекс работ: разделы с именами, которые сверяет `docs --check` (DOC-12). */
@@ -175,7 +202,13 @@ export class ProjectFiles {
     // и инструменты check — dev, как и пакеты workspaces, которые корень
     // импортирует (`rootWorkspace`); пакеты объявляют свои зависимости сами.
     const workspaces = this.layout.workspaces;
-    return {
+    const gate = [
+      ...this.settings
+        .filter((setting) => setting.steps)
+        .flatMap((setting) => setting.value),
+      ...GATE,
+    ];
+    return this.settled('package.json', {
       name: this.name,
       version: INITIAL_VERSION,
       private: true,
@@ -186,8 +219,7 @@ export class ProjectFiles {
         graph: `dmg-core graph ${this.layout.appDef.graphFile}`,
         // Гейт не останавливается на первом красном и печатает статус шагов
         // (D-134); шаги параллельны — тесты пишут во временный каталог ОС.
-        check:
-          'bun run --parallel --no-exit-on-error lint tslint arch:check test',
+        check: `bun run --parallel --no-exit-on-error ${gate.join(' ')}`,
         lint: 'biome check .',
         tslint: 'tsc --noEmit',
         test: 'bun test',
@@ -202,7 +234,7 @@ export class ProjectFiles {
               ...this.workspace(this.layout.rootWorkspace),
             },
           }),
-    };
+    });
   }
 
   /** Версии `names` из секции пакета; нет версии — дефект поставки пакета. */

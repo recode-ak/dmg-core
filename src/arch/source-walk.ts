@@ -8,8 +8,9 @@ const ROOT_SKIP_DIRS = new Set(['data']);
 
 /**
  * Обход файлов репо: пути от корня через `/`, без `node_modules`, `.git`,
- * `dist` на любой глубине и `data` в корне. Набор пропусков — одно место
- * для учёта долга и проверки ID документов.
+ * `dist` на любой глубине, `data` и скрытых каталогов в корне (настройки
+ * инструментов и их копии репозитория — не код проекта). Набор пропусков —
+ * одно место для учёта долга и проверки ID документов.
  * @see src/arch/source-walk.test.ts
  */
 export class SourceWalk {
@@ -29,6 +30,7 @@ export class SourceWalk {
       if (entry.isDirectory()) {
         if (SKIP_DIRS.has(entry.name)) continue;
         if (!dir && ROOT_SKIP_DIRS.has(entry.name)) continue;
+        if (!dir && entry.name.startsWith('.')) continue;
         out.push(...this.walk(path));
       } else if (entry.isFile()) out.push(path);
     }

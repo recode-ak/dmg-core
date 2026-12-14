@@ -1,4 +1,6 @@
 import type { GenLayoutSettings } from '../../gen/layout';
+import type { LaunchCatalog } from '../launch/launch-catalog';
+import type { LaunchProject } from '../launch/launch-plan.types';
 import type { PackageSource } from '../package-source';
 import type { LintMap } from './lint-map';
 
@@ -19,6 +21,12 @@ export type ScaffoldOptions = {
   readonly pkg: PackageSource;
   /** Корень проекта; нет — пути плана относительные (как у `GenLayout`). */
   readonly root?: string;
+  /** Состояние проекта для листов контура; нет — проект пуст, листы все. */
+  readonly project?: LaunchProject;
+  /** Поставщики слоёв — `providers` настройки, в этом порядке; нет — секции нет. */
+  readonly providers?: readonly string[];
+  /** Каталог листов проекта с листами этих поставщиков; нет — листы одного ядра. */
+  readonly catalog?: LaunchCatalog;
 };
 
 /** Файл каркаса до привязки к корню: путь от корня проекта. */
@@ -99,6 +107,8 @@ export type InitOptions = {
   readonly profile: ScaffoldProfile;
   /** Имя проекта; нет — `name` из package.json или имя каталога. */
   readonly name?: string;
+  /** Поставщики слоёв (`--provider`), установленные до `init`; нет — каркас без слоя. */
+  readonly providers?: readonly string[];
   /** Только план, ничего не записывать. */
   readonly dryRun: boolean;
 };

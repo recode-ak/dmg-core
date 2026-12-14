@@ -12,10 +12,12 @@ import { DocsSettings } from './docs/docs-settings';
 import { DocsTree } from './docs/docs-tree';
 import { IdGrammar } from './docs/id-grammar';
 import { MarkdownDoc } from './docs/markdown-doc';
+import { NearestBase } from './docs/nearest-base';
 import { PackagePaths } from './docs/package-paths';
 import { ProjectEntry } from './docs/project-entry';
+import { SheetHeader } from './docs/sheet-header';
 import { WorkIndex } from './docs/work-index';
-import type { DocsResult } from './docs-command.types';
+import type { DocsInspection, DocsResult } from './docs-command.types';
 import { DocsGenCommand } from './docs-gen-command';
 import { ProviderError } from './provider-package';
 
@@ -39,6 +41,8 @@ type Loaded = {
   readonly docsTree: DocsTree;
   readonly tree: DocsTreeRead;
   readonly registries: DocRegistries;
+  /** Поставщики `providers` из `.dmg/config.json` */
+  readonly providers: readonly string[];
 };
 
 /**
@@ -82,21 +86,8 @@ export class DocsCommand {
 
   private async check(argv: readonly string[]): Promise<DocsResult> {
     this.parseCheck(argv);
-    const { settings, docsTree, tree, registries } = await this.load();
-    const sources = await new DocSources(this.root, settings).read();
-    const violations = new DocsChecker(settings).check(tree, [
-      registries,
-      new DocIds(registries, tree.docs, sources),
-      new BaseCopies(tree.docs, (path) => this.readDoc(tree, path)),
-      new PackagePaths(tree.docs, tree.exists, this.ownName()),
-      WorkIndex.read(this.root, tree, (path) => this.readDoc(tree, path)),
-      new ProjectEntry({
-        agents: this.readDoc(tree, 'AGENTS.md'),
-        core: this.ownName() === 'dmg-core',
-        exists: tree.exists,
-      }),
-    ]);
-    const warnings = (await docsTree.orphans(tree)).map(
+    const { tree, violations, orphans } = await this.inspect();
+    const warnings = orphans.map(
       (path) =>
         `warn: DOC-05: ${path} — вне дерева документации: сошлись из оглавления или добавь в docs.exempt с причиной`,
     );
@@ -117,6 +108,37 @@ export class DocsCommand {
         `docs --check: нарушений — ${violations.length}`,
       ],
     };
+  }
+
+  /**
+   * Проверка документов проекта данными: дерево от входов, нарушения и
+   * листы вне дерева. Отказ конфига или поставщика — исключением
+   * (`ProjectConfigError`, `ProviderError`).
+   */
+  async inspect(): Promise<DocsInspection> {
+    const { settings, docsTree, tree, registries, providers } =
+      await this.load();
+    const sources = await new DocSources(this.root, settings).read();
+    const violations = new DocsChecker(settings).check(tree, [
+      registries,
+      new DocIds(registries, tree.docs, sources),
+      new BaseCopies(tree.docs, (path) => this.readDoc(tree, path)),
+      new NearestBase({
+        docs: tree.docs,
+        providers,
+        exists: tree.exists,
+        read: (path) => this.readDoc(tree, path),
+      }),
+      new PackagePaths(tree.docs, tree.exists, this.ownName()),
+      WorkIndex.read(this.root, tree, (path) => this.readDoc(tree, path)),
+      new ProjectEntry({
+        agents: this.readDoc(tree, ProjectEntry.file),
+        core: this.ownName() === 'dmg-core',
+        exists: tree.exists,
+      }),
+      new SheetHeader(tree.docs, settings),
+    ]);
+    return { tree, violations, orphans: await docsTree.orphans(tree) };
   }
 
   /** Документ по пути от корня: из дерева, из прочитанных целей или с диска */
@@ -187,13 +209,14 @@ export class DocsCommand {
     const settings = DocsSettings.of(config?.docs);
     const docsTree = new DocsTree(this.root, settings);
     const tree = await docsTree.read();
+    const providers = config?.providers ?? [];
     const registries = await DocsLibrary.load({
       root: this.root,
       coreRoot: this.coreRoot,
-      providers: config?.providers ?? [],
+      providers,
       project: tree.docs,
     });
-    return { settings, docsTree, tree, registries };
+    return { settings, docsTree, tree, registries, providers };
   }
 
   /** Ровно один аргумент — `--check` */

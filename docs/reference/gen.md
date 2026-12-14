@@ -10,7 +10,7 @@ covers:
   - src/gen/apply.ts
   - src/gen/validate.ts
   - src/gen/kinds/**
-verified: 37789bd
+verified: 0d8ef68
 ---
 
 # Генератор `dmg-core gen`
@@ -61,7 +61,7 @@ verified: 37789bd
 
 Раскладка — один источник для генератора и `arch:check`: проект берёт каталоги слоёв `ArchApp.layout` из `GenLayout.dirs()` (`dmg-core/gen`), а не пишет пути вручную; раннеры-процессы — списком `runners`. Первая строка вывода `gen` — применяемая раскладка.
 
-**Слои поставщиков** — секция `layers` того же файла: `{ "<слой>": { "dir": "<шаблон с {m}>/src", "package": "@acme/{m}-x" } }`. `package` необязателен: только при `dir` на `/src`, `{m}` в нём — парой с `{m}` в `dir`; неизвестное поле секции и конфига — отказ. Проект передаёт их проверяющему слоёв: `ArchApp.layers` ← `GenLayout.layerDirs()`; виды поставщиков берут `layout.layerDir(слой, модуль)`, `layout.layerPackage(слой, модуль)` и скрипты пакета слоя `layout.packageScripts(модуль)` — те же `gen.packageScripts`, что у пакета модуля. Читалка конфига — `ProjectConfig` (`dmg-core/gen`): секции `providers`, `layers`, `gen`, `docs` (дерево документации, [docs-format.md](./docs-format.md) § 7), `graph` (файл приложения графа, [graph.md](./graph.md) §7) и `call` (фабрика приложения `dmg-core call`, гайд `docs/guides/call.md`); прежний `dmg-core.json` и секции `skills`, `roles`, `instructions` — отказ с подсказкой (D-129).
+**Слои поставщиков** — секция `layers` того же файла: `{ "<слой>": { "dir": "<шаблон с {m}>/src", "package": "@acme/{m}-x" } }`. `package` необязателен: только при `dir` на `/src`, `{m}` в нём — парой с `{m}` в `dir`; неизвестное поле секции и конфига — отказ. Проект передаёт их проверяющему слоёв: `ArchApp.layers` ← `GenLayout.layerDirs()`; виды поставщиков берут `layout.layerDir(слой, модуль)`, `layout.layerPackage(слой, модуль)` и скрипты пакета слоя `layout.packageScripts(модуль)` — те же `gen.packageScripts`, что у пакета модуля. Читалка конфига — `ProjectConfig` (`dmg-core/gen`): секции `providers`, `layers`, `gen`, `docs` (дерево документации, [docs-format.md](./docs-format.md) § 7), `graph` (файл приложения графа, [graph.md](./graph.md) §7), `call` (фабрика приложения `dmg-core call`, гайд `docs/guides/call.md`) и `launch` (свои листы каркаса контура, [launch.md](./launch.md) § 5); прежний `dmg-core.json` и секции `skills`, `roles`, `instructions` — отказ с подсказкой (D-129).
 
 **Виды поставщиков.** Пакет из `providers` может экспортировать из входа `<пакет>/dmg-core` виды `gen` (`GenProvider`; гайд — `guides/provider-extension.md`). Вызов — `dmg-core gen <вид> <аргументы> [--write] [--dry-run] [--adopt]`: флаги разбирает ядро, аргументы после имени вида — сам вид. План вида идёт через тот же `applyPlan`, что и у своих видов (dry-run, `--write`, `--adopt`); первая строка вывода — `Вид «<имя>» — <пакет>, слои: …` (вместо раскладки `gen`). Подсказка при неизвестном виде или пустой команде дополняется блоком:
 
@@ -90,4 +90,4 @@ export const SchoolArch: ArchApp = {
 
 Состав приложения и поставщики графа `ArchApp` берёт из входа графа (D-97): один список поставщиков для `dmg-core graph` и `arch:check`; путь к его файлу — `graphEntry` (D-108).
 
-Каркас проекта (конфиги, `check`, корень сборки, раннер) создаёт `dmg-core init --profile single|monorepo`, секцию `gen` пишет он же (`.dmg/config.json` — в git, `.dmg/graph.json` — в `.gitignore`). Без `gen.package` генератор пишет только исходники: пакет модуля и workspace — забота проекта.
+Каркас проекта (конфиги, `check`, корень сборки, раннер, листы контура) создаёт `dmg-core init --profile single|monorepo [--name <имя>] [--provider <пакет>]… [--dry-run]`, секцию `gen` пишет он же (`.dmg/config.json` — в git, `.dmg/graph.json` — в `.gitignore`). `--provider` — пакет-поставщик слоя, флаг повторяется: каркас пишет секцию `providers` в порядке флагов (секцию `layers` — нет) и ставит листы контура по каталогу ядра и этих поставщиков ([launch.md](./launch.md) § 1). Пакет ставится до `init`: пакета нет в `node_modules` — отказ «Поставщик «<пакет>» не установлен: поставь его до init — bun add <пакет>», пакет есть, а входа `<пакет>/dmg-core` у него нет — «У пакета «<пакет>» нет входа <пакет>/dmg-core — это не поставщик»; ничего не записано, с `--dry-run` тоже. Пустое значение, один пакет дважды и `--provider` без `--profile` — ошибка ввода. В проекте с `docs.generated` запись (`--write`) кончается строкой «Дальше: bun run docs:gen — состояние изменилось»: снимок состояния в гейте отстал от графа (DOC-11). Без `gen.package` генератор пишет только исходники: пакет модуля и workspace — забота проекта.

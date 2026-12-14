@@ -6,8 +6,10 @@ import type {
   DocListItem,
 } from './docs.types';
 
-/** Front-matter в начале файла: `---`, строки, `---` (как `covers-check`) */
-const FRONT_MATTER_RE = /^---\n[\s\S]*?\n---\n/;
+/** Front-matter в начале файла: `---`, строки, `---` (как `covers-check`); BOM и CRLF допустимы */
+const FRONT_MATTER_RE = /^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n/;
+/** Ключ верхнего уровня строки front-matter: без отступа, имя и `:` */
+const FRONT_MATTER_KEY_RE = /^([A-Za-z_][\w-]*):/;
 /** Строка-граница блока кода ``` или ~~~ */
 const FENCE_RE = /^\s*(?:```|~~~)/;
 const HEADING_RE = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
@@ -23,7 +25,7 @@ const TOKEN_RE = /(`+)[^\n]*?\1|\[((?:`[^`\n]*`|[^\]`])*)\]\(([^)\s]+)\)/g;
 /** Внешняя ссылка: со схемой (`https:`, `mailto:`) */
 const EXTERNAL_RE = /^[a-z]+:/i;
 /** Начало пункта списка: отступ, маркер `-`, `*`, `+` или `N.`, пробел */
-const ITEM_RE = /^\s*(?:[-*+]|\d+\.)\s+/;
+export const ITEM_RE = /^\s*(?:[-*+]|\d+\.)\s+/;
 /** Строка шапки, объявляющая реестр (`docs-format.md` § 6) */
 const REGISTRY_RE = /^\*\*(?:Серия|Архив):\*\*/;
 /** Заголовок, которым кончается шапка документа: `##` или `###` */
@@ -186,6 +188,13 @@ export class MarkdownDoc {
       items.push(captioned ? { line, links, caption } : { line, links });
     }
     return items;
+  }
+
+  /** Ключи верхнего уровня front-matter в порядке текста; нет front-matter — пусто */
+  frontMatterKeys(): string[] {
+    return this.frontMatter()
+      .split('\n')
+      .flatMap((line) => FRONT_MATTER_KEY_RE.exec(line)?.[1] ?? []);
   }
 
   /** Front-matter с завершающим переводом строки; нет — пустая строка */

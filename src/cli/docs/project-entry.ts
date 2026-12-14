@@ -3,7 +3,6 @@ import type { DocReport } from './doc-report';
 import type { ProjectEntryInput } from './docs.types';
 import { PackagePaths } from './package-paths';
 
-const AGENTS = 'AGENTS.md';
 const CORE = 'node_modules/dmg-core/';
 /** Лист входа от корня пакета ядра */
 const ENTRY = 'docs/product/entry.md';
@@ -18,6 +17,9 @@ const ENTRY = 'docs/product/entry.md';
  * @see src/cli/docs/project-entry.test.ts
  */
 export class ProjectEntry {
+  /** Файл инструкций проекта в корне: его форму сверяет DOC-13 */
+  static readonly file = 'AGENTS.md';
+
   constructor(private readonly input: ProjectEntryInput) {}
 
   report(into: DocReport): void {
@@ -28,21 +30,21 @@ export class ProjectEntry {
     if (line === undefined) {
       into.add(
         'DOC-13',
-        AGENTS,
+        ProjectEntry.file,
         undefined,
         `вход проекта не ведёт на лист входа: впиши строку маршрута на ${entry} — её форма в разделе «Файл инструкций проекта» листа`,
       );
     } else if (core && !exists(entry)) {
       into.add(
         'DOC-13',
-        AGENTS,
+        ProjectEntry.file,
         line,
         `листа входа ${entry} нет: создай лист или поправь путь`,
       );
     } else if (!core && exists(CORE) && !exists(entry)) {
       into.add(
         'DOC-13',
-        AGENTS,
+        ProjectEntry.file,
         line,
         `листа входа ${entry} нет в установленном dmg-core: подними пакет до версии с листом входа`,
       );

@@ -1,5 +1,6 @@
 import { DocLinks } from './doc-links';
 import type { DocReport } from './doc-report';
+import type { DocLine } from './docs.types';
 import type { MarkdownDoc } from './markdown-doc';
 
 /** Строка шапки, называющая основу дополнения (`extending.md`) */
@@ -28,11 +29,9 @@ export class BaseCopies {
 
   report(into: DocReport): void {
     for (const doc of this.docs) {
-      const marker = doc
-        .header()
-        .find(({ text, code }) => !code && BASE_RE.test(text));
+      const marker = BaseCopies.marker(doc);
       if (!marker) continue;
-      const path = this.basePath(doc, marker.line, marker.text);
+      const path = BaseCopies.basePath(doc, marker);
       const base = path === undefined ? undefined : this.read(path);
       if (!base) continue;
       const own = new Set(BaseCopies.content(base).map(({ text }) => text));
@@ -48,15 +47,16 @@ export class BaseCopies {
     }
   }
 
-  /** Путь основы от корня: первая ссылка строки или путь кодом */
-  private basePath(
-    doc: MarkdownDoc,
-    line: number,
-    text: string,
-  ): string | undefined {
-    const link = doc.links().find((found) => found.line === line);
+  /** Строка `**Основа:**` в шапке вне кода; нет — undefined */
+  static marker(doc: MarkdownDoc): DocLine | undefined {
+    return doc.header().find(({ text, code }) => !code && BASE_RE.test(text));
+  }
+
+  /** Путь основы от корня: первая ссылка строки «Основа» или путь кодом */
+  static basePath(doc: MarkdownDoc, marker: DocLine): string | undefined {
+    const link = doc.links().find((found) => found.line === marker.line);
     if (link) return DocLinks.resolve(doc.path, link.target);
-    return BASE_CODE_RE.exec(text)?.[1];
+    return BASE_CODE_RE.exec(marker.text)?.[1];
   }
 
   /**

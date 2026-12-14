@@ -16,6 +16,10 @@ const ARCHIVE_INDEX = 'work/archive/index.md';
 const RECORD_DIRS = ['work/works/', 'work/maps/', 'work/archive/'];
 /** Разделы индекса, где строка называет идущую работу */
 const LIVE = new Set(['В работе', 'Ждёт выпуска']);
+/** Каталоги корня `work/`: записи, карты, архив */
+const ROOT_DIRS = new Set(['works', 'maps', 'archive']);
+/** Файлы корня `work/`: индекс, наблюдения, очередь */
+const ROOT_FILES = new Set(['index.md', 'observations.md', 'queue.md']);
 /** Имя записи работы: начинается датой `ГГГГ-ММ-ДД-` */
 const DATED_RE = /^\d{4}-\d{2}-\d{2}-/;
 const HOW_TO_NAME =
@@ -25,8 +29,10 @@ const HOW_TO_NAME =
  * Индекс работ (DOC-12): каталог `work/works/*` и карта `work/maps/*.md`
  * названы ссылкой в разделах «В работе» или «Ждёт выпуска» `work/index.md`,
  * запись `work/archive/*` — в `work/archive/index.md`; запись работы — каталог
- * в `work/works/`. Ссылка индекса на несуществующую запись — нарушение, если
- * индекс вне дерева документов. Нет `work/index.md` — молчит.
+ * в `work/works/`; в корне `work/` — только каталоги `ROOT_DIRS` и файлы
+ * `ROOT_FILES`, в `work/maps/` — только файлы `.md`. Ссылка индекса на
+ * несуществующую запись — нарушение, если индекс вне дерева документов. Нет
+ * `work/index.md` — молчит.
  * @see src/cli/docs/work-index.test.ts
  */
 export class WorkIndex {
@@ -70,20 +76,10 @@ export class WorkIndex {
     if (archiveIndex) this.dangling(into, ARCHIVE_INDEX, archiveIndex.links());
   }
 
-  /** Записи `work/works/`, карты `work/maps/` и записи с датой в корне */
+  /** Записи `work/works/`, карты `work/maps/` и состав корня `work/` */
   private works(into: DocReport, named: readonly string[]): void {
-    const { root, works, maps } = this.input;
-    for (const { name, dir } of root) {
-      if (!DATED_RE.test(name)) continue;
-      const stem = name.replace(/\.[^.]+$/, '');
-      const target = dir ? 'work/works/' : `work/works/${stem}/work.md`;
-      into.add(
-        'DOC-12',
-        `work/${name}`,
-        undefined,
-        `запись работы лежит в корне work/: перенеси в ${target}`,
-      );
-    }
+    const { works, maps } = this.input;
+    this.root(into);
     for (const { name, dir } of works) {
       const path = `work/works/${name}`;
       if (!dir) {
@@ -105,13 +101,53 @@ export class WorkIndex {
     }
     for (const { name, dir } of maps) {
       const path = `work/maps/${name}`;
-      if (dir || !name.endsWith('.md') || this.names(named, path)) continue;
+      if (dir || !name.endsWith('.md')) {
+        into.add(
+          'DOC-12',
+          path,
+          undefined,
+          'в work/maps/ — только карты .md: перенеси в каталог записи работы',
+        );
+        continue;
+      }
+      if (this.names(named, path)) continue;
       into.add(
         'DOC-12',
         path,
         undefined,
         `карта треков не названа в ${INDEX}: ${HOW_TO_NAME} карту в work/archive/`,
       );
+    }
+  }
+
+  /** Корень `work/`: запись с датой — не на месте, прочее вне известного — постороннее */
+  private root(into: DocReport): void {
+    for (const { name, dir } of this.input.root) {
+      const path = `work/${name}`;
+      if (DATED_RE.test(name)) {
+        const stem = name.replace(/\.[^.]+$/, '');
+        const target = dir ? 'work/works/' : `work/works/${stem}/work.md`;
+        into.add(
+          'DOC-12',
+          path,
+          undefined,
+          `запись работы лежит в корне work/: перенеси в ${target}`,
+        );
+      } else if (dir && !ROOT_DIRS.has(name)) {
+        into.add(
+          'DOC-12',
+          path,
+          undefined,
+          `запись работы без даты лежит в корне work/: перенеси в work/works/<дата>-${name}/`,
+        );
+      } else if (!dir && !ROOT_FILES.has(name)) {
+        into.add(
+          'DOC-12',
+          path,
+          undefined,
+          'в корне work/ — только индекс, наблюдения и очередь: перенеси в каталог записи работы',
+        );
+      }
     }
   }
 

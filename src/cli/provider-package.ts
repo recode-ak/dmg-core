@@ -1,8 +1,11 @@
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import type { GenProviderKind } from '../gen/gen-provider.types';
+import type { LaunchSheet } from '../gen/launch-provider.types';
 import { isKebab } from '../gen/naming';
 import { ProjectConfig } from '../gen/project-config';
+import { LaunchExport, LaunchExportError } from './launch/launch-export';
 
 /** Ошибка поставщика из `providers` — сообщение пользователю, без стека */
 export class ProviderError extends Error {
@@ -10,10 +13,20 @@ export class ProviderError extends Error {
   static supply(name: string, detail: string): ProviderError {
     return new ProviderError(`Ошибка поставки ${name}: ${detail}`);
   }
+}
 
-  /** Ошибка списка `providers` конфига проекта */
-  static config(detail: string): ProviderError {
-    return new ProviderError(`${ProjectConfig.file}: providers — ${detail}`);
+/**
+ * У пакета `provider` из `providers` нет входа `<имя>/dmg-core` от корня
+ * проекта; `installed` — сам пакет в `node_modules` есть (он не поставщик).
+ */
+export class ProviderMissingError extends ProviderError {
+  constructor(
+    readonly provider: string,
+    readonly installed: boolean,
+  ) {
+    super(
+      `${ProjectConfig.file}: providers — пакет «${provider}» не найден от корня проекта (нет входа ${provider}/dmg-core)`,
+    );
   }
 }
 
@@ -21,11 +34,12 @@ export class ProviderError extends Error {
 type Manifest = { name?: unknown };
 
 /** Экспорт входа до проверки формы */
-type Entry = { gen?: unknown };
+type Entry = { gen?: unknown; launch?: unknown };
 
 /**
  * Установленный пакет-поставщик: корень и вход `<имя>/dmg-core`. Поиск
- * (`find`) идёт через вход без загрузки его кода; `kinds()` загружает вход.
+ * (`find`) идёт через вход без загрузки его кода; `kinds()` и `sheets()`
+ * загружают вход — код поставщика исполняется только его импортом.
  */
 export class ProviderPackage {
   private constructor(
@@ -56,9 +70,20 @@ export class ProviderPackage {
     try {
       return Bun.resolveSync(`${name}/dmg-core`, projectRoot);
     } catch {
-      throw ProviderError.config(
-        `пакет «${name}» не найден от корня проекта (нет входа ${name}/dmg-core)`,
+      throw new ProviderMissingError(
+        name,
+        ProviderPackage.installed(name, projectRoot),
       );
+    }
+  }
+
+  /** Пакет лежит в `node_modules` корня проекта или каталога над ним */
+  private static installed(name: string, projectRoot: string): boolean {
+    for (let dir = projectRoot; ; dir = dirname(dir)) {
+      if (existsSync(join(dir, 'node_modules', name, 'package.json'))) {
+        return true;
+      }
+      if (dirname(dir) === dir) return false;
     }
   }
 
@@ -90,6 +115,24 @@ export class ProviderPackage {
       names.add(name);
     }
     return kinds;
+  }
+
+  /**
+   * Листы каркаса контура входа (экспорт `launch`) в порядке списка; нет
+   * экспорта — листов нет. Данные, не код: форму сверяет `LaunchExport`.
+   */
+  async sheets(): Promise<readonly LaunchSheet[]> {
+    const { launch } = await this.load();
+    if (launch === undefined) return [];
+    try {
+      return new LaunchExport(launch).sheets();
+    } catch (error) {
+      if (!(error instanceof LaunchExportError)) throw error;
+      throw ProviderError.supply(
+        this.name,
+        `вход ${this.name}/dmg-core — ${error.message}`,
+      );
+    }
   }
 
   private async load(): Promise<Entry> {
