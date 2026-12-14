@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import type { LaunchSheet } from '../../gen/launch-provider.types';
+import { launch as exampleLaunch } from '../../testing/example-provider/dmg-core';
 import { LaunchCatalog, LaunchCatalogError } from './launch-catalog';
 import type { LaunchCatalogOptions } from './launch-catalog.types';
 import { LAUNCH_TEMPLATES } from './launch-templates';
@@ -291,6 +292,29 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
       content: '# Голос open-school\n\nСверяй с [тоном](./tone.md).\n',
     });
     expect(catalog.items().at(-1)).toBe('ui');
+  });
+
+  test('образец поставщика (фикстура example-provider): место в листе ядра, строка о листе ценностей — по его месту у продукта', () => {
+    const catalog = core({
+      owned: [
+        LAUNCH_TEMPLATES,
+        { owner: 'example-provider', sheets: exampleLaunch.sheets },
+      ],
+      own: [{ sheet: 'values', path: 'docs/product/about/product.md' }],
+    });
+    expect(entry(catalog, 'example-units')).toMatchObject({
+      links: [{ file: 'docs/product/people/common.md' }],
+      mentions: [
+        {
+          sheet: 'values',
+          line: '- [Ценности](./product.md) — сверяешь с ними состав единиц',
+        },
+      ],
+    });
+    expect(entry(catalog, 'example-unit-rules').links[0]).toMatchObject({
+      file: 'docs/product/about/example-units.md',
+      under: 'Листы слоя',
+    });
   });
 
   test('имя листа повторилось — отказ с обоими владельцами', () => {
