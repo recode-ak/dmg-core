@@ -132,7 +132,7 @@ describe('LaunchReadiness: исходы листа', () => {
     ]);
   });
 
-  test('вне дерева, а основное место лист уже называет — сказано, что место само вне дерева; мест у листа нет — общий совет', () => {
+  test('вне дерева, а основное место лист уже называет — сказано, что место само вне дерева; лист входа — назвать входом', () => {
     const INDEX = 'docs/product/people/index.md';
     const files = {
       ...READY,
@@ -143,7 +143,7 @@ describe('LaunchReadiness: исходы листа', () => {
     });
     expect(missing.map((line) => line.split('; ')[0])).toEqual([
       `шаг «Каркас» — ${COMMON} — вне дерева документов: впиши в ${INDEX} строку: - [Общий блок](./common.md) — входишь в комнату: основа и дополнение проекта, один раз до первой шляпы`,
-      'шаг «Продукт» — llms.txt — вне дерева документов: назови его в документе дерева',
+      'шаг «Продукт» — llms.txt — вне дерева документов: назови его входом: docs.entries в .dmg/config.json',
       `шаг «Ценности» — ${VALUES} — вне дерева документов: его называет ${COMMON}, а тот сам вне дерева`,
     ]);
   });
@@ -176,6 +176,14 @@ describe('LaunchReadiness: исходы листа', () => {
     ['переводы строк CRLF', (mark: string) => `# Ценности\r\n\r\n${mark}\r\n`],
     ['отступ перед пометкой', (mark: string) => `# Ценности\n\n  ${mark}\n`],
     ['пометка в пункте списка', (mark: string) => `# Ценности\n\n- ${mark}\n`],
+    [
+      'пометка в нумерованном пункте',
+      (mark: string) => `# Ценности\n\n1. ${mark}\n`,
+    ],
+    [
+      'нумерованный пункт со скобкой',
+      (mark: string) => `# Ценности\n\n12) ${mark}\n`,
+    ],
   ])('%s — пометки «Заполнить» и «Позже» видны', (_, text) => {
     expect(check(withFile(VALUES, text(FILL))).missing).toEqual([
       `шаг «Ценности» — ${VALUES} — заполни по пометкам «Заполнить» (строки: 3); решения принимаются без опоры: нечем сверить, чем продукт не поступится`,
@@ -273,6 +281,50 @@ describe('LaunchReadiness: по-своему', () => {
     expect(
       check(files, { own: [{ sheet: 'product', path: 'docs/about.md' }] }),
     ).toEqual({ ...EMPTY, own: ['product — docs/about.md'] });
+  });
+
+  test('свой лист входа вне дерева — назвать входом в настройке; лист без мест, не вход, — общий совет', () => {
+    const files = {
+      ...READY,
+      'docs/start.md': '# Вход\n',
+      'docs/voice.md': '# Голос\n',
+    };
+    const voice = {
+      name: 'voice',
+      item: 'ui',
+      path: 'docs/voice.md',
+      content: '# Голос\n',
+      step: 'Голос',
+      required: false,
+      risk: 'слой не описан',
+    };
+    const { missing } = check(files, {
+      owned: [LAUNCH_TEMPLATES, { owner: 'acme-ui', sheets: [voice] }],
+      own: [{ sheet: 'entry', path: 'docs/start.md' }],
+      outside: ['docs/start.md', 'docs/voice.md'],
+    });
+    expect(missing.map((line) => line.split('; ')[0])).toEqual([
+      'шаг «Продукт» — docs/start.md — вне дерева документов: назови его входом: docs.entries в .dmg/config.json',
+      'шаг «Голос» — docs/voice.md — вне дерева документов: назови его в документе дерева',
+    ]);
+  });
+
+  test('файл инструкций своим не объявляется: объявление — «не хватает», в «по-своему» не идёт; сверяется AGENTS.md', () => {
+    const own = [{ sheet: 'instructions', path: 'docs/agents.md' }];
+    const files = { ...READY, 'docs/agents.md': '# Правила\n' };
+    const declared =
+      'шаг «Файл инструкций» — docs/agents.md — launch.own называет docs/agents.md — файл инструкций проекта один: AGENTS.md в корне; убери объявление; сессия не знает языка, данных и запретов проекта';
+    expect(check(files, { own })).toEqual({ ...EMPTY, missing: [declared] });
+    const gone = Object.fromEntries(
+      Object.entries(files).filter(([path]) => path !== 'AGENTS.md'),
+    );
+    const absent =
+      'шаг «Файл инструкций» — AGENTS.md — файла нет: dmg-core launch --write instructions; сессия не знает языка, данных и запретов проекта';
+    expect(check(gone, { own })).toEqual({
+      ...EMPTY,
+      missing: [absent, declared],
+    });
+    expect(check(gone).missing).toEqual([absent]);
   });
 
   test('свой лист вне дерева — «не хватает» со строкой на его путь; имя не из каталога — «не хватает» без шага', () => {

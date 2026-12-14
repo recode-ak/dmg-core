@@ -340,6 +340,28 @@ describe('dmg-core launch --check', () => {
     expect(rows.slice(-2)).toEqual(['Позже: нет', 'По-своему: нет']);
   });
 
+  test('файл инструкций объявлен своим, AGENTS.md удалён — план и проверка согласны: заготовка ставится, проверка не говорит «готов»', async () => {
+    const own = [{ sheet: 'instructions', path: 'docs/agents.md' }];
+    await project({ launch: { own } });
+    run('--write');
+    await fill();
+    await put(temp().path, { 'docs/agents.md': '# Правила\n' });
+    await rm(join(temp().path, 'AGENTS.md'));
+    expect(run().stdout).toContain(
+      'Будет создан:\n  instructions — AGENTS.md\n',
+    );
+    const result = run('--check');
+    expect(result).toMatchObject({ code: 1, stderr: '' });
+    expect(result.stdout.trimEnd().split('\n')).toEqual([
+      'launch --check: не готов — не хватает 2',
+      'Не хватает:',
+      '  шаг «Файл инструкций» — AGENTS.md — файла нет: dmg-core launch --write instructions; сессия не знает языка, данных и запретов проекта',
+      '  шаг «Файл инструкций» — docs/agents.md — launch.own называет docs/agents.md — файл инструкций проекта один: AGENTS.md в корне; убери объявление; сессия не знает языка, данных и запретов проекта',
+      'Позже: нет',
+      'По-своему: нет',
+    ]);
+  });
+
   test('пометки сняты, одна оставлена на «позже», лист объявлен своим — «готов», код 0; ничего не записано', async () => {
     const CREDO = 'docs/product/about/credo.md';
     await project({ launch: { own: [{ sheet: 'founder', path: CREDO }] } });

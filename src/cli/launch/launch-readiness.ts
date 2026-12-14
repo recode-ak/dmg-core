@@ -12,11 +12,11 @@ import type {
 
 /**
  * Пометка «лист ждёт ответа человека»: цитата вне кода с начала строки —
- * допустимы отступ и маркер пункта списка перед ней.
+ * допустимы отступ и маркер пункта списка, в том числе нумерованного.
  */
-const FILL_RE = /^\s*(?:[-*+]\s+)?>\s*\*\*Заполнить:\*\*\s*(.*)$/;
+const FILL_RE = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?>\s*\*\*Заполнить:\*\*\s*(.*)$/;
 /** Пометка «человек решил вернуться позже» — в той же форме */
-const LATER_RE = /^\s*(?:[-*+]\s+)?>\s*\*\*Позже:\*\*\s*(.*)$/;
+const LATER_RE = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?>\s*\*\*Позже:\*\*\s*(.*)$/;
 /** Текст пометки «Позже»: причина и когда вернуться */
 const LATER_TEXT_RE = /^\S.* — \S/;
 const LATER_FORM = '> **Позже:** <причина> — <когда вернуться>';
@@ -25,6 +25,9 @@ const LATER_FORM = '> **Позже:** <причина> — <когда верн�
 const ROUTE_RULE = 'DOC-13';
 /** Чем грозит строка маршрута не на месте: риск листа — о его содержании */
 const ROUTE_RISK = 'сессия не приходит на лист входа';
+
+/** Лист входа документации: в дерево его вводит настройка входов, а не ссылка */
+const ENTRY_SHEET = 'entry';
 
 /** Расширение документа дерева: лист с таким путём по умолчанию — документ */
 const DOC_EXT = '.md';
@@ -60,6 +63,7 @@ export class LaunchReadiness {
     const { sheets, own } = plan.anchored();
     const found: Finding[] = [
       ...sheets.flatMap((sheet) => this.sheet(sheet)),
+      ...this.fixed(),
       ...this.settings(plan),
       ...(own === undefined ? [] : [{ group: 'own', text: own } as const]),
       ...this.beyond(sheets).map(
@@ -77,6 +81,23 @@ export class LaunchReadiness {
       later: lines('later'),
       own: lines('own'),
     };
+  }
+
+  /** Объявления `launch.own` файла инструкций: не действуют — «не хватает» */
+  private fixed(): Finding[] {
+    const sheets = this.input.catalog.sheets();
+    return this.input.catalog.fixedOwn().flatMap(({ sheet: name, path }) => {
+      const sheet = sheets.find((item) => item.name === name);
+      if (sheet === undefined) return [];
+      const { step, risk } = sheet;
+      return [
+        {
+          group: 'missing',
+          step,
+          text: `шаг «${step}» — ${path} — launch.own называет ${path} — файл инструкций проекта один: ${ProjectEntry.file} в корне; убери объявление; ${risk}`,
+        },
+      ];
+    });
   }
 
   /** Незаданные настройки состояния и шаги гейта; имена скриптов не сверяются */
@@ -153,7 +174,12 @@ export class LaunchReadiness {
       return missing(
         sheet.own
           ? `launch.own называет ${path}, файла нет: создай файл или поправь объявление`
-          : `файла нет: dmg-core launch --write ${sheet.item} — или объяви свой лист: launch.own, лист ${name}`,
+          : `файла нет: dmg-core launch --write ${sheet.item}${
+              // Файл инструкций своим не объявляется: его место одно.
+              path === ProjectEntry.file
+                ? ''
+                : ` — или объяви свой лист: launch.own, лист ${name}`
+            }`,
       );
     }
     // Файл инструкций в дерево не входит: его место держит строка маршрута.
@@ -202,9 +228,13 @@ export class LaunchReadiness {
   }
 
   /** Что сделать с листом вне дерева: строка его основного места или, если файла места нет, что сначала */
-  private outside({ path, links }: LaunchEntry): string {
+  private outside({ name, path, links }: LaunchEntry): string {
     const [place] = links;
-    if (place === undefined) return 'назови его в документе дерева';
+    if (place === undefined) {
+      return name === ENTRY_SHEET
+        ? `назови его входом: docs.entries в ${ProjectConfig.file}`
+        : 'назови его в документе дерева';
+    }
     const host = this.input.project.read(place.file);
     if (host === undefined) {
       return `файла места ${place.file} нет — ${

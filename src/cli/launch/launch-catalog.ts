@@ -5,8 +5,10 @@ import type {
   LaunchSheet,
 } from '../../gen/launch-provider.types';
 import { ProjectConfig } from '../../gen/project-config';
+import type { LaunchOwn } from '../../gen/project-config.types';
 import { MarkdownDoc } from '../docs/markdown-doc';
 import { PRODUCT_DIR } from '../docs/nearest-base';
+import { ProjectEntry } from '../docs/project-entry';
 import type {
   LaunchBase,
   LaunchCatalogOptions,
@@ -51,6 +53,7 @@ export class LaunchCatalog {
   private readonly base: LaunchBase;
   private readonly entries: readonly LaunchEntry[];
   private readonly unknown: readonly string[];
+  private readonly fixed: readonly LaunchOwn[];
 
   constructor(options: LaunchCatalogOptions) {
     this.name = options.name.replace(/^@[^/]+\//, '');
@@ -61,6 +64,7 @@ export class LaunchCatalog {
     );
     const placed = new Map<string, Placed>();
     const paths = new Map<string, string>();
+    const fixed: LaunchOwn[] = [];
     const titled = (name: string, owner: string) => `«${name}» (${owner})`;
     for (const { owner, sheets } of options.owned) {
       for (const sheet of sheets) {
@@ -77,7 +81,13 @@ export class LaunchCatalog {
           );
         }
         paths.set(sheet.path, titled(sheet.name, owner));
-        const path = own.get(sheet.name);
+        // Файл инструкций проекта один: объявление своего пути не действует.
+        const declared = own.get(sheet.name);
+        const pinned = sheet.path === ProjectEntry.file;
+        const path = pinned ? undefined : declared;
+        if (pinned && declared !== undefined) {
+          fixed.push({ sheet: sheet.name, path: declared });
+        }
         placed.set(sheet.name, {
           sheet,
           owner,
@@ -96,6 +106,7 @@ export class LaunchCatalog {
       this.entry(item, placed, contents),
     );
     this.unknown = [...own.keys()].filter((name) => !placed.has(name));
+    this.fixed = fixed;
   }
 
   /**
@@ -170,6 +181,14 @@ export class LaunchCatalog {
   /** Пункты `launch --write` в порядке первого листа пункта */
   items(): string[] {
     return [...new Set(this.entries.map((entry) => entry.item))];
+  }
+
+  /**
+   * Объявления `launch.own`, которые не действуют: файл инструкций своим не
+   * объявляется — его место одно, и строка маршрута сверяется только там.
+   */
+  fixedOwn(): readonly LaunchOwn[] {
+    return this.fixed;
   }
 
   /** Имена `launch.own`, которых нет в каталоге: поставщик листа мог быть снят */
