@@ -14,7 +14,7 @@ import { IdGrammar } from './docs/id-grammar';
 import { MarkdownDoc } from './docs/markdown-doc';
 import { NearestBase } from './docs/nearest-base';
 import { PackagePaths } from './docs/package-paths';
-import { AGENTS, ProjectEntry } from './docs/project-entry';
+import { ProjectEntry } from './docs/project-entry';
 import { SheetHeader } from './docs/sheet-header';
 import { WorkIndex } from './docs/work-index';
 import type { DocsResult } from './docs-command.types';
@@ -102,7 +102,7 @@ export class DocsCommand {
       new PackagePaths(tree.docs, tree.exists, this.ownName()),
       WorkIndex.read(this.root, tree, (path) => this.readDoc(tree, path)),
       new ProjectEntry({
-        agents: this.readDoc(tree, AGENTS),
+        agents: this.readDoc(tree, ProjectEntry.file),
         core: this.ownName() === 'dmg-core',
         exists: tree.exists,
       }),

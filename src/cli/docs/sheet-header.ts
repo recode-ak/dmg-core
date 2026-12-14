@@ -1,11 +1,12 @@
+import { BaseCopies } from './base-copies';
 import { DocKinds } from './doc-kinds';
 import type { DocReport } from './doc-report';
 import type { DocsSettings } from './docs-settings';
 import type { MarkdownDoc } from './markdown-doc';
-import { AGENTS } from './project-entry';
+import { ProjectEntry } from './project-entry';
 
-/** Строка шапки листа: назначение, основа дополнения, персона */
-const HEADER_LINE_RE = /^\*\*(?:Назначение|Основа|Кто):\*\*/;
+/** Строка шапки листа: назначение, персона; основу дополнения находит `BaseCopies.marker` */
+const HEADER_LINE_RE = /^\*\*(?:Назначение|Кто):\*\*/;
 /** Ключи front-matter, которые заменяют шапку: специалист, процесс */
 const HEADER_KEYS = new Set(['person', 'process']);
 
@@ -27,7 +28,8 @@ export class SheetHeader {
   report(into: DocReport): void {
     const kinds = new DocKinds(this.settings);
     for (const doc of this.docs) {
-      if (doc.path === AGENTS || this.settings.isExempt(doc.path)) continue;
+      if (doc.path === ProjectEntry.file || this.settings.isExempt(doc.path))
+        continue;
       if (kinds.of(doc) !== 'leaf' || this.headed(doc)) continue;
       into.add(
         'DOC-14',
@@ -41,6 +43,7 @@ export class SheetHeader {
   private headed(doc: MarkdownDoc): boolean {
     return (
       doc.frontMatterKeys().some((key) => HEADER_KEYS.has(key)) ||
+      BaseCopies.marker(doc) !== undefined ||
       doc.header().some(({ text, code }) => !code && HEADER_LINE_RE.test(text))
     );
   }

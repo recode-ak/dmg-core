@@ -6,8 +6,8 @@ import type {
   DocListItem,
 } from './docs.types';
 
-/** Front-matter в начале файла: `---`, строки, `---` (как `covers-check`) */
-const FRONT_MATTER_RE = /^---\n[\s\S]*?\n---\n/;
+/** Front-matter в начале файла: `---`, строки, `---` (как `covers-check`); BOM и CRLF допустимы */
+const FRONT_MATTER_RE = /^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n/;
 /** Ключ верхнего уровня строки front-matter: без отступа, имя и `:` */
 const FRONT_MATTER_KEY_RE = /^([A-Za-z_][\w-]*):/;
 /** Строка-граница блока кода ``` или ~~~ */

@@ -115,6 +115,49 @@ describe('основа — ближайшая', () => {
     ).toEqual([]);
   });
 
+  test('цикл «Основы» между листами двух поставщиков — проверка завершается, порядок не определён — молчит', () => {
+    const disk = { [CORE]: SHEET, [UI]: addition(CH), [CH]: addition(UI) };
+    expect(
+      check({ [PRODUCT]: linked(UI) }, ['dmg-ui', 'dmg-ch'], disk),
+    ).toEqual([]);
+    expect(
+      check({ [PRODUCT]: linked(CH) }, ['dmg-ui', 'dmg-ch'], disk),
+    ).toEqual([]);
+  });
+
+  test('основа на ядро, лист у двух поставщиков без цепочки — нарушение называет всех кандидатов', () => {
+    expect(
+      check({ [PRODUCT]: linked(CORE) }, ['dmg-ui', 'dmg-ch'], {
+        [CORE]: SHEET,
+        [UI]: addition(CORE),
+        [CH]: addition(CORE),
+      }),
+    ).toEqual([
+      `${PRODUCT}:3 — основа — не ближайшая: лист на том же пути есть у dmg-ui, dmg-ch — поправь «Основу» на лист того из них, что стоит выше (extending.md, «Порядок чтения»)`,
+    ]);
+  });
+
+  test('scope-пакет поставщика выше ядра', () => {
+    const scoped = `node_modules/@acme/ui/docs/product/${REL}`;
+    expect(
+      check({ [PRODUCT]: linked(CORE) }, ['@acme/ui'], {
+        [CORE]: SHEET,
+        [scoped]: addition(CORE),
+      }),
+    ).toEqual([notNearest('@acme/ui')]);
+  });
+
+  test('цепочка длиннее одного шага: x → ch → ui — выше всех x', () => {
+    const x = `node_modules/dmg-x/docs/product/${REL}`;
+    expect(
+      check({ [PRODUCT]: linked(UI) }, ['dmg-ui', 'dmg-ch', 'dmg-x'], {
+        [UI]: SHEET,
+        [CH]: addition(UI),
+        [x]: addition(CH),
+      }),
+    ).toEqual([notNearest('dmg-x')]);
+  });
+
   test('основа не лист пакета под docs/product/ — молчит', () => {
     expect(
       check(
@@ -145,6 +188,18 @@ describe('свой лист на пути листа пакета без «Ос�
         [UI]: addition(CORE),
       }),
     ).toEqual([own('dmg-ui')]);
+  });
+
+  test('лист у двух поставщиков без цепочки — нарушение называет всех кандидатов', () => {
+    expect(
+      check({ [PRODUCT]: md('# Проектирование') }, ['dmg-ui', 'dmg-ch'], {
+        [CORE]: SHEET,
+        [UI]: addition(CORE),
+        [CH]: addition(CORE),
+      }),
+    ).toEqual([
+      `${PRODUCT} — лист на пути листа dmg-ui, dmg-ch без «Основы»: впиши под заголовком «**Основа:**» на лист того из них, что стоит выше, и оставь только своё или перенеси лист на другой путь (extending.md, «Место»)`,
+    ]);
   });
 
   test('у пакетов нет листа на этом пути или лист вне docs/product/ — молчит', () => {

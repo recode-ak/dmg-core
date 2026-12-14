@@ -199,8 +199,24 @@ describe('isRegistry', () => {
 describe('frontMatterKeys', () => {
   test('ключи верхнего уровня front-matter в порядке текста; вложенное не берётся', () => {
     const text =
-      '---\nperson: developer\nowns: []\ncovers:\n  - src/a.ts\n---\n# Т\n';
-    expect(doc(text).frontMatterKeys()).toEqual(['person', 'owns', 'covers']);
+      '---\nperson: developer\nowns: []\ncovers:\n  - src/a.ts\nmeta:\n  person: x\n---\n# Т\n';
+    expect(doc(text).frontMatterKeys()).toEqual([
+      'person',
+      'owns',
+      'covers',
+      'meta',
+    ]);
+  });
+
+  test('переводы строк CRLF — front-matter распознаётся', () => {
+    const text = '---\r\nperson: developer\r\n---\r\n# Т\r\n';
+    expect(doc(text).frontMatterKeys()).toEqual(['person']);
+  });
+
+  test('BOM в начале файла — front-matter распознаётся', () => {
+    expect(
+      doc('\uFEFF---\nprocess: feature\n---\n# Т\n').frontMatterKeys(),
+    ).toEqual(['process']);
   });
 
   test('«---» не в начале файла или без закрывающего — ключей нет', () => {

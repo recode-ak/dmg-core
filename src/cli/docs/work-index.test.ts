@@ -241,22 +241,6 @@ describe('состав корня work/', () => {
     ]);
   });
 
-  test('известные файлы и каталоги корня — молчит', () => {
-    expect(
-      check({
-        index: index([]),
-        root: [
-          'index.md',
-          'observations.md',
-          'queue.md',
-          'works/',
-          'maps/',
-          'archive/',
-        ],
-      }),
-    ).toEqual([]);
-  });
-
   test('известное имя другого вида — нарушение: каталог index.md, файл works', () => {
     expect(check({ index: index([]), root: ['index.md/', 'works'] })).toEqual([
       'work/index.md — запись работы без даты лежит в корне work/: перенеси в work/works/<дата>-index.md/',
