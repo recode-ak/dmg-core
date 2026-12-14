@@ -7,6 +7,8 @@ import type {
   DocsLimits,
   DocsSection,
   GraphSection,
+  LaunchOwn,
+  LaunchSection,
   LayerPlace,
   ProjectSections,
 } from './project-config.types';
@@ -17,7 +19,15 @@ export class ProjectConfigError extends Error {}
 type Json = Record<string, unknown>;
 
 /** Прочие ключи верхнего уровня — отказ: опечатка не должна молча оставлять значение по умолчанию. */
-const SECTIONS = ['providers', 'layers', 'gen', 'docs', 'graph', 'call'];
+const SECTIONS = [
+  'providers',
+  'layers',
+  'gen',
+  'docs',
+  'graph',
+  'call',
+  'launch',
+];
 
 /** Ключи секции `docs` и её бюджетов (`docs-format.md` § 7). */
 const DOCS_FIELDS = ['entries', 'exempt', 'generated', 'limits'];
@@ -87,6 +97,8 @@ export class ProjectConfig {
   readonly graph?: GraphSection;
   /** Фабрика приложения и живые каталоги для `dmg-core call`; нет — команда отказывает */
   readonly call?: CallSection;
+  /** Свои листы каркаса контура для `dmg-core launch`; нет — все по умолчанию */
+  readonly launch?: LaunchSection;
 
   private constructor(sections: ProjectSections) {
     this.providers = sections.providers;
@@ -95,6 +107,7 @@ export class ProjectConfig {
     this.docs = sections.docs;
     this.graph = sections.graph;
     this.call = sections.call;
+    this.launch = sections.launch;
   }
 
   /** Конфиг из корня проекта; нет файла — undefined; бросает `ProjectConfigError` */
@@ -130,6 +143,7 @@ export class ProjectConfig {
       docs: ProjectConfig.docsSection(data.docs),
       graph: ProjectConfig.graphSection(data.graph),
       call: ProjectConfig.callSection(data.call),
+      launch: ProjectConfig.launchSection(data.launch),
     });
   }
 
@@ -403,6 +417,49 @@ export class ProjectConfig {
       }
     });
     return { app, live: live as string[] };
+  }
+
+  /**
+   * Секция `launch`: `own` — объявления своих листов; имя листа — один раз,
+   * путь — в форме путей `docs.exempt`. Есть ли лист в каталоге, здесь не
+   * сверяется: поставщик листа мог быть снят.
+   */
+  private static launchSection(json: unknown): LaunchSection | undefined {
+    if (json === undefined) return undefined;
+    const data = ProjectConfig.object(json, 'launch');
+    ProjectConfig.known(data, ['own'], 'launch.');
+    if (data.own === undefined) return { own: [] };
+    if (!Array.isArray(data.own)) {
+      return ProjectConfig.fail(
+        'launch.own — массив объявлений { sheet, path }',
+      );
+    }
+    const own: LaunchOwn[] = [];
+    for (const [i, item] of data.own.entries()) {
+      const field = `launch.own[${i}]`;
+      const entry = ProjectConfig.own(item, field);
+      if (own.some((known) => known.sheet === entry.sheet)) {
+        ProjectConfig.fail(`${field}.sheet — повтор «${entry.sheet}»`);
+      }
+      own.push(entry);
+    }
+    return { own };
+  }
+
+  /** Объявление своего листа: имя и путь файла внутри корня */
+  private static own(json: unknown, field: string): LaunchOwn {
+    const data = ProjectConfig.object(json, field);
+    ProjectConfig.known(data, ['sheet', 'path'], `${field}.`);
+    const { sheet, path } = data;
+    if (typeof sheet !== 'string' || sheet === '') {
+      return ProjectConfig.fail(`${field}.sheet — непустое имя листа`);
+    }
+    if (typeof path !== 'string' || path === '') {
+      return ProjectConfig.fail(`${field}.path — путь файла листа`);
+    }
+    const place = ProjectConfig.pathProblem(path);
+    if (place) ProjectConfig.fail(`${field}.path — ${place}`);
+    return { sheet, path };
   }
 
   /** Исключение: путь внутри корня и причина (DOC-05) */
