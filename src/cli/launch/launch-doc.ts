@@ -30,15 +30,19 @@ export class LaunchDoc {
 
   /**
    * Текст со строкой `line` после последней строки раздела под заголовком
-   * `under`; заголовка нет — в конце файла. Между пунктами списка пустой
-   * строки нет, после прочего текста — есть.
+   * `under`; раздел не назван — в начале файла, до первого раздела; названного
+   * заголовка нет — в конце файла. Между пунктами списка пустой строки нет,
+   * после прочего текста — есть.
    */
   with(line: string, under?: string): string {
     const lines = this.text.split('\n');
     const headings = this.doc.headings();
     const head = headings.find((heading) => heading.text === under);
     const next =
-      head && headings.find((h) => h.line > head.line && h.level <= head.level);
+      under === undefined
+        ? headings.find((heading) => heading.level > 1)
+        : head &&
+          headings.find((h) => h.line > head.line && h.level <= head.level);
     // Номер строки заголовка (с 1) — индекс первой строки под ним.
     const start = head?.line ?? 0;
     let end = next ? next.line - 1 : lines.length;
