@@ -27,7 +27,7 @@ const lines = (n: number) => 'строка\n'.repeat(n);
 /** Чистое дерево: вход и один лист. */
 const CLEAN = {
   'llms.txt': '# Демо\n\n- [Лист](docs/a.md): когда открыть\n',
-  'docs/a.md': '# А\n',
+  'docs/a.md': '# А\n\n**Назначение:** проба.\n',
 };
 
 /** Отказ без стека: ни строк `    at `, ни имени исключения. */
@@ -49,7 +49,7 @@ describe('dmg-core docs --check: результат', () => {
     await put(temp().path, {
       'llms.txt':
         '# Демо\n\n- [Лист](docs/a.md)\n- [Битая](docs/нет.md): когда\n',
-      'docs/a.md': '[x](./нет.md)\n',
+      'docs/a.md': '**Назначение:** [x](./нет.md)\n',
     });
     const result = run('--check');
     expect(result.code).toBe(1);
@@ -105,6 +105,21 @@ describe('dmg-core docs --check: вход проекта (DOC-13)', () => {
   });
 });
 
+describe('dmg-core docs --check: шапка листа (DOC-14)', () => {
+  test('лист без строки «Назначение» — код 1, DOC-14; со строкой — код 0', async () => {
+    await put(temp().path, { ...CLEAN, 'docs/a.md': '# А\n\nТекст.\n' });
+    const lost = run('--check');
+    expect(lost.code).toBe(1);
+    expect(lost.stderr).toContain('DOC-14: docs/a.md — у листа нет шапки');
+    expect(lost.stderr).toContain('нарушений — 1');
+
+    await put(temp().path, CLEAN);
+    const headed = run('--check');
+    expect(headed.stderr).toBe('');
+    expect(headed.code).toBe(0);
+  });
+});
+
 describe('dmg-core docs --check: вход и секция docs', () => {
   test('нет конфига: вход llms.txt; его нет — DOC-05, код 1', async () => {
     await put(temp().path, { 'README.md': '# Демо\n' });
@@ -118,7 +133,7 @@ describe('dmg-core docs --check: вход и секция docs', () => {
     await put(temp().path, {
       '.dmg/config.json': JSON.stringify({ docs: { entries: ['START.md'] } }),
       'START.md': '# Старт\n\n- [Лист](docs/a.md) — когда открыть\n',
-      'docs/a.md': '# А\n',
+      'docs/a.md': CLEAN['docs/a.md'],
     });
     const result = run('--check');
     expect(result.code).toBe(0);

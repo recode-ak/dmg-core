@@ -196,6 +196,19 @@ describe('isRegistry', () => {
   });
 });
 
+describe('hasFrontMatter', () => {
+  test('файл начинается front-matter — есть', () => {
+    expect(doc('---\nperson: developer\n---\n# Т\n').hasFrontMatter()).toBe(
+      true,
+    );
+  });
+
+  test('«---» не в начале файла или без закрывающего — нет', () => {
+    expect(doc('# Т\n\n---\nа: б\n---\n').hasFrontMatter()).toBe(false);
+    expect(doc('---\nа: б\n# Т\n').hasFrontMatter()).toBe(false);
+  });
+});
+
 describe('listItems', () => {
   test('пункт: ссылка, « — », подпись; номер строки файла', () => {
     const items = doc('# Т\n\n- [Лист](./a.md) — когда читать\n').listItems();

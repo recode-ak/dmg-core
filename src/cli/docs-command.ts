@@ -14,6 +14,7 @@ import { IdGrammar } from './docs/id-grammar';
 import { MarkdownDoc } from './docs/markdown-doc';
 import { PackagePaths } from './docs/package-paths';
 import { ProjectEntry } from './docs/project-entry';
+import { SheetHeader } from './docs/sheet-header';
 import { WorkIndex } from './docs/work-index';
 import type { DocsResult } from './docs-command.types';
 import { DocsGenCommand } from './docs-gen-command';
@@ -95,6 +96,7 @@ export class DocsCommand {
         core: this.ownName() === 'dmg-core',
         exists: tree.exists,
       }),
+      new SheetHeader(tree.docs, settings),
     ]);
     const warnings = (await docsTree.orphans(tree)).map(
       (path) =>

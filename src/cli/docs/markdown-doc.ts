@@ -188,6 +188,11 @@ export class MarkdownDoc {
     return items;
   }
 
+  /** Файл начинается front-matter: `---`, строки, `---` */
+  hasFrontMatter(): boolean {
+    return this.frontMatter() !== '';
+  }
+
   /** Front-matter с завершающим переводом строки; нет — пустая строка */
   private frontMatter(): string {
     return FRONT_MATTER_RE.exec(this.text)?.[0] ?? '';
