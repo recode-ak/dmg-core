@@ -1,10 +1,11 @@
 /**
- * Вход поставщика `example-provider`: вид `gen`. Фикстура —
- * образец пакета, расширяющего `dmg-core`. Свой `package.json` отрезает
- * `imports` пакета, поэтому `dmg-core` отсюда импортируется относительными
- * путями.
+ * Вход поставщика `example-provider`: вид `gen` и листы каркаса контура
+ * `launch`. Фикстура — образец пакета, расширяющего `dmg-core`. Свой
+ * `package.json` отрезает `imports` пакета, поэтому `dmg-core` отсюда
+ * импортируется относительными путями.
  * @see src/cli/dmg-core-cli.providers.test.ts
  * @see src/gen/main.test.ts
+ * @see src/cli/provider-package.test.ts
  */
 import { join } from 'node:path';
 import {
@@ -12,6 +13,7 @@ import {
   type GenPlan,
   type GenProvider,
   type GenProviderKind,
+  type LaunchProvider,
 } from '../../gen/index';
 
 const NAME = 'example-unit';
@@ -63,4 +65,67 @@ const plan: GenProviderKind['plan'] = (args, { layout }): GenPlan => {
 
 export const gen: GenProvider = {
   kinds: [{ name: NAME, usage: '<модуль>', plan }],
+};
+
+/** Шаг дополнения листа запуска, на котором заполняются листы слоя */
+const STEP = 'Единицы слоя';
+
+/**
+ * Листы слоя: первый назван в общем блоке ядра и сам называет лист ценностей
+ * ядра там, где тот лежит у продукта; второй назван в файле первого.
+ */
+export const launch: LaunchProvider = {
+  sheets: [
+    {
+      name: 'example-units',
+      item: 'example',
+      path: 'docs/product/about/example-units.md',
+      step: STEP,
+      required: true,
+      risk: 'агент не знает, какие единицы слоя есть у продукта',
+      content: `# Единицы слоя {{name}}
+
+**Назначение:** какие единицы слоя есть у продукта и зачем каждая.
+
+> **Заполнить:** единицы первой работы — шаг «${STEP}» листа запуска
+
+## Листы слоя
+`,
+      links: [
+        {
+          in: 'common',
+          under: 'Знания проекта',
+          line: '- [Единицы слоя]({{sheet:example-units}}) — выбираешь, в какой единице делать работу',
+        },
+      ],
+      mentions: [
+        {
+          sheet: 'values',
+          under: 'Листы слоя',
+          line: '- [Ценности]({{sheet:values}}) — сверяешь с ними состав единиц',
+        },
+      ],
+    },
+    {
+      name: 'example-unit-rules',
+      item: 'example',
+      path: 'docs/product/about/example-unit-rules.md',
+      step: STEP,
+      required: false,
+      risk: 'единицы слоя называются и делятся каждый раз по-разному',
+      content: `# Правила единиц {{name}}
+
+**Назначение:** как у продукта называются и делятся единицы слоя.
+
+> **Заполнить:** правило имени и границы единицы — шаг «${STEP}» листа запуска
+`,
+      links: [
+        {
+          in: 'example-units',
+          under: 'Листы слоя',
+          line: '- [Правила единиц]({{sheet:example-unit-rules}}) — заводишь новую единицу',
+        },
+      ],
+    },
+  ],
 };

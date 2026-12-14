@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import type { LaunchSheet } from '../../gen/launch-provider.types';
+import { launch as exampleLaunch } from '../../testing/example-provider/dmg-core';
+import { MarkdownDoc } from '../docs/markdown-doc';
 import { LaunchCatalog, LaunchCatalogError } from './launch-catalog';
 import type { LaunchCatalogOptions } from './launch-catalog.types';
-import { LAUNCH_TEMPLATES } from './launch-templates';
+import { LAUNCH_STEPS, LAUNCH_TEMPLATES } from './launch-templates';
 
 const core = (options: Partial<LaunchCatalogOptions> = {}) =>
   new LaunchCatalog({
@@ -173,6 +175,64 @@ describe('LaunchCatalog: листы ядра', () => {
   });
 });
 
+describe('LaunchCatalog: контракт для пакета слоя', () => {
+  test('имена листов ядра и заголовки их заготовок, на которые ссылается слой, названы в гайде поставщика', async () => {
+    const guide = await Bun.file(
+      join(import.meta.dir, '../../../docs/guides/provider-extension.md'),
+    ).text();
+    const sheets = core().sheets();
+    expect(sheets.map((item) => item.name)).toEqual([
+      'entry',
+      'docs-index',
+      'contour',
+      'people-index',
+      'common',
+      'product-specialist',
+      'user-specialist',
+      'manager',
+      'product',
+      'values',
+      'personas',
+      'traits',
+      'founder',
+      'tech-stack',
+      'commands',
+      'roadmap',
+      'debt',
+      'discussion',
+      'deferred',
+      'decisions',
+      'numbering',
+      'instructions',
+    ]);
+    const stable = guide
+      .split('\n')
+      .find((row) => row.startsWith('- **Имена ядра'));
+    for (const { name } of sheets) expect(stable).toContain(`\`${name}\``);
+    const having = (heading: string) =>
+      sheets
+        .filter(({ path, content }) =>
+          new MarkdownDoc(path, content)
+            .headings()
+            .some(({ text }) => text === heading),
+        )
+        .map((item) => item.name);
+    expect(having('Знания проекта')).toEqual([
+      'common',
+      'product-specialist',
+      'user-specialist',
+      'manager',
+    ]);
+    expect(having('Гайды')).toEqual(['docs-index']);
+    for (const step of LAUNCH_STEPS) expect(stable).toContain(`«${step}»`);
+    expect(core().items()).toContain('plans');
+    expect(stable).toContain('пункт `plans`');
+    expect(stable).toContain(
+      '«Знания проекта» — у `common`, `product-specialist`, `user-specialist`, `manager`; «Гайды» — у `docs-index`',
+    );
+  });
+});
+
 describe('LaunchCatalog: тексты листов ядра', () => {
   test('файл инструкций — строка маршрута на лист входа первым абзацем, разделы «Язык», «Данные», «Запреты» с пометками, гейт', () => {
     expect(entry(core(), 'instructions')).toMatchObject({
@@ -200,6 +260,12 @@ describe('LaunchCatalog: тексты листов ядра', () => {
 \`bun run check\` — гейт любой правки.
 `,
     });
+  });
+
+  test('дополнение user называет место файлов персон словами, без пути: оглавление персон у продукта может лежать иначе', () => {
+    const { content } = entry(core(), 'user-specialist');
+    expect(content).toContain('- Файлы персон — рядом с оглавлением персон.\n');
+    expect(content).not.toContain('docs/product/about/personas');
   });
 
   test('шаги листов и настроек — шаги таблицы листа запуска; пометка «Заполнить» называет шаг своего листа', async () => {
@@ -287,6 +353,29 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
     expect(catalog.items().at(-1)).toBe('ui');
   });
 
+  test('образец поставщика (фикстура example-provider): место в листе ядра, строка о листе ценностей — по его месту у продукта', () => {
+    const catalog = core({
+      owned: [
+        LAUNCH_TEMPLATES,
+        { owner: 'example-provider', sheets: exampleLaunch.sheets },
+      ],
+      own: [{ sheet: 'values', path: 'docs/product/about/product.md' }],
+    });
+    expect(entry(catalog, 'example-units')).toMatchObject({
+      links: [{ file: 'docs/product/people/common.md' }],
+      mentions: [
+        {
+          sheet: 'values',
+          line: '- [Ценности](./product.md) — сверяешь с ними состав единиц',
+        },
+      ],
+    });
+    expect(entry(catalog, 'example-unit-rules').links[0]).toMatchObject({
+      file: 'docs/product/about/example-units.md',
+      under: 'Листы слоя',
+    });
+  });
+
   test('имя листа повторилось — отказ с обоими владельцами', () => {
     const create = () =>
       core({
@@ -297,6 +386,31 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
       });
     expect(refusal(create)).toBe(
       'лист «values» объявлен дважды: dmg-core и acme-ui',
+    );
+  });
+
+  test('два поставщика: листы и пункты — в порядке списка владельцев; имя повторилось между ними — отказ с обоими', () => {
+    const two = (name: string) =>
+      core({
+        owned: [
+          LAUNCH_TEMPLATES,
+          {
+            owner: 'acme-chat',
+            sheets: [{ ...sheet('bot', 'docs/b.md', '# Б\n'), item: 'chat' }],
+          },
+          { owner: 'acme-ui', sheets: [sheet(name, 'docs/v.md', '# V\n')] },
+        ],
+      });
+    const catalog = two('voice');
+    expect(
+      catalog
+        .sheets()
+        .slice(-2)
+        .map((item) => item.name),
+    ).toEqual(['bot', 'voice']);
+    expect(catalog.items().slice(-2)).toEqual(['chat', 'ui']);
+    expect(refusal(() => two('bot'))).toBe(
+      'лист «bot» объявлен дважды: acme-chat и acme-ui',
     );
   });
 
@@ -334,7 +448,7 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
     );
   });
 
-  test('путь совпал у двух листов — отказ с обоими именами', () => {
+  test('путь совпал у двух листов — отказ с обоими именами и владельцами', () => {
     const create = () =>
       core({
         owned: [
@@ -346,7 +460,7 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
         ],
       });
     expect(refusal(create)).toBe(
-      'путь docs/product/about/values.md у двух листов: values и credo',
+      'путь docs/product/about/values.md у двух листов: «values» (dmg-core) и «credo» (acme-ui)',
     );
   });
 
@@ -375,6 +489,44 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
         .sheets()
         .at(-1)?.links[0]?.line,
     ).toBe('- [Голос](../../v.md) — пишешь');
+  });
+
+  test('раздел under проходит те же подстановки, что текст заготовки, и сверяется с её заголовками после них', () => {
+    const pair = (under: string) => () =>
+      core({
+        owned: [
+          LAUNCH_TEMPLATES,
+          {
+            owner: 'acme-ui',
+            sheets: [
+              sheet('tone', 'docs/t.md', '# Тон\n\n## Знания {{name}}\n'),
+              {
+                ...sheet('voice', 'docs/v.md', '# Голос\n\n## О {{name}}\n', [
+                  { in: 'tone', under, line: '- [Голос]({{sheet:voice}})' },
+                ]),
+                mentions: [
+                  {
+                    sheet: 'values',
+                    under: 'О {{name}}',
+                    line: '- [Ценности]({{sheet:values}})',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+    for (const under of ['Знания {{name}}', 'Знания open-school']) {
+      const voice = pair(under)().sheets().at(-1);
+      expect(voice?.links[0]).toMatchObject({ under: 'Знания open-school' });
+      expect(voice?.mentions[0]).toMatchObject({ under: 'О open-school' });
+    }
+    expect(refusal(pair('Знания {{code}}'))).toBe(
+      'лист «voice» (acme-ui): links: в заготовке листа «tone» нет раздела «Знания OS»',
+    );
+    expect(refusal(pair('Знания {{nope}}'))).toBe(
+      'лист «voice» (acme-ui): неизвестная подстановка {{nope}}',
+    );
   });
 
   test('{{sheet:…}} в строке: в links — только сам лист, в mentions — только названный', () => {
@@ -435,6 +587,17 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
     });
     expect(catalog.sheets()[0]?.content).toBe(
       '# Голос acme\n\n```\n{{ user.name }} {{#each items}} {{Name}} {{a.b}} {{}}\n```\n',
+    );
+  });
+
+  test('{{слово}} без пробелов — подстановка и в блоке кода; пример кода пишется с пробелами', () => {
+    const text = '# Голос\n\n```\n{{name}} {{ name }}\n```\n';
+    const catalog = new LaunchCatalog({
+      name: 'acme',
+      owned: [{ owner: 'acme-ui', sheets: [sheet('voice', 'v.md', text)] }],
+    });
+    expect(catalog.sheets()[0]?.content).toBe(
+      '# Голос\n\n```\nacme {{ name }}\n```\n',
     );
   });
 

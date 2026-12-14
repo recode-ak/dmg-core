@@ -1,8 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import type { GenProviderKind } from '../gen/gen-provider.types';
+import type { LaunchSheet } from '../gen/launch-provider.types';
 import { isKebab } from '../gen/naming';
 import { ProjectConfig } from '../gen/project-config';
+import { LaunchExport, LaunchExportError } from './launch/launch-export';
 
 /** Ошибка поставщика из `providers` — сообщение пользователю, без стека */
 export class ProviderError extends Error {
@@ -21,11 +23,12 @@ export class ProviderError extends Error {
 type Manifest = { name?: unknown };
 
 /** Экспорт входа до проверки формы */
-type Entry = { gen?: unknown };
+type Entry = { gen?: unknown; launch?: unknown };
 
 /**
  * Установленный пакет-поставщик: корень и вход `<имя>/dmg-core`. Поиск
- * (`find`) идёт через вход без загрузки его кода; `kinds()` загружает вход.
+ * (`find`) идёт через вход без загрузки его кода; `kinds()` и `sheets()`
+ * загружают вход — код поставщика исполняется только его импортом.
  */
 export class ProviderPackage {
   private constructor(
@@ -90,6 +93,24 @@ export class ProviderPackage {
       names.add(name);
     }
     return kinds;
+  }
+
+  /**
+   * Листы каркаса контура входа (экспорт `launch`) в порядке списка; нет
+   * экспорта — листов нет. Данные, не код: форму сверяет `LaunchExport`.
+   */
+  async sheets(): Promise<readonly LaunchSheet[]> {
+    const { launch } = await this.load();
+    if (launch === undefined) return [];
+    try {
+      return new LaunchExport(launch).sheets();
+    } catch (error) {
+      if (!(error instanceof LaunchExportError)) throw error;
+      throw ProviderError.supply(
+        this.name,
+        `вход ${this.name}/dmg-core — ${error.message}`,
+      );
+    }
   }
 
   private async load(): Promise<Entry> {

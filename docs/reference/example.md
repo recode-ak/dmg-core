@@ -42,4 +42,4 @@ verified: d0ee918
 
 ## 3. Фикстура поставщика `example-provider`
 
-`src/testing/example-provider/` — образец пакета-поставщика видов `gen`: вид `example-unit`, вход `dmg-core.ts`. Как писать своего поставщика — `guides/provider-extension.md`.
+`src/testing/example-provider/` — образец пакета-поставщика: вход `dmg-core.ts` с видом `gen` `example-unit` и двумя листами контура в экспорте `launch`. Как писать своего поставщика — `guides/provider-extension.md`.

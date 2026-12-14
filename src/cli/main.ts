@@ -2,8 +2,8 @@
 /**
  * CLI пакета: каркас проекта, генератор модулей, чтение лога операций, документ графа
  * приложения, проверка дерева документации, записи реестров по ID, дерево
- * состояния из графа, запросы к графу, вызов UC по имени и каркас контура
- * продукта. Команды — `USAGE` ниже.
+ * состояния из графа, запросы к графу, вызов UC по имени, каркас контура
+ * продукта и проверка его готовности. Команды — `USAGE` ниже.
  */
 import { join } from 'node:path';
 import { CallCommand } from './call-command';
@@ -28,7 +28,7 @@ const USAGE = [
   '               dmg-core docs --check',
   '               dmg-core docs gen [<файл>] [--check]',
   '               dmg-core docs show [--titles] <ID…>',
-  '               dmg-core launch [--write [<пункт>…]]',
+  '               dmg-core launch [--check | --write [<пункт>…]]',
   "               APP_DATA_DIR=<каталог> dmg-core call <модуль>.<uc> [--input '<json>'] [--user <uuid>] [--live]",
   '               dmg-core release-tree [<rev>] [--branch <имя>] [--verify <ref>]   (для авторов пакетов: коммит выпуска, D-132)',
 ].join('\n');
@@ -57,8 +57,11 @@ if (command === 'oplog') {
 // и реестры проекта, ядра (корень пакета самого CLI) и поставщиков, docs gen и
 // запросы — файл приложения (аргумент или `graph.app`) и `.dmg/config.json`,
 // call — фабрику `call.app` и `APP_DATA_DIR` (окружение передаётся данными,
-// ARC-09), launch — листы проекта, `.dmg/config.json` и `package.json` корня. Ошибка ввода — код 2 и справка, отказ по состоянию проекта или
-// `Err` — код 1; `out` — в stdout при любом итоге.
+// ARC-09), launch — листы проекта, `.dmg/config.json` и `package.json` корня,
+// листы поставщиков (экспорт `launch` их входов: вход импортируется, как у
+// `gen`), с `--check` — ещё дерево документов, как docs. Ошибка ввода — код 2
+// и справка, отказ по состоянию проекта или `Err` — код 1; `out` — в stdout
+// при любом итоге.
 const query = QueryCommand.NAMES.find((name) => name === command);
 const project =
   command === 'graph'
@@ -70,7 +73,7 @@ const project =
         : command === 'release-tree'
           ? new ReleaseTreeCommand(process.cwd())
           : command === 'launch'
-            ? new LaunchCommand(process.cwd())
+            ? new LaunchCommand(process.cwd(), join(import.meta.dir, '../..'))
             : query !== undefined
               ? new QueryCommand(process.cwd(), query)
               : undefined;

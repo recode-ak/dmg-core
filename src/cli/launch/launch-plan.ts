@@ -13,6 +13,12 @@ type LaunchSpot = { readonly line: string; readonly under?: string };
 /** Пункт планов: с якорем не планируется целиком */
 export const PLANS_ITEM = 'plans';
 
+/** Листы без пункта планов под якорем и строка «по-своему» о нём; якоря нет — строки нет */
+type LaunchAnchored = {
+  readonly sheets: readonly LaunchEntry[];
+  readonly own?: string;
+};
+
 /** Якоря пункта планов: оглавление планов или своё дополнение листа «Очереди» */
 const PLANS_ANCHORS = ['docs/roadmap/index.md', 'docs/product/queues.md'];
 
@@ -34,16 +40,8 @@ export class LaunchPlan {
     const wanted = this.catalog
       .sheets()
       .filter((sheet) => items === undefined || items.includes(sheet.item));
-    // Якорь срабатывает, когда лист пункта планов был бы создан: раскладка
-    // планов у проекта своя, рядом с ней заготовки не ставятся.
-    const anchor = wanted.some(
-      (sheet) => sheet.item === PLANS_ITEM && !this.kept(sheet),
-    )
-      ? PLANS_ANCHORS.find((path) => this.exists(path))
-      : undefined;
-    const chosen = wanted.filter(
-      (sheet) => anchor === undefined || sheet.item !== PLANS_ITEM,
-    );
+    const anchored = this.anchored(wanted);
+    const chosen = anchored.sheets;
     const own = chosen.filter((sheet) => sheet.own);
     const exists = chosen.filter((sheet) => !sheet.own && this.kept(sheet));
     const create = chosen.filter((sheet) => !this.kept(sheet));
@@ -62,7 +60,7 @@ export class LaunchPlan {
             ? LaunchPlan.line(sheet)
             : `${LaunchPlan.line(sheet)} — файла нет`,
         ),
-        ...(anchor !== undefined ? [`раскладка планов своя — ${anchor}`] : []),
+        ...(anchored.own === undefined ? [] : [anchored.own]),
         ...this.catalog
           .unknownOwn()
           .map((name) => `launch.own: неизвестный лист ${name}`),
@@ -70,6 +68,43 @@ export class LaunchPlan {
       inserts: create.flatMap((sheet) => this.inserts(sheet, texts)),
       settings: items === undefined ? this.settings() : [],
     };
+  }
+
+  /**
+   * Якорь пункта планов среди листов `wanted` — файл своей раскладки планов.
+   * Срабатывает, когда лист пункта был бы создан: рядом со своей раскладкой
+   * заготовки не ставятся, пункт целиком идёт «по-своему» одной строкой — и
+   * в плане, и в проверке готовности.
+   */
+  anchored(
+    wanted: readonly LaunchEntry[] = this.catalog.sheets(),
+  ): LaunchAnchored {
+    const anchor = wanted.some(
+      (sheet) => sheet.item === PLANS_ITEM && !this.kept(sheet),
+    )
+      ? PLANS_ANCHORS.find((path) => this.exists(path))
+      : undefined;
+    if (anchor === undefined) return { sheets: wanted };
+    return {
+      sheets: wanted.filter((sheet) => sheet.item !== PLANS_ITEM),
+      own: `раскладка планов своя — ${anchor}`,
+    };
+  }
+
+  /** Настройки, которые в проекте не заданы, в порядке каталога настроек */
+  unset(): LaunchSetting[] {
+    const [app, ...rest] = this.project.graphs;
+    const found = rest.length === 0 ? app : undefined;
+    return LaunchCatalog.settings(found).filter(
+      (setting) => !this.set(setting),
+    );
+  }
+
+  /** Что вписать в файл настройки: ключ и значение, у шагов гейта — шаги */
+  static insert({ key, value, steps }: LaunchSetting): string {
+    return steps
+      ? `в ${key} — шаги ${[value].flat().join(' ')}`
+      : `${key} = ${JSON.stringify(value)}`;
   }
 
   private static line(sheet: LaunchEntry): string {
@@ -150,15 +185,9 @@ export class LaunchPlan {
 
   /** Строки «Впиши» настроек, которые в проекте не заданы */
   private settings(): string[] {
-    const [app, ...rest] = this.project.graphs;
-    const found = rest.length === 0 ? app : undefined;
-    return LaunchCatalog.settings(found)
-      .filter((setting) => !this.set(setting))
-      .map(({ file, key, value, steps }) =>
-        steps
-          ? `${file}: в ${key} — шаги ${[value].flat().join(' ')}`
-          : `${file}: ${key} = ${JSON.stringify(value)}`,
-      );
+    return this.unset().map(
+      (setting) => `${setting.file}: ${LaunchPlan.insert(setting)}`,
+    );
   }
 
   /** Задана ли настройка: ключ есть, а у шагов — команда называет каждый */

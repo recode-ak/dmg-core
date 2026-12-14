@@ -5,8 +5,10 @@ import type {
   LaunchSheet,
 } from '../../gen/launch-provider.types';
 import { ProjectConfig } from '../../gen/project-config';
+import type { LaunchOwn } from '../../gen/project-config.types';
 import { MarkdownDoc } from '../docs/markdown-doc';
 import { PRODUCT_DIR } from '../docs/nearest-base';
+import { ProjectEntry } from '../docs/project-entry';
 import type {
   LaunchBase,
   LaunchCatalogOptions,
@@ -18,12 +20,10 @@ import type {
 /** Отказ каталога листов: сообщение — пользователю, без стека */
 export class LaunchCatalogError extends Error {}
 
-/** Пакет ядра: владелец листов ядра и основа по умолчанию */
-const CORE = 'dmg-core';
-
 /**
- * Подстановка — только `{{слово}}` и `{{слово:имя}}` без пробелов; прочее с
- * `{{` (шаблоны в примерах кода заготовки) остаётся текстом.
+ * Подстановка — `{{слово}}` и `{{слово:имя}}` без пробелов, всегда и везде,
+ * в блоке кода тоже; прочее с `{{` остаётся текстом — шаблон в примере кода
+ * заготовки пишется с пробелами: `{{ name }}`.
  */
 const SLOT_RE = /\{\{([a-z]+)(?::([a-z0-9-]+))?\}\}/g;
 
@@ -53,16 +53,19 @@ export class LaunchCatalog {
   private readonly base: LaunchBase;
   private readonly entries: readonly LaunchEntry[];
   private readonly unknown: readonly string[];
+  private readonly fixed: readonly LaunchOwn[];
 
   constructor(options: LaunchCatalogOptions) {
     this.name = options.name.replace(/^@[^/]+\//, '');
     this.code = LaunchCatalog.code(options.name);
-    this.base = options.base ?? (() => CORE);
+    this.base = options.base ?? (() => LaunchCatalog.core);
     const own = new Map(
       (options.own ?? []).map(({ sheet, path }) => [sheet, path]),
     );
     const placed = new Map<string, Placed>();
     const paths = new Map<string, string>();
+    const fixed: LaunchOwn[] = [];
+    const titled = (name: string, owner: string) => `«${name}» (${owner})`;
     for (const { owner, sheets } of options.owned) {
       for (const sheet of sheets) {
         const known = placed.get(sheet.name);
@@ -74,11 +77,17 @@ export class LaunchCatalog {
         const twin = paths.get(sheet.path);
         if (twin !== undefined) {
           throw new LaunchCatalogError(
-            `путь ${sheet.path} у двух листов: ${twin} и ${sheet.name}`,
+            `путь ${sheet.path} у двух листов: ${twin} и ${titled(sheet.name, owner)}`,
           );
         }
-        paths.set(sheet.path, sheet.name);
-        const path = own.get(sheet.name);
+        paths.set(sheet.path, titled(sheet.name, owner));
+        // Файл инструкций проекта один: объявление своего пути не действует.
+        const declared = own.get(sheet.name);
+        const pinned = sheet.path === ProjectEntry.file;
+        const path = pinned ? undefined : declared;
+        if (pinned && declared !== undefined) {
+          fixed.push({ sheet: sheet.name, path: declared });
+        }
         placed.set(sheet.name, {
           sheet,
           owner,
@@ -87,8 +96,17 @@ export class LaunchCatalog {
         });
       }
     }
-    this.entries = [...placed.values()].map((item) => this.entry(item, placed));
+    const contents = new Map(
+      [...placed.values()].map((item) => [
+        item.sheet.name,
+        this.content(item, placed),
+      ]),
+    );
+    this.entries = [...placed.values()].map((item) =>
+      this.entry(item, placed, contents),
+    );
     this.unknown = [...own.keys()].filter((name) => !placed.has(name));
+    this.fixed = fixed;
   }
 
   /**
@@ -108,6 +126,9 @@ export class LaunchCatalog {
         : words.map((word) => word.charAt(0)).join('');
     return letters.padEnd(2, 'X');
   }
+
+  /** Пакет ядра: владелец листов ядра и основа заготовки по умолчанию */
+  static readonly core = 'dmg-core';
 
   /** Каталог состояния из графа у нового проекта */
   static readonly state = 'docs/state/';
@@ -162,30 +183,83 @@ export class LaunchCatalog {
     return [...new Set(this.entries.map((entry) => entry.item))];
   }
 
+  /**
+   * Объявления `launch.own`, которые не действуют: файл инструкций своим не
+   * объявляется — его место одно, и строка маршрута сверяется только там.
+   */
+  fixedOwn(): readonly LaunchOwn[] {
+    return this.fixed;
+  }
+
   /** Имена `launch.own`, которых нет в каталоге: поставщик листа мог быть снят */
   unknownOwn(): readonly string[] {
     return this.unknown;
   }
 
-  private entry(
-    { sheet, owner, path, own }: Placed,
+  /** Отказ с именем листа и владельца */
+  private static refuse({ sheet, owner }: Placed, reason: string) {
+    return new LaunchCatalogError(`лист «${sheet.name}» (${owner}): ${reason}`);
+  }
+
+  /** Текст листа `item` для файла `file` с подстановками; отказ называет лист */
+  private rendered(
+    item: Placed,
+    text: string,
+    file: string,
     placed: ReadonlyMap<string, Placed>,
+    guard: SheetGuard,
+  ): string {
+    try {
+      return this.render(text, file, placed, guard);
+    } catch (error) {
+      if (!(error instanceof LaunchCatalogError)) throw error;
+      throw LaunchCatalog.refuse(item, error.message);
+    }
+  }
+
+  /** Что вправе назвать текст заготовки листа `sheet`: лист своего пункта */
+  private static own(sheet: LaunchSheet): SheetGuard {
+    return (target) =>
+      target.item === sheet.item
+        ? undefined
+        : 'в тексте заготовки — лист другого пункта: его называет строка mentions заготовки либо links самого листа';
+  }
+
+  /** Текст заготовки: пишется только по умолчанию — свой лист не создаётся */
+  private content(item: Placed, placed: ReadonlyMap<string, Placed>): string {
+    const { sheet } = item;
+    return this.rendered(
+      item,
+      sheet.content,
+      sheet.path,
+      placed,
+      LaunchCatalog.own(sheet),
+    );
+  }
+
+  /** `contents` — тексты заготовок всех листов после подстановок, по имени */
+  private entry(
+    item: Placed,
+    placed: ReadonlyMap<string, Placed>,
+    contents: ReadonlyMap<string, string>,
   ): LaunchEntry {
-    const refuse = (reason: string) =>
-      new LaunchCatalogError(`лист «${sheet.name}» (${owner}): ${reason}`);
-    const render = (text: string, file: string, guard: SheetGuard) => {
-      try {
-        return this.render(text, file, placed, guard);
-      } catch (error) {
-        if (!(error instanceof LaunchCatalogError)) throw error;
-        throw refuse(error.message);
-      }
-    };
-    /** Раздел `under` есть в заготовке листа `owner`: строка не уйдёт мимо */
-    const section = (field: string, host: LaunchSheet, under?: string) => {
-      if (under === undefined) return;
-      const headings = new MarkdownDoc(host.path, host.content).headings();
-      if (headings.some((heading) => heading.text === under)) return;
+    const { sheet, path, own } = item;
+    const refuse = (reason: string) => LaunchCatalog.refuse(item, reason);
+    // Раздел проходит те же подстановки, что текст заготовки листа `host`,
+    // и сверяется с её заголовками после них — с текстом, в который строка
+    // встаёт. Возвращается раздел с выполненными подстановками.
+    const section = (field: string, host: LaunchSheet, raw?: string) => {
+      if (raw === undefined) return {};
+      const under = this.rendered(
+        item,
+        raw,
+        host.path,
+        placed,
+        LaunchCatalog.own(host),
+      );
+      const text = contents.get(host.name) ?? '';
+      const headings = new MarkdownDoc(host.path, text).headings();
+      if (headings.some((heading) => heading.text === under)) return { under };
       throw refuse(
         `${field}: в заготовке листа «${host.name}» нет раздела «${under}»`,
       );
@@ -195,14 +269,20 @@ export class LaunchCatalog {
       if (host === undefined) {
         throw refuse(`links называет лист «${declared.in}» — такого листа нет`);
       }
-      section('links', host.sheet, declared.under);
-      const line = render(declared.line, host.path, (target) =>
-        target.name === sheet.name
-          ? undefined
-          : `в строке links — только сам лист «${sheet.name}»`,
+      const under = section('links', host.sheet, declared.under);
+      const line = this.rendered(
+        item,
+        declared.line,
+        host.path,
+        placed,
+        (target) =>
+          target.name === sheet.name
+            ? undefined
+            : `в строке links — только сам лист «${sheet.name}»`,
       );
       return {
         ...declared,
+        ...under,
         line,
         file: host.path,
         item: host.sheet.item,
@@ -215,24 +295,25 @@ export class LaunchCatalog {
           `mentions называет лист «${declared.sheet}» — такого листа нет`,
         );
       }
-      section('mentions', sheet, declared.under);
-      const line = render(declared.line, sheet.path, (target) =>
-        target.name === declared.sheet
-          ? undefined
-          : `в строке mentions — только лист «${declared.sheet}»`,
+      const under = section('mentions', sheet, declared.under);
+      const line = this.rendered(
+        item,
+        declared.line,
+        sheet.path,
+        placed,
+        (target) =>
+          target.name === declared.sheet
+            ? undefined
+            : `в строке mentions — только лист «${declared.sheet}»`,
       );
-      return { ...declared, line };
+      return { ...declared, ...under, line };
     };
     return {
       ...sheet,
       path,
       own,
-      // Заготовка пишется только по умолчанию: свой лист не создаётся.
-      content: render(sheet.content, sheet.path, (target) =>
-        target.item === sheet.item
-          ? undefined
-          : 'в тексте заготовки — лист другого пункта: его называет строка mentions заготовки либо links самого листа',
-      ),
+      byDefault: sheet.path,
+      content: contents.get(sheet.name) ?? '',
       links: (sheet.links ?? []).map(link),
       mentions: (sheet.mentions ?? []).map(mention),
     };

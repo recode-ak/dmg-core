@@ -130,6 +130,21 @@ describe('LaunchPlan: исходы листов', () => {
     ]);
   });
 
+  test('файл инструкций своим не объявляется: объявление не действует — заготовка AGENTS.md ставится, в «по-своему» листа нет', () => {
+    const own = [{ sheet: 'instructions', path: 'docs/agents.md' }];
+    const files = {
+      ...without(SHEETS, 'AGENTS.md'),
+      'docs/agents.md': '# П\n',
+    };
+    const result = plan(files, { own });
+    expect(result.create).toEqual(['instructions — AGENTS.md']);
+    expect(result.own).toEqual([]);
+    expect(plan(SHEETS, { own })).toMatchObject({ create: [], own: [] });
+    expect(catalog({ own }).fixedOwn()).toEqual([
+      { sheet: 'instructions', path: 'docs/agents.md' },
+    ]);
+  });
+
   test.each(['docs/roadmap/index.md', 'docs/product/queues.md'])(
     'якорь планов %s и листа пункта не хватает — пункт plans не планируется целиком',
     (anchor) => {

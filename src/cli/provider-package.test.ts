@@ -194,3 +194,45 @@ describe('ProviderPackage.kinds', () => {
     );
   });
 });
+
+describe('ProviderPackage.sheets', () => {
+  const SHEET =
+    "{ name: 'voice', item: 'ui', path: 'docs/voice.md', content: '# Голос\\n', step: 'Голос', required: false, risk: 'тексты вразнобой' }";
+
+  test('фикстура example-provider — два листа в порядке списка; входа без экспорта launch — листов нет', async () => {
+    await linkExampleProvider(project);
+    await installProvider(project, 'bare');
+
+    const sheets = await (
+      await ProviderPackage.find('example-provider', project)
+    ).sheets();
+
+    expect(sheets.map(({ name, path }) => ({ name, path }))).toEqual([
+      { name: 'example-units', path: 'docs/product/about/example-units.md' },
+      {
+        name: 'example-unit-rules',
+        path: 'docs/product/about/example-unit-rules.md',
+      },
+    ]);
+    expect(
+      await (await ProviderPackage.find('bare', project)).sheets(),
+    ).toEqual([]);
+  });
+
+  test('экспорт не той формы — отказ с именем пакета и путём поля', async () => {
+    await installProvider(project, 'p', {
+      'dmg-core.ts': `export const launch = { sheets: [${SHEET}, { ...${SHEET}, name: 'Tone' }] };\n`,
+    });
+    let error: unknown;
+    try {
+      await (await ProviderPackage.find('p', project)).sheets();
+    } catch (caught) {
+      error = caught;
+    }
+
+    expect(error).toBeInstanceOf(ProviderError);
+    expect((error as Error).message).toBe(
+      'Ошибка поставки p: вход p/dmg-core — launch.sheets[1].name — имя листа в kebab-case (a-z, 0-9, дефисы)',
+    );
+  });
+});

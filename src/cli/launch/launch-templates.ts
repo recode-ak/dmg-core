@@ -16,6 +16,9 @@ const STEP = {
   instructions: 'Файл инструкций',
 } as const;
 
+/** Шаги листа запуска, на которых заполняются листы ядра, — в порядке листа */
+export const LAUNCH_STEPS: readonly string[] = Object.values(STEP);
+
 /**
  * Номер «ещё не выдан» в шапке реестра заготовки. Подстановкой, а не цифрой в
  * тексте: учёт долга пакета (ARC-12) читает ID серии долга в исходниках.
@@ -36,7 +39,7 @@ const SHEETS: readonly LaunchSheet[] = [
     path: 'llms.txt',
     step: STEP.product,
     required: true,
-    risk: 'у дерева документации нет входа: агент не находит документы проекта',
+    risk: 'агент не узнаёт с входа документации, что за проект',
     content: `# {{name}}
 
 > **Заполнить:** одна-две строки — что за продукт и для кого — шаг «Продукт» листа запуска
@@ -52,7 +55,7 @@ const SHEETS: readonly LaunchSheet[] = [
     path: 'docs/index.md',
     step: STEP.scaffold,
     required: true,
-    risk: 'документы проекта не достижимы от входа: планы, решения и гайды агент не найдёт',
+    risk: 'планы, решения и гайды проекта агент от входа не находит',
     links: [
       {
         in: 'entry',
@@ -74,7 +77,7 @@ const SHEETS: readonly LaunchSheet[] = [
     path: 'docs/product/index.md',
     step: STEP.scaffold,
     required: true,
-    risk: 'у контура нет оглавления: дополнения проекта к процессу никто не прочтёт',
+    risk: 'дополнения проекта к процессу агент не прочтёт',
     links: [
       {
         in: 'entry',
@@ -181,7 +184,7 @@ const SHEETS: readonly LaunchSheet[] = [
 
 ## Дополнительно к [«Что правишь сам»](../../../node_modules/{{base}}/docs/product/people/user.md#что-правишь-сам)
 
-- Файлы персон — \`docs/product/about/personas/<имя>.md\`.
+- Файлы персон — рядом с оглавлением персон.
 `,
   },
   {
@@ -361,7 +364,7 @@ const SHEETS: readonly LaunchSheet[] = [
     path: 'docs/guides/commands.md',
     step: STEP.stack,
     required: true,
-    risk: 'агент не знает, какой командой проверить работу перед сдачей',
+    risk: 'агент проверит работу не той командой: команды проекта не названы или не сверены со скриптами',
     links: [
       {
         in: 'manager',
@@ -401,7 +404,7 @@ const SHEETS: readonly LaunchSheet[] = [
     path: 'docs/roadmap/index.md',
     step: STEP.plans,
     required: true,
-    risk: 'адрес «что в планах» ведёт в пустоту: долг и отложенное негде искать',
+    risk: 'на вопрос «что в планах» агент не ответит: долг, обсуждение и отложенное ему не названы',
     links: [
       {
         in: 'docs-index',
@@ -426,7 +429,7 @@ const SHEETS: readonly LaunchSheet[] = [
     path: 'docs/roadmap/debt.md',
     step: STEP.plans,
     required: true,
-    risk: 'известный долг негде записать — он теряется',
+    risk: 'известный долг не записывается и теряется',
     links: [
       {
         in: 'roadmap',
@@ -448,7 +451,7 @@ const SHEETS: readonly LaunchSheet[] = [
     path: 'docs/roadmap/discussion.md',
     step: STEP.plans,
     required: true,
-    risk: 'идею или сомнение негде записать до решения',
+    risk: 'идея или сомнение не записывается до решения и теряется',
     links: [
       {
         in: 'roadmap',
@@ -490,7 +493,7 @@ const SHEETS: readonly LaunchSheet[] = [
     path: 'docs/decisions.md',
     step: STEP.plans,
     required: true,
-    risk: 'причины решений негде записать: вопрос «почему так» останется без ответа',
+    risk: 'причины решений не записываются: вопрос «почему так» останется без ответа',
     links: [
       {
         in: 'docs-index',
@@ -510,7 +513,7 @@ const SHEETS: readonly LaunchSheet[] = [
     path: 'docs/guides/numbering.md',
     step: STEP.plans,
     required: true,
-    risk: 'записи реестров получат случайные номера: серии и следующий номер не названы',
+    risk: 'записи реестров получат не те номера: серии проекта не названы или не подтверждены человеком',
     links: [
       {
         in: 'manager',
@@ -549,7 +552,7 @@ const SHEETS: readonly LaunchSheet[] = [
     path: ProjectEntry.file,
     step: STEP.instructions,
     required: true,
-    risk: 'сессия не знает языка, данных и запретов проекта и не приходит на лист входа',
+    risk: 'сессия не знает языка, данных и запретов проекта',
     content: `# {{name}}
 
 **Первое действие любой сессии — с задачей или с вопросом — прочитать целиком \`node_modules/dmg-core/docs/product/entry.md\`.** До этого не отвечай, не ищи по дереву и ничего не меняй: лист говорит, кто ты, что читать, в какой процесс идти и где лежит ответ на вопрос.
@@ -584,6 +587,6 @@ const SHEETS: readonly LaunchSheet[] = [
  * @see src/cli/launch/launch-catalog.test.ts
  */
 export const LAUNCH_TEMPLATES: LaunchOwned = {
-  owner: 'dmg-core',
+  owner: LaunchCatalog.core,
   sheets: SHEETS,
 };
