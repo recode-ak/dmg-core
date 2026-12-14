@@ -445,7 +445,7 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
     );
   });
 
-  test('путь совпал у двух листов — отказ с обоими именами', () => {
+  test('путь совпал у двух листов — отказ с обоими именами и владельцами', () => {
     const create = () =>
       core({
         owned: [
@@ -457,7 +457,7 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
         ],
       });
     expect(refusal(create)).toBe(
-      'путь docs/product/about/values.md у двух листов: values и credo',
+      'путь docs/product/about/values.md у двух листов: «values» (dmg-core) и «credo» (acme-ui)',
     );
   });
 
@@ -488,7 +488,7 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
     ).toBe('- [Голос](../../v.md) — пишешь');
   });
 
-  test('раздел under сверяется с текстом заготовки после подстановок: заголовок с подстановкой называется готовым текстом', () => {
+  test('раздел under проходит те же подстановки, что текст заготовки, и сверяется с её заголовками после них', () => {
     const pair = (under: string) => () =>
       core({
         owned: [
@@ -497,19 +497,33 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
             owner: 'acme-ui',
             sheets: [
               sheet('tone', 'docs/t.md', '# Тон\n\n## Знания {{name}}\n'),
-              sheet('voice', 'docs/v.md', '# Голос\n', [
-                { in: 'tone', under, line: '- [Голос]({{sheet:voice}})' },
-              ]),
+              {
+                ...sheet('voice', 'docs/v.md', '# Голос\n\n## О {{name}}\n', [
+                  { in: 'tone', under, line: '- [Голос]({{sheet:voice}})' },
+                ]),
+                mentions: [
+                  {
+                    sheet: 'values',
+                    under: 'О {{name}}',
+                    line: '- [Ценности]({{sheet:values}})',
+                  },
+                ],
+              },
             ],
           },
         ],
       });
-    expect(refusal(pair('Знания {{name}}'))).toBe(
-      'лист «voice» (acme-ui): links: в заготовке листа «tone» нет раздела «Знания {{name}}»',
+    for (const under of ['Знания {{name}}', 'Знания open-school']) {
+      const voice = pair(under)().sheets().at(-1);
+      expect(voice?.links[0]).toMatchObject({ under: 'Знания open-school' });
+      expect(voice?.mentions[0]).toMatchObject({ under: 'О open-school' });
+    }
+    expect(refusal(pair('Знания {{code}}'))).toBe(
+      'лист «voice» (acme-ui): links: в заготовке листа «tone» нет раздела «Знания OS»',
     );
-    expect(
-      pair('Знания open-school')().sheets().at(-1)?.links[0],
-    ).toMatchObject({ under: 'Знания open-school' });
+    expect(refusal(pair('Знания {{nope}}'))).toBe(
+      'лист «voice» (acme-ui): неизвестная подстановка {{nope}}',
+    );
   });
 
   test('{{sheet:…}} в строке: в links — только сам лист, в mentions — только названный', () => {

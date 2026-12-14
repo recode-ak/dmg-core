@@ -61,6 +61,7 @@ export class LaunchCatalog {
     );
     const placed = new Map<string, Placed>();
     const paths = new Map<string, string>();
+    const titled = (name: string, owner: string) => `«${name}» (${owner})`;
     for (const { owner, sheets } of options.owned) {
       for (const sheet of sheets) {
         const known = placed.get(sheet.name);
@@ -72,10 +73,10 @@ export class LaunchCatalog {
         const twin = paths.get(sheet.path);
         if (twin !== undefined) {
           throw new LaunchCatalogError(
-            `путь ${sheet.path} у двух листов: ${twin} и ${sheet.name}`,
+            `путь ${sheet.path} у двух листов: ${twin} и ${titled(sheet.name, owner)}`,
           );
         }
-        paths.set(sheet.path, sheet.name);
+        paths.set(sheet.path, titled(sheet.name, owner));
         const path = own.get(sheet.name);
         placed.set(sheet.name, {
           sheet,
@@ -197,13 +198,23 @@ export class LaunchCatalog {
     }
   }
 
+  /** Что вправе назвать текст заготовки листа `sheet`: лист своего пункта */
+  private static own(sheet: LaunchSheet): SheetGuard {
+    return (target) =>
+      target.item === sheet.item
+        ? undefined
+        : 'в тексте заготовки — лист другого пункта: его называет строка mentions заготовки либо links самого листа';
+  }
+
   /** Текст заготовки: пишется только по умолчанию — свой лист не создаётся */
   private content(item: Placed, placed: ReadonlyMap<string, Placed>): string {
     const { sheet } = item;
-    return this.rendered(item, sheet.content, sheet.path, placed, (target) =>
-      target.item === sheet.item
-        ? undefined
-        : 'в тексте заготовки — лист другого пункта: его называет строка mentions заготовки либо links самого листа',
+    return this.rendered(
+      item,
+      sheet.content,
+      sheet.path,
+      placed,
+      LaunchCatalog.own(sheet),
     );
   }
 
@@ -215,13 +226,21 @@ export class LaunchCatalog {
   ): LaunchEntry {
     const { sheet, path, own } = item;
     const refuse = (reason: string) => LaunchCatalog.refuse(item, reason);
-    // Раздел сверяется с текстом после подстановок — тем, в который строка
-    // встаёт: заголовок с подстановкой сырым текстом не называется.
-    const section = (field: string, host: LaunchSheet, under?: string) => {
-      if (under === undefined) return;
+    // Раздел проходит те же подстановки, что текст заготовки листа `host`,
+    // и сверяется с её заголовками после них — с текстом, в который строка
+    // встаёт. Возвращается раздел с выполненными подстановками.
+    const section = (field: string, host: LaunchSheet, raw?: string) => {
+      if (raw === undefined) return {};
+      const under = this.rendered(
+        item,
+        raw,
+        host.path,
+        placed,
+        LaunchCatalog.own(host),
+      );
       const text = contents.get(host.name) ?? '';
       const headings = new MarkdownDoc(host.path, text).headings();
-      if (headings.some((heading) => heading.text === under)) return;
+      if (headings.some((heading) => heading.text === under)) return { under };
       throw refuse(
         `${field}: в заготовке листа «${host.name}» нет раздела «${under}»`,
       );
@@ -231,7 +250,7 @@ export class LaunchCatalog {
       if (host === undefined) {
         throw refuse(`links называет лист «${declared.in}» — такого листа нет`);
       }
-      section('links', host.sheet, declared.under);
+      const under = section('links', host.sheet, declared.under);
       const line = this.rendered(
         item,
         declared.line,
@@ -244,6 +263,7 @@ export class LaunchCatalog {
       );
       return {
         ...declared,
+        ...under,
         line,
         file: host.path,
         item: host.sheet.item,
@@ -256,7 +276,7 @@ export class LaunchCatalog {
           `mentions называет лист «${declared.sheet}» — такого листа нет`,
         );
       }
-      section('mentions', sheet, declared.under);
+      const under = section('mentions', sheet, declared.under);
       const line = this.rendered(
         item,
         declared.line,
@@ -267,7 +287,7 @@ export class LaunchCatalog {
             ? undefined
             : `в строке mentions — только лист «${declared.sheet}»`,
       );
-      return { ...declared, line };
+      return { ...declared, ...under, line };
     };
     return {
       ...sheet,
