@@ -110,7 +110,7 @@ bunx dmg-core init
 | `dmg-core/gen` | `ProjectConfig` (читалка `.dmg/config.json`) и `GenLayout`: раскладка проекта — один источник для `gen` и `ArchApp.layout`; контракты поставщика: вид `gen` — `GenProvider`, `GenProviderKind`, `GenError`, типы плана; листы контура `launch` — `LaunchProvider`, `LaunchSheet`, `LaunchLink`, `LaunchMention` ([расширение поставщиком](docs/guides/provider-extension.md)) |
 | `dmg-core/testing` | хелперы тестов, мини-монорепо `Monorepo` для проверок единиц выноса и учебное приложение (`ExampleAppDef`, `ExampleGraph`, `ExampleArch`); образец расширения графа — исходники `src/testing/example/screen/` и `src/testing/example/screen-code/` (читаются как образец, стабильным входом не являются) |
 | `dmg-core/testing/example` | учебное приложение для тестов внешних пакетов; состав и стабильность — [example.md](docs/reference/example.md) |
-| `dmg-core/cli` | `DmgCoreCli`: `init`, `gen`, `launch` как API; `CliResult`, `PackageSource` и типы `DocsResult` (итог `launch`), `ProviderPackage`; команды CLI `bunx dmg-core` — `init`, `gen`, `oplog`, `graph`, `docs --check`, `docs gen <файл> [--check]`, `docs show <ID…>` |
+| `dmg-core/cli` | `DmgCoreCli`: `init`, `gen`, `launch` как API; `CliResult`, `LaunchResult` (итог `launch`), `PackageSource` и тип `ProviderPackage`; команды CLI `bunx dmg-core` — `init`, `gen`, `oplog`, `graph`, `docs --check`, `docs gen <файл> [--check]`, `docs show <ID…>` |
 
 ## Документация
 
