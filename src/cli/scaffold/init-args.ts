@@ -10,8 +10,8 @@ const PROVIDER = '--provider';
  * Разбор аргументов `dmg-core init [--profile single|monorepo]
  * [--name <имя>] [--provider <пакет>]… [--dry-run]`. Ошибка ввода —
  * `GenError` (как у `gen`): неизвестный профиль или флаг, флаг без значения
- * или повторно (кроме `--provider`), один поставщик дважды, лишний аргумент,
- * `--name`, `--provider` или `--dry-run` без профиля.
+ * или повторно (кроме `--provider`), поставщик пустой или дважды, лишний
+ * аргумент, `--name`, `--provider` или `--dry-run` без профиля.
  */
 export class InitArgs {
   static parse(argv: readonly string[]): InitArgs {
@@ -34,6 +34,7 @@ export class InitArgs {
         name = InitArgs.value(argv, ++i, arg);
       } else if (arg === PROVIDER) {
         const provider = InitArgs.value(argv, ++i, arg);
+        if (provider === '') throw new GenError(`У ${arg} нет значения`);
         providers ??= [];
         if (providers.includes(provider)) {
           throw new GenError(`Поставщик «${provider}» указан дважды`);

@@ -525,11 +525,26 @@ describe('ProjectInit: поставщики слоя', () => {
     'поставщик не установлен (dry-run: %p) — отказ со словами о порядке, каталог пуст',
     async (dryRun) => {
       expect(await failure({ providers: ['ghost-ui'], dryRun })).toBe(
-        'поставщик «ghost-ui» не установлен: поставь его до init — bun add ghost-ui',
+        'Поставщик «ghost-ui» не установлен: поставь его до init — bun add ghost-ui',
       );
       expect((await snapshot()).size).toBe(0);
     },
   );
+
+  it('пакет установлен, но не поставщик (нет входа dmg-core) — свой отказ без совета bun add, ничего не записано', async () => {
+    await mkdir(join(root, 'node_modules'), { recursive: true });
+    await symlink(PACKAGE_ROOT, join(root, 'node_modules/dmg-core'));
+    await put(
+      'node_modules/acme-lib/package.json',
+      '{ "name": "acme-lib", "exports": { ".": "./index.ts" } }\n',
+    );
+    for (const name of ['acme-lib', 'dmg-core']) {
+      expect(await failure({ providers: [name] })).toBe(
+        `У пакета «${name}» нет входа ${name}/dmg-core — это не поставщик`,
+      );
+    }
+    expect((await own()).size).toBe(0);
+  });
 
   it('вход поставщика не той формы — отказ поставки, ничего не записано', async () => {
     await installProvider(root, 'acme-ui', {

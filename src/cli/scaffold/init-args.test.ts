@@ -67,6 +67,11 @@ describe('InitArgs: ошибки ввода — GenError', () => {
       'У --provider нет значения',
     ],
     [
+      '--provider с пустым значением',
+      ['--profile', 'single', '--provider', ''],
+      'У --provider нет значения',
+    ],
+    [
       'один поставщик дважды',
       ['--profile', 'single', '--provider', 'acme-ui', '--provider', 'acme-ui'],
       'Поставщик «acme-ui» указан дважды',

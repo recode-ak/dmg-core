@@ -104,8 +104,9 @@ export class ProjectInit {
 
   /**
    * Каталог листов нового проекта — тот же, что соберёт `launch` по
-   * `providers` записанной настройки. Поставщик не установлен — `GenError`
-   * со словами о порядке: настройки ещё нет, слова `launch` о ней не годятся.
+   * `providers` записанной настройки. Входа поставщика нет — `GenError` своими
+   * словами (настройки ещё нет, слова `launch` о ней не годятся): пакет не
+   * установлен — о порядке, установлен без входа — «не поставщик».
    */
   private async catalog(
     root: string,
@@ -116,8 +117,11 @@ export class ProjectInit {
       return await new LaunchSources(root).catalog({ name, providers });
     } catch (error) {
       if (!(error instanceof ProviderMissingError)) throw error;
+      const { provider, installed } = error;
       throw new GenError(
-        `поставщик «${error.provider}» не установлен: поставь его до init — bun add ${error.provider}`,
+        installed
+          ? `У пакета «${provider}» нет входа ${provider}/dmg-core — это не поставщик`
+          : `Поставщик «${provider}» не установлен: поставь его до init — bun add ${provider}`,
       );
     }
   }

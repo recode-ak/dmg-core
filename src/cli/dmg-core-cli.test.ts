@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { ProjectConfig } from '../gen/project-config';
 import { put } from './cli.test-kit';
 import { DmgCoreCli } from './dmg-core-cli';
+import type { LaunchResult } from './index';
 import { PackageSource } from './package-source';
 
 const PACKAGE_FILES: Record<string, string> = {
@@ -143,7 +144,7 @@ describe('launch', () => {
     const real = new DmgCoreCli(
       await PackageSource.load(join(import.meta.dir, '../..')),
     );
-    const plan = await real.launch(root);
+    const plan: LaunchResult = await real.launch(root);
     expect(plan.ok).toBe(true);
     expect(plan.messages.slice(0, 3)).toEqual([
       'Каркас контура: bakery, код серий BA',

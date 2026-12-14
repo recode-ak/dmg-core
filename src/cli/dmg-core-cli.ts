@@ -23,6 +23,12 @@ export interface CliResult {
   messages: string[];
 }
 
+/**
+ * Итог `launch`: `out` — в stdout при любом итоге, `messages` — в stdout при
+ * `ok`, иначе в stderr; `usage` — ошибка ввода, код 2 (отказ без него — код 1).
+ */
+export type LaunchResult = DocsResult;
+
 /** Конфиг проекта и найденные поставщики */
 interface Loaded {
   config: ProjectConfig;
@@ -83,9 +89,9 @@ export class DmgCoreCli {
 
   /**
    * Каркас контура и проверка готовности — команда `launch` как API; argv —
-   * аргументы после `launch`. В итоге — ещё `usage` (ошибка ввода) и `out`.
+   * аргументы после `launch`.
    */
-  launch(root: string, argv: readonly string[] = []): Promise<DocsResult> {
+  launch(root: string, argv: readonly string[] = []): Promise<LaunchResult> {
     return new LaunchCommand(root, this.pkg.root).run(argv);
   }
 

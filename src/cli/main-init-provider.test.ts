@@ -155,7 +155,7 @@ describe('dmg-core init --profile --provider', () => {
         code: 1,
         stdout: '',
         stderr:
-          'Ошибка: поставщик «ghost-ui» не установлен: поставь его до init — bun add ghost-ui\n',
+          'Ошибка: Поставщик «ghost-ui» не установлен: поставь его до init — bun add ghost-ui\n',
       });
       expect(await own()).toEqual([]);
     },
@@ -171,6 +171,31 @@ describe('dmg-core init --profile --provider', () => {
       stdout: '',
       stderr:
         'Ошибка поставки acme-ui: вход acme-ui/dmg-core — launch.sheets[0].name — имя листа в kebab-case (a-z, 0-9, дефисы)\n',
+    });
+    expect(await own()).toEqual([]);
+  });
+
+  test('лист поставщика с именем листа ядра — код 1, отказ каталога без стека, ничего не записано', async () => {
+    await installProvider(temp().path, 'acme-ui', {
+      'dmg-core.ts': `export const launch = { sheets: [{ ...${SHEETS}[1], name: 'values' }] };\n`,
+    });
+    const result = run('init', '--profile', 'single', '--provider', 'acme-ui');
+    expect(result).toEqual({
+      code: 1,
+      stdout: '',
+      stderr: 'лист «values» объявлен дважды: dmg-core и acme-ui\n',
+    });
+    expect(await own()).toEqual([]);
+  });
+
+  test('пакет установлен, но не поставщик — код 1, свой отказ, ничего не записано', async () => {
+    await installed();
+    const result = run('init', '--profile', 'single', '--provider', 'dmg-core');
+    expect(result).toEqual({
+      code: 1,
+      stdout: '',
+      stderr:
+        'Ошибка: У пакета «dmg-core» нет входа dmg-core/dmg-core — это не поставщик\n',
     });
     expect(await own()).toEqual([]);
   });

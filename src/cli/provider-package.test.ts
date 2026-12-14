@@ -8,7 +8,11 @@ import {
   linkExampleProvider,
   put,
 } from './cli.test-kit';
-import { ProviderError, ProviderPackage } from './provider-package';
+import {
+  ProviderError,
+  ProviderMissingError,
+  ProviderPackage,
+} from './provider-package';
 
 // Поиск корня поставщика от корня проекта — через его вход `<имя>/dmg-core`
 // без загрузки кода входа; `kinds()` загружает вход. `node_modules` проекта
@@ -70,6 +74,31 @@ describe('ProviderPackage.find', () => {
       '.dmg/config.json: providers — пакет «ghost» не найден от корня проекта (нет входа ghost/dmg-core)',
     );
   });
+
+  test('пакета нет в node_modules — ProviderMissingError, installed: false', async () => {
+    const error = await failure('ghost');
+    expect(error).toBeInstanceOf(ProviderMissingError);
+    expect(error).toMatchObject({ provider: 'ghost', installed: false });
+  });
+
+  test.each(['acme-lib', '@acme/lib'])(
+    'пакет %s установлен, входа dmg-core у него нет — тот же текст «не найден», installed: true',
+    async (name) => {
+      await put(join(project, 'node_modules', name), {
+        'package.json': JSON.stringify({
+          name,
+          exports: { '.': './index.ts' },
+        }),
+        'index.ts': 'export {};\n',
+      });
+      const error = await failure(name);
+      expect(error).toBeInstanceOf(ProviderMissingError);
+      expect(error).toMatchObject({ provider: name, installed: true });
+      expect((error as Error).message).toBe(
+        `.dmg/config.json: providers — пакет «${name}» не найден от корня проекта (нет входа ${name}/dmg-core)`,
+      );
+    },
+  );
 
   test('вход во вложенном каталоге со своим package.json другого имени — корень пакет с нужным name', async () => {
     const root = join(project, 'node_modules/acme-kit');
