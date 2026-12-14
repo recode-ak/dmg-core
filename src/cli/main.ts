@@ -11,7 +11,6 @@ import { DmgCoreCli } from './dmg-core-cli';
 import { DocsCommand } from './docs-command';
 import type { DocsResult } from './docs-command.types';
 import { GraphCommand } from './graph-command';
-import { LaunchCommand } from './launch-command';
 import { OplogCommand } from './oplog-command';
 import { PackageSource } from './package-source';
 import { QueryCommand } from './query-command';
@@ -57,9 +56,10 @@ if (command === 'oplog') {
 // и реестры проекта, ядра (корень пакета самого CLI) и поставщиков, docs gen и
 // запросы — файл приложения (аргумент или `graph.app`) и `.dmg/config.json`,
 // call — фабрику `call.app` и `APP_DATA_DIR` (окружение передаётся данными,
-// ARC-09), launch — листы проекта, `.dmg/config.json` и `package.json` корня,
-// листы поставщиков (экспорт `launch` их входов: вход импортируется, как у
-// `gen`), с `--check` — ещё дерево документов, как docs. Ошибка ввода — код 2
+// ARC-09), launch (метод `DmgCoreCli`, как у входа `dmg-core/cli`) — листы
+// проекта, `.dmg/config.json` и `package.json` корня, листы поставщиков
+// (экспорт `launch` их входов: вход импортируется, как у `gen`), с `--check` —
+// ещё дерево документов, как docs. Ошибка ввода — код 2
 // и справка, отказ по состоянию проекта или `Err` — код 1; `out` — в stdout
 // при любом итоге.
 const query = QueryCommand.NAMES.find((name) => name === command);
@@ -73,7 +73,7 @@ const project =
         : command === 'release-tree'
           ? new ReleaseTreeCommand(process.cwd())
           : command === 'launch'
-            ? new LaunchCommand(process.cwd(), join(import.meta.dir, '../..'))
+            ? { run: launch }
             : query !== undefined
               ? new QueryCommand(process.cwd(), query)
               : undefined;
@@ -92,11 +92,21 @@ if (project) {
   await packageCommands();
 }
 
-/** gen, init и справка — с пакетом и поставщиками */
-async function packageCommands(): Promise<never> {
-  const cli = new DmgCoreCli(
+/** Команды пакета как API — те же, что у входа `dmg-core/cli` */
+async function packageCli(): Promise<DmgCoreCli> {
+  return new DmgCoreCli(
     await PackageSource.load(join(import.meta.dir, '../..')),
   );
+}
+
+/** launch — метод `DmgCoreCli`; вывод и коды — как у команд проекта выше */
+async function launch(argv: readonly string[]): Promise<DocsResult> {
+  return (await packageCli()).launch(process.cwd(), argv);
+}
+
+/** gen, init и справка — с пакетом и поставщиками */
+async function packageCommands(): Promise<never> {
+  const cli = await packageCli();
   const root = process.cwd();
 
   // gen и init: план и список файлов — в stdout, ошибка ввода или коллизия —

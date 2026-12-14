@@ -7,7 +7,9 @@ import type { ProvidedKinds } from '../gen/gen-kinds.types';
 import { GenLayout } from '../gen/layout';
 import { runGen } from '../gen/main';
 import { ProjectConfig, ProjectConfigError } from '../gen/project-config';
+import type { DocsResult } from './docs-command.types';
 import { LaunchCatalogError } from './launch/launch-catalog';
+import { LaunchCommand } from './launch-command';
 import type { DeclaredSpecs, PackageSource } from './package-source';
 import { ProviderError, ProviderPackage } from './provider-package';
 import { InitArgs } from './scaffold/init-args';
@@ -32,8 +34,8 @@ interface Loaded {
  * Команды пакета в проекте (`USAGE` — в `main.ts`): `init` — конфиг, с
  * `--profile` — каркас `ProjectInit`; `gen` — файлы модуля и виды
  * поставщиков, после записи при заданном `docs.generated` — подсказка
- * пересобрать состояние. Входы поставщиков импортируют `gen`, команда
- * `launch` (`LaunchCommand`) и `init` с `--provider`; `init` без него — нет.
+ * пересобрать состояние; `launch` — каркас контура (`LaunchCommand`). Входы
+ * поставщиков импортируют `gen`, `launch` и `init` с `--provider`.
  */
 export class DmgCoreCli {
   /** Строка вывода `gen` после записи в проекте со снимком состояния (DOC-11) */
@@ -77,6 +79,14 @@ export class DmgCoreCli {
     }
     messages.push(DmgCoreCli.entry);
     return { ok: true, messages };
+  }
+
+  /**
+   * Каркас контура и проверка готовности — команда `launch` как API; argv —
+   * аргументы после `launch`. В итоге — ещё `usage` (ошибка ввода) и `out`.
+   */
+  launch(root: string, argv: readonly string[] = []): Promise<DocsResult> {
+    return new LaunchCommand(root, this.pkg.root).run(argv);
   }
 
   /** Каркас (без перезаписи); dry-run — только план */

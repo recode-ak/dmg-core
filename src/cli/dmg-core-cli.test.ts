@@ -137,6 +137,28 @@ describe('init --profile: без доставки', () => {
   });
 });
 
+describe('launch', () => {
+  test('итог команды launch: план каркаса контура; ошибка ввода — usage; ничего не записано', async () => {
+    await write('package.json', '{ "name": "@acme/bakery" }\n');
+    const real = new DmgCoreCli(
+      await PackageSource.load(join(import.meta.dir, '../..')),
+    );
+    const plan = await real.launch(root);
+    expect(plan.ok).toBe(true);
+    expect(plan.messages.slice(0, 3)).toEqual([
+      'Каркас контура: bakery, код серий BA',
+      'Будет создан:',
+      '  entry — llms.txt',
+    ]);
+    expect(await real.launch(root, ['--force'])).toEqual({
+      ok: false,
+      usage: true,
+      messages: ['launch: неизвестный флаг --force'],
+    });
+    expect(await readdir(root)).toEqual(['package.json']);
+  });
+});
+
 describe('gen', () => {
   test('без .dmg/config.json — раскладка по умолчанию, импорт домена относительный', async () => {
     const result = await (await cli()).gen(root, ['module', 'todo', '--write']);

@@ -27,6 +27,8 @@ export class PackageSource {
     readonly version: string,
     readonly peerDependencies: Dependencies,
     readonly devDependencies: Dependencies,
+    /** Корень пакета: его листы и реестры читает проверка документов */
+    readonly root: string,
   ) {}
 
   /** Поставка `dmg-core` из корня пакета; имя — константой, не из `name` манифеста */
@@ -39,6 +41,7 @@ export class PackageSource {
       manifest.version,
       manifest.peerDependencies ?? {},
       manifest.devDependencies ?? {},
+      root,
     );
   }
 
