@@ -60,3 +60,8 @@ export type LaunchSheet = {
   /** Строки этого файла о других листах: после строк `links`, по списку */
   readonly mentions?: readonly LaunchMention[];
 };
+
+/** Экспорт `launch` входа `<пакет>/dmg-core`: листы каркаса контура поставщика */
+export type LaunchProvider = {
+  readonly sheets: readonly LaunchSheet[];
+};

@@ -1,5 +1,6 @@
 // dmg-core/gen — конфиг и раскладка проекта (один источник путей для `gen` и
-// `arch:check`) и контракт вида `gen` пакета-поставщика: план файлов, ошибка ввода.
+// `arch:check`) и контракты пакета-поставщика: вид `gen` (план файлов, ошибка
+// ввода) и листы каркаса контура `launch`.
 
 export { GenError } from './gen-error';
 export type {
@@ -7,6 +8,12 @@ export type {
   GenProvider,
   GenProviderKind,
 } from './gen-provider.types';
+export type {
+  LaunchLink,
+  LaunchMention,
+  LaunchProvider,
+  LaunchSheet,
+} from './launch-provider.types';
 export { GenLayout, type GenLayoutSettings } from './layout';
 export type { LayerPackage, ModulePackage } from './layout.types';
 export type {

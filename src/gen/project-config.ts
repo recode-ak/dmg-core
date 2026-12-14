@@ -497,7 +497,7 @@ export class ProjectConfig {
    * в нормальной форме (`./`, `//`, `..` внутри) — путь сравнивается с путями
    * обхода как строка. Путь в порядке — undefined.
    */
-  private static pathProblem(path: string): string | undefined {
+  static pathProblem(path: string): string | undefined {
     if (posix.isAbsolute(path) || posix.normalize(path).startsWith('..')) {
       return 'путь внутри проекта, от его корня';
     }
