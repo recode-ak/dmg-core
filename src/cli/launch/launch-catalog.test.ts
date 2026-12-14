@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import type { LaunchSheet } from '../../gen/launch-provider.types';
 import { launch as exampleLaunch } from '../../testing/example-provider/dmg-core';
+import { MarkdownDoc } from '../docs/markdown-doc';
 import { LaunchCatalog, LaunchCatalogError } from './launch-catalog';
 import type { LaunchCatalogOptions } from './launch-catalog.types';
 import { LAUNCH_TEMPLATES } from './launch-templates';
@@ -171,6 +172,61 @@ describe('LaunchCatalog: листы ядра', () => {
         ),
       },
     ]);
+  });
+});
+
+describe('LaunchCatalog: контракт для пакета слоя', () => {
+  test('имена листов ядра и заголовки их заготовок, на которые ссылается слой, названы в гайде поставщика', async () => {
+    const guide = await Bun.file(
+      join(import.meta.dir, '../../../docs/guides/provider-extension.md'),
+    ).text();
+    const sheets = core().sheets();
+    expect(sheets.map((item) => item.name)).toEqual([
+      'entry',
+      'docs-index',
+      'contour',
+      'people-index',
+      'common',
+      'product-specialist',
+      'user-specialist',
+      'manager',
+      'product',
+      'values',
+      'personas',
+      'traits',
+      'founder',
+      'tech-stack',
+      'commands',
+      'roadmap',
+      'debt',
+      'discussion',
+      'deferred',
+      'decisions',
+      'numbering',
+      'instructions',
+    ]);
+    const stable = guide
+      .split('\n')
+      .find((row) => row.startsWith('- **Имена ядра'));
+    for (const { name } of sheets) expect(stable).toContain(`\`${name}\``);
+    const having = (heading: string) =>
+      sheets
+        .filter(({ path, content }) =>
+          new MarkdownDoc(path, content)
+            .headings()
+            .some(({ text }) => text === heading),
+        )
+        .map((item) => item.name);
+    expect(having('Знания проекта')).toEqual([
+      'common',
+      'product-specialist',
+      'user-specialist',
+      'manager',
+    ]);
+    expect(having('Гайды')).toEqual(['docs-index']);
+    expect(stable).toContain(
+      '«Знания проекта» — у `common`, `product-specialist`, `user-specialist`, `manager`; «Гайды» — у `docs-index`',
+    );
   });
 });
 
