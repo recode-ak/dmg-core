@@ -51,6 +51,10 @@ describe('LaunchCatalog.code: код серий из имени проекта',
     ['@acme/my-big-app', 'MBA'],
     ['x', 'XX'],
     ['app-2go', 'AG'],
+    ['пекарня', 'XX'],
+    ['123', 'XX'],
+    ['', 'XX'],
+    ['@acme/a', 'AX'],
   ])('%s → %s', (name, code) => {
     expect(LaunchCatalog.code(name)).toBe(code);
   });

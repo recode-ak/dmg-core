@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFile, rm } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { useTempDir } from '#core/testing/index';
 import { put } from './cli.test-kit';
 
@@ -88,7 +88,77 @@ describe('dmg-core launch: план', () => {
   });
 });
 
+describe('dmg-core launch: имя проекта', () => {
+  test.each([
+    ['нет package.json', {}],
+    ['package.json битый', { 'package.json': '{' }],
+    ['package.json без name', { 'package.json': '{ "private": true }\n' }],
+  ])('%s — имя каталога', async (_, files) => {
+    await put(temp().path, files);
+    const result = run();
+    expect(result.code).toBe(0);
+    expect(result.stdout).toStartWith(
+      `Каркас контура: ${basename(temp().path)}, код серий `,
+    );
+  });
+});
+
 describe('dmg-core launch --write', () => {
+  test('каталог — не проект (нет ни package.json, ни .dmg/config.json) — код 1, ничего не записано', async () => {
+    const result = run('--write');
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toBe(
+      'launch --write: не проект — в каталоге запуска нет ни package.json, ни .dmg/config.json\n',
+    );
+    expect(await paths()).toEqual([]);
+  });
+
+  test('сбой записи посреди — сколько записано и причина, код 1, без стека; повтор после починки дописывает', async () => {
+    await put(temp().path, { ...PACKAGE, 'docs/product': 'не каталог\n' });
+    const result = run('--write');
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toMatch(
+      /^launch --write: записано 2 из 22: .+ — исправь и повтори, созданное не тронется\n$/,
+    );
+    expect(await paths()).toEqual([
+      'docs/index.md',
+      'docs/product',
+      'llms.txt',
+      'package.json',
+    ]);
+
+    await rm(join(temp().path, 'docs/product'));
+    const again = run('--write');
+    expect(again.code).toBe(0);
+    expect(again.stdout).toContain('  entry — llms.txt');
+    expect(await paths()).toHaveLength(23);
+  });
+
+  test('существующий файл места с CRLF — байт-в-байт, строка — во «Впиши»', async () => {
+    const COMMON = 'docs/product/people/common.md';
+    const text = '# Общий блок\r\n\r\n## Знания проекта\r\n\r\n- Своё.\r\n';
+    await put(temp().path, { ...PACKAGE, [COMMON]: text });
+    const result = run('--write', 'values');
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(
+      `Впиши:\n  ${COMMON}, раздел «Знания проекта»: - [Ценности](../about/values.md) — всегда, до первой шляпы: на чём стоит каждое решение продукта\n`,
+    );
+    expect(await read(COMMON)).toBe(text);
+  });
+
+  test('пункт plans при своей раскладке планов — ничего не создаётся, строка якоря', async () => {
+    const ROADMAP = 'docs/roadmap/index.md';
+    await put(temp().path, { ...PACKAGE, [ROADMAP]: '# Планы свои\n' });
+    const result = run('--write', 'plans');
+    expect(result).toMatchObject({ code: 0, stderr: '' });
+    expect(result.stdout).toBe(
+      `Каркас контура: bakery, код серий BA\nПо-своему:\n  раскладка планов своя — ${ROADMAP}\n`,
+    );
+    expect(await paths()).toEqual([ROADMAP, 'package.json']);
+  });
+
   test('создаёт недостающее, существующий файл не меняет; повтор ничего не создаёт', async () => {
     await put(temp().path, { ...PACKAGE, [PRODUCT]: '# Наш продукт\n' });
     const result = run('--write');
