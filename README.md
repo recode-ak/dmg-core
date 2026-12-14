@@ -49,6 +49,8 @@ bunx dmg-core init --profile monorepo    # пакеты platform/*, backend/*, r
 bun install && bun run docs:gen && bun run check   # docs:gen — состояние из графа: оно в гейте
 ```
 
+Продукт со слоем (пакет-поставщик: UI, каналы) ставит пакет слоя до `init` и называет его флагом: `bun add <пакет>`, затем `bunx dmg-core init --profile single --provider <пакет>` — каркас пишет `providers` и ставит листы слоя вместе с листами ядра.
+
 Затем — сказать агенту «запусти продукт»: листы продукта он заполняет с человеком по [листу запуска](docs/product/processes/launch.md).
 
 Дальше — модули генератором; он же подключает их к приложению (корень сборки, файл `AppDef`, зависимость пакета модуля):
@@ -108,7 +110,7 @@ bunx dmg-core init
 | `dmg-core/gen` | `ProjectConfig` (читалка `.dmg/config.json`) и `GenLayout`: раскладка проекта — один источник для `gen` и `ArchApp.layout`; контракты поставщика: вид `gen` — `GenProvider`, `GenProviderKind`, `GenError`, типы плана; листы контура `launch` — `LaunchProvider`, `LaunchSheet`, `LaunchLink`, `LaunchMention` ([расширение поставщиком](docs/guides/provider-extension.md)) |
 | `dmg-core/testing` | хелперы тестов, мини-монорепо `Monorepo` для проверок единиц выноса и учебное приложение (`ExampleAppDef`, `ExampleGraph`, `ExampleArch`); образец расширения графа — исходники `src/testing/example/screen/` и `src/testing/example/screen-code/` (читаются как образец, стабильным входом не являются) |
 | `dmg-core/testing/example` | учебное приложение для тестов внешних пакетов; состав и стабильность — [example.md](docs/reference/example.md) |
-| `dmg-core/cli` | `DmgCoreCli`: `init`, `gen` как API; `CliResult`, `PackageSource` и тип `ProviderPackage`; команды CLI `bunx dmg-core` — `init`, `gen`, `oplog`, `graph`, `docs --check`, `docs gen <файл> [--check]`, `docs show <ID…>` |
+| `dmg-core/cli` | `DmgCoreCli`: `init`, `gen`, `launch` как API; `CliResult`, `PackageSource` и типы `DocsResult` (итог `launch`), `ProviderPackage`; команды CLI `bunx dmg-core` — `init`, `gen`, `oplog`, `graph`, `docs --check`, `docs gen <файл> [--check]`, `docs show <ID…>` |
 
 ## Документация
 
