@@ -10,10 +10,13 @@ import type {
   LaunchReadinessResult,
 } from './launch-readiness.types';
 
-/** Пометка «лист ждёт ответа человека»: строка вне кода, с начала строки */
-const FILL_RE = /^> \*\*Заполнить:\*\*\s*(.*)$/;
-/** Пометка «человек решил вернуться позже» */
-const LATER_RE = /^> \*\*Позже:\*\*\s*(.*)$/;
+/**
+ * Пометка «лист ждёт ответа человека»: цитата вне кода с начала строки —
+ * допустимы отступ и маркер пункта списка перед ней.
+ */
+const FILL_RE = /^\s*(?:[-*+]\s+)?>\s*\*\*Заполнить:\*\*\s*(.*)$/;
+/** Пометка «человек решил вернуться позже» — в той же форме */
+const LATER_RE = /^\s*(?:[-*+]\s+)?>\s*\*\*Позже:\*\*\s*(.*)$/;
 /** Текст пометки «Позже»: причина и когда вернуться */
 const LATER_TEXT_RE = /^\S.* — \S/;
 const LATER_FORM = '> **Позже:** <причина> — <когда вернуться>';
@@ -245,10 +248,10 @@ export class LaunchReadiness {
       );
   }
 
-  /** Пометки документа: строки вне кода, начинающиеся словом пометки */
+  /** Пометки документа: строки вне кода; `\r` файла с CRLF срезается */
   private static marks(doc: MarkdownDoc, pattern: RegExp): Mark[] {
     return doc.lines().flatMap(({ text, line, code }) => {
-      const mark = pattern.exec(text);
+      const mark = pattern.exec(text.replace(/\r$/, ''));
       return mark && !code ? [{ line, text: (mark[1] ?? '').trim() }] : [];
     });
   }

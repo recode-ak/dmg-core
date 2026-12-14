@@ -158,6 +158,27 @@ describe('LaunchReadiness: исходы листа', () => {
     }
   });
 
+  test.each([
+    ['переводы строк CRLF', (mark: string) => `# Ценности\r\n\r\n${mark}\r\n`],
+    ['отступ перед пометкой', (mark: string) => `# Ценности\n\n  ${mark}\n`],
+    ['пометка в пункте списка', (mark: string) => `# Ценности\n\n- ${mark}\n`],
+  ])('%s — пометки «Заполнить» и «Позже» видны', (_, text) => {
+    expect(check(withFile(VALUES, text(FILL))).missing).toEqual([
+      `шаг «Ценности» — ${VALUES} — заполни по пометкам «Заполнить» (строки: 3); решения принимаются без опоры: нечем сверить, чем продукт не поступится`,
+    ]);
+    expect(check(withFile(VALUES, text(LATER)))).toEqual({
+      ...EMPTY,
+      later: [`шаг «Ценности» — ${VALUES} — ещё спорим — после первой работы`],
+    });
+  });
+
+  test('пометка в блоке кода не считается и в файле с CRLF, и с отступом', () => {
+    for (const mark of [FILL, LATER, `  ${FILL}`, `- ${LATER}`]) {
+      const text = `# Ценности\r\n\r\n\`\`\`\r\n${mark}\r\n\`\`\`\r\n`;
+      expect(check(withFile(VALUES, text))).toEqual(EMPTY);
+    }
+  });
+
   test('пометка «Позже» у необязательного листа — «позже», готовности не мешает', () => {
     expect(check(withFile(VALUES, `# Ценности\n\n${LATER}\n`))).toEqual({
       ...EMPTY,
