@@ -60,7 +60,7 @@ export class NearestBase {
   private own(into: DocReport, path: string): void {
     if (!path.startsWith(PRODUCT_DIR)) return;
     const rel = path.slice(PRODUCT_DIR.length);
-    const owners = this.nearest([CORE, ...this.input.providers], rel);
+    const owners = this.bases(rel);
     const [first, ...more] = owners;
     if (first === undefined) return;
     const target =
@@ -73,6 +73,15 @@ export class NearestBase {
       undefined,
       `лист на пути листа ${target} и оставь только своё или перенеси лист на другой путь (extending.md, «Место»)`,
     );
+  }
+
+  /**
+   * Пакеты ближайшей основы листа на пути `rel` от `docs/product/`: ядро и
+   * поставщики с листом, выше которых нет другого, в порядке `providers`;
+   * листа нет ни у кого — пусто.
+   */
+  bases(rel: string): string[] {
+    return this.nearest([CORE, ...this.input.providers], rel);
   }
 
   /** Из пакетов с листом на пути `rel` — те, выше которых нет другого, в порядке `pkgs` */

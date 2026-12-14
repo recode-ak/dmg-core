@@ -224,3 +224,37 @@ describe('свой лист на пути листа пакета без «Ос�
     ).toEqual([]);
   });
 });
+
+describe('пакеты ближайшей основы листа на пути', () => {
+  const bases = (providers: string[], disk: Files) =>
+    new NearestBase({
+      docs: [],
+      providers,
+      exists: (path) => path in disk,
+      read: (path) =>
+        disk[path] === undefined
+          ? undefined
+          : new MarkdownDoc(path, disk[path]),
+    }).bases(REL);
+
+  test('лист только у ядра — ядро; у поставщика тоже — поставщик; цепочка — верхний; ни у кого — пусто', () => {
+    expect(bases(['dmg-ui'], { [CORE]: SHEET })).toEqual(['dmg-core']);
+    expect(bases(['dmg-ui'], { [CORE]: SHEET, [UI]: SHEET })).toEqual([
+      'dmg-ui',
+    ]);
+    expect(
+      bases(['dmg-ui', 'dmg-ch'], {
+        [CORE]: SHEET,
+        [UI]: addition(CH),
+        [CH]: addition(CORE),
+      }),
+    ).toEqual(['dmg-ui']);
+    expect(bases(['dmg-ui'], {})).toEqual([]);
+  });
+
+  test('два поставщика без цепочки — оба, в порядке providers', () => {
+    expect(
+      bases(['dmg-ch', 'dmg-ui'], { [CORE]: SHEET, [UI]: SHEET, [CH]: SHEET }),
+    ).toEqual(['dmg-ch', 'dmg-ui']);
+  });
+});
