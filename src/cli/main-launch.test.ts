@@ -1,0 +1,161 @@
+import { describe, expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { useTempDir } from '#core/testing/index';
+import { put } from './cli.test-kit';
+
+const MAIN = join(import.meta.dir, 'main.ts');
+const USAGE_LAUNCH = 'dmg-core launch [--write [<пункт>…]]';
+const ITEMS =
+  'docs, contour, product, values, personas, founder, stack, plans, instructions';
+const WRITE = 'Запись: dmg-core launch --write [<пункт>…]';
+const REMINDER =
+  'Перед записью: то, что у проекта лежит в другом месте, объяви в launch.own (секция launch настройки) — иначе рядом появится заготовка';
+
+const temp = useTempDir('dmg-core-launch-cli-');
+
+/** Процесс `bun main.ts launch …` в корне временного проекта. */
+function run(...args: string[]) {
+  const proc = Bun.spawnSync(['bun', MAIN, 'launch', ...args], {
+    cwd: temp().path,
+  });
+  return {
+    code: proc.exitCode,
+    stdout: proc.stdout.toString(),
+    stderr: proc.stderr.toString(),
+  };
+}
+
+const read = (path: string) => readFile(join(temp().path, path), 'utf8');
+
+async function paths(): Promise<string[]> {
+  const found: string[] = [];
+  const glob = new Bun.Glob('**/*');
+  for await (const path of glob.scan({ cwd: temp().path, dot: true })) {
+    found.push(path);
+  }
+  return found.sort();
+}
+
+const PACKAGE = { 'package.json': '{ "name": "@acme/bakery" }\n' };
+const PRODUCT = 'docs/product/about/product.md';
+
+describe('dmg-core launch: план', () => {
+  test('пустой проект — заголовок, группы, строка записи; ничего не записано', async () => {
+    await put(temp().path, PACKAGE);
+    const result = run();
+    expect(result).toMatchObject({ code: 0, stderr: '' });
+    const rows = result.stdout.trimEnd().split('\n');
+    expect(rows.slice(0, 3)).toEqual([
+      'Каркас контура: bakery, код серий BA',
+      'Будет создан:',
+      '  entry — llms.txt',
+    ]);
+    expect(rows).toContain('  values — docs/product/about/values.md');
+    expect(rows).toContain('Впиши:');
+    expect(rows).toContain(
+      '  .dmg/config.json: docs.generated = ["docs/state/"]',
+    );
+    expect(rows).not.toContain('Есть — не тронут:');
+    expect(rows.slice(-2)).toEqual([`Пункты: ${ITEMS}`, WRITE]);
+    expect(await paths()).toEqual(['package.json']);
+  });
+
+  test('есть и «Есть — не тронут», и «Будет создан» — последней строкой напоминание о launch.own', async () => {
+    await put(temp().path, { ...PACKAGE, [PRODUCT]: '# Наш продукт\n' });
+    const rows = run().stdout.trimEnd().split('\n');
+    expect(rows).toContain('Есть — не тронут:');
+    expect(rows).toContain(`  product — ${PRODUCT}`);
+    expect(rows.slice(-2)).toEqual([WRITE, REMINDER]);
+  });
+
+  test('лист из launch.own — в группе «По-своему», не создаётся', async () => {
+    await put(temp().path, {
+      ...PACKAGE,
+      '.dmg/config.json': JSON.stringify({
+        launch: { own: [{ sheet: 'values', path: PRODUCT }] },
+      }),
+    });
+    const rows = run().stdout.split('\n');
+    expect(rows).toContain('По-своему:');
+    expect(rows).toContain(`  values — ${PRODUCT}`);
+    expect(rows).not.toContain('  values — docs/product/about/values.md');
+  });
+});
+
+describe('dmg-core launch --write', () => {
+  test('создаёт недостающее, существующий файл не меняет; повтор ничего не создаёт', async () => {
+    await put(temp().path, { ...PACKAGE, [PRODUCT]: '# Наш продукт\n' });
+    const result = run('--write');
+    expect(result).toMatchObject({ code: 0, stderr: '' });
+    const rows = result.stdout.trimEnd().split('\n');
+    expect(rows).toContain('Создан:');
+    expect(rows).toContain('  values — docs/product/about/values.md');
+    expect(rows).toContain(`  product — ${PRODUCT}`);
+    expect(rows).not.toContain(WRITE);
+    expect(rows).not.toContain(REMINDER);
+    expect(await read(PRODUCT)).toBe('# Наш продукт\n');
+    expect(await read('docs/product/about/values.md')).toStartWith(
+      '# Ценности bakery\n',
+    );
+    expect(await read('docs/roadmap/debt.md')).toContain('BA-DEBT-0');
+    expect(await paths()).toHaveLength(24);
+
+    const again = run('--write');
+    expect(again.code).toBe(0);
+    expect(again.stdout).not.toContain('Создан:');
+    expect(await paths()).toHaveLength(24);
+  });
+
+  test('названный пункт — только его листы', async () => {
+    await put(temp().path, PACKAGE);
+    const result = run('--write', 'values');
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(
+      'Создан:\n  values — docs/product/about/values.md\n',
+    );
+    expect(result.stdout).toContain(
+      'Впиши:\n  docs/product/people/common.md: файла нет — сначала пункт contour\n',
+    );
+    expect(await paths()).toEqual([
+      'docs/product/about/values.md',
+      'package.json',
+    ]);
+  });
+});
+
+describe('dmg-core launch: ошибки', () => {
+  test.each([
+    [
+      ['--write', 'valeus'],
+      `launch: неизвестный пункт valeus; пункты: ${ITEMS}`,
+    ],
+    [['--check'], 'launch: неизвестный флаг --check'],
+    [
+      ['values'],
+      'launch: пункт называется после --write: dmg-core launch --write values',
+    ],
+  ])('ввод %j — код 2, справка, ничего не записано', async (args, message) => {
+    await put(temp().path, PACKAGE);
+    const result = run(...args);
+    expect(result.code).toBe(2);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toStartWith(`${message}\n`);
+    expect(result.stderr).toContain(USAGE_LAUNCH);
+    expect(existsSync(join(temp().path, 'docs'))).toBe(false);
+  });
+
+  test('отказ настройки — код 1, сообщение без стека и справки', async () => {
+    await put(temp().path, {
+      ...PACKAGE,
+      '.dmg/config.json': JSON.stringify({ launch: { own: 'values' } }),
+    });
+    const result = run('--write');
+    expect(result.code).toBe(1);
+    expect(result.stderr).toBe(
+      '.dmg/config.json: launch.own — массив объявлений { sheet, path }\n',
+    );
+    expect(existsSync(join(temp().path, 'docs'))).toBe(false);
+  });
+});

@@ -36,15 +36,17 @@ type Placed = {
  * @see src/cli/launch/launch-catalog.test.ts
  */
 export class LaunchCatalog {
-  private readonly name: string;
-  private readonly seriesCode: string;
+  /** Имя проекта без области */
+  readonly name: string;
+  /** Код серий реестров проекта */
+  readonly code: string;
   private readonly base: LaunchBase;
   private readonly entries: readonly LaunchEntry[];
   private readonly unknown: readonly string[];
 
   constructor(options: LaunchCatalogOptions) {
     this.name = options.name.replace(/^@[^/]+\//, '');
-    this.seriesCode = LaunchCatalog.code(options.name);
+    this.code = LaunchCatalog.code(options.name);
     this.base = options.base ?? (() => CORE);
     const own = new Map(
       (options.own ?? []).map(({ sheet, path }) => [sheet, path]),
@@ -144,11 +146,6 @@ export class LaunchCatalog {
     return this.unknown;
   }
 
-  /** Код серий реестров этого проекта */
-  code(): string {
-    return this.seriesCode;
-  }
-
   private entry(
     { sheet, owner, path, own }: Placed,
     placed: ReadonlyMap<string, Placed>,
@@ -189,7 +186,7 @@ export class LaunchCatalog {
   ): string {
     return text.replace(SLOT_RE, (slot, key: string) => {
       if (key === 'name') return this.name;
-      if (key === 'code') return this.seriesCode;
+      if (key === 'code') return this.code;
       if (key === 'base') {
         if (!file.startsWith(PRODUCT)) {
           throw new LaunchCatalogError(
