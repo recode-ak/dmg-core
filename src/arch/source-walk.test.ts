@@ -36,6 +36,15 @@ describe('SourceWalk.paths', () => {
     expect(paths()).toEqual(['pkg/a.ts']);
   });
 
+  test('скрытые каталоги в корне не обходятся: настройки и копии репозитория', async () => {
+    await put('pkg/a.ts');
+    await put('.claude/worktrees/copy/src/b.ts');
+    await put('.dmg/config.json');
+    await put('pkg/.cache/c.ts');
+    await put('.env.ts');
+    expect(paths()).toEqual(['.env.ts', 'pkg/.cache/c.ts', 'pkg/a.ts']);
+  });
+
   test('data не в корне обходится', async () => {
     await put('data/users/u.json');
     await put('pkg/data/seed.ts');
