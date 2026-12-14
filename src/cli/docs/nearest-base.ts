@@ -4,7 +4,7 @@ import type { NearestBaseInput } from './docs.types';
 
 const CORE = 'dmg-core';
 /** Лист контура проекта: путь от `docs/product/` */
-const PRODUCT_DIR = 'docs/product/';
+export const PRODUCT_DIR = 'docs/product/';
 /** Лист контура пакета: имя пакета и путь от его `docs/product/` */
 const PACKAGE_SHEET_RE =
   /^node_modules\/((?:@[^/]+\/)?[^/]+)\/docs\/product\/(.+)$/;

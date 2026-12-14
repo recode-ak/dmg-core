@@ -70,13 +70,17 @@ describe('dmg-core launch: план', () => {
     expect(rows.slice(-2)).toEqual([WRITE, REMINDER]);
   });
 
-  test('лист из launch.own — в группе «По-своему», не создаётся', async () => {
-    await put(temp().path, {
-      ...PACKAGE,
+  test('лист из launch.own — в группе «По-своему», не создаётся; файла по объявленному пути нет — пометка', async () => {
+    const config = {
       '.dmg/config.json': JSON.stringify({
         launch: { own: [{ sheet: 'values', path: PRODUCT }] },
       }),
-    });
+    };
+    await put(temp().path, { ...PACKAGE, ...config });
+    expect(run().stdout.split('\n')).toContain(
+      `  values — ${PRODUCT} — файла нет`,
+    );
+    await put(temp().path, { [PRODUCT]: '# Наш продукт\n' });
     const rows = run().stdout.split('\n');
     expect(rows).toContain('По-своему:');
     expect(rows).toContain(`  values — ${PRODUCT}`);

@@ -17,14 +17,18 @@ export type LaunchFile = {
  * вывода, строка листа — `<имя листа> — <путь>`.
  */
 export type LaunchPlanResult = {
-  /** Создаваемые файлы в порядке каталога, тексты — со строками `link` */
+  /** Создаваемые файлы в порядке каталога, тексты — со строками листов */
   readonly files: readonly LaunchFile[];
   /** «Будет создан» */
   readonly create: readonly string[];
   /** «Есть — не тронут» */
   readonly exists: readonly string[];
-  /** «По-своему»: листы `launch.own`, якорь планов, неизвестные имена */
+  /** Пути листов группы «Есть — не тронут» */
+  readonly kept: readonly string[];
+  /** «По-своему»: листы `launch.own` (без файла — с пометкой), якорь планов, неизвестные имена */
   readonly own: readonly string[];
-  /** «Впиши»: строки в существующие файлы и незаданные настройки */
+  /** «Впиши»: строки листов в существующие файлы */
   readonly inserts: readonly string[];
+  /** «Впиши»: незаданные настройки; у плана названных пунктов — пусто */
+  readonly settings: readonly string[];
 };

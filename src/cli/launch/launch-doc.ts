@@ -1,8 +1,5 @@
 import { posix } from 'node:path';
-import { MarkdownDoc } from '../docs/markdown-doc';
-
-/** Начало пункта списка: маркер `-`, `*`, `+` или `N.` и пробел */
-const ITEM_RE = /^\s*(?:[-*+]|\d+\.)\s+/;
+import { ITEM_RE, MarkdownDoc } from '../docs/markdown-doc';
 
 /**
  * Файл, в котором лист каркаса должен быть назван: ссылается ли он на путь
@@ -26,6 +23,11 @@ export class LaunchDoc {
     return this.doc
       .links()
       .some((link) => posix.normalize(posix.join(dir, link.target)) === target);
+  }
+
+  /** Есть ли раздел под заголовком `under` */
+  has(under: string): boolean {
+    return this.doc.headings().some((heading) => heading.text === under);
   }
 
   /**

@@ -1,5 +1,9 @@
 import { LaunchCatalog } from './launch-catalog';
-import type { LaunchEntry, LaunchSetting } from './launch-catalog.types';
+import type {
+  LaunchEntry,
+  LaunchPlace,
+  LaunchSetting,
+} from './launch-catalog.types';
 import { LaunchDoc } from './launch-doc';
 import type { LaunchPlanResult, LaunchProject } from './launch-plan.types';
 
@@ -7,7 +11,7 @@ import type { LaunchPlanResult, LaunchProject } from './launch-plan.types';
 type LaunchSpot = { readonly line: string; readonly under?: string };
 
 /** Пункт планов: с якорем не планируется целиком */
-const PLANS = 'plans';
+export const PLANS_ITEM = 'plans';
 
 /** Якоря пункта планов: оглавление планов или своё дополнение листа «Очереди» */
 const PLANS_ANCHORS = ['docs/roadmap/index.md', 'docs/product/queues.md'];
@@ -33,16 +37,16 @@ export class LaunchPlan {
     // Якорь срабатывает, когда лист пункта планов был бы создан: раскладка
     // планов у проекта своя, рядом с ней заготовки не ставятся.
     const anchor = wanted.some(
-      (sheet) => sheet.item === PLANS && !this.here(sheet),
+      (sheet) => sheet.item === PLANS_ITEM && !this.kept(sheet),
     )
       ? PLANS_ANCHORS.find((path) => this.exists(path))
       : undefined;
     const chosen = wanted.filter(
-      (sheet) => anchor === undefined || sheet.item !== PLANS,
+      (sheet) => anchor === undefined || sheet.item !== PLANS_ITEM,
     );
     const own = chosen.filter((sheet) => sheet.own);
-    const exists = chosen.filter((sheet) => !sheet.own && this.here(sheet));
-    const create = chosen.filter((sheet) => !this.here(sheet));
+    const exists = chosen.filter((sheet) => !sheet.own && this.kept(sheet));
+    const create = chosen.filter((sheet) => !this.kept(sheet));
     const texts = this.texts(create);
     return {
       files: create.map(({ path }) => ({
@@ -51,17 +55,20 @@ export class LaunchPlan {
       })),
       create: create.map(LaunchPlan.line),
       exists: exists.map(LaunchPlan.line),
+      kept: exists.map((sheet) => sheet.path),
       own: [
-        ...own.map(LaunchPlan.line),
+        ...own.map((sheet) =>
+          this.exists(sheet.path)
+            ? LaunchPlan.line(sheet)
+            : `${LaunchPlan.line(sheet)} — файла нет`,
+        ),
         ...(anchor !== undefined ? [`раскладка планов своя — ${anchor}`] : []),
         ...this.catalog
           .unknownOwn()
           .map((name) => `launch.own: неизвестный лист ${name}`),
       ],
-      inserts: [
-        ...create.flatMap((sheet) => this.insert(sheet, texts)),
-        ...(items === undefined ? this.settings() : []),
-      ],
+      inserts: create.flatMap((sheet) => this.inserts(sheet, texts)),
+      settings: items === undefined ? this.settings() : [],
     };
   }
 
@@ -73,38 +80,34 @@ export class LaunchPlan {
     return this.project.read(path) !== undefined;
   }
 
-  /** Лист у проекта есть: объявлен своим или лежит по умолчанию */
-  private here(sheet: LaunchEntry): boolean {
+  /** Лист не создаётся: объявлен своим или лежит по умолчанию */
+  private kept(sheet: LaunchEntry): boolean {
     return sheet.own || this.exists(sheet.path);
   }
 
   /**
-   * Тексты создаваемых файлов. Строку даёт только лист, который у проекта есть
-   * или создаётся этим планом, — ссылка не повиснет. Сначала строки листов,
-   * названных в файле (`link`, `also`), в порядке каталога; затем строки
-   * самого листа о других (`mentions`) по списку. Файл уже ссылается на путь
-   * листа — строка не повторяется.
+   * Тексты создаваемых файлов. Строку даёт только лист, чей файл есть или
+   * создаётся этим планом, — ссылка не повиснет. Сначала строки листов,
+   * названных в файле (`links`), в порядке каталога; затем строки самого
+   * листа о других (`mentions`) по списку. Файл уже ссылается на путь листа —
+   * строка не повторяется.
    */
   private texts(create: readonly LaunchEntry[]): Map<string, string> {
     const sheets = this.catalog.sheets();
     const texts = new Map(create.map(({ path, content }) => [path, content]));
-    const named = (file: string, sheet: LaunchEntry, link: LaunchSpot) => {
+    const named = (file: string, sheet: LaunchEntry, spot: LaunchSpot) => {
       const text = texts.get(file);
       if (text === undefined) return;
-      if (!this.here(sheet) && !create.includes(sheet)) return;
+      if (!this.exists(sheet.path) && !create.includes(sheet)) return;
       const doc = new LaunchDoc(file, text);
       if (!doc.names(sheet.path))
-        texts.set(file, doc.with(link.line, link.under));
+        texts.set(file, doc.with(spot.line, spot.under));
     };
     for (const sheet of sheets) {
-      const links = [
-        ...(sheet.link ? [sheet.link] : []),
-        ...(sheet.also ?? []),
-      ];
-      for (const link of links) named(link.from, sheet, link);
+      for (const link of sheet.links) named(link.file, sheet, link);
     }
     for (const { path, mentions } of create) {
-      for (const mention of mentions ?? []) {
+      for (const mention of mentions) {
         const sheet = sheets.find((item) => item.name === mention.sheet);
         if (sheet) named(path, sheet, mention);
       }
@@ -112,28 +115,37 @@ export class LaunchPlan {
     return texts;
   }
 
-  /** Строка «Впиши» создаваемого листа: его файл `link.from` этим планом не создаётся */
-  private insert(
-    { path, link }: LaunchEntry,
+  /**
+   * Строки «Впиши» создаваемого листа — по каждому месту `links`, чей файл
+   * этим планом не создаётся: файл есть и лист не называет — файл, раздел и
+   * строка; файла основного места нет — что сделать сначала.
+   */
+  private inserts(
+    { path, links }: LaunchEntry,
     texts: ReadonlyMap<string, string>,
   ): string[] {
-    if (!link || texts.has(link.from)) return [];
-    const text = this.project.read(link.from);
-    if (text === undefined) {
-      const owner = this.catalog
-        .sheets()
-        .find((sheet) => sheet.path === link.from);
-      const hint = owner
-        ? `сначала пункт ${owner.item}`
-        : `создай его со строкой: ${link.line}`;
-      return [`${link.from}: файла нет — ${hint}`];
-    }
-    if (new LaunchDoc(link.from, text).names(path)) return [];
-    const place =
-      link.under === undefined
-        ? link.from
-        : `${link.from}, раздел «${link.under}»`;
-    return [`${place}: ${link.line}`];
+    return links.flatMap((link, index) => {
+      if (texts.has(link.file)) return [];
+      const text = this.project.read(link.file);
+      if (text === undefined) {
+        return index === 0 ? [LaunchPlan.absent(link)] : [];
+      }
+      const doc = new LaunchDoc(link.file, text);
+      if (doc.names(path)) return [];
+      if (link.under === undefined) return [`${link.file}: ${link.line}`];
+      return doc.has(link.under)
+        ? [`${link.file}, раздел «${link.under}»: ${link.line}`]
+        : [
+            `${link.file}: раздела «${link.under}» нет — заведи его со строкой: ${link.line}`,
+          ];
+    });
+  }
+
+  /** Файла основного места нет и он не создаётся: что сделать сначала */
+  private static absent({ file, item, own, in: name }: LaunchPlace): string {
+    return own
+      ? `${file}: файла нет — путь листа ${name} объявлен в launch.own`
+      : `${file}: файла нет — сначала пункт ${item}`;
   }
 
   /** Строки «Впиши» настроек, которые в проекте не заданы */

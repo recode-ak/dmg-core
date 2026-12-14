@@ -1,4 +1,8 @@
-import type { LaunchOwned, LaunchSheet } from './launch-catalog.types';
+import type { LaunchSheet } from '../../gen/launch-provider.types';
+import { ProjectEntry } from '../docs/project-entry';
+import { LaunchCatalog } from './launch-catalog';
+import type { LaunchOwned } from './launch-catalog.types';
+import { PLANS_ITEM } from './launch-plan';
 
 /** Имена шагов листа запуска (`docs/product/processes/launch.md`), на которых листы заполняются */
 const STEP = {
@@ -39,7 +43,7 @@ const SHEETS: readonly LaunchSheet[] = [
 
 Пути — от корня репо; запись решения или долга по ID — \`bunx dmg-core docs show <ID>\`. Платформа — \`node_modules/dmg-core/llms.txt\`.
 
-- [Состояние приложения](docs/state/index.md): что есть сейчас — модули, операции, события; к коду — строка «Код:»
+- [Состояние приложения](${LaunchCatalog.state}index.md): что есть сейчас — модули, операции, события; к коду — строка «Код:»
 `,
   },
   {
@@ -49,10 +53,12 @@ const SHEETS: readonly LaunchSheet[] = [
     step: STEP.scaffold,
     required: true,
     risk: 'документы проекта не достижимы от входа: планы, решения и гайды агент не найдёт',
-    link: {
-      from: 'llms.txt',
-      line: '- [Документация]({{sheet:docs-index}}): разбираешься, как задумано и устроено приложение, что в планах и как принято в проекте',
-    },
+    links: [
+      {
+        in: 'entry',
+        line: '- [Документация]({{sheet:docs-index}}): разбираешься, как задумано и устроено приложение, что в планах и как принято в проекте',
+      },
+    ],
     content: `# Документация {{name}}
 
 **Назначение:** оглавление документов проекта. Как устроена платформа — \`node_modules/dmg-core/llms.txt\`.
@@ -69,13 +75,13 @@ const SHEETS: readonly LaunchSheet[] = [
     step: STEP.scaffold,
     required: true,
     risk: 'у контура нет оглавления: дополнения проекта к процессу никто не прочтёт',
-    link: {
-      from: 'llms.txt',
-      line: '- [Процесс]({{sheet:contour}}): ведёшь работу или надеваешь шляпу — дополнения проекта к основе пакета',
-    },
-    also: [
+    links: [
       {
-        from: 'docs/index.md',
+        in: 'entry',
+        line: '- [Процесс]({{sheet:contour}}): ведёшь работу или надеваешь шляпу — дополнения проекта к основе пакета',
+      },
+      {
+        in: 'docs-index',
         line: '- [Процесс]({{sheet:contour}}) — ведёшь работу или надеваешь шляпу: дополнения проекта к основе пакета',
       },
     ],
@@ -95,10 +101,12 @@ const SHEETS: readonly LaunchSheet[] = [
     step: STEP.scaffold,
     required: true,
     risk: 'дополнения специалистов не найдутся: специалист работает только по листу основы',
-    link: {
-      from: 'docs/product/index.md',
-      line: '- [Специалисты]({{sheet:people-index}}) — надеваешь шляпу: общий блок и дополнения проекта',
-    },
+    links: [
+      {
+        in: 'contour',
+        line: '- [Специалисты]({{sheet:people-index}}) — надеваешь шляпу: общий блок и дополнения проекта',
+      },
+    ],
     content: `# Специалисты {{name}}
 
 **Основа:** [специалисты {{base}}](../../../node_modules/{{base}}/docs/product/people/index.md)
@@ -115,10 +123,12 @@ const SHEETS: readonly LaunchSheet[] = [
     step: STEP.scaffold,
     required: true,
     risk: 'специалисты не узнают о продукте: его описание, ценности и стек им не названы',
-    link: {
-      from: 'docs/product/people/index.md',
-      line: '- [Общий блок]({{sheet:common}}) — входишь в комнату: основа и дополнение проекта, один раз до первой шляпы',
-    },
+    links: [
+      {
+        in: 'people-index',
+        line: '- [Общий блок]({{sheet:common}}) — входишь в комнату: основа и дополнение проекта, один раз до первой шляпы',
+      },
+    ],
     content: `# Общий блок специалистов — дополнение {{name}}
 
 **Основа:** [общий блок](../../../node_modules/{{base}}/docs/product/people/common.md)
@@ -133,10 +143,12 @@ const SHEETS: readonly LaunchSheet[] = [
     step: STEP.scaffold,
     required: true,
     risk: 'product не знает своих листов: продукт, ценности и персоны ему не названы',
-    link: {
-      from: 'docs/product/people/index.md',
-      line: '- [product]({{sheet:product-specialist}}) — решаешь, чью боль снимаем: продукт, ценности, персоны, твоя персона',
-    },
+    links: [
+      {
+        in: 'people-index',
+        line: '- [product]({{sheet:product-specialist}}) — решаешь, чью боль снимаем: продукт, ценности, персоны, твоя персона',
+      },
+    ],
     content: `# product — дополнение {{name}}
 
 **Основа:** [product](../../../node_modules/{{base}}/docs/product/people/product.md)
@@ -145,7 +157,7 @@ const SHEETS: readonly LaunchSheet[] = [
 
 ## Дополнительно к [«Что правишь сам»](../../../node_modules/{{base}}/docs/product/people/product.md#что-правишь-сам)
 
-- \`docs/product/about/product.md\`, \`docs/product/about/founder.md\`, файлы персон, планы \`docs/roadmap/\`; \`docs/product/about/values.md\` — только словом владельца продукта.
+- Лист продукта, персона product, файлы персон, планы; лист ценностей — только словом владельца продукта.
 `,
   },
   {
@@ -155,10 +167,12 @@ const SHEETS: readonly LaunchSheet[] = [
     step: STEP.scaffold,
     required: true,
     risk: 'user не знает персон проекта: говорить от лица человека не из чего',
-    link: {
-      from: 'docs/product/people/index.md',
-      line: '- [user]({{sheet:user-specialist}}) — говоришь от лица персоны проекта',
-    },
+    links: [
+      {
+        in: 'people-index',
+        line: '- [user]({{sheet:user-specialist}}) — говоришь от лица персоны проекта',
+      },
+    ],
     content: `# user — дополнение {{name}}
 
 **Основа:** [user](../../../node_modules/{{base}}/docs/product/people/user.md)
@@ -177,10 +191,12 @@ const SHEETS: readonly LaunchSheet[] = [
     step: STEP.scaffold,
     required: true,
     risk: 'менеджер не знает, где в проекте нумерация и команды',
-    link: {
-      from: 'docs/product/index.md',
-      line: '- [Менеджер]({{sheet:manager}}) — ведёшь работу: где в проекте нумерация и команды',
-    },
+    links: [
+      {
+        in: 'contour',
+        line: '- [Менеджер]({{sheet:manager}}) — ведёшь работу: где в проекте нумерация и команды',
+      },
+    ],
     content: `# Менеджер — дополнение {{name}}
 
 **Основа:** [менеджер](../../node_modules/{{base}}/docs/product/manager.md)
@@ -195,14 +211,14 @@ const SHEETS: readonly LaunchSheet[] = [
     step: STEP.product,
     required: true,
     risk: 'агент не знает, что за продукт и для кого: каждая работа начнётся с расспроса',
-    link: {
-      from: 'docs/product/people/common.md',
-      under: KNOWLEDGE,
-      line: '- [Продукт]({{sheet:product}}) — нужно знать, что за продукт, для кого он и чего не делает',
-    },
-    also: [
+    links: [
       {
-        from: 'docs/product/people/product.md',
+        in: 'common',
+        under: KNOWLEDGE,
+        line: '- [Продукт]({{sheet:product}}) — нужно знать, что за продукт, для кого он и чего не делает',
+      },
+      {
+        in: 'product-specialist',
         under: KNOWLEDGE,
         line: '- [Продукт]({{sheet:product}}) — всегда: для кого продукт и какую ценность несёт',
       },
@@ -229,14 +245,14 @@ const SHEETS: readonly LaunchSheet[] = [
     step: STEP.values,
     required: false,
     risk: 'решения принимаются без опоры: нечем сверить, чем продукт не поступится',
-    link: {
-      from: 'docs/product/people/common.md',
-      under: KNOWLEDGE,
-      line: '- [Ценности]({{sheet:values}}) — всегда, до первой шляпы: на чём стоит каждое решение продукта',
-    },
-    also: [
+    links: [
       {
-        from: 'docs/product/people/product.md',
+        in: 'common',
+        under: KNOWLEDGE,
+        line: '- [Ценности]({{sheet:values}}) — всегда, до первой шляпы: на чём стоит каждое решение продукта',
+      },
+      {
+        in: 'product-specialist',
         under: KNOWLEDGE,
         line: '- [Ценности]({{sheet:values}}) — всегда: с ними сверяешь рамку, заключительный круг и готовое',
       },
@@ -255,14 +271,14 @@ const SHEETS: readonly LaunchSheet[] = [
     step: STEP.personas,
     required: true,
     risk: 'работу не на ком примерить: нет людей, от лица которых агент проверяет, нужна ли она',
-    link: {
-      from: 'docs/product/people/product.md',
-      under: KNOWLEDGE,
-      line: '- [Персоны]({{sheet:personas}}) — выбираешь персон и их склад по акторам рамки',
-    },
-    also: [
+    links: [
       {
-        from: 'docs/product/people/user.md',
+        in: 'product-specialist',
+        under: KNOWLEDGE,
+        line: '- [Персоны]({{sheet:personas}}) — выбираешь персон и их склад по акторам рамки',
+      },
+      {
+        in: 'user-specialist',
         under: KNOWLEDGE,
         line: '- [Персоны]({{sheet:personas}}) — надеваешь шляпу персоны: её файл',
       },
@@ -283,11 +299,13 @@ const SHEETS: readonly LaunchSheet[] = [
     step: STEP.personas,
     required: false,
     risk: 'на спорное решение не позвать двоих с разным складом',
-    link: {
-      from: 'docs/product/people/user.md',
-      under: KNOWLEDGE,
-      line: '- [Склад]({{sheet:traits}}) — product назвал склад: как он меняет твой взгляд',
-    },
+    links: [
+      {
+        in: 'user-specialist',
+        under: KNOWLEDGE,
+        line: '- [Склад]({{sheet:traits}}) — product назвал склад: как он меняет твой взгляд',
+      },
+    ],
     content: `# Склад персоны
 
 **Назначение:** что движет людьми продукта — что тянет вниз и что вверх; примеряется к любой роли. Форма — \`node_modules/dmg-core/docs/product/personas.md\`.
@@ -302,11 +320,13 @@ const SHEETS: readonly LaunchSheet[] = [
     step: STEP.founder,
     required: false,
     risk: 'product спорит общими словами: некому отстоять продукт, когда владельца нет в комнате',
-    link: {
-      from: 'docs/product/people/product.md',
-      under: KNOWLEDGE,
-      line: '- [Персона product]({{sheet:founder}}) — всегда: твоя персона, говоришь от её лица',
-    },
+    links: [
+      {
+        in: 'product-specialist',
+        under: KNOWLEDGE,
+        line: '- [Персона product]({{sheet:founder}}) — всегда: твоя персона, говоришь от её лица',
+      },
+    ],
     content: `# Персона специалиста: product
 
 **Назначение:** от чьего лица product отстаивает продукт, когда владельца нет в комнате. Форма — \`node_modules/dmg-core/docs/product/personas.md\`.
@@ -321,11 +341,13 @@ const SHEETS: readonly LaunchSheet[] = [
     step: STEP.stack,
     required: true,
     risk: 'агент предложит чужой стек или возьмёт то, от чего продукт отказался',
-    link: {
-      from: 'docs/product/people/common.md',
-      under: KNOWLEDGE,
-      line: '- [Стек]({{sheet:tech-stack}}) — выбираешь, на чём строить: что уже выбрано и чего не берём',
-    },
+    links: [
+      {
+        in: 'common',
+        under: KNOWLEDGE,
+        line: '- [Стек]({{sheet:tech-stack}}) — выбираешь, на чём строить: что уже выбрано и чего не берём',
+      },
+    ],
     content: `# Стек {{name}}
 
 **Назначение:** на чём строим сверх платформы и почему; чего не берём. Версии и команды — [команды и гейт]({{sheet:commands}}).
@@ -340,19 +362,19 @@ const SHEETS: readonly LaunchSheet[] = [
     step: STEP.stack,
     required: true,
     risk: 'агент не знает, какой командой проверить работу перед сдачей',
-    link: {
-      from: 'docs/product/manager.md',
-      under: KNOWLEDGE,
-      line: '- [Команды и гейт]({{sheet:commands}}) — запускаешь проверку или готовишь свежую копию',
-    },
-    also: [
+    links: [
       {
-        from: 'docs/product/people/common.md',
+        in: 'manager',
+        under: KNOWLEDGE,
+        line: '- [Команды и гейт]({{sheet:commands}}) — запускаешь проверку или готовишь свежую копию',
+      },
+      {
+        in: 'common',
         under: KNOWLEDGE,
         line: '- [Команды и гейт]({{sheet:commands}}) — ищешь, какой командой проверить',
       },
       {
-        from: 'docs/index.md',
+        in: 'docs-index',
         under: GUIDES,
         line: '- [Команды и гейт]({{sheet:commands}}) — ищешь команду проверки или готовишь свежую копию',
       },
@@ -370,23 +392,23 @@ const SHEETS: readonly LaunchSheet[] = [
 
 Свежая копия: \`bun install\`, затем \`bun run check\`.
 
-> **Заполнить:** проверки сверх гейта каркаса, если они есть, — шаг «Стек и команды» листа запуска
+> **Заполнить:** сверь таблицу команд со скриптами проекта; проверки сверх гейта каркаса, если они есть, — шаг «Стек и команды» листа запуска
 `,
   },
   {
     name: 'roadmap',
-    item: 'plans',
+    item: PLANS_ITEM,
     path: 'docs/roadmap/index.md',
     step: STEP.plans,
     required: true,
     risk: 'адрес «что в планах» ведёт в пустоту: долг и отложенное негде искать',
-    link: {
-      from: 'docs/index.md',
-      line: '- [Планы]({{sheet:roadmap}}) — ищешь, что отложено, в долге или обсуждается',
-    },
-    also: [
+    links: [
       {
-        from: 'docs/product/people/product.md',
+        in: 'docs-index',
+        line: '- [Планы]({{sheet:roadmap}}) — ищешь, что отложено, в долге или обсуждается',
+      },
+      {
+        in: 'product-specialist',
         under: KNOWLEDGE,
         line: '- [Планы]({{sheet:roadmap}}) — рядом запланировано похожее: вместе или не мешаем',
       },
@@ -400,15 +422,17 @@ const SHEETS: readonly LaunchSheet[] = [
   },
   {
     name: 'debt',
-    item: 'plans',
+    item: PLANS_ITEM,
     path: 'docs/roadmap/debt.md',
     step: STEP.plans,
     required: true,
     risk: 'известный долг негде записать — он теряется',
-    link: {
-      from: 'docs/roadmap/index.md',
-      line: '- [Долг]({{sheet:debt}}) — заводишь, разбираешь или гасишь запись долга',
-    },
+    links: [
+      {
+        in: 'roadmap',
+        line: '- [Долг]({{sheet:debt}}) — заводишь, разбираешь или гасишь запись долга',
+      },
+    ],
     content: `# Долг {{name}}
 
 **Назначение:** известно, каким должно быть, но этого нет или оно неполное. Форматы записей — \`node_modules/dmg-core/docs/product/queues.md\`.
@@ -420,15 +444,17 @@ const SHEETS: readonly LaunchSheet[] = [
   },
   {
     name: 'discussion',
-    item: 'plans',
+    item: PLANS_ITEM,
     path: 'docs/roadmap/discussion.md',
     step: STEP.plans,
     required: true,
     risk: 'идею или сомнение негде записать до решения',
-    link: {
-      from: 'docs/roadmap/index.md',
-      line: '- [Обсуждение]({{sheet:discussion}}) — сомневаешься в принятом решении или есть идея без выбранного пути',
-    },
+    links: [
+      {
+        in: 'roadmap',
+        line: '- [Обсуждение]({{sheet:discussion}}) — сомневаешься в принятом решении или есть идея без выбранного пути',
+      },
+    ],
     content: `# Обсуждение {{name}}
 
 **Назначение:** идеи и сомнения: неясно, делать ли вообще или каким путём. Формат записи — \`node_modules/dmg-core/docs/product/queues.md\`.
@@ -440,15 +466,17 @@ const SHEETS: readonly LaunchSheet[] = [
   },
   {
     name: 'deferred',
-    item: 'plans',
+    item: PLANS_ITEM,
     path: 'docs/roadmap/deferred.md',
     step: STEP.plans,
     required: true,
     risk: 'отложенное желание теряется или делается молча',
-    link: {
-      from: 'docs/roadmap/index.md',
-      line: '- [Отложенное]({{sheet:deferred}}) — ищешь отложенное желание или решаешь, не отложено ли похожее',
-    },
+    links: [
+      {
+        in: 'roadmap',
+        line: '- [Отложенное]({{sheet:deferred}}) — ищешь отложенное желание или решаешь, не отложено ли похожее',
+      },
+    ],
     content: `# Отложенное {{name}}
 
 **Назначение:** желания за рамкой работ: понятно, что хочется; когда — решает человек. Пункт — что отложено, почему и откуда.
@@ -458,15 +486,17 @@ const SHEETS: readonly LaunchSheet[] = [
   },
   {
     name: 'decisions',
-    item: 'plans',
+    item: PLANS_ITEM,
     path: 'docs/decisions.md',
     step: STEP.plans,
     required: true,
     risk: 'причины решений негде записать: вопрос «почему так» останется без ответа',
-    link: {
-      from: 'docs/index.md',
-      line: '- [Решения]({{sheet:decisions}}) — нужно знать, почему в проекте сделано так',
-    },
+    links: [
+      {
+        in: 'docs-index',
+        line: '- [Решения]({{sheet:decisions}}) — нужно знать, почему в проекте сделано так',
+      },
+    ],
     content: `# Решения {{name}}
 
 **Назначение:** реестр решений проекта: что решили и почему. Решения пакета — \`bunx dmg-core docs show D-<n>\`.
@@ -476,24 +506,24 @@ const SHEETS: readonly LaunchSheet[] = [
   },
   {
     name: 'numbering',
-    item: 'plans',
+    item: PLANS_ITEM,
     path: 'docs/guides/numbering.md',
     step: STEP.plans,
     required: true,
     risk: 'записи реестров получат случайные номера: серии и следующий номер не названы',
-    link: {
-      from: 'docs/product/manager.md',
-      under: KNOWLEDGE,
-      line: '- [Нумерация]({{sheet:numbering}}) — заводишь запись реестра или карту треков: серии и следующий номер',
-    },
-    also: [
+    links: [
       {
-        from: 'docs/product/people/product.md',
+        in: 'manager',
+        under: KNOWLEDGE,
+        line: '- [Нумерация]({{sheet:numbering}}) — заводишь запись реестра или карту треков: серии и следующий номер',
+      },
+      {
+        in: 'product-specialist',
         under: KNOWLEDGE,
         line: '- [Нумерация]({{sheet:numbering}}) — заводишь запись очереди',
       },
       {
-        from: 'docs/index.md',
+        in: 'docs-index',
         under: GUIDES,
         line: '- [Нумерация]({{sheet:numbering}}) — заводишь запись реестра: серия и следующий номер',
       },
@@ -516,7 +546,7 @@ const SHEETS: readonly LaunchSheet[] = [
   {
     name: 'instructions',
     item: 'instructions',
-    path: 'AGENTS.md',
+    path: ProjectEntry.file,
     step: STEP.instructions,
     required: true,
     risk: 'сессия не знает языка, данных и запретов проекта и не приходит на лист входа',
@@ -550,7 +580,7 @@ const SHEETS: readonly LaunchSheet[] = [
  * тексты с заголовками формы и пометками
  * `> **Заполнить:** <что> — шаг «<имя>» листа запуска`. Вопросов и примеров в
  * них нет — они в листе запуска и листах формы. Строк о других листах в
- * тексте тоже нет: лист называют его `link` и `also`, и только когда он есть.
+ * тексте тоже нет: лист называют его `links`, и только когда его файл есть.
  * @see src/cli/launch/launch-catalog.test.ts
  */
 export const LAUNCH_TEMPLATES: LaunchOwned = {

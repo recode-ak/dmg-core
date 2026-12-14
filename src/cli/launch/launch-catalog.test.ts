@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import type { LaunchSheet } from '../../gen/launch-provider.types';
 import { LaunchCatalog, LaunchCatalogError } from './launch-catalog';
-import type { LaunchCatalogOptions, LaunchSheet } from './launch-catalog.types';
+import type { LaunchCatalogOptions } from './launch-catalog.types';
 import { LAUNCH_TEMPLATES } from './launch-templates';
 
 const core = (options: Partial<LaunchCatalogOptions> = {}) =>
@@ -15,7 +16,7 @@ const sheet = (
   name: string,
   path: string,
   content: string,
-  link?: LaunchSheet['link'],
+  links?: LaunchSheet['links'],
 ): LaunchSheet => ({
   name,
   item: 'ui',
@@ -24,7 +25,7 @@ const sheet = (
   step: 'Слой',
   required: false,
   risk: 'без листа слой не описан',
-  link,
+  links,
 });
 
 const entry = (catalog: LaunchCatalog, name: string) => {
@@ -66,8 +67,8 @@ describe('LaunchCatalog: листы ядра', () => {
         expect(field).not.toBe('');
       }
       expect(item.content).not.toContain('{{');
-      for (const link of [item.link, ...(item.also ?? [])]) {
-        expect(link?.line ?? '').not.toContain('{{');
+      for (const { line } of [...item.links, ...item.mentions]) {
+        expect(line).not.toContain('{{');
       }
       expect(item.content).toEndWith('\n');
     }
@@ -120,28 +121,44 @@ describe('LaunchCatalog: листы ядра', () => {
     expect(entry(catalog, 'personas').content).toContain(
       'Склад — [что движет человеком](./traits.md).',
     );
-    expect(entry(catalog, 'docs-index').link).toEqual({
-      from: 'llms.txt',
-      line: expect.stringContaining('- [Документация](docs/index.md): '),
-    });
-    expect(entry(catalog, 'values').link).toEqual({
-      from: 'docs/product/people/common.md',
-      under: 'Знания проекта',
-      line: expect.stringContaining('- [Ценности](../about/values.md) — '),
-    });
+    expect(entry(catalog, 'docs-index').links).toEqual([
+      {
+        in: 'entry',
+        file: 'llms.txt',
+        item: 'docs',
+        own: false,
+        line: expect.stringContaining('- [Документация](docs/index.md): '),
+      },
+    ]);
   });
 
-  test('лист назван ещё в одном файле — строка also считается от этого файла', () => {
-    expect(entry(core(), 'commands').also).toEqual([
+  test('место строки — лист каталога: файл, пункт и раздел его заготовки; строка считается от его файла', () => {
+    expect(entry(core(), 'commands').links).toEqual([
       {
-        from: 'docs/product/people/common.md',
+        in: 'manager',
+        file: 'docs/product/manager.md',
+        item: 'contour',
+        own: false,
+        under: 'Знания проекта',
+        line: expect.stringContaining(
+          '- [Команды и гейт](../guides/commands.md) — ',
+        ),
+      },
+      {
+        in: 'common',
+        file: 'docs/product/people/common.md',
+        item: 'contour',
+        own: false,
         under: 'Знания проекта',
         line: expect.stringContaining(
           '- [Команды и гейт](../../guides/commands.md) — ',
         ),
       },
       {
-        from: 'docs/index.md',
+        in: 'docs-index',
+        file: 'docs/index.md',
+        item: 'docs',
+        own: false,
         under: 'Гайды',
         line: expect.stringContaining(
           '- [Команды и гейт](./guides/commands.md) — ',
@@ -165,15 +182,18 @@ describe('LaunchCatalog: свои листы продукта (launch.own)', () 
       path: 'docs/product/about/product.md',
     });
     expect(entry(catalog, 'product')).toMatchObject({ own: false });
-    expect(entry(catalog, 'values').also?.[0]).toMatchObject({
-      from: 'docs/product/people/product.md',
+    expect(entry(catalog, 'values').links[1]).toMatchObject({
+      in: 'product-specialist',
+      file: 'docs/product/people/product.md',
       line: expect.stringContaining('- [Ценности](../about/product.md) — '),
     });
   });
 
-  test('link ведёт в свой путь листа-оглавления, строка считается от него', () => {
-    expect(entry(core({ own }), 'tech-stack').link).toMatchObject({
-      from: 'docs/team/common.md',
+  test('место — свой путь листа-оглавления, строка считается от него', () => {
+    expect(entry(core({ own }), 'tech-stack').links[0]).toMatchObject({
+      in: 'common',
+      file: 'docs/team/common.md',
+      own: true,
       line: expect.stringContaining('(../product/about/tech-stack.md)'),
     });
   });
@@ -233,7 +253,7 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
         ],
       });
     expect(refusal(create)).toBe(
-      'лист «voice» (acme-ui): подстановка {{sheet:values}} в тексте заготовки — лист другого пункта: его называет строка mentions заготовки либо link или also самого листа',
+      'лист «voice» (acme-ui): подстановка {{sheet:values}} в тексте заготовки — лист другого пункта: его называет строка mentions заготовки либо links самого листа',
     );
   });
 
@@ -255,6 +275,110 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
     );
   });
 
+  test('путь совпал у двух листов — отказ с обоими именами', () => {
+    const create = () =>
+      core({
+        owned: [
+          LAUNCH_TEMPLATES,
+          {
+            owner: 'acme-ui',
+            sheets: [sheet('credo', 'docs/product/about/values.md', '# Ц\n')],
+          },
+        ],
+      });
+    expect(refusal(create)).toBe(
+      'путь docs/product/about/values.md у двух листов: values и credo',
+    );
+  });
+
+  test('место строки: неизвестный лист или раздел, которого нет в его заготовке, — отказ', () => {
+    const voice = (links: LaunchSheet['links']) => () =>
+      core({
+        owned: [
+          LAUNCH_TEMPLATES,
+          {
+            owner: 'acme-ui',
+            sheets: [sheet('voice', 'docs/v.md', '# Голос\n', links)],
+          },
+        ],
+      });
+    const line = '- [Голос]({{sheet:voice}}) — пишешь';
+    expect(refusal(voice([{ in: 'docs/index.md', line }]))).toBe(
+      'лист «voice» (acme-ui): links называет лист «docs/index.md» — такого листа нет',
+    );
+    expect(
+      refusal(voice([{ in: 'common', under: 'Знания проэкта', line }])),
+    ).toBe(
+      'лист «voice» (acme-ui): links: в заготовке листа «common» нет раздела «Знания проэкта»',
+    );
+    expect(
+      voice([{ in: 'common', under: 'Знания проекта', line }])()
+        .sheets()
+        .at(-1)?.links[0]?.line,
+    ).toBe('- [Голос](../../v.md) — пишешь');
+  });
+
+  test('{{sheet:…}} в строке: в links — только сам лист, в mentions — только названный', () => {
+    const voice = (extra: Partial<LaunchSheet>) => () =>
+      core({
+        owned: [
+          LAUNCH_TEMPLATES,
+          {
+            owner: 'acme-ui',
+            sheets: [
+              {
+                ...sheet('voice', 'docs/v.md', '# Голос\n\n## Знания\n'),
+                ...extra,
+              },
+            ],
+          },
+        ],
+      });
+    expect(
+      refusal(
+        voice({ links: [{ in: 'entry', line: '- [Ц]({{sheet:values}})' }] }),
+      ),
+    ).toBe(
+      'лист «voice» (acme-ui): подстановка {{sheet:values}} в строке links — только сам лист «voice»',
+    );
+    expect(
+      refusal(
+        voice({
+          mentions: [{ sheet: 'values', line: '- [П]({{sheet:product}})' }],
+        }),
+      ),
+    ).toBe(
+      'лист «voice» (acme-ui): подстановка {{sheet:product}} в строке mentions — только лист «values»',
+    );
+    expect(
+      refusal(
+        voice({
+          mentions: [
+            {
+              sheet: 'values',
+              under: 'Знание',
+              line: '- [Ц]({{sheet:values}})',
+            },
+          ],
+        }),
+      ),
+    ).toBe(
+      'лист «voice» (acme-ui): mentions: в заготовке листа «voice» нет раздела «Знание»',
+    );
+  });
+
+  test('подстановка — только {{слово}} и {{слово:имя}} без пробелов; прочее с {{ — текст', () => {
+    const text =
+      '# Голос {{name}}\n\n```\n{{ user.name }} {{#each items}} {{Name}} {{a.b}} {{}}\n```\n';
+    const catalog = new LaunchCatalog({
+      name: 'acme',
+      owned: [{ owner: 'acme-ui', sheets: [sheet('voice', 'v.md', text)] }],
+    });
+    expect(catalog.sheets()[0]?.content).toBe(
+      '# Голос acme\n\n```\n{{ user.name }} {{#each items}} {{Name}} {{a.b}} {{}}\n```\n',
+    );
+  });
+
   test('неизвестный лист или подстановка в тексте — отказ с именем листа', () => {
     const one = (content: string) => () =>
       new LaunchCatalog({
@@ -268,6 +392,9 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
     );
     expect(refusal(one('{{title}}\n'))).toBe(
       'лист «voice» (acme-ui): неизвестная подстановка {{title}}',
+    );
+    expect(refusal(one('{{name:x}}\n'))).toBe(
+      'лист «voice» (acme-ui): неизвестная подстановка {{name:x}}',
     );
     expect(refusal(one('{{base}}\n'))).toBe(
       'лист «voice» (acme-ui): подстановка {{base}} — только у листа под docs/product/',

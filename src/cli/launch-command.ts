@@ -90,7 +90,7 @@ export class LaunchCommand {
       [written ? 'Создан:' : 'Будет создан:', plan.create],
       ['Есть — не тронут:', plan.exists],
       ['По-своему:', plan.own],
-      ['Впиши:', plan.inserts],
+      ['Впиши:', [...plan.inserts, ...plan.settings]],
     ];
     return groups.flatMap(([title, lines]) =>
       lines.length === 0 ? [] : [title, ...lines.map((line) => `  ${line}`)],

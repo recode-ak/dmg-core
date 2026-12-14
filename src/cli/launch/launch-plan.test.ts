@@ -1,12 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { posix } from 'node:path';
+import type { LaunchSheet } from '../../gen/launch-provider.types';
 import { MarkdownDoc } from '../docs/markdown-doc';
 import { LaunchCatalog } from './launch-catalog';
-import type {
-  LaunchCatalogOptions,
-  LaunchLink,
-  LaunchSheet,
-} from './launch-catalog.types';
+import type { LaunchCatalogOptions } from './launch-catalog.types';
+import { LaunchDoc } from './launch-doc';
 import { LaunchPlan } from './launch-plan';
 import { LAUNCH_TEMPLATES } from './launch-templates';
 
@@ -83,12 +81,6 @@ function dangling(
   );
 }
 
-/** Все места, где лист назван: основное и дополнительные */
-const links = (sheet: LaunchSheet): readonly LaunchLink[] => [
-  ...(sheet.link ? [sheet.link] : []),
-  ...(sheet.also ?? []),
-];
-
 const VALUES = 'values — docs/product/about/values.md';
 const VALUES_LINE =
   '- [Ценности](../about/values.md) — всегда, до первой шляпы: на чём стоит каждое решение продукта';
@@ -118,6 +110,8 @@ describe('LaunchPlan: исходы листов', () => {
     expect(result.exists).toContain('roadmap — docs/roadmap/index.md');
     expect(result.own).toEqual([]);
     expect(result.inserts).toEqual([]);
+    expect(result.settings).toEqual([]);
+    expect(result.kept).toContain('docs/product/about/values.md');
   });
 
   test('лист из launch.own — «по-своему» по своему пути, заготовка не создаётся; неизвестное имя названо', () => {
@@ -169,7 +163,7 @@ describe('LaunchPlan: исходы листов', () => {
       { own },
     );
     expect(result.exists).toHaveLength(21);
-    expect(result.own).toEqual(['numbering — docs/numbers.md']);
+    expect(result.own).toEqual(['numbering — docs/numbers.md — файла нет']);
   });
 
   test('названные пункты — только их листы; якорь и настройки — без них', () => {
@@ -184,7 +178,7 @@ describe('LaunchPlan: исходы листов', () => {
     ]);
     expect(result.files).toHaveLength(3);
     expect(result.own).toEqual([]);
-    expect(result.inserts.join('\n')).not.toContain('package.json');
+    expect(result.settings).toEqual([]);
   });
 });
 
@@ -194,10 +188,12 @@ describe('LaunchPlan: строки листов в создаваемых фай
 
   test('новый проект — каждый файл несёт строки всех листов, названных в нём; ссылок в отсутствующее нет', () => {
     const result = plan();
-    const named = catalog().sheets().flatMap(links);
+    const named = catalog()
+      .sheets()
+      .flatMap((sheet) => sheet.links);
     expect(named.length).toBeGreaterThan(25);
-    for (const { from, line } of named) {
-      expect(text(result, from).split('\n')).toContain(line);
+    for (const { file, line } of named) {
+      expect(text(result, file).split('\n')).toContain(line);
     }
     expect(dangling(result.files)).toEqual([]);
   });
@@ -236,7 +232,7 @@ describe('LaunchPlan: строки листов в создаваемых фай
 
 ## Дополнительно к [«Что правишь сам»](../../../node_modules/dmg-core/docs/product/people/product.md#что-правишь-сам)
 
-- \`docs/product/about/product.md\`, \`docs/product/about/founder.md\`, файлы персон, планы \`docs/roadmap/\`; \`docs/product/about/values.md\` — только словом владельца продукта.
+- Лист продукта, персона product, файлы персон, планы; лист ценностей — только словом владельца продукта.
 `);
   });
 
@@ -257,10 +253,42 @@ describe('LaunchPlan: строки листов в создаваемых фай
 
   test('свой лист назван по объявленному пути, хотя заготовка не создаётся', () => {
     const own = [{ sheet: 'values', path: 'docs/credo.md' }];
-    const result = plan({}, { own });
+    const result = plan({ 'docs/credo.md': '# Кредо\n' }, { own });
+    expect(result.own).toEqual(['values — docs/credo.md']);
     expect(text(result, 'docs/product/people/common.md')).toContain(
       '- [Ценности](../../credo.md) — ',
     );
+  });
+
+  test('свой лист объявлен, а файла нет — пометка в «По-своему», строки на него нет', () => {
+    const own = [{ sheet: 'values', path: 'docs/credo.md' }];
+    const result = plan({}, { own });
+    expect(result.own).toEqual(['values — docs/credo.md — файла нет']);
+    expect(result.create.join('\n')).not.toContain('values');
+    expect(text(result, 'docs/product/people/common.md')).not.toContain(
+      'credo.md',
+    );
+    expect(dangling(result.files)).toEqual([]);
+  });
+
+  test('запись по пунктам в обратном порядке: каждый лист назван в каждом своём месте — текстом файла или строкой «Впиши»', () => {
+    const files: Record<string, string> = {};
+    const inserts: string[] = [];
+    for (const item of catalog().items().reverse()) {
+      const result = plan(files, {}, [item]);
+      for (const file of result.files) files[file.path] = file.content;
+      inserts.push(...result.inserts);
+    }
+    expect(Object.keys(files)).toHaveLength(22);
+    for (const sheet of catalog().sheets()) {
+      for (const { file, line } of sheet.links) {
+        const named = new LaunchDoc(file, files[file] ?? '').names(sheet.path);
+        const asked = inserts.some((insert) => insert.endsWith(`: ${line}`));
+        expect(`${sheet.name} в ${file}: ${named || asked}`).toBe(
+          `${sheet.name} в ${file}: true`,
+        );
+      }
+    }
   });
 
   test.each(catalog().items())(
@@ -275,7 +303,7 @@ describe('LaunchPlan: строки «Впиши» листов', () => {
   const COMMON = 'docs/product/people/common.md';
   const missing = without(SHEETS, 'docs/product/about/values.md');
 
-  test('файл link.from есть и лист не называет — файл, раздел и строка', () => {
+  test('файл места есть и лист не называет — файл, раздел и строка', () => {
     const result = plan({
       ...missing,
       ...SETTINGS,
@@ -287,20 +315,20 @@ describe('LaunchPlan: строки «Впиши» листов', () => {
     ]);
   });
 
-  test('файл link.from уже ссылается на путь листа — молчание', () => {
+  test('файл места уже ссылается на путь листа — молчание', () => {
     const result = plan({ ...missing, ...SETTINGS });
     expect(result.create).toEqual([VALUES]);
     expect(result.inserts).toEqual([]);
   });
 
-  test('файла link.from нет и он не создаётся — «сначала пункт»', () => {
+  test('файла основного места нет и он не создаётся — «сначала пункт», один раз', () => {
     const result = plan(SETTINGS, {}, ['values']);
     expect(result.inserts).toEqual([
       `${COMMON}: файла нет — сначала пункт contour`,
     ]);
   });
 
-  test('файл link.from создаётся этим же планом — строки «Впиши» нет, в тексте она одна', () => {
+  test('файл места создаётся этим же планом — строки «Впиши» нет, в тексте она одна', () => {
     const result = plan(SETTINGS, {}, ['docs', 'contour', 'values']);
     expect(result.inserts).toEqual([]);
     const common = result.files.find((file) => file.path === COMMON);
@@ -308,17 +336,29 @@ describe('LaunchPlan: строки «Впиши» листов', () => {
     expect(common?.content).not.toContain('../about/product.md');
   });
 
-  test('«Впиши» — только основное место листа: дополнительные строки встают лишь в создаваемые файлы', () => {
+  test('«Впиши» — по каждому месту листа, чей файл есть и лист не называет; раздела в файле нет — сказано', () => {
     const MANAGER = 'docs/product/manager.md';
+    const COMMANDS = '- [Команды и гейт]';
     const result = plan({
       ...without(SHEETS, 'docs/guides/commands.md'),
       ...SETTINGS,
       [MANAGER]: '# Менеджер\n\n## Знания проекта\n',
       [COMMON]: '# Общий блок\n\n## Знания проекта\n',
+      'docs/index.md': '# Документы\n',
     });
     expect(result.create).toEqual(['commands — docs/guides/commands.md']);
     expect(result.inserts).toEqual([
-      `${MANAGER}, раздел «Знания проекта»: - [Команды и гейт](../guides/commands.md) — запускаешь проверку или готовишь свежую копию`,
+      `${MANAGER}, раздел «Знания проекта»: ${COMMANDS}(../guides/commands.md) — запускаешь проверку или готовишь свежую копию`,
+      `${COMMON}, раздел «Знания проекта»: ${COMMANDS}(../../guides/commands.md) — ищешь, какой командой проверить`,
+      `docs/index.md: раздела «Гайды» нет — заведи его со строкой: ${COMMANDS}(./guides/commands.md) — ищешь команду проверки или готовишь свежую копию`,
+    ]);
+  });
+
+  test('основное место — свой лист без файла: сказано, что путь объявлен в launch.own', () => {
+    const own = [{ sheet: 'common', path: 'docs/team/common.md' }];
+    const result = plan(SETTINGS, { own }, ['values']);
+    expect(result.inserts).toEqual([
+      'docs/team/common.md: файла нет — путь листа common объявлен в launch.own',
     ]);
   });
 });
@@ -328,7 +368,7 @@ describe('LaunchPlan: листы другого владельца', () => {
     name: string,
     path: string,
     content: string,
-    link?: LaunchSheet['link'],
+    links?: LaunchSheet['links'],
   ): LaunchSheet => ({
     name,
     item: 'ui',
@@ -337,7 +377,7 @@ describe('LaunchPlan: листы другого владельца', () => {
     step: 'Слой',
     required: false,
     risk: 'слой не описан',
-    link,
+    links,
   });
   const UI = {
     owner: 'acme-ui',
@@ -346,21 +386,25 @@ describe('LaunchPlan: листы другого владельца', () => {
         'ui-specialist',
         'docs/product/people/ui.md',
         '# ui — дополнение {{name}}\n\n## Знания проекта\n\n## Дополнительно к «Выход»\n\n- Своё.\n',
-        {
-          from: 'docs/product/people/index.md',
-          line: '- [ui]({{sheet:ui-specialist}}) — рисуешь экран',
-        },
+        [
+          {
+            in: 'people-index',
+            line: '- [ui]({{sheet:ui-specialist}}) — рисуешь экран',
+          },
+        ],
       ),
-      sheet('voice', 'docs/product/about/voice.md', '# Голос {{name}}\n', {
-        from: 'docs/product/people/ui.md',
-        under: 'Знания проекта',
-        line: '- [Голос]({{sheet:voice}}) — пишешь текст экрана',
-      }),
+      sheet('voice', 'docs/product/about/voice.md', '# Голос {{name}}\n', [
+        {
+          in: 'ui-specialist',
+          under: 'Знания проекта',
+          line: '- [Голос]({{sheet:voice}}) — пишешь текст экрана',
+        },
+      ]),
     ],
   };
   const owned = [LAUNCH_TEMPLATES, UI];
 
-  test('link листа ведёт в файл листа того же владельца — строка дописана под заголовком; в оглавление ядра — в конец', () => {
+  test('место листа — файл листа того же владельца — строка дописана под заголовком; в оглавление ядра — в конец', () => {
     const result = plan(SETTINGS, { owned });
     const text = (path: string) =>
       result.files.find((file) => file.path === path)?.content;
@@ -414,11 +458,13 @@ describe('LaunchPlan: mentions — строки листа о других ли�
         name: 'tone',
         path: 'docs/product/about/tone.md',
         content: '# Тон {{name}}\n',
-        link: {
-          from: VOICE,
-          under: 'Знания проекта',
-          line: '- [Тон]({{sheet:tone}}) — пишешь текст экрана',
-        },
+        links: [
+          {
+            in: 'voice-supplement',
+            under: 'Знания проекта',
+            line: '- [Тон]({{sheet:tone}}) — пишешь текст экрана',
+          },
+        ],
       },
     ],
   };
@@ -445,7 +491,11 @@ describe('LaunchPlan: mentions — строки листа о других ли�
 
   test('названный лист объявлен своим — строка ведёт на его место у продукта', () => {
     const own = [{ sheet: 'values', path: 'docs/credo.md' }];
-    const result = plan(SETTINGS, { owned, own }, ['ui']);
+    const result = plan(
+      { ...SETTINGS, 'docs/credo.md': '# Кредо\n' },
+      { owned, own },
+      ['ui'],
+    );
     expect(voice(result)).toBe(
       `${HEAD}\n${TONE}- [Ценности](../../credo.md) — сверяешь голос с ценностями\n`,
     );
@@ -477,7 +527,7 @@ describe('LaunchPlan: строки «Впиши» настроек', () => {
 
   test('настроек нет — ключ и значение по каждой; файл приложения — единственный найденный', () => {
     const result = plan(sheets, {}, undefined, ['scripts/bakery.graph.ts']);
-    expect(result.inserts).toEqual([
+    expect(result.settings).toEqual([
       '.dmg/config.json: graph.app = "scripts/bakery.graph.ts"',
       '.dmg/config.json: docs.generated = ["docs/state/"]',
       'package.json: scripts.docs:check = "dmg-core docs --check"',
@@ -489,7 +539,7 @@ describe('LaunchPlan: строки «Впиши» настроек', () => {
 
   test('файлов приложения нет или несколько — подсказка вместо пути', () => {
     for (const graphs of [[], ['scripts/a.graph.ts', 'scripts/b.graph.ts']]) {
-      expect(plan(sheets, {}, undefined, graphs).inserts[0]).toBe(
+      expect(plan(sheets, {}, undefined, graphs).settings[0]).toBe(
         '.dmg/config.json: graph.app = "<путь к файлу приложения>"',
       );
     }
@@ -507,7 +557,7 @@ describe('LaunchPlan: строки «Впиши» настроек', () => {
         },
       }),
     });
-    expect(result.inserts).toEqual([
+    expect(result.settings).toEqual([
       'package.json: scripts.docs:gen:check = "dmg-core docs gen --check"',
       'package.json: в scripts.check — шаги docs:check docs:gen:check',
     ]);
