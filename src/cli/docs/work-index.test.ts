@@ -222,6 +222,33 @@ describe('запись работы — каталог в work/works/', () => {
   });
 });
 
+describe('состав корня work/', () => {
+  test('каталог без даты в корне work/ — нарушение', () => {
+    expect(check({ index: index([]), root: ['draft/'] })).toEqual([
+      'work/draft — запись работы без даты лежит в корне work/: перенеси в work/works/<дата>-draft/',
+    ]);
+  });
+
+  test('файл не .md в корне work/ — нарушение', () => {
+    expect(check({ index: index([]), root: ['notes.txt'] })).toEqual([
+      'work/notes.txt — в корне work/ — только индекс, наблюдения и очередь: перенеси в каталог записи работы',
+    ]);
+  });
+
+  test('файл .md без даты в корне work/ — нарушение', () => {
+    expect(check({ index: index([]), root: ['plan.md'] })).toEqual([
+      'work/plan.md — в корне work/ — только индекс, наблюдения и очередь: перенеси в каталог записи работы',
+    ]);
+  });
+
+  test('известное имя другого вида — нарушение: каталог index.md, файл works', () => {
+    expect(check({ index: index([]), root: ['index.md/', 'works'] })).toEqual([
+      'work/index.md — запись работы без даты лежит в корне work/: перенеси в work/works/<дата>-index.md/',
+      'work/works — в корне work/ — только индекс, наблюдения и очередь: перенеси в каталог записи работы',
+    ]);
+  });
+});
+
 describe('карта треков', () => {
   test('карта названа в живом разделе — молчит, не названа — нарушение', () => {
     expect(
@@ -236,10 +263,19 @@ describe('карта треков', () => {
 });
 
 describe('карта треков — файл .md', () => {
-  test('каталог и файл другого вида в work/maps/ — не карты', () => {
-    expect(check({ index: index([]), maps: ['img/', 'scheme.png'] })).toEqual(
-      [],
-    );
+  const ONLY_MAPS =
+    'в work/maps/ — только карты .md: перенеси в каталог записи работы';
+
+  test('файл другого вида в work/maps/ — нарушение', () => {
+    expect(check({ index: index([]), maps: ['scheme.png'] })).toEqual([
+      `work/maps/scheme.png — ${ONLY_MAPS}`,
+    ]);
+  });
+
+  test('каталог в work/maps/ — нарушение', () => {
+    expect(check({ index: index([]), maps: ['img/'] })).toEqual([
+      `work/maps/img — ${ONLY_MAPS}`,
+    ]);
   });
 });
 

@@ -244,7 +244,7 @@ describe('--check: связка с реестрами и ID', () => {
   test('DOC-06 реестра и DOC-07 документа — в отчёте, код 1', async () => {
     await put(project().path, {
       'llms.txt': ENTRY,
-      'docs/a.md': md('см. D-99'),
+      'docs/a.md': md('**Назначение:** см. D-99'),
       'docs/decisions.md': md(
         '# Решения',
         '',
@@ -268,7 +268,7 @@ describe('--check: связка с реестрами и ID', () => {
   test('ID из исходника .ts без записи — DOC-07', async () => {
     await put(project().path, {
       'llms.txt': ENTRY,
-      'docs/a.md': md('текст'),
+      'docs/a.md': md('**Назначение:** текст'),
       'docs/decisions.md': DECISIONS,
       'src/a.ts': '// см. D-99\n',
     });
@@ -282,7 +282,7 @@ describe('--check: связка с реестрами и ID', () => {
     await put(core().path, packageTree('CC'));
     await put(project().path, {
       'llms.txt': md('# Демо', '', '- [А](docs/a.md): когда читать'),
-      'docs/a.md': md('ядро CC-1, поставщик PP-1 и CC-99'),
+      'docs/a.md': md('**Назначение:** ядро CC-1, поставщик PP-1 и CC-99'),
       ...config({ providers: ['prov'] }),
     });
     await installProvider(project().path, 'prov', packageTree('PP'));
@@ -296,7 +296,9 @@ describe('--check: связка с реестрами и ID', () => {
   test('ID в документе вне обхода (читается ради якорей) не проверяется', async () => {
     await put(project().path, {
       'llms.txt': ENTRY,
-      'docs/a.md': md('[чужой](../node_modules/dep/README.md) и D-98'),
+      'docs/a.md': md(
+        '**Назначение:** [чужой](../node_modules/dep/README.md) и D-98',
+      ),
       'docs/decisions.md': DECISIONS,
       'node_modules/dep/README.md': md('# Чужой', '', 'D-99'),
     });
@@ -314,7 +316,7 @@ describe('--check: лист docs/ вне дерева — предупрежде
   test('сирота — warn: DOC-05, итог ok; предупреждение перед итоговой строкой', async () => {
     await put(project().path, {
       'llms.txt': ENTRY,
-      'docs/a.md': md('текст'),
+      'docs/a.md': md('**Назначение:** текст'),
       'docs/sub/lost.md': md('# Потерянный'),
       'docs/old.txt': 'не .md\n',
       'work/notes.md': md('# Вне docs/'),
@@ -331,7 +333,7 @@ describe('--check: лист docs/ вне дерева — предупрежде
   test('достижимый ссылкой, генерируемый, exempt — без предупреждения', async () => {
     await put(project().path, {
       'llms.txt': ENTRY,
-      'docs/a.md': md('[ген](./state/x.md)'),
+      'docs/a.md': md('**Назначение:** [ген](./state/x.md)'),
       'docs/state/x.md': md('# Ген'),
       'docs/state/y.md': md('# Ген'),
       'docs/draft.md': md('# Черновик'),
@@ -351,7 +353,7 @@ describe('--check: лист docs/ вне дерева — предупрежде
   test('при нарушениях — предупреждение после нарушений, код по нарушениям', async () => {
     await put(project().path, {
       'llms.txt': ENTRY,
-      'docs/a.md': md('см. [нет](./нет.md)'),
+      'docs/a.md': md('**Назначение:** см. [нет](./нет.md)'),
       'docs/lost.md': md('# Потерянный'),
     });
     const result = await run('--check');
@@ -387,6 +389,40 @@ describe('--check: копия основы и пути node_modules/dmg-*', () =
       'DOC-04: docs/a.md:7',
       'docs --check: нарушений',
     ]);
+  });
+});
+
+describe('--check: ближайшая основа (DOC-10)', () => {
+  test('основа на ядро при листе у поставщика — DOC-10 у строки «Основа»; на поставщика — чисто', async () => {
+    const sheet = md('---', 'process: design', '---', '# Проектирование');
+    await put(project().path, {
+      ...config({ providers: ['prov'] }),
+      'llms.txt': md('# Демо', '', '- [Доп](docs/product/design.md): когда'),
+      'docs/product/design.md': md(
+        '# Проектирование — дополнение',
+        '',
+        '**Основа:** `node_modules/dmg-core/docs/product/design.md`',
+      ),
+      'node_modules/dmg-core/docs/product/design.md': sheet,
+    });
+    await installProvider(project().path, 'prov', {
+      'llms.txt': md('# Поставщик'),
+      'docs/product/design.md': sheet,
+    });
+    const far = await run('--check');
+    expect(far.ok).toBe(false);
+    expect(far.messages[0]).toStartWith(
+      'DOC-10: docs/product/design.md:3 — основа — не ближайшая: у prov',
+    );
+
+    await put(project().path, {
+      'docs/product/design.md': md(
+        '# Проектирование — дополнение',
+        '',
+        '**Основа:** `node_modules/prov/docs/product/design.md`',
+      ),
+    });
+    expect((await run('--check')).ok).toBe(true);
   });
 });
 
@@ -431,7 +467,7 @@ describe('--check: чтение основы и своё имя пакета —
       await put(project().path, {
         ...files,
         'llms.txt': ENTRY,
-        'docs/a.md': md('`node_modules/dmg-own/docs/нет.md`'),
+        'docs/a.md': md('**Назначение:** `node_modules/dmg-own/docs/нет.md`'),
       });
       const result = await run('--check');
       expect(result.ok).toBe(true);
