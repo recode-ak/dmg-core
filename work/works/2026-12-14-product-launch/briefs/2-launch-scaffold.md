@@ -40,7 +40,7 @@
 
 | Пункт | Листы |
 |---|---|
-| `docs` | `entry` → `llms.txt`; `docs-index` → `docs/index.md`; `guides-index` → `docs/guides/index.md` |
+| `docs` | `entry` → `llms.txt`; `docs-index` → `docs/index.md` (лист `guides-index` снят по сдаче: строки гайдов — через `link` в оглавление документации) |
 | `contour` | `contour` → `docs/product/index.md`; `people-index`, `common`, `product-specialist`, `user-specialist` → `docs/product/people/…`; `manager` → `docs/product/manager.md` |
 | `product` | `product` → `docs/product/about/product.md` |
 | `values` | `values` → `docs/product/about/values.md` |
