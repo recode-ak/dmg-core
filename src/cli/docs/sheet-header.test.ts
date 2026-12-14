@@ -27,7 +27,11 @@ describe('шапка есть — молчит', () => {
     ['«Назначение»', md('# Лист', '', '**Назначение:** что и когда читать.')],
     ['«Основа»', md('# Лист', '', '**Основа:** [лист](./base.md).')],
     ['«Кто»', md('# Анна', '', '**Кто:** куратор группы.')],
-    ['front-matter', md('---', 'person: developer', '---', '# developer')],
+    [
+      'front-matter специалиста',
+      md('---', 'person: developer', '---', '# dev'),
+    ],
+    ['front-matter процесса', md('---', 'process: feature', '---', '# Фича')],
   ])('%s', (_name, text) => {
     expect(check({ 'docs/a.md': text })).toEqual([]);
   });
@@ -65,6 +69,14 @@ describe('шапки нет — нарушение у пути листа', () =
     ).toEqual([`docs/a.md — ${MISSING}`, `docs/b.md — ${MISSING}`]);
   });
 
+  test('front-matter без `person:` и `process:` шапку не заменяет', () => {
+    expect(
+      check({
+        'docs/a.md': md('---', 'covers:', '  - src/a.ts', '---', '# Гайд'),
+      }),
+    ).toEqual([`docs/a.md — ${MISSING}`]);
+  });
+
   test('строка не начинается с «Назначение»', () => {
     expect(
       check({ 'docs/a.md': md('# Лист', '', 'Лист. **Назначение:** что.') }),
@@ -86,6 +98,15 @@ describe('не лист — правило не касается', () => {
         { generated: ['docs/generated/'] },
       ),
     ).toEqual([]);
+  });
+
+  test('файл инструкций проекта AGENTS.md в корне без шапки — молчит; не в корне — лист', () => {
+    expect(
+      check({
+        'AGENTS.md': md('**Первое действие** — прочитать вход.'),
+        'docs/AGENTS.md': md('# Не файл инструкций', '', 'Текст.'),
+      }),
+    ).toEqual([`docs/AGENTS.md — ${MISSING}`]);
   });
 
   test('лист под docs.exempt — молчит', () => {

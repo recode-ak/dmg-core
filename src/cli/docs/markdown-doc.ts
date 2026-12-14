@@ -8,6 +8,8 @@ import type {
 
 /** Front-matter в начале файла: `---`, строки, `---` (как `covers-check`) */
 const FRONT_MATTER_RE = /^---\n[\s\S]*?\n---\n/;
+/** Ключ верхнего уровня строки front-matter: без отступа, имя и `:` */
+const FRONT_MATTER_KEY_RE = /^([A-Za-z_][\w-]*):/;
 /** Строка-граница блока кода ``` или ~~~ */
 const FENCE_RE = /^\s*(?:```|~~~)/;
 const HEADING_RE = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
@@ -188,9 +190,11 @@ export class MarkdownDoc {
     return items;
   }
 
-  /** Файл начинается front-matter: `---`, строки, `---` */
-  hasFrontMatter(): boolean {
-    return this.frontMatter() !== '';
+  /** Ключи верхнего уровня front-matter в порядке текста; нет front-matter — пусто */
+  frontMatterKeys(): string[] {
+    return this.frontMatter()
+      .split('\n')
+      .flatMap((line) => FRONT_MATTER_KEY_RE.exec(line)?.[1] ?? []);
   }
 
   /** Front-matter с завершающим переводом строки; нет — пустая строка */

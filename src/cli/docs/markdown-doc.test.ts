@@ -196,16 +196,16 @@ describe('isRegistry', () => {
   });
 });
 
-describe('hasFrontMatter', () => {
-  test('файл начинается front-matter — есть', () => {
-    expect(doc('---\nperson: developer\n---\n# Т\n').hasFrontMatter()).toBe(
-      true,
-    );
+describe('frontMatterKeys', () => {
+  test('ключи верхнего уровня front-matter в порядке текста; вложенное не берётся', () => {
+    const text =
+      '---\nperson: developer\nowns: []\ncovers:\n  - src/a.ts\n---\n# Т\n';
+    expect(doc(text).frontMatterKeys()).toEqual(['person', 'owns', 'covers']);
   });
 
-  test('«---» не в начале файла или без закрывающего — нет', () => {
-    expect(doc('# Т\n\n---\nа: б\n---\n').hasFrontMatter()).toBe(false);
-    expect(doc('---\nа: б\n# Т\n').hasFrontMatter()).toBe(false);
+  test('«---» не в начале файла или без закрывающего — ключей нет', () => {
+    expect(doc('# Т\n\n---\nа: б\n---\n').frontMatterKeys()).toEqual([]);
+    expect(doc('---\nа: б\n# Т\n').frontMatterKeys()).toEqual([]);
   });
 });
 

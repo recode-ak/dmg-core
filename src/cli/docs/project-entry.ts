@@ -3,7 +3,8 @@ import type { DocReport } from './doc-report';
 import type { ProjectEntryInput } from './docs.types';
 import { PackagePaths } from './package-paths';
 
-const AGENTS = 'AGENTS.md';
+/** Файл инструкций проекта в корне: свою форму сверяет DOC-13 */
+export const AGENTS = 'AGENTS.md';
 const CORE = 'node_modules/dmg-core/';
 /** Лист входа от корня пакета ядра */
 const ENTRY = 'docs/product/entry.md';
