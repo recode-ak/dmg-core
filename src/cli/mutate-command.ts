@@ -113,7 +113,8 @@ export class ProcessRunner implements MutateRunner {
 
   async test(dir: string, files: readonly string[]): Promise<boolean> {
     const paths = files.map((f) => `./${f}`);
-    return (await this.spawn(dir, ['bun', 'test', ...paths])) === 0;
+    // Убитому мутанту хватает первого упавшего теста.
+    return (await this.spawn(dir, ['bun', 'test', '--bail', ...paths])) === 0;
   }
 
   async typecheck(dir: string): Promise<boolean | undefined> {

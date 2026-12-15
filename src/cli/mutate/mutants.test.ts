@@ -120,11 +120,11 @@ describe('mutantsOf', () => {
 });
 
 describe('relatedTests', () => {
-  test('тест с тем же именем и тесты-разрезы рядом', () => {
+  test('тест с тем же именем — первым, за ним тесты-разрезы рядом', () => {
     const files = [
       'src/a/x.ts',
-      'src/a/x.test.ts',
       'src/a/x.monorepo.test.ts',
+      'src/a/x.test.ts',
       'src/a/xy.test.ts',
       'src/b/x.test.ts',
     ];

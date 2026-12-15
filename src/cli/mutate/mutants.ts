@@ -97,13 +97,19 @@ export function mutantsOf(line: string): Mutant[] {
 
 const EXT = /\.[cm]?tsx?$/;
 
-/** Тесты файла: `<имя>.test.ts` и разрезы `<имя>.<срез>.test.ts` в том же каталоге (и `.tsx`, `.mts`, `.cts`) */
+/**
+ * Тесты файла: `<имя>.test.ts` и разрезы `<имя>.<срез>.test.ts` в том же
+ * каталоге (и `.tsx`, `.mts`, `.cts`); `<имя>.test.*` — первым: обычно он
+ * быстрый, а убитому мутанту хватает первого упавшего (`bun test --bail`).
+ */
 export function relatedTests(file: string, files: readonly string[]): string[] {
   const dir = dirname(file);
   const name = basename(file).replace(EXT, '');
-  return files.filter((path) => {
+  const own = (path: string) => /^[^.]+\.test\./.test(basename(path));
+  const found = files.filter((path) => {
     if (dirname(path) !== dir || !/\.test\.[cm]?tsx?$/.test(path)) return false;
     // `<имя>.test.ts` — тоже `<имя>.`; `<имя>-…` — другой модуль.
     return basename(path).startsWith(`${name}.`);
   });
+  return [...found.filter(own), ...found.filter((path) => !own(path))];
 }

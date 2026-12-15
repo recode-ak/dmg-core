@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
@@ -12,7 +13,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import {
   type GitResult,
   MutateCommand,
@@ -122,12 +123,16 @@ describe('MutateCommand', () => {
           ? { code: 1, out: '' }
           : ok(args[0] === 'rev-parse' ? root : ''),
     });
-    expect(await command.run(['--base', 'mian'])).toEqual({
+    const refused = {
       ok: false,
       messages: [
         'dmg-core mutate: нет базы «mian» — назови её: --base <ветка или коммит>',
       ],
-    });
+    };
+    expect(await command.run(['--base', 'mian'])).toEqual(refused);
+    // Файлы без --all и --all без файлов — изменённые строки, база нужна.
+    expect(await command.run(['--base', 'mian', 'x.ts'])).toEqual(refused);
+    expect(await command.run(['--base', 'mian', '--all'])).toEqual(refused);
   });
 
   test('тесты красные до мутаций — файл пропущен, мутантов нет', async () => {
@@ -433,8 +438,13 @@ describe('ProcessRunner', () => {
     symlinkSync('../../pkgs/dom', join(root, 'node_modules/@x/dom'));
     symlinkSync(join(root, 'pkgs/dom'), join(root, 'node_modules/@x/abs'));
     symlinkSync('a', join(root, 'link'));
+    const outside = dir();
+    symlinkSync(outside, join(root, 'node_modules/@x/ext'));
     const runner = new ProcessRunner(root, dir());
     const copy = runner.prepare(root);
+    // Имя с pid: по нему следующий прогон узнаёт брошенную копию.
+    expect(basename(copy)).toStartWith(`dmg-mutate-${process.pid}-`);
+    expect(readlinkSync(join(copy, 'node_modules/@x/ext'))).toBe(outside);
     expect(readFileSync(join(copy, 'a/x.ts'), 'utf8')).toBe('x');
     expect(readFileSync(join(copy, '.dmg/graph.json'), 'utf8')).toBe('{}');
     expect(existsSync(join(copy, '.git'))).toBe(false);
@@ -461,11 +471,28 @@ describe('ProcessRunner', () => {
     const base = dir();
     const dead = mkdtempSync(join(base, 'dmg-mutate-999999999-'));
     const alive = mkdtempSync(join(base, `dmg-mutate-${process.pid}-`));
+    // pid 1 жив, но чужой (EPERM) — его копия не снимается.
+    const foreign = mkdtempSync(join(base, 'dmg-mutate-1-'));
     const runner = new ProcessRunner(root, base);
     runner.cleanup(runner.prepare(root));
     expect(existsSync(dead)).toBe(false);
     expect(existsSync(alive)).toBe(true);
+    expect(existsSync(foreign)).toBe(true);
     runner.cleanup(alive);
+  });
+
+  test('копия не собралась — снята, ошибка наружу', () => {
+    const root = dir();
+    const base = dir();
+    mkdirSync(join(root, 'closed'));
+    chmodSync(join(root, 'closed'), 0o000);
+    const runner = new ProcessRunner(root, base);
+    try {
+      expect(() => runner.prepare(root)).toThrow();
+      expect(readdirSync(base)).toEqual([]);
+    } finally {
+      chmodSync(join(root, 'closed'), 0o755);
+    }
   });
 
   test('`tsc` ищется вверх до корня копии: проект в подкаталоге монорепо', async () => {
@@ -503,6 +530,15 @@ describe('ProcessRunner', () => {
     const runner = new ProcessRunner(root, dir());
     expect(await runner.test(root, ['ok.test.ts'])).toBe(true);
     expect(await runner.test(root, ['bad.test.ts'])).toBe(false);
+    // --bail: после упавшего файла следующий не идёт.
+    writeFileSync(
+      join(root, 'mark.test.ts'),
+      "import { test } from 'bun:test';\nimport { writeFileSync } from 'node:fs';\ntest('m', () => writeFileSync('mark', ''));\n",
+    );
+    expect(await runner.test(root, ['bad.test.ts', 'mark.test.ts'])).toBe(
+      false,
+    );
+    expect(existsSync(join(root, 'mark'))).toBe(false);
     expect(runner.git(['--version'])).toMatchObject({ code: 0 });
     expect(runner.git(['--version']).out).toStartWith('git version');
     expect(runner.git(['no-such-command']).code).not.toBe(0);
