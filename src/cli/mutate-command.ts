@@ -1,5 +1,16 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { DocsResult } from './docs-command.types';
 import {
@@ -9,14 +20,21 @@ import {
   relatedTests,
 } from './mutate/mutants';
 
-/** Запуск внешних команд в корне проекта: подменяется в тестах */
+/** Итог `git <args>`: код выхода и stdout */
+export type GitResult = { readonly code: number; readonly out: string };
+
+/** Запуск внешних команд: подменяется в тестах */
 export type MutateRunner = {
-  /** stdout `git <args>` */
-  git(args: readonly string[]): string;
-  /** `bun test` по файлам: прошли ли тесты */
-  test(files: readonly string[]): boolean | Promise<boolean>;
-  /** `tsc --noEmit` проекта: собирается ли; `undefined` — `tsc` в проекте нет */
-  typecheck(): boolean | undefined | Promise<boolean | undefined>;
+  /** `git <args>` в корне проекта */
+  git(args: readonly string[]): GitResult;
+  /** Каталог прогона — копия проекта, где правятся мутанты */
+  prepare(root: string, files: readonly string[]): string;
+  /** Снять каталог прогона */
+  cleanup(dir: string): void;
+  /** `bun test` по файлам в каталоге прогона: прошли ли тесты */
+  test(dir: string, files: readonly string[]): boolean | Promise<boolean>;
+  /** `tsc --noEmit` в каталоге прогона; `undefined` — `tsc` в проекте нет */
+  typecheck(dir: string): boolean | undefined | Promise<boolean | undefined>;
   /** Остановить идущий процесс — по сигналу, до выхода */
   stop?(): void;
 };
@@ -30,6 +48,14 @@ type Row = Mutant & {
   readonly line: number;
   readonly outcome: Outcome;
 };
+type Args = ReturnType<typeof MutateCommand.parse>;
+
+/** Ошибка состояния репо: сообщение — пользователю, код 1 */
+class MutateError extends Error {}
+
+/** Код: `.ts`, `.tsx`, `.mts`, `.cts` — без тестов и объявлений типов */
+const CODE = /(?<!\.test|\.d)\.[cm]?tsx?$/;
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 
 const REPORT_HEAD = [
   '# Мутации',
@@ -41,42 +67,61 @@ const REPORT_HEAD = [
 ].join('\n');
 
 /**
- * Запуск через процессы ОС: Bun, git, `tsc` проекта. Тесты и `tsc` —
- * асинхронно: цикл событий свободен, сигнал доходит до обработчика команды,
- * а `stop` снимает идущий процесс — сиротой он не остаётся.
+ * Запуск через процессы ОС. Мутанты правятся в копии проекта во временном
+ * каталоге (файлы `git ls-files`, каталоги `node_modules` — ссылками):
+ * рабочее дерево не трогается, прерванный прогон оставляет только копию.
+ * Тесты и `tsc` — асинхронно: сигнал доходит до обработчика, `stop` снимает
+ * идущий процесс.
  */
 export class ProcessRunner implements MutateRunner {
   private current: Bun.Subprocess | undefined;
 
   constructor(private readonly cwd: string) {}
 
-  git(args: readonly string[]): string {
+  git(args: readonly string[]): GitResult {
     const proc = Bun.spawnSync(['git', ...args], {
       cwd: this.cwd,
       stdin: 'ignore',
     });
-    return proc.stdout.toString();
+    return { code: proc.exitCode ?? 1, out: proc.stdout.toString() };
   }
 
-  async test(files: readonly string[]): Promise<boolean> {
-    return (
-      (await this.spawn(['bun', 'test', ...files.map((f) => `./${f}`)])) === 0
-    );
+  prepare(root: string, files: readonly string[]): string {
+    const dir = mkdtempSync(join(tmpdir(), 'dmg-mutate-'));
+    for (const file of files) {
+      if (!existsSync(join(root, file))) continue;
+      mkdirSync(dirname(join(dir, file)), { recursive: true });
+      copyFileSync(join(root, file), join(dir, file));
+    }
+    for (const modules of ProcessRunner.nodeModules(root, '')) {
+      mkdirSync(dirname(join(dir, modules)), { recursive: true });
+      symlinkSync(join(root, modules), join(dir, modules));
+    }
+    return dir;
   }
 
-  async typecheck(): Promise<boolean | undefined> {
-    const tsc = join(this.cwd, 'node_modules/.bin/tsc');
+  cleanup(dir: string): void {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  async test(dir: string, files: readonly string[]): Promise<boolean> {
+    const paths = files.map((f) => `./${f}`);
+    return (await this.spawn(dir, ['bun', 'test', ...paths])) === 0;
+  }
+
+  async typecheck(dir: string): Promise<boolean | undefined> {
+    const tsc = join(dir, 'node_modules/.bin/tsc');
     if (!existsSync(tsc)) return undefined;
-    return (await this.spawn([tsc, '--noEmit'])) === 0;
+    return (await this.spawn(dir, [tsc, '--noEmit'])) === 0;
   }
 
   stop(): void {
     this.current?.kill();
   }
 
-  private async spawn(cmd: string[]): Promise<number> {
+  private async spawn(cwd: string, cmd: string[]): Promise<number> {
     this.current = Bun.spawn(cmd, {
-      cwd: this.cwd,
+      cwd,
       stdin: 'ignore',
       stdout: 'ignore',
       stderr: 'ignore',
@@ -88,17 +133,32 @@ export class ProcessRunner implements MutateRunner {
       this.current = undefined;
     }
   }
+
+  /** Каталоги `node_modules` проекта от корня; внутрь них и `.git` — не спускаемся */
+  private static nodeModules(root: string, at: string): string[] {
+    const found: string[] = [];
+    for (const entry of readdirSync(join(root, at), { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name === '.git') continue;
+      const path = join(at, entry.name);
+      if (entry.name === 'node_modules') found.push(path);
+      else found.push(...ProcessRunner.nodeModules(root, path));
+    }
+    return found;
+  }
 }
 
 /**
- * Команда `dmg-core mutate [--base <ref>] [--report <файл>] [--strict]
- * [--tests <тест>]… [<файл>…]` (D-143): мутации изменённых строк против
- * `--base` (умолчание `main`; рабочее дерево включено). Файлов нет —
- * изменённые `.ts` вне тестов. На мутант — `bun test` связанных тестов
- * (`relatedTests` и `--tests`); выживший проверяется `tsc --noEmit` проекта:
- * не собирается — отсеян типами. Файлы правятся на месте и восстанавливаются,
- * в том числе по Ctrl+C. `--report` — строка в файл отчёта работы (нет —
- * заводится с шапкой). `--strict` — не ok при выживших.
+ * Команда `dmg-core mutate [--base <ref>] [--all] [--report <файл>]
+ * [--strict] [--tests <тест>]… [<файл>…]` (D-143): мутации изменённых строк
+ * против `--base` (умолчание `main`; рабочее дерево включено), с `--all` —
+ * всех строк файлов. Файлов нет — изменённые файлы кода вне тестов
+ * (`.ts`, `.tsx`, `.mts`, `.cts`; удалённые — нет). Прогон — в копии
+ * проекта: сначала связанные тесты (`relatedTests` и `--tests`) и `tsc` без
+ * мутаций — красные тесты исключают файл, красный `tsc` выключает отсев;
+ * затем на мутант — `bun test`, выживший — `tsc --noEmit`: не собирается —
+ * отсеян типами. Нет базы или не git — отказ, код 1. `--report` — строка в
+ * файл отчёта работы (нет — заводится с шапкой). `--strict` — не ok при
+ * выживших.
  * @see src/cli/main-mutate.test.ts
  */
 export class MutateCommand {
@@ -119,27 +179,61 @@ export class MutateCommand {
   }
 
   async run(argv: readonly string[]): Promise<DocsResult> {
-    let args: ReturnType<typeof MutateCommand.parse>;
+    let args: Args;
     try {
       args = MutateCommand.parse(argv);
     } catch (error) {
       return { ok: false, usage: true, messages: [(error as Error).message] };
     }
-    const root =
-      this.runner.git(['rev-parse', '--show-toplevel']).trim() || this.cwd;
+    try {
+      return await this.report(args);
+    } catch (error) {
+      if (error instanceof MutateError) {
+        return { ok: false, messages: [error.message] };
+      }
+      throw error;
+    }
+  }
+
+  private async report(args: Args): Promise<DocsResult> {
+    const root = this.git(['rev-parse', '--show-toplevel'], () => {
+      throw new MutateError(
+        `dmg-core mutate: ${this.cwd} — не репозиторий git`,
+      );
+    }).trim();
+    this.git(
+      ['rev-parse', '--verify', '--quiet', `${args.base}^{commit}`],
+      () => {
+        throw new MutateError(
+          `dmg-core mutate: нет базы «${args.base}» — назови её: --base <ветка или коммит>`,
+        );
+      },
+    );
     const started = this.clock.now();
-    const { rows, untested, typed } = await this.mutate(root, args);
+    const done = await this.mutate(root, args);
+    const { rows } = done;
     const seconds = ((this.clock.now() - started) / 1000).toFixed(1);
     const count = (o: Outcome) =>
       rows.filter(({ outcome }) => outcome === o).length;
     const survived = rows.filter(({ outcome }) => outcome === 'выжил');
+    const scope = args.all
+      ? 'все строки файлов'
+      : `изменённые строки против ${args.base}`;
     const out = [
-      `## Мутации изменённых строк (против ${args.base})`,
+      `## Мутации: ${scope}`,
       '',
       `Мутантов — ${rows.length}: убито ${count('убит')}, выжило ${survived.length}, отсеяно типами ${count('отсеян типами')}; ${seconds} с.`,
-      ...(typed ? [] : ['Проверка типов не шла: нет `tsc` в проекте.']),
-      ...untested.map(
+      ...(done.typed === 'нет tsc'
+        ? ['Проверка типов не шла: нет `tsc` в проекте.']
+        : []),
+      ...(done.typed === 'красный'
+        ? ['Проверка типов не шла: `tsc` красный до мутаций.']
+        : []),
+      ...done.untested.map(
         (file) => `- ${file} — нет связанных тестов (\`--tests\`)`,
+      ),
+      ...done.red.map(
+        (file) => `- ${file} — тесты красные до мутаций: файл пропущен`,
       ),
     ];
     if (survived.length > 0) {
@@ -149,12 +243,19 @@ export class MutateCommand {
         '|---|---|---|---|',
       );
       for (const { file, line, change, text } of survived) {
-        out.push(`| ${file}:${line} | ${change} | \`${text.trim()}\` | |`);
+        const cell = (s: string) => s.replaceAll('|', '\\|');
+        out.push(
+          `| ${file}:${line} | ${cell(change)} | \`${cell(text.trim())}\` | |`,
+        );
       }
     }
     if (args.report !== undefined) {
-      const commit = this.runner.git(['rev-parse', '--short', 'HEAD']).trim();
-      const row = `| ${this.clock.today()} | ${commit} | ${args.base} | ${rows.length} | ${count('убит')} | ${survived.length} | ${count('отсеян типами')} |  |  | ${seconds} | ${this.version} |`;
+      const commit = this.git(
+        ['rev-parse', '--short', 'HEAD'],
+        () => '',
+      ).trim();
+      const base = args.all ? 'все строки' : args.base;
+      const row = `| ${this.clock.today()} | ${commit} | ${base} | ${rows.length} | ${count('убит')} | ${survived.length} | ${count('отсеян типами')} |  |  | ${seconds} | ${this.version} |`;
       MutateCommand.append(join(root, args.report), row);
       out.push('', `Строка отчёта — ${args.report}`);
     }
@@ -162,81 +263,107 @@ export class MutateCommand {
     return { ok, out, messages: [] };
   }
 
-  private async mutate(
-    root: string,
-    args: ReturnType<typeof MutateCommand.parse>,
-  ) {
-    const listed = this.runner
-      .git(['ls-files', '--cached', '--others', '--exclude-standard'])
-      .split('\n')
-      .filter(Boolean);
+  private async mutate(root: string, args: Args) {
+    const listed = this.lines([
+      'ls-files',
+      '--cached',
+      '--others',
+      '--exclude-standard',
+    ]);
     const files =
       args.files.length > 0
-        ? args.files
-        : this.runner
-            .git(['diff', '--name-only', args.base])
-            .split('\n')
-            .filter(
-              (f) =>
-                f.endsWith('.ts') &&
-                !f.endsWith('.test.ts') &&
-                !f.endsWith('.d.ts'),
-            );
+        ? args.files.map((f) => relative(root, resolve(this.cwd, f)))
+        : this.lines([
+            'diff',
+            '--name-only',
+            '--diff-filter=d',
+            args.base,
+          ]).filter((f) => CODE.test(f));
     const rows: Row[] = [];
     const untested: string[] = [];
-    let typed = true;
-    const originals = new Map<string, string>();
-    const restore = () => {
-      for (const [path, text] of originals) writeFileSync(path, text);
-    };
+    const red: string[] = [];
+    let typed: 'да' | 'нет tsc' | 'красный' = 'да';
+    const dir = this.runner.prepare(root, listed);
     const onSignal = () => {
       this.runner.stop?.();
-      restore();
+      this.runner.cleanup(dir);
       process.exit(130);
     };
-    process.on('SIGINT', onSignal);
-    process.on('SIGTERM', onSignal);
+    for (const signal of SIGNALS) process.on(signal, onSignal);
     try {
+      let checked = false;
       for (const file of files) {
         const tests = [...relatedTests(file, listed), ...args.tests];
         if (tests.length === 0) {
           untested.push(file);
           continue;
         }
-        const path = join(root, file);
+        if (!(await this.runner.test(dir, tests))) {
+          red.push(file);
+          continue;
+        }
+        const path = join(dir, file);
         const text = readFileSync(path, 'utf8');
-        originals.set(path, text);
         const source = text.split('\n');
-        const diff = this.runner.git(['diff', '-U0', args.base, '--', file]);
-        for (const line of changedLines(diff)) {
-          for (const mutant of mutantsOf(source[line - 1] ?? '')) {
-            const mutated = [...source];
-            mutated[line - 1] = mutant.text;
-            writeFileSync(path, mutated.join('\n'));
-            let outcome: Outcome = 'убит';
-            if (await this.runner.test(tests)) {
-              const builds = await this.runner.typecheck();
-              if (builds === undefined) typed = false;
-              outcome = builds === false ? 'отсеян типами' : 'выжил';
+        const lines = args.all
+          ? source.map((_, i) => i + 1)
+          : changedLines(
+              this.git(['diff', '-U0', args.base, '--', file], () => ''),
+            );
+        try {
+          for (const line of lines) {
+            for (const mutant of mutantsOf(source[line - 1] ?? '')) {
+              const mutated = [...source];
+              mutated[line - 1] = mutant.text;
+              writeFileSync(path, mutated.join('\n'));
+              let outcome: Outcome = 'убит';
+              if (await this.runner.test(dir, tests)) {
+                if (!checked) {
+                  writeFileSync(path, text);
+                  const base = await this.runner.typecheck(dir);
+                  typed =
+                    base === undefined ? 'нет tsc' : base ? 'да' : 'красный';
+                  checked = true;
+                  writeFileSync(path, mutated.join('\n'));
+                }
+                const builds =
+                  typed === 'да' ? await this.runner.typecheck(dir) : true;
+                outcome = builds === false ? 'отсеян типами' : 'выжил';
+              }
+              rows.push({ ...mutant, file, line, outcome });
             }
-            rows.push({ ...mutant, file, line, outcome });
-            writeFileSync(path, text);
           }
+        } finally {
+          writeFileSync(path, text);
         }
       }
     } finally {
-      restore();
-      process.off('SIGINT', onSignal);
-      process.off('SIGTERM', onSignal);
+      for (const signal of SIGNALS) process.off(signal, onSignal);
+      this.runner.cleanup(dir);
     }
-    return { rows, untested, typed };
+    return { rows, untested, red, typed };
   }
 
-  private static parse(argv: readonly string[]) {
+  /** stdout `git`; код не 0 — `fail` */
+  private git(args: readonly string[], fail: () => string): string {
+    const { code, out } = this.runner.git(args);
+    return code === 0 ? out : fail();
+  }
+
+  private lines(args: readonly string[]): string[] {
+    return this.git(args, () => {
+      throw new MutateError(`dmg-core mutate: git ${args.join(' ')} — ошибка`);
+    })
+      .split('\n')
+      .filter(Boolean);
+  }
+
+  static parse(argv: readonly string[]) {
     const { values, positionals } = parseArgs({
       args: [...argv],
       options: {
         base: { type: 'string', default: 'main' },
+        all: { type: 'boolean', default: false },
         report: { type: 'string' },
         strict: { type: 'boolean', default: false },
         tests: { type: 'string', multiple: true, default: [] },

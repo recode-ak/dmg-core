@@ -30,7 +30,7 @@ const USAGE = [
   '               dmg-core docs show [--titles] <ID…>',
   '               dmg-core launch [--check | --write [<пункт>…]]',
   "               APP_DATA_DIR=<каталог> dmg-core call <модуль>.<uc> [--input '<json>'] [--user <uuid>] [--live]",
-  '               dmg-core mutate [--base <ref>] [--report <файл>] [--strict] [--tests <тест>]… [<файл>…]',
+  '               dmg-core mutate [--base <ref> | --all] [--report <файл>] [--strict] [--tests <тест>]… [<файл>…]',
   '               dmg-core release-tree [<rev>] [--branch <имя>] [--verify <ref>]   (для авторов пакетов: коммит выпуска, D-132)',
 ].join('\n');
 

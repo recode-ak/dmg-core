@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { useTempDir } from '#core/testing/index';
 
-// Сигнал посреди прогона `dmg-core mutate`: файлы восстановлены, дочерний
-// процесс снят, код 130. Срез `mutate-command` — гонится на его мутантах.
+// Сигнал посреди прогона `dmg-core mutate`: код 130, исходник не тронут
+// (мутанты — в копии проекта), идущий `bun test` снят. Срез `mutate-command`
+// — гонится на его мутантах.
 const MAIN = join(import.meta.dir, 'main.ts');
 const temp = useTempDir('dmg-core-mutate-signal-');
 
@@ -15,30 +16,36 @@ function sh(...cmd: string[]) {
 
 const BEFORE = 'export const adult = (age: number) => age > 17;\n';
 const AFTER = 'export const adult = (age: number) => age >= 18;\n';
+/** Тест отмечает старт и, если его не сняли, конец — файлами по путям из окружения */
 const TEST = [
+  "import { writeFileSync } from 'node:fs';",
   "import { expect, test } from 'bun:test';",
   "import { adult } from './age';",
-  "test('18 — взрослый, 17 — нет', () => {",
+  "test('18 — взрослый, 17 — нет', async () => {",
+  "  if (!adult(18) || adult(17)) throw new Error('мутант');",
+  "  writeFileSync(process.env.MARK + '.' + Date.now(), '');",
+  '  await Bun.sleep(1500);',
+  "  writeFileSync(process.env.MARK + '.done', '');",
   '  expect(adult(18)).toBe(true);',
-  '  expect(adult(17)).toBe(false);',
   '});',
   '',
 ].join('\n');
 
 describe('dmg-core mutate: сигнал', () => {
-  test.each(['SIGINT', 'SIGTERM'] as const)(
-    '%s посреди прогона — файл восстановлен, код 130',
+  test.concurrent.each(['SIGINT', 'SIGTERM', 'SIGHUP'] as const)(
+    '%s посреди прогона — код 130, исходник цел, тест снят',
     async (signal) => {
-      const dir = temp().path;
-      sh('git', 'init', '-q', '-b', 'main');
+      const dir = join(temp().path, signal);
+      sh('mkdir', dir);
+      const git = (...args: string[]) => {
+        const proc = Bun.spawnSync(['git', ...args], { cwd: dir });
+        if (proc.exitCode !== 0) throw new Error(proc.stderr.toString());
+      };
+      git('init', '-q', '-b', 'main');
       writeFileSync(join(dir, 'age.ts'), BEFORE);
-      writeFileSync(
-        join(dir, 'age.test.ts'),
-        TEST.replace("test('18", "await Bun.sleep(5000);\ntest('18"),
-      );
-      sh('git', 'add', '.');
-      sh(
-        'git',
+      writeFileSync(join(dir, 'age.test.ts'), TEST);
+      git('add', '.');
+      git(
         '-c',
         'user.name=t',
         '-c',
@@ -49,16 +56,26 @@ describe('dmg-core mutate: сигнал', () => {
         'base',
       );
       writeFileSync(join(dir, 'age.ts'), AFTER);
+      const mark = join(dir, 'mark');
       const proc = Bun.spawn(['bun', MAIN, 'mutate'], {
         cwd: dir,
         stdout: 'ignore',
+        env: { ...process.env, MARK: mark },
       });
-      while (readFileSync(join(dir, 'age.ts'), 'utf8') === AFTER)
+      // Первый запуск теста — без мутаций; ждём его старта и шлём сигнал.
+      const deadline = Date.now() + 8000;
+      while (
+        !Bun.spawnSync(['sh', '-c', `ls ${mark}.* 2>/dev/null`]).stdout.length
+      ) {
+        if (Date.now() > deadline) throw new Error('тест так и не стартовал');
         await Bun.sleep(20);
+      }
       proc.kill(signal);
       expect(await proc.exited).toBe(130);
       expect(readFileSync(join(dir, 'age.ts'), 'utf8')).toBe(AFTER);
+      await Bun.sleep(2000);
+      expect(existsSync(`${mark}.done`)).toBe(false);
     },
-    15_000,
+    20_000,
   );
 });
