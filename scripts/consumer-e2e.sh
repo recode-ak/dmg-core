@@ -419,12 +419,14 @@ provider_e2e() {
   # Каркас без ответов — код 1; строки поставщика просят только «Заполнить».
   code=0
   out="$(bunx dmg-core launch --check 2>&1)" || code=$?
-  if [ "$code" -ne 1 ] ||
-    ! grep -q 'docs/product/about/example-units.md — заполни по пометкам «Заполнить»' <<<"$out"; then
-    echo "$out" | tail -20 >&2
-    echo "e2e: provider — launch --check: код $code, нет строки листа поставщика" >&2
-    exit 1
-  fi
+  for sheet in example-units example-unit-rules; do
+    if [ "$code" -ne 1 ] ||
+      ! grep -q "docs/product/about/$sheet.md — заполни по пометкам «Заполнить»" <<<"$out"; then
+      echo "$out" | tail -20 >&2
+      echo "e2e: provider — launch --check: код $code, нет строки листа поставщика $sheet" >&2
+      exit 1
+    fi
+  done
 }
 
 profile_e2e single src/runners/cli/main.ts acme src/platform/domain/acme.app.ts
