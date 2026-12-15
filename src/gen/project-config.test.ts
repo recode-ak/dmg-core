@@ -263,6 +263,9 @@ describe('parse: gen', () => {
     expect(genRefusal({ backend: 'src/app' })).toBe(
       `${PREFIX}gen.backend — шаблон пути с {m}`,
     );
+    expect(genRefusal({ domain: 1 })).toBe(
+      `${PREFIX}gen.domain — шаблон пути с {m}`,
+    );
     expect(genRefusal({ domainImport: 1 })).toBe(
       `${PREFIX}gen.domainImport — шаблон с {m}`,
     );
@@ -289,6 +292,9 @@ describe('parse: gen', () => {
 
   test('ошибки gen.package', () => {
     expect(genRefusal({ ...MONOREPO, package: '@acme/todo' })).toBe(
+      `${PREFIX}gen.package — шаблон имени пакета с {m}`,
+    );
+    expect(genRefusal({ ...MONOREPO, package: 1 })).toBe(
       `${PREFIX}gen.package — шаблон имени пакета с {m}`,
     );
     expect(genRefusal({ ...MONOREPO, backend: 'modules/{m}' })).toBe(
@@ -338,6 +344,7 @@ describe('parse: gen', () => {
     const refusal = `${PREFIX}gen.packageScripts — объект «имя скрипта → команда»`;
     expect(genRefusal({ packageScripts: ['bun test'] })).toBe(refusal);
     expect(genRefusal({ packageScripts: 'bun test' })).toBe(refusal);
+    expect(genRefusal({ packageScripts: null })).toBe(refusal);
     expect(genRefusal({ packageScripts: { test: 1 } })).toBe(
       `${PREFIX}gen.packageScripts.test — непустая строка команды`,
     );
@@ -784,8 +791,18 @@ describe('parse: launch', () => {
         'launch.own[0].sheet — непустое имя листа',
       ],
       [
+        'sheet пустой',
+        own({ sheet: '', path: 'a.md' }),
+        'launch.own[0].sheet — непустое имя листа',
+      ],
+      [
         'path не строка',
         own({ sheet: 'values' }),
+        'launch.own[0].path — путь файла листа',
+      ],
+      [
+        'path пустой',
+        own({ sheet: 'values', path: '' }),
         'launch.own[0].path — путь файла листа',
       ],
       [
