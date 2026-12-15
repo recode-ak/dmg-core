@@ -6,7 +6,8 @@ import { useTempDir } from '#core/testing/index';
 import { installProvider, put } from './cli.test-kit';
 
 const MAIN = join(import.meta.dir, 'main.ts');
-const USAGE_LAUNCH = 'dmg-core launch [--check | --write [<пункт>…]]';
+const USAGE_LAUNCH =
+  'dmg-core launch [--check [project|product] | --write [<пункт>…]]';
 const ITEMS =
   'docs, contour, product, values, personas, founder, stack, plans, instructions';
 const WRITE = 'Запись: dmg-core launch --write [<пункт>…]';
@@ -227,7 +228,23 @@ describe('dmg-core launch: ошибки', () => {
     ],
     [
       ['--check', 'values'],
-      'launch: пункт называется после --write: dmg-core launch --write values',
+      'launch: часть проверки — project или product: values',
+    ],
+    [
+      ['--check', 'project', 'product'],
+      'launch: проверяется одна часть: dmg-core launch --check [project|product]',
+    ],
+    [
+      ['--check', 'project', '--write'],
+      'launch: --check и --write вместе не идут — проверка ничего не пишет',
+    ],
+    [
+      ['project'],
+      'launch: часть проверки — после --check: dmg-core launch --check project',
+    ],
+    [
+      ['product', '--check'],
+      'launch: часть проверки — после --check: dmg-core launch --check product; пункт — после --write: dmg-core launch --write product',
     ],
     [
       ['values'],
@@ -321,23 +338,60 @@ async function fill(keep?: string) {
     if (filled !== text) await put(temp().path, { [path]: filled });
   }
   await put(temp().path, {
-    [`${PERSONAS}/asel.md`]: '# Асель\n\n**Кто:** владелица пекарни.\n',
+    [`${PERSONAS}/asel.md`]:
+      '# Асель\n\n**Кто:** владелица пекарни.\n\n**Цель в продукте:** продавать хлеб соседям.\n',
   });
 }
 
 describe('dmg-core launch --check', () => {
-  test('проект сразу после записи — «не готов», код 1: отчёт в stdout, три группы', async () => {
+  test('проект сразу после записи — «не готов», код 1: отчёт в stdout по частям, у каждой три группы', async () => {
     await project();
     run('--write');
     const result = run('--check');
     expect(result).toMatchObject({ code: 1, stderr: '' });
     const rows = result.stdout.trimEnd().split('\n');
-    expect(rows[0]).toBe('launch --check: не готов — не хватает 11');
-    expect(rows.slice(1, 3)).toEqual([
-      'Не хватает:',
-      '  шаг «Продукт» — llms.txt — заполни по пометкам «Заполнить» (строки: 3); агент не узнаёт с входа документации, что за проект',
+    expect(rows[0]).toBe(
+      'launch --check: не готов — проект: не готов, не хватает 4; продукт: не описан, не хватает 7',
+    );
+    expect(rows.slice(1, 4)).toEqual([
+      'Проект: не готов — не хватает 4',
+      '  Не хватает:',
+      '    шаг «Стек и команды» — docs/product/about/tech-stack.md — заполни по пометкам «Заполнить» (строки: 5); агент предложит чужой стек или возьмёт то, от чего продукт отказался',
     ]);
-    expect(rows.slice(-2)).toEqual(['Позже: нет', 'По-своему: нет']);
+    const product = rows.indexOf('Продукт: не описан — не хватает 7');
+    expect(rows.slice(product - 2, product + 3)).toEqual([
+      '  Позже: нет',
+      '  По-своему: нет',
+      'Продукт: не описан — не хватает 7',
+      '  Не хватает:',
+      '    шаг «Продукт» — llms.txt — заполни по пометкам «Заполнить» (строки: 3); агент не узнаёт с входа документации, что за проект',
+    ]);
+    expect(rows.slice(-2)).toEqual(['  Позже: нет', '  По-своему: нет']);
+  });
+
+  test('одна часть: --check project готов при неописанном продукте — код 0; --check product — только продукт, код 1', async () => {
+    await project();
+    run('--write');
+    await fill();
+    const values = 'docs/product/about/values.md';
+    await put(temp().path, {
+      [values]: `${await read(values)}\n> **Заполнить:** ценности — шаг «Ценности» описания продукта\n`,
+    });
+    expect(run('--check', 'project')).toEqual({
+      code: 0,
+      stderr: '',
+      stdout:
+        'launch --check project: готов\nНе хватает: нет\nПозже: нет\nПо-своему: нет\n',
+    });
+    const product = run('--check', 'product');
+    expect(product).toMatchObject({ code: 1, stderr: '' });
+    expect(product.stdout.split('\n').slice(0, 2)).toEqual([
+      'launch --check product: не описан — не хватает 1',
+      'Не хватает:',
+    ]);
+    expect(run('--check').stdout.split('\n')[0]).toBe(
+      'launch --check: не готов — проект: готов; продукт: не описан, не хватает 1',
+    );
   });
 
   test('файл инструкций объявлен своим, AGENTS.md удалён — план и проверка согласны: заготовка ставится, проверка не говорит «готов»', async () => {
@@ -353,12 +407,17 @@ describe('dmg-core launch --check', () => {
     const result = run('--check');
     expect(result).toMatchObject({ code: 1, stderr: '' });
     expect(result.stdout.trimEnd().split('\n')).toEqual([
-      'launch --check: не готов — не хватает 2',
-      'Не хватает:',
-      '  шаг «Файл инструкций» — AGENTS.md — файла нет: dmg-core launch --write instructions; сессия не знает языка, данных и запретов проекта',
-      '  шаг «Файл инструкций» — docs/agents.md — launch.own называет docs/agents.md — файл инструкций проекта один: AGENTS.md в корне; убери объявление; сессия не знает языка, данных и запретов проекта',
-      'Позже: нет',
-      'По-своему: нет',
+      'launch --check: не готов — проект: не готов, не хватает 2; продукт: описан',
+      'Проект: не готов — не хватает 2',
+      '  Не хватает:',
+      '    шаг «Файл инструкций» — AGENTS.md — файла нет: dmg-core launch --write instructions; сессия не знает языка, данных и запретов проекта',
+      '    шаг «Файл инструкций» — docs/agents.md — launch.own называет docs/agents.md — файл инструкций проекта один: AGENTS.md в корне; убери объявление; сессия не знает языка, данных и запретов проекта',
+      '  Позже: нет',
+      '  По-своему: нет',
+      'Продукт: описан',
+      '  Не хватает: нет',
+      '  Позже: нет',
+      '  По-своему: нет',
     ]);
   });
 
@@ -384,17 +443,22 @@ describe('dmg-core launch --check', () => {
       code: 0,
       stderr: '',
       stdout: `launch --check: готов
-Не хватает: нет
-Позже:
-  шаг «Ценности» — docs/product/about/values.md — ещё спорим — после первой работы
-По-своему:
-  founder — ${CREDO}
+Проект: готов
+  Не хватает: нет
+  Позже: нет
+  По-своему: нет
+Продукт: описан
+  Не хватает: нет
+  Позже:
+    шаг «Ценности» — docs/product/about/values.md — ещё спорим — после первой работы
+  По-своему:
+    founder — ${CREDO}
 `,
     });
     expect(await paths()).toEqual(before);
   });
 
-  test('нарушения документов — одной строкой «не хватает»', async () => {
+  test('нарушения документов — одной строкой «не хватает» части, чей документ нарушен', async () => {
     await project();
     run('--write');
     await fill();
@@ -402,7 +466,10 @@ describe('dmg-core launch --check', () => {
     const result = run('--check');
     expect(result.code).toBe(1);
     expect(result.stdout).toStartWith(
-      'launch --check: не готов — не хватает 1\nНе хватает:\n  документы не проходят проверку (нарушений — 1): dmg-core docs --check\n',
+      'launch --check: не готов — проект: готов; продукт: не описан, не хватает 1\nПроект: готов\n',
+    );
+    expect(result.stdout).toContain(
+      'Продукт: не описан — не хватает 1\n  Не хватает:\n    документы не проходят проверку (нарушений — 1): dmg-core docs --check\n',
     );
   });
 });
@@ -411,14 +478,14 @@ describe('dmg-core launch: листы поставщика', () => {
   const SHEETS = `[
     {
       name: 'ui-specialist', item: 'ui', path: 'docs/product/people/ui.md',
-      step: 'Слой UI', required: true, risk: 'ui не знает листов продукта',
+      step: 'Слой UI', part: 'project', required: true, risk: 'ui не знает листов продукта',
       content: '# ui — дополнение {{name}}\\n\\n**Основа:** [ui](../../../node_modules/acme-ui/docs/product/people/ui.md)\\n\\n## Знания проекта\\n',
       links: [{ in: 'people-index', line: '- [ui]({{sheet:ui-specialist}}) — рисуешь экран: дополнение проекта' }],
       mentions: [{ sheet: 'values', under: 'Знания проекта', line: '- [Ценности]({{sheet:values}}) — сверяешь текст экрана' }],
     },
     {
       name: 'voice', item: 'ui', path: 'docs/product/about/voice.md',
-      step: 'Голос', required: false, risk: 'тексты продукта звучат вразнобой',
+      step: 'Голос', part: 'product', required: false, risk: 'тексты продукта звучат вразнобой',
       content: '# Голос {{name}}\\n\\n**Назначение:** как продукт говорит с людьми.\\n\\n> **Заполнить:** тон и запреты — шаг «Голос» листа запуска слоя\\n',
       links: [{ in: 'ui-specialist', under: 'Знания проекта', line: '- [Голос]({{sheet:voice}}) — пишешь текст экрана' }],
     },
@@ -461,17 +528,18 @@ describe('dmg-core launch: листы поставщика', () => {
     );
 
     await fill('docs/product/about/voice.md');
-    const check = run('--check');
+    const check = run('--check', 'product');
     expect(check).toEqual({
       code: 1,
       stderr: '',
-      stdout: `launch --check: не готов — не хватает 1
+      stdout: `launch --check product: не описан — не хватает 1
 Не хватает:
   шаг «Голос» — docs/product/about/voice.md — заполни по пометкам «Заполнить» (строки: 5); тексты продукта звучат вразнобой
 Позже: нет
 По-своему: нет
 `,
     });
+    expect(run('--check', 'project').code).toBe(0);
   });
 
   test.each([
@@ -479,6 +547,11 @@ describe('dmg-core launch: листы поставщика', () => {
       'экспорт не той формы',
       '{ sheets: [{ name: "Voice" }] }',
       'Ошибка поставки acme-ui: вход acme-ui/dmg-core — launch.sheets[0].name — имя листа в kebab-case (a-z, 0-9, дефисы)\n',
+    ],
+    [
+      'свой шаг без части',
+      `{ sheets: [{ ...${SHEETS}[1], part: undefined }] }`,
+      'Ошибка поставки acme-ui: вход acme-ui/dmg-core — launch.sheets[0].part — лист «voice», шаг «Голос» не из ядра: нужна часть project или product\n',
     ],
     [
       'имя листа ядра',

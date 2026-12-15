@@ -86,7 +86,8 @@ const READY: Files = {
       /^> \*\*Заполнить:\*\* .*$/m,
       'Со слов владельца.',
     ),
-  'docs/product/about/personas/asel.md': '# Асель\n\n**Кто:** пекарь.\n',
+  'docs/product/about/personas/asel.md':
+    '# Асель\n\n**Кто:** пекарь.\n\n**Цель в продукте:** продавать хлеб соседям.\n',
 };
 
 /** Лист слоя: свой шаг — часть из `part` (по умолчанию продукт), шаг ядра — часть шага */
@@ -417,6 +418,21 @@ describe('LaunchReadiness: свои проверки листов ядра', () 
     ]);
   });
 
+  test('файл персоны из оглавления без строки «Цель в продукте» — «не хватает»: файлы по одному списку', () => {
+    const files = {
+      ...withFile(
+        PERSONAS,
+        `${READY[PERSONAS]}- [Дана](./dana.md) — мать\n- [Ерик](./erik.md) — курьер\n`,
+      ),
+      'docs/product/about/personas/dana.md': '# Дана\n\n**Кто:** мать.\n',
+      'docs/product/about/personas/erik.md':
+        '# Ерик\n\n**Цель в продукте:** развезти заказы.\n',
+    };
+    expect(check(files).missing).toEqual([
+      `шаг «Персоны» — ${PERSONAS} — нет строки **Цель в продукте:** в файлах персон: dana.md — зачем человек приходит в продукт, одной фразой; работу не на ком примерить: нет людей, от лица которых агент проверяет, нужна ли она`,
+    ]);
+  });
+
   test('нарушение DOC-13 относится к файлу инструкций, а не к строке о документах: в её счёт идут остальные', () => {
     const route = new Violation('DOC-13', 'AGENTS.md — вход проекта не ведёт');
     const line =
@@ -447,7 +463,7 @@ describe('LaunchReadiness: сверх листов и порядок', () => {
   test('нарушения документов — одной строкой с числом; пометка «Заполнить» в чужом документе дерева — без шага, с путём и строкой', () => {
     const files = {
       ...READY,
-      'docs/product/about/personas/asel.md': `# Асель\n\n${FILL}\n`,
+      'docs/product/about/personas/asel.md': `# Асель\n\n**Цель в продукте:** хлеб.\n\n${FILL}\n`,
     };
     const violations = [
       new Violation('DOC-04', 'docs/index.md:3 — ссылка в никуда'),
@@ -455,7 +471,7 @@ describe('LaunchReadiness: сверх листов и порядок', () => {
     ];
     expect(check(files, { violations }).missing).toEqual([
       'документы не проходят проверку (нарушений — 2): dmg-core docs --check',
-      'docs/product/about/personas/asel.md:3 — пометка «Заполнить»: что — шаг «Ценности» листа запуска',
+      'docs/product/about/personas/asel.md:5 — пометка «Заполнить»: что — шаг «Ценности» листа запуска',
     ]);
   });
 
@@ -559,7 +575,7 @@ describe('LaunchReadiness: части проверки', () => {
   test('пометка «Заполнить» в документе вне каталога — по месту: файл персоны — в продукте; документ без ссылки листа — в проекте', () => {
     const files = {
       ...READY,
-      [PERSONA]: `# Асель\n\n${FILL}\n`,
+      [PERSONA]: `# Асель\n\n**Цель в продукте:** хлеб.\n\n${FILL}\n`,
       'docs/x.md': `# Чужой\n\n${FILL}\n`,
     };
     const { project, product } = parts(files);
@@ -567,14 +583,14 @@ describe('LaunchReadiness: части проверки', () => {
       'docs/x.md:3 — пометка «Заполнить»: что — шаг «Ценности» листа запуска',
     ]);
     expect(product.missing).toEqual([
-      `${PERSONA}:3 — пометка «Заполнить»: что — шаг «Ценности» листа запуска`,
+      `${PERSONA}:5 — пометка «Заполнить»: что — шаг «Ценности» листа запуска`,
     ]);
   });
 
   test('ссылка из документа вне каталога не считается; ссылка листа проекта — документ в проекте', () => {
     const named = {
       ...READY,
-      [PERSONA]: `# Асель\n\n${FILL}\n`,
+      [PERSONA]: `# Асель\n\n**Цель в продукте:** хлеб.\n\n${FILL}\n`,
       'docs/x.md': '# Модуль\n\n- [Асель](./product/about/personas/asel.md)\n',
     };
     expect(parts(named).product.missing).toHaveLength(1);

@@ -226,7 +226,7 @@ describe('ProviderPackage.kinds', () => {
 
 describe('ProviderPackage.sheets', () => {
   const SHEET =
-    "{ name: 'voice', item: 'ui', path: 'docs/voice.md', content: '# Голос\\n', step: 'Голос', required: false, risk: 'тексты вразнобой' }";
+    "{ name: 'voice', item: 'ui', path: 'docs/voice.md', content: '# Голос\\n', step: 'Голос', part: 'product', required: false, risk: 'тексты вразнобой' }";
 
   test('фикстура example-provider — два листа в порядке списка; входа без экспорта launch — листов нет', async () => {
     await linkExampleProvider(project);

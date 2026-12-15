@@ -12,7 +12,7 @@ import { installProvider } from './cli.test-kit';
 
 const MAIN = join(import.meta.dir, 'main.ts');
 const NEXT =
-  'Дальше: bun install, bun run docs:gen, bun run check; затем скажи агенту «запусти продукт»\n';
+  'Дальше: bun install, bun run docs:gen, bun run check; затем:\n  разработчик — скажи агенту «настрой проект» (запуск проекта);\n  после него владелец — скажи агенту «опиши продукт» (описание продукта)\n';
 
 const temp = useTempDir('dmg-core-init-provider-');
 
@@ -39,14 +39,14 @@ async function own(): Promise<string[]> {
 const SHEETS = `[
   {
     name: 'ui-specialist', item: 'ui', path: 'docs/product/people/ui.md',
-    step: 'Слой UI', required: true, risk: 'ui не знает листов продукта',
+    step: 'Слой UI', part: 'project', required: true, risk: 'ui не знает листов продукта',
     content: '# ui — дополнение {{name}}\\n\\n**Назначение:** что ui знает о продукте.\\n\\n**Основа:** [ui](../../../node_modules/acme-ui/docs/product/people/ui.md)\\n\\n## Знания проекта\\n',
     links: [{ in: 'people-index', line: '- [ui]({{sheet:ui-specialist}}) — рисуешь экран: дополнение проекта' }],
     mentions: [{ sheet: 'values', under: 'Знания проекта', line: '- [Ценности]({{sheet:values}}) — сверяешь текст экрана' }],
   },
   {
     name: 'voice', item: 'ui', path: 'docs/product/about/voice.md',
-    step: 'Голос', required: false, risk: 'тексты продукта звучат вразнобой',
+    step: 'Голос', part: 'product', required: false, risk: 'тексты продукта звучат вразнобой',
     content: '# Голос {{name}}\\n\\n**Назначение:** как продукт говорит с людьми.\\n\\n> **Заполнить:** тон и запреты — шаг «Голос» листа запуска слоя\\n',
     links: [{ in: 'ui-specialist', under: 'Знания проекта', line: '- [Голос]({{sheet:voice}}) — пишешь текст экрана' }],
   },
@@ -107,13 +107,18 @@ describe('dmg-core init --profile --provider', () => {
     expect(rows).toContain('  voice — docs/product/about/voice.md');
     expect(plan.stdout).not.toMatch(/Будет создан|Впиши|По-своему/);
 
-    const check = run('launch', '--check');
+    const check = run('launch', '--check', 'product');
     expect(check).toMatchObject({ code: 1, stderr: '' });
     const missing = check.stdout.trimEnd().split('\n').slice(2, -2);
     expect(missing).toContain(
       '  шаг «Голос» — docs/product/about/voice.md — заполни по пометкам «Заполнить» (строки: 5); тексты продукта звучат вразнобой',
     );
-    for (const row of missing) {
+    const project = run('launch', '--check', 'project');
+    expect(project).toMatchObject({ code: 1, stderr: '' });
+    for (const row of [
+      ...missing,
+      ...project.stdout.trimEnd().split('\n').slice(2, -2),
+    ]) {
       expect(row).toContain('заполни по пометкам «Заполнить»');
     }
   }, 60_000);

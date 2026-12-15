@@ -20,6 +20,10 @@ import { LAUNCH_PARTS, LAUNCH_STEPS } from './launch-steps';
 const FILL_RE = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?>\s*\*\*Заполнить:\*\*\s*(.*)$/;
 /** Пометка «человек решил вернуться позже» — в той же форме */
 const LATER_RE = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?>\s*\*\*Позже:\*\*\s*(.*)$/;
+
+/** Строка цели персоны в продукте в файле персоны: `**Цель в продукте:** …` с началом строки */
+const GOAL_RE = /^\*\*Цель в продукте:\*\*\s*\S/m;
+
 /** Текст пометки «Позже»: причина и когда вернуться */
 const LATER_TEXT_RE = /^\S.* — \S/;
 const LATER_FORM = '> **Позже:** <причина> — <когда вернуться>';
@@ -324,28 +328,37 @@ export class LaunchReadiness {
         : 'нет раздела «Цели»: чего владелец хочет добиться';
     }
     if (sheet.name === 'personas') {
-      return this.personas(doc)
+      const files = this.personas(doc);
+      if (files.length === 0) {
+        return 'оглавление не называет ни одного существующего файла персоны: заведи файл рядом с оглавлением и назови его ссылкой';
+      }
+      const aimless = files.filter(
+        (path) => !GOAL_RE.test(this.input.project.read(path) ?? ''),
+      );
+      return aimless.length === 0
         ? undefined
-        : 'оглавление не называет ни одного существующего файла персоны: заведи файл рядом с оглавлением и назови его ссылкой';
+        : `нет строки **Цель в продукте:** в файлах персон: ${aimless.map((path) => posix.basename(path)).join(', ')} — зачем человек приходит в продукт, одной фразой`;
     }
     return undefined;
   }
 
-  /** Оглавление персон называет существующий `.md` своего каталога — не себя и не лист склада */
-  private personas(doc: MarkdownDoc): boolean {
+  /** Файлы персон оглавления: существующие `.md` его каталога — не оно само и не лист склада (ни свой, ни по умолчанию) */
+  private personas(doc: MarkdownDoc): string[] {
     const dir = posix.dirname(doc.path);
     const traits = this.input.catalog
       .sheets()
-      .find((sheet) => sheet.name === 'traits')?.path;
+      .find((sheet) => sheet.name === 'traits');
+    const skip = new Set([traits?.path, traits?.byDefault]);
     return doc
       .links()
       .map(({ target }) => posix.normalize(posix.join(dir, target)))
-      .some(
-        (path) =>
+      .filter(
+        (path, index, all) =>
+          all.indexOf(path) === index &&
           path.endsWith('.md') &&
           posix.dirname(path) === dir &&
           path !== doc.path &&
-          path !== traits &&
+          !skip.has(path) &&
           this.input.project.read(path) !== undefined,
       );
   }

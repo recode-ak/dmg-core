@@ -457,7 +457,7 @@ describe('ProjectInit: поставщики слоя', () => {
     await installProvider(root, 'acme-ui', {
       'dmg-core.ts': `export const launch = { sheets: [{
         name: 'ui-specialist', item: 'ui', path: 'docs/product/people/ui.md',
-        step: 'Слой UI', required: true, risk: 'ui не знает листов продукта',
+        step: 'Слой UI', part: 'project', required: true, risk: 'ui не знает листов продукта',
         content: '# ui — дополнение {{name}}\\n\\n**Основа:** [ui](../../../node_modules/acme-ui/docs/product/people/ui.md)\\n',
         links: [{ in: 'people-index', line: '- [ui]({{sheet:ui-specialist}}) — рисуешь экран: дополнение проекта' }],
       }] };\n`,

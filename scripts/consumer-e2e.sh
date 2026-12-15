@@ -21,7 +21,7 @@
 #    AGENTS.md каркаса — consumer-check --scaffold; путь к tarball в
 #    зависимости (и overrides monorepo) — от корня проекта.
 # 6. Проект со слоем: фикстура поставщика tarball'ом с ядром-peer →
-#    init --provider, docs --check, launch, launch --check,
+#    init --provider, docs --check, launch, launch --check project,
 #    чтобы поломка входа поставщика была видна до выпуска.
 set -euo pipefail
 
@@ -417,14 +417,15 @@ provider_e2e() {
     echo "e2e: provider — launch не видит листа поставщика" >&2
     exit 1
   fi
-  # Каркас без ответов — код 1; строки поставщика просят только «Заполнить».
+  # Каркас без ответов — код 1; строки поставщика (часть project) просят
+  # только «Заполнить» и стоят в проверке запуска проекта.
   code=0
-  out="$(bunx dmg-core launch --check 2>&1)" || code=$?
+  out="$(bunx dmg-core launch --check project 2>&1)" || code=$?
   for sheet in example-units example-unit-rules; do
     if [ "$code" -ne 1 ] ||
       ! grep -q "docs/product/about/$sheet.md — заполни по пометкам «Заполнить»" <<<"$out"; then
       echo "$out" | tail -20 >&2
-      echo "e2e: provider — launch --check: код $code, нет строки листа поставщика $sheet" >&2
+      echo "e2e: provider — launch --check project: код $code, нет строки листа поставщика $sheet" >&2
       exit 1
     fi
   done

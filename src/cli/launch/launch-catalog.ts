@@ -10,7 +10,6 @@ import type { LaunchOwn } from '../../gen/project-config.types';
 import { MarkdownDoc } from '../docs/markdown-doc';
 import { PRODUCT_DIR } from '../docs/nearest-base';
 import { ProjectEntry } from '../docs/project-entry';
-import { coreStepPart, LAUNCH_PARTS } from './launch-steps';
 import type {
   LaunchBase,
   LaunchCatalogOptions,
@@ -18,6 +17,7 @@ import type {
   LaunchPlace,
   LaunchSetting,
 } from './launch-catalog.types';
+import { coreStepPart, LAUNCH_PARTS } from './launch-steps';
 
 /** Отказ каталога листов: сообщение — пользователю, без стека */
 export class LaunchCatalogError extends Error {}

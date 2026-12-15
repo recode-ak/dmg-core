@@ -135,7 +135,7 @@ describe('init --profile', () => {
       expect(result.stdout).toContain('Создан: AGENTS.md');
       expect(result.stdout).toContain('Создан: docs/product/index.md');
       expect(result.stdout).toEndWith(
-        'Дальше: bun install, bun run docs:gen, bun run check; затем скажи агенту «запусти продукт»\n',
+        'Дальше: bun install, bun run docs:gen, bun run check; затем:\n  разработчик — скажи агенту «настрой проект» (запуск проекта);\n  после него владелец — скажи агенту «опиши продукт» (описание продукта)\n',
       );
       expect(existsSync(join(root, entry))).toBe(true);
     });
