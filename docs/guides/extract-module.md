@@ -3,7 +3,7 @@ covers:
   - src/arch/unit-*.ts
   - src/app/api-app/api-app.ts
   - src/app/client/**
-verified: 9665ad5
+verified: d2cb20e
 ---
 
 # Вынести модуль в сервис — гайд
