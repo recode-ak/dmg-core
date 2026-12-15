@@ -119,7 +119,7 @@ launch --check: не готов — проект: не готов, не хват
 
 ## 9. Документы
 
-По `bun run docs:impact <пути фазы>` (на `cba0edb`: `docs/guides/project.md`, `docs/guides/provider-extension.md`, `docs/reference/launch-check.md`, `docs/reference/launch.md`) и поиску § 2: `launch-check.md` (§ 1 команда и коды, § 3 «сверх листов» — по месту, § 4 вывод по частям), `launch.md` (§ 1 команда, § 2 «Отложенное» — шаг «Продукт», текст пометки, § 6 поле `part`), `provider-extension.md` (поле `part`, «Имена ядра»), `project.md` (строки «Дальше» `init`), `README.md:54` и строка типов `dmg-core/gen`; пример поставщика в поставке — пометки «— шаг «Единицы слоя» листа запуска» (`src/testing/example-provider/dmg-core.ts:91`, `:121`) получают текст по образцу ядра и `part`; CHANGELOG «Готовится». Процесс описания продукта Ф1 называет словами, без ссылки: лист `describe.md` ставит Ф2.
+По `bun run docs:impact <пути фазы>` (на `cba0edb`: `docs/guides/project.md`, `docs/guides/provider-extension.md`, `docs/reference/launch-check.md`, `docs/reference/launch.md`) и поиску § 2: `launch-check.md` (§ 1 команда и коды, § 3 «сверх листов» — по месту, § 4 вывод по частям), `launch.md` (§ 1 команда, § 2 «Отложенное» — шаг «Продукт», текст пометки, § 6 поле `part`), `provider-extension.md` (поле `part`, «Имена ядра»), `project.md` (строки «Дальше» `init`), `README.md:54` и строка типов `dmg-core/gen`; пример поставщика в поставке — пометки «— шаг «Единицы слоя» листа запуска» (`src/testing/example-provider/dmg-core.ts:91`, `:121`) получают текст по образцу ядра и `part`; CHANGELOG «Готовится». Процесс описания продукта Ф1 называет словами, без ссылки: лист `describe.md` ставит Ф2. По путям `doc-report.ts` и `violation.ts` `docs:impact` называет ещё `docs/concepts/layers.md`, `docs/concepts/manifests.md`, `docs/guides/graph-extension.md`, `docs/guides/layer-review.md`, `docs/reference/docs-format.md` — каждому в сдаче строка «обновлено» или «не затронуто, потому что…» (ожидается: строка отчёта `docs --check` не меняется, `file` нарушений документов не виден пользователю).
 
 ## 10. Не покрыто платформой
 
@@ -136,7 +136,7 @@ launch --check: не готов — проект: не готов, не хват
 
 ## 13. Вердикты
 
-Круг 1 — [reviews/plan-check.md](../reviews/plan-check.md): возражение tech-lead (строки вне каталога) и замечания test-designer (форма отчёта, таблица отказов, затронутые тесты) — внесены. Круг 2 — [reviews/round2-check.md](../reviews/round2-check.md): возражение tech-lead (нарушения документов без `file`) — `DocReport` передаёт путь, «Границы» и § 4 поправлены; замечания test-designer (правило ссылок, совет ввода, числа образца), platform-architect (два прогона копии школы) — внесены; domain-modeler — согласен. Круг 3 — проверка правки той же комнатой (только находки круга 2).
+Круг 1 — [reviews/plan-check.md](../reviews/plan-check.md): возражение tech-lead (строки вне каталога) и замечания test-designer (форма отчёта, таблица отказов, затронутые тесты) — внесены. Круг 2 — [reviews/round2-check.md](../reviews/round2-check.md): возражение tech-lead (нарушения документов без `file`) — `DocReport` передаёт путь, «Границы» и § 4 поправлены; замечания test-designer (правило ссылок, совет ввода, числа образца), platform-architect (два прогона копии школы) — внесены; domain-modeler — согласен. Круг 3 — [reviews/round3-check.md](../reviews/round3-check.md): все шляпы — согласен; две мелочи (US-9 в задачах Ф1, документы `docs:impact` по новым путям) — внесены.
 
 ## 14. Сдача
 
