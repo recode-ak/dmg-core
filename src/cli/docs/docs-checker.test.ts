@@ -184,6 +184,23 @@ describe('DOC-02: подпись во входе и оглавлении', () =>
   });
 });
 
+describe('DOC-15: ограда кода не закрыта', () => {
+  test('лист и исключённый файл — DOC-15 со строкой ограды', () => {
+    const files = {
+      'docs/a.md': '# А\n\n```ts\nconst x = 1;\n',
+      'docs/b.md': '# Б\n```\nx\n```\n',
+      'CHANGELOG.md': '# Журнал\n~~~\n',
+    };
+    const found = check(tree(files), {
+      exempt: [{ path: 'CHANGELOG.md', reason: 'журнал' }],
+    });
+    expect(found.map((v) => `${v.rule} ${v.message}`)).toEqual([
+      'DOC-15 CHANGELOG.md:2 — ограда кода не закрыта: всё ниже читается как код и проверкам не видно (docs-format.md § 12)',
+      'DOC-15 docs/a.md:3 — ограда кода не закрыта: всё ниже читается как код и проверкам не видно (docs-format.md § 12)',
+    ]);
+  });
+});
+
 describe('DOC-04 в проверке дерева', () => {
   test('битая ссылка и битый якорь листа — DOC-04', () => {
     const files = {

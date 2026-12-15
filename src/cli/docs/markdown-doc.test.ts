@@ -25,6 +25,40 @@ describe('lineCount', () => {
   });
 });
 
+// Ограда кода (DISC-56): закрывает тот же знак не короче открывающего и без
+// подписи; не закрытая — всё ниже код, проверкам не видно (DOC-15).
+describe('unclosedFence', () => {
+  test.each([
+    ['``` закрыта', 'а\n```ts\nx\n```\nб\n'],
+    ['~~~ закрыта', 'а\n~~~\nx\n~~~\n'],
+    ['```` закрыта ````', '````md\n```\nвнутри\n```\n````\n'],
+    ['нет оград', '# Тема\nтекст\n'],
+    ['CRLF', '```ts\r\nx\r\n```\r\n'],
+  ])('%s — undefined', (_name, text) => {
+    expect(doc(text).unclosedFence()).toBe(undefined);
+  });
+
+  test('открыта и не закрыта — строка открывающей ограды в номерах файла', () => {
+    expect(doc('---\ncovers: x\n---\n# Т\n```ts\nx\n').unclosedFence()).toBe(5);
+  });
+
+  test('``` внутри ~~~ блок не закрывает — ниже по-прежнему код', () => {
+    const d = doc('~~~\n```\n~~~\n**Назначение:** текст\n');
+    expect(d.unclosedFence()).toBe(undefined);
+    expect(d.lines().map(({ code }) => code)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  test('короче открывающей и с подписью — не закрывает', () => {
+    expect(doc('````\n```\n```ts\n').unclosedFence()).toBe(1);
+  });
+});
+
 describe('links', () => {
   test('ссылка: href, цель, якорь и номер строки файла', () => {
     const links = doc('# Т\n\nсм. [лист](./b.md#часть) тут\n').links();

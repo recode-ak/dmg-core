@@ -10,8 +10,8 @@ import type {
 const FRONT_MATTER_RE = /^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n/;
 /** Ключ верхнего уровня строки front-matter: без отступа, имя и `:` */
 const FRONT_MATTER_KEY_RE = /^([A-Za-z_][\w-]*):/;
-/** Строка-граница блока кода ``` или ~~~ */
-const FENCE_RE = /^\s*(?:```|~~~)/;
+/** Строка-граница блока кода: отступ, три и больше ``` или ~~~, хвост — подпись */
+const FENCE_RE = /^\s*(`{3,}|~{3,})(.*?)\s*$/;
 const HEADING_RE = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 /** Вставка кода в строке: содержимое между парными бэктиками */
 const CODE_SPAN_RE = /(`+)([^`\n]+?)\1/g;
@@ -151,16 +151,43 @@ export class MarkdownDoc {
    * вместе с его границами — с признаком `code`.
    */
   lines(): DocLine[] {
+    return this.scan().lines;
+  }
+
+  /**
+   * Номер строки файла открывающей ограды, которую ничто не закрыло (DOC-15);
+   * все закрыты — undefined.
+   */
+  unclosedFence(): number | undefined {
+    return this.scan().open?.line;
+  }
+
+  /**
+   * Разметка строк по оградам: закрывает тот же знак не короче открывающего
+   * и без подписи; внутри блока другие ограды — код.
+   */
+  private scan(): { lines: DocLine[]; open?: { fence: string; line: number } } {
     const skip = this.frontMatter().split('\n').length - 1;
     const lines: DocLine[] = [];
-    let fenced = false;
+    let open: { fence: string; line: number } | undefined;
     this.text.split('\n').forEach((text, i) => {
       if (i < skip) return;
-      const fence = FENCE_RE.test(text);
-      if (fence) fenced = !fenced;
-      lines.push({ text, line: i + 1, code: fence || fenced });
+      const line = i + 1;
+      const [, fence, label] = FENCE_RE.exec(text) ?? [];
+      if (open === undefined) {
+        if (fence !== undefined) open = { fence, line };
+        lines.push({ text, line, code: open !== undefined });
+        return;
+      }
+      lines.push({ text, line, code: true });
+      const closes =
+        fence !== undefined &&
+        fence[0] === open.fence[0] &&
+        fence.length >= open.fence.length &&
+        label === '';
+      if (closes) open = undefined;
     });
-    return lines;
+    return open === undefined ? { lines } : { lines, open };
   }
 
   /**

@@ -17,7 +17,8 @@ const KIND_NAMES: Readonly<Record<'entry' | 'index' | 'leaf', string>> = {
  * Проверки дерева документов: вид и бюджет (DOC-01), подпись во входе и
  * оглавлении (DOC-02), ссылки и якоря (DOC-04), входы и исключения (DOC-05).
  * `exempt` снимает DOC-01 и DOC-02, ссылки файла проверяются. Прочие
- * проверки (реестры, ID) входят частями отчёта.
+ * проверки (реестры, ID) входят частями отчёта. Незакрытая ограда кода
+ * (DOC-15) — у любого файла обхода, исключённого тоже.
  * @see src/cli/docs/docs-checker.test.ts
  */
 export class DocsChecker {
@@ -28,6 +29,7 @@ export class DocsChecker {
     const report = new DocReport();
     const kinds = new DocKinds(this.settings);
     for (const doc of tree.docs) {
+      DocsChecker.fence(doc, report);
       if (this.settings.isExempt(doc.path)) continue;
       const kind = kinds.of(doc);
       this.budget(doc, kind, report);
@@ -57,6 +59,18 @@ export class DocsChecker {
     }
     for (const part of parts) part.report(report);
     return report.violations();
+  }
+
+  /** DOC-15: и у исключённого — ниже открытой ограды не видно ссылок и пометок. */
+  private static fence(doc: MarkdownDoc, report: DocReport): void {
+    const line = doc.unclosedFence();
+    if (line === undefined) return;
+    report.add(
+      'DOC-15',
+      doc.path,
+      line,
+      'ограда кода не закрыта: всё ниже читается как код и проверкам не видно (docs-format.md § 12)',
+    );
   }
 
   private budget(doc: MarkdownDoc, kind: DocKind, report: DocReport): void {
