@@ -54,6 +54,32 @@ describe('MutateCommand', () => {
     );
   });
 
+  test('без выживших — без таблицы и без строки о типах', async () => {
+    const { command } = setup();
+    const done = await command.run([]);
+    expect(done.out?.join('\n')).not.toContain('| Место');
+    expect(done.out?.join('\n')).not.toContain('Проверка типов');
+  });
+
+  test('выживший без --strict — ok; файлы аргументами — вместо диффа имён', async () => {
+    const { command } = setup({ test: () => true });
+    const named = setup({
+      test: () => true,
+      git: (args) =>
+        args.includes('--name-only')
+          ? ''
+          : args[0] === 'ls-files'
+            ? 'x.ts\nx.test.ts\n'
+            : args[0] === 'rev-parse'
+              ? ''
+              : '@@ -2 +2 @@\n',
+    }).command;
+    expect((await command.run([])).ok).toBe(true);
+    expect((await named.run(['x.ts'])).out).toContain(
+      'Мутантов — 1: убито 0, выжило 1, отсеяно типами 0; 0.0 с.',
+    );
+  });
+
   test('выживший — строкой таблицы; --strict — не ok', async () => {
     const { command } = setup({ test: () => true });
     const done = await command.run(['--strict']);

@@ -61,6 +61,14 @@ describe('mutantsOf', () => {
     ]);
   });
 
+  test('оператор сразу за кавычкой — вне строки; лексема в выражении — мутирует', () => {
+    expect(texts("  if ('a'===b) f('utf8' + x);")).toEqual([
+      "  if ('a'!==b) f('utf8' + x);",
+      "  if (''===b) f('utf8' + x);",
+      "  if ('a'===b) f('' + x);",
+    ]);
+  });
+
   test('строка-лексема аргументом вызова не мутирует: её тип сужен', () => {
     expect(texts("  const t = readFileSync(path, 'utf8');")).toEqual([]);
   });
