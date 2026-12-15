@@ -3,7 +3,7 @@
  * CLI пакета: каркас проекта, генератор модулей, чтение лога операций, документ графа
  * приложения, проверка дерева документации, записи реестров по ID, дерево
  * состояния из графа, запросы к графу, вызов UC по имени, каркас контура
- * продукта и проверка его готовности. Команды — `USAGE` ниже.
+ * продукта и проверка его готовности, мутации изменённых строк. Команды — `USAGE` ниже.
  */
 import { join } from 'node:path';
 import { CallCommand } from './call-command';
@@ -11,6 +11,7 @@ import { DmgCoreCli } from './dmg-core-cli';
 import { DocsCommand } from './docs-command';
 import type { DocsResult } from './docs-command.types';
 import { GraphCommand } from './graph-command';
+import { MutateCommand } from './mutate-command';
 import { OplogCommand } from './oplog-command';
 import { PackageSource } from './package-source';
 import { QueryCommand } from './query-command';
@@ -29,6 +30,7 @@ const USAGE = [
   '               dmg-core docs show [--titles] <ID…>',
   '               dmg-core launch [--check | --write [<пункт>…]]',
   "               APP_DATA_DIR=<каталог> dmg-core call <модуль>.<uc> [--input '<json>'] [--user <uuid>] [--live]",
+  '               dmg-core mutate [--base <ref>] [--report <файл>] [--strict] [--tests <тест>]… [<файл>…]',
   '               dmg-core release-tree [<rev>] [--branch <имя>] [--verify <ref>]   (для авторов пакетов: коммит выпуска, D-132)',
 ].join('\n');
 
@@ -72,11 +74,13 @@ const project =
         ? new CallCommand(process.cwd(), process.env)
         : command === 'release-tree'
           ? new ReleaseTreeCommand(process.cwd())
-          : command === 'launch'
-            ? { run: launch }
-            : query !== undefined
-              ? new QueryCommand(process.cwd(), query)
-              : undefined;
+          : command === 'mutate'
+            ? new MutateCommand(process.cwd(), await packageVersion())
+            : command === 'launch'
+              ? { run: launch }
+              : query !== undefined
+                ? new QueryCommand(process.cwd(), query)
+                : undefined;
 if (project) {
   const done: DocsResult = await project.run(flags);
   for (const line of done.out ?? []) console.log(line);
@@ -90,6 +94,14 @@ if (project) {
   else process.exit(code);
 } else {
   await packageCommands();
+}
+
+/** Версия пакета самого CLI — в строку отчёта мутаций */
+async function packageVersion(): Promise<string> {
+  const pkg = await Bun.file(
+    join(import.meta.dir, '../../package.json'),
+  ).json();
+  return String(pkg.version);
 }
 
 /** Команды пакета как API — те же, что у входа `dmg-core/cli` */
