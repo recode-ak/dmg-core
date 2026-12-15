@@ -784,6 +784,39 @@ describe('LayerChecker: файл вне слоёв', () => {
     ]);
   });
 
+  // `package.json` проекта — версия и имя продукта, не код (D-141): раннер
+  // берёт их импортом, сборка в один файл его встраивает. Узко: другой
+  // JSON вне слоёв (настройки, сиды) — по-прежнему нарушение.
+  it('раннер → package.json проекта — не нарушение', () => {
+    cleanTree();
+    writeFileSync(join(root, 'package.json'), '{ "version": "1.2.3" }');
+    write('runners/cli/version.ts', '../../package.json');
+    expect(check()).toEqual([]);
+  });
+
+  it('раннер → другой JSON вне слоёв и package.json не из корня — ARC-08', () => {
+    cleanTree();
+    mkdirSync(join(root, 'data'));
+    writeFileSync(join(root, 'data', 'seed.json'), '{}');
+    writeFileSync(join(root, 'data', 'package.json'), '{}');
+    write(
+      'runners/cli/seed.ts',
+      '../../data/seed.json',
+      '../../data/package.json',
+    );
+    expect(check()).toEqual([
+      'ARC-08: runners/cli/seed.ts (runner) импортирует файл вне слоёв: ../../data/seed.json',
+      'ARC-08: runners/cli/seed.ts (runner) импортирует файл вне слоёв: ../../data/package.json',
+    ]);
+  });
+
+  it('домен → package.json проекта — не нарушение слоя (не код)', () => {
+    cleanTree();
+    writeFileSync(join(root, 'package.json'), '{ "version": "1.2.3" }');
+    write('domain/alpha/version.ts', '../../package.json');
+    expect(check()).toEqual([]);
+  });
+
   it('реализация → файл вне слоёв — ARC-06', () => {
     cleanTree();
     write('scripts/x.ts');

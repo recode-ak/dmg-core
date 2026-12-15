@@ -66,6 +66,9 @@ export class LayerChecker {
     { spec, target }: ResolvedImport,
   ): Violation[] {
     if (!this.scan.inProject(target, this.map.project)) return [];
+    // `package.json` проекта — версия и имя продукта, не код: слоёв им не
+    // обойти (D-141). Другой JSON вне слоёв — как прежде.
+    if (target === join(this.map.project, 'package.json')) return [];
     const to = this.map.placeOf(target);
     if (to === undefined) {
       return from === undefined
