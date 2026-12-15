@@ -32,9 +32,9 @@
 
 ## Ф1 — «ты» и лист канала
 
-- [ ] бриф Ф1 → менеджер (tech-lead, documentalist) — служебная
-- [ ] «ты» по команде § 1 плана во всей основе; «как начал» снято → менеджер (documentalist) — US-8, US-12
-- [ ] лист канала `owner-channel.md` из `describe.md`; ссылки `documentalist.md`, `launch.md` → менеджер (documentalist) — US-8
+- [x] бриф Ф1 → менеджер (tech-lead, documentalist) — служебная
+- [x] «ты» по команде § 1 плана во всей основе; «как начал» снято → менеджер (documentalist) — US-8, US-12
+- [x] лист канала `owner-channel.md` из `describe.md`; ссылки `documentalist.md`, `launch.md` → менеджер (documentalist) — US-8 (`aedf703`, гейт 3938 pass)
 - [ ] пробы входа по изменённым строкам — свежая сессия → менеджер — US-8, US-12
 - [ ] гейт, ревью отдельной комнатой (sonnet) → ревьюер — служебная
 - [ ] доклад координатору с `dmg-ui-ty.md` → менеджер — US-8 (слой)
