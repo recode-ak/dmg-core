@@ -6,7 +6,7 @@
 
 ## 2. Границы
 
-Трогаем: `src/gen/launch-provider.types.ts`, `src/gen/index.ts` (экспорт `LaunchPart`), `src/cli/launch/launch-templates.ts`, `launch-catalog*.ts`, `launch-export.ts`, `launch-readiness*.ts`, `src/cli/launch-command.ts`, `src/cli/provider-package.ts` (шаги ядра в сверку экспорта), `src/cli/scaffold/project-init.ts`, фикстура `src/testing/example-provider/dmg-core.ts`, `scripts/consumer-e2e.sh`; документы — § 9.
+Трогаем: `src/gen/launch-provider.types.ts`, `src/gen/index.ts` (экспорт `LaunchPart`), `src/cli/launch/launch-templates.ts`, `launch-catalog*.ts`, `launch-export.ts`, `launch-readiness*.ts`, `src/cli/launch-command.ts`, `src/cli/provider-package.ts` (шаги ядра в сверку экспорта), `src/cli/scaffold/project-init.ts`, `src/cli/docs/doc-report.ts` (нарушение документа несёт путь документа в `Violation.file`) и шапка `Violation` (`src/arch/violation.ts`: у нарушений документов `file` — путь документа от корня проекта), фикстура `src/testing/example-provider/dmg-core.ts`, `scripts/consumer-e2e.sh`; документы — § 9.
 
 Не трогаем: план и запись (`launch`, `launch --write`), исходы листа (`launch-check.md` § 2), свои проверки листов ядра, разбор пометок (по началу `> **Заполнить:**` — старые пометки «… листа запуска» у продуктов принимаются), `init` кроме строк «Дальше»; листы процессов основы и тесты каталога, читающие таблицу шагов `launch.md`, — Ф2 (в Ф1 таблица прежняя, все шаги в ней есть).
 
@@ -28,7 +28,7 @@
 
 ## 4. Что уже есть
 
-`LaunchReadiness.check()` собирает находки с шагом и сортирует по порядку шагов — находке добавляется часть. `LaunchExport` сверяет поле за полем с путём поля — `part` встаёт тем же приёмом (и в `SHEET_KEYS`, и в `LaunchExport.shape`). Ошибка поставки — `ProviderError.supply` в `provider-package.ts`; отказ каталога — `LaunchCatalogError` с именем листа и владельца. Каталог `init --provider` собирает тот же `LaunchSources.catalog` (`project-init.ts:117`) — отказы общие. `Violation.file` (`src/arch/violation.ts`) — файл нарушения, по нему — часть. Долга по узлам `launch` в `docs/roadmap/` нет (`git grep -n -i "launch\|запуск" docs/roadmap/` — только DISC-51, не затронут).
+`LaunchReadiness.check()` собирает находки с шагом и сортирует по порядку шагов — находке добавляется часть. `LaunchExport` сверяет поле за полем с путём поля — `part` встаёт тем же приёмом (и в `SHEET_KEYS`, и в `LaunchExport.shape`). Ошибка поставки — `ProviderError.supply` в `provider-package.ts`; отказ каталога — `LaunchCatalogError` с именем листа и владельца. Каталог `init --provider` собирает тот же `LaunchSources.catalog` (`project-init.ts:117`) — отказы общие. Нарушения документов рождаются в одном месте — `DocReport.add` (`src/cli/docs/doc-report.ts:18-23`, `git grep -n "new Violation(" -- src/cli`), сейчас без `file`: путь только в тексте. Фаза передаёт `path` третьим аргументом; `file` читает только `DeviationRegistry` (`deviation-registry.ts:104`), а его зовёт лишь `arch-checker.ts:66` — нарушения документов с долгом не сопоставляются, вывод `format()` не меняется. Ссылки листа находятся, как у своей проверки оглавления персон (`LaunchReadiness.personas`, `launch-readiness.ts:274-290`). Долга по узлам `launch` в `docs/roadmap/` нет (`git grep -n -i "launch\|запуск" docs/roadmap/` — только DISC-51, не затронут).
 
 ## 5. Контракты
 
@@ -41,7 +41,7 @@ export type LaunchSheet = { …; readonly part?: LaunchPart };
 - **Шаги ядра:** `LAUNCH_STEPS: readonly { name: string; part: LaunchPart }[]` в порядке процессов: сначала часть `project` («Каркас», «Стек и команды», «Очереди и планы», «Файл инструкций»), затем `product` («Продукт», «Ценности», «Персоны», «Персона product»).
 - **Сверка экспорта:** `new LaunchExport(launch, coreSteps)`, `coreSteps: ReadonlyMap<string, LaunchPart>`.
 - **Запись каталога** `LaunchEntry` несёт `part: LaunchPart` (вычисленную); настройка `LaunchSetting` — часть `project` (все настройки — шаг «Каркас»).
-- **Часть документа вне каталога:** на него ссылаются только листы части `product` — `product`; иначе — `project`. Нарушение — по `Violation.file` (документ каталога — его часть; вне каталога — то же правило; без файла — `project`).
+- **Часть документа вне каталога:** среди листов каталога, которые на него ссылаются, есть и все они — части `product` → `product`; иначе (не ссылается ни один лист каталога или ссылается хоть один лист `project`) → `project`. Ссылки из документов вне каталога не считаются. Нарушение — по `Violation.file` (документ каталога — его часть; вне каталога — то же правило; без файла — `project`).
 - **Итог проверки:** `LaunchReadinessResult = Record<LaunchPart, { missing; later; own }>`; вход `steps` — шаги с частью.
 - **Аргументы:** `launch --check` — обе части; `launch --check project` | `launch --check product` — одна; часть — только сразу после `--check`.
 
@@ -49,9 +49,9 @@ export type LaunchSheet = { …; readonly part?: LaunchPart };
 
 ```
 launch --check: готов
-launch --check: не готов — проект: готов; продукт: не описан, не хватает 6
-launch --check: не готов — проект: не готов, не хватает 5; продукт: описан
-launch --check: не готов — проект: не готов, не хватает 5; продукт: не описан, не хватает 6
+launch --check: не готов — проект: готов; продукт: не описан, не хватает M
+launch --check: не готов — проект: не готов, не хватает N; продукт: описан
+launch --check: не готов — проект: не готов, не хватает N; продукт: не описан, не хватает M
 Проект: готов | не готов — не хватает N
   Не хватает: нет | Не хватает:
     <строка>
@@ -81,8 +81,10 @@ launch --check: не готов — проект: не готов, не хват
 | `LaunchExport.shape` в отказе формы | называет `part?` |
 | `launch --check unknown` | ошибка ввода (код 2): `launch: часть проверки — project или product: unknown` |
 | `launch --check project product` | ошибка ввода: `launch: проверяется одна часть: dmg-core launch --check [project|product]` |
-| `launch project`, `launch product --check` (часть не сразу после `--check`) | ошибка ввода: `launch: часть проверки — после --check: dmg-core launch --check project` |
-| `launch --check --write`, `launch --write --check` | прежняя ошибка ввода |
+| `launch project` (часть не после `--check`) | ошибка ввода: `launch: часть проверки — после --check: dmg-core launch --check project` |
+| `launch product`, `launch product --check` (слово — и часть, и пункт `--write`) | ошибка ввода: `launch: часть проверки — после --check: dmg-core launch --check product; пункт — после --write: dmg-core launch --write product` |
+| прочее слово без `--write` (`launch values`) | прежняя: `launch: пункт называется после --write: dmg-core launch --write values` |
+| `launch --check --write`, `launch --write --check`, `launch --check project --write` | прежняя ошибка ввода «вместе не идут» |
 
 ## 6. Сохраняемое поведение
 
@@ -92,12 +94,13 @@ launch --check: не готов — проект: не готов, не хват
 
 От очевидного к неочевидному; юнит — `launch-*.test.ts`, команда — `main-*.test.ts`, конец в конец — e2e.
 
-1. Свежий каркас: часть проекта — «не хватает» `tech-stack`, `commands`, `numbering`, `instructions`; часть продукта — `entry` (`llms.txt`), `product`, `values`, `personas`, `traits`, `founder`, `deferred` (юнит; на `cba0edb` 11 строк листов — 6 продукта + «отложенное», переезжающее к продукту).
+1. Свежий каркас (4 и 7 строк листов): часть проекта — «не хватает» `tech-stack`, `commands`, `numbering`, `instructions`; часть продукта — `entry` (`llms.txt`), `product`, `values`, `personas`, `traits`, `founder`, `deferred` (юнит; на `cba0edb` 11 строк листов — 6 продукта + «отложенное», переезжающее к продукту).
 2. Листы проекта заполнены, продукта — нет: `--check project` → код 0, `launch --check project: готов`; `--check` → код 1, заголовок «не готов — проект: готов; продукт: не описан, не хватает N» (команда).
 3. Обе части готовы — `launch --check: готов`, код 0; группы обеих частей «нет».
 4. `--check product`: заголовок `launch --check product: не описан — не хватает N`, только группы продукта.
 5. Настройки и неизвестное имя `launch.own` — в проекте; нарушение в `docs/index.md` — в проекте; нарушение без файла — в проекте.
-6. Пометка «Заполнить» в файле персоны (на него ссылается только оглавление персон) — в продукте; нарушение в файле персоны и в `product.md` — в продукте; документ вне каталога, на который ссылаются лист проекта и лист продукта, — в проекте.
+6. Пометка «Заполнить» в файле персоны (на него ссылается только оглавление персон) — в продукте; тот же файл, названный ещё и документом вне каталога, — в продукте; нарушение в файле персоны и в `product.md` — в продукте; документ вне каталога, на который ссылаются лист проекта и лист продукта, — в проекте; документ, на который не ссылается ни один лист каталога, — в проекте.
+6а. `DocReport`: нарушение несёт `file` — путь документа от корня (юнит `doc-report`); строка отчёта `docs --check` не меняется.
 7. «Позже» у листа продукта — «Позже» продукта; «по-своему» листа продукта — «По-своему» продукта; якорь планов — «По-своему» проекта.
 8. Лист поставщика со своим шагом и `part: 'product'` — в продукте после листов ядра; со шагом ядра без `part` — в части шага.
 9. Таблица § 5 — по случаю на строку (экспорт и каталог — юнит; ввод — команда; отказ `init --provider` — `main-init-provider.test.ts`).
@@ -110,12 +113,13 @@ launch --check: не готов — проект: не готов, не хват
 ## 8. Критерии приёмки фазы
 
 - КП-4, КП-5, КП-10, КП-11 — случаи 2, 9, 11; полный гейт `flock ~/.cache/heavy-run.lock bun run check` зелёный; `flock … bun run e2e` зелёный (правка CLI и каркаса `init`) — SHA в журнале.
-- На копии типичного продукта: стенды `init --profile single` и `monorepo` в `scratchpad/` — вывод `--check`, `--check project`, `--check product`; копия open-school (клон в `scratchpad/`, `dmg-core` — из ветки) — вывод по частям и отказ старого `dmg-ui` без `part`: запись в сдачу — вход пары `dmg-ui`.
+- На копии типичного продукта: стенды `init --profile single` и `monorepo` в `scratchpad/` — вывод `--check`, `--check project`, `--check product`.
+- Копия open-school (клон в `scratchpad/`, `dmg-core` — из ветки; база — на `0.23.1` `launch --check` «готов», код 0, проверка плана): (а) как есть — отказ поставки `dmg-ui`: `launch.sheets[0].part`, лист «path-principles», шаг «Каналы», код 1; (б) в копии `node_modules/dmg-ui` листам `path-principles` и `voice` вписан `part: 'product'` — `--check project`: код 0, «По-своему» проекта — `commands` и якорь планов; `--check`: код 0. Расхождение — находка в сдачу; итог обоих прогонов — вход пары `dmg-ui`.
 - Правила: CODE-04 (шапки JSDoc), ARC-* по `arch:check` пакета, DOC-* по `docs --check`.
 
 ## 9. Документы
 
-По `bun run docs:impact <пути фазы>` (на `cba0edb`: `docs/guides/project.md`, `docs/guides/provider-extension.md`, `docs/reference/launch-check.md`, `docs/reference/launch.md`) и поиску § 2: `launch-check.md` (§ 1 команда и коды, § 3 «сверх листов» — по месту, § 4 вывод по частям), `launch.md` (§ 1 команда, § 2 «Отложенное» — шаг «Продукт», текст пометки, § 6 поле `part`), `provider-extension.md` (поле `part`, «Имена ядра»), `project.md` (строки «Дальше» `init`), `README.md:54` и строка типов `dmg-core/gen`; CHANGELOG «Готовится». Процесс описания продукта Ф1 называет словами, без ссылки: лист `describe.md` ставит Ф2.
+По `bun run docs:impact <пути фазы>` (на `cba0edb`: `docs/guides/project.md`, `docs/guides/provider-extension.md`, `docs/reference/launch-check.md`, `docs/reference/launch.md`) и поиску § 2: `launch-check.md` (§ 1 команда и коды, § 3 «сверх листов» — по месту, § 4 вывод по частям), `launch.md` (§ 1 команда, § 2 «Отложенное» — шаг «Продукт», текст пометки, § 6 поле `part`), `provider-extension.md` (поле `part`, «Имена ядра»), `project.md` (строки «Дальше» `init`), `README.md:54` и строка типов `dmg-core/gen`; пример поставщика в поставке — пометки «— шаг «Единицы слоя» листа запуска» (`src/testing/example-provider/dmg-core.ts:91`, `:121`) получают текст по образцу ядра и `part`; CHANGELOG «Готовится». Процесс описания продукта Ф1 называет словами, без ссылки: лист `describe.md` ставит Ф2.
 
 ## 10. Не покрыто платформой
 
@@ -132,7 +136,7 @@ launch --check: не готов — проект: не готов, не хват
 
 ## 13. Вердикты
 
-Круг 1 — [reviews/plan-check.md](../reviews/plan-check.md): возражение tech-lead (строки вне каталога) и замечания test-designer (форма отчёта, таблица отказов, затронутые тесты) — внесены. Круг 2 — повторная проверка.
+Круг 1 — [reviews/plan-check.md](../reviews/plan-check.md): возражение tech-lead (строки вне каталога) и замечания test-designer (форма отчёта, таблица отказов, затронутые тесты) — внесены. Круг 2 — [reviews/round2-check.md](../reviews/round2-check.md): возражение tech-lead (нарушения документов без `file`) — `DocReport` передаёт путь, «Границы» и § 4 поправлены; замечания test-designer (правило ссылок, совет ввода, числа образца), platform-architect (два прогона копии школы) — внесены; domain-modeler — согласен. Круг 3 — проверка правки той же комнатой (только находки круга 2).
 
 ## 14. Сдача
 
