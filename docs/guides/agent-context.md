@@ -2,7 +2,7 @@
 covers:
   - docs/product/entry.md
   - src/cli/docs/project-entry.ts
-verified: 35f8601
+verified: 12a2bec
 ---
 
 # Лист входа в контексте с первого хода — гайд
