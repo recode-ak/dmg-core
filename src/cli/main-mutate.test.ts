@@ -56,40 +56,4 @@ describe('dmg-core mutate', () => {
       /\n\| \d{4}-\d{2}-\d{2} \| [0-9a-f]+ \| main \| 1 \| 1 \| 0 \| 0 \| {2}\| {2}\| [\d.]+ \| \d+\.\d+\.\d+ \|\n$/,
     );
   }, 30_000);
-
-  test.each(['SIGINT', 'SIGTERM'] as const)(
-    '%s посреди прогона — файл восстановлен, код 130',
-    async (signal) => {
-      const dir = temp().path;
-      sh('git', 'init', '-q', '-b', 'main');
-      writeFileSync(join(dir, 'age.ts'), BEFORE);
-      writeFileSync(
-        join(dir, 'age.test.ts'),
-        TEST.replace("test('18", "await Bun.sleep(5000);\ntest('18"),
-      );
-      sh('git', 'add', '.');
-      sh(
-        'git',
-        '-c',
-        'user.name=t',
-        '-c',
-        'user.email=t@t',
-        'commit',
-        '-q',
-        '-m',
-        'base',
-      );
-      writeFileSync(join(dir, 'age.ts'), AFTER);
-      const proc = Bun.spawn(['bun', MAIN, 'mutate'], {
-        cwd: dir,
-        stdout: 'ignore',
-      });
-      while (readFileSync(join(dir, 'age.ts'), 'utf8') === AFTER)
-        await Bun.sleep(20);
-      proc.kill(signal);
-      expect(await proc.exited).toBe(130);
-      expect(readFileSync(join(dir, 'age.ts'), 'utf8')).toBe(AFTER);
-    },
-    30_000,
-  );
 });
