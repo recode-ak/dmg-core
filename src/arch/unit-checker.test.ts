@@ -284,6 +284,21 @@ describe('UnitChecker: ARC-15 — между пакетами только им�
     ]);
   });
 
+  // D-141: версия и имя продукта — `package.json` корня; раннеру и сборке он
+  // виден и из своей единицы. Модели — нет, чужой единицы — нет.
+  it('ARC-15: package.json корня из раннера и сборки — не нарушение; из домена и package.json чужой единицы — нарушение', () => {
+    standard();
+    repo
+      .write('runners/cli/src/version.ts', '../../../package.json')
+      .write('runners/assembly/src/version.ts', '../../../package.json')
+      .write('platform/domain/src/version.ts', '../../../package.json')
+      .write('runners/cli/src/alpha.ts', '../../../backend/alpha/package.json');
+    expect(check()).toEqual([
+      'ARC-15: platform/domain/src/version.ts (@t/domain) импортирует за границу пакета относительным путём: ../../../package.json',
+      'ARC-15: runners/cli/src/alpha.ts (@t/cli) импортирует за границу пакета относительным путём: ../../../backend/alpha/package.json',
+    ]);
+  });
+
   it('ARC-15: объявленная единица мимо exports', () => {
     standard();
     repo.write('backend/alpha/src/note.ts', '@t/domain/src/alpha/alpha.state');

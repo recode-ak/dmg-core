@@ -2,6 +2,7 @@ import { existsSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { ProjectConfig } from '../gen/project-config';
 import { ImportSpecifier } from './import-specifier';
+import { LayerChecker } from './layer-checker';
 import type { LayerPlaces } from './layer-checker.types';
 import type { LayerMap } from './layer-map';
 import type { LayerPlace } from './layer-map.types';
@@ -145,10 +146,17 @@ export class UnitChecker {
   /**
    * ARC-15: относительный путь — только внутри своей единицы, и в тестовом
    * коде. Граница лексическая: цель вне каталога или во вложенной единице.
+   * `package.json` корня раннеру и сборке виден (D-141).
    */
   private boundary({ file, path, unit }: UnitFile, spec: string): Violation[] {
     const target = resolve(dirname(path), spec);
-    return this.units.unitOf(target) === unit
+    const { project } = this.map;
+    const manifest = LayerChecker.productManifest(
+      target,
+      this.map.placeOf(path),
+      project,
+    );
+    return manifest || this.units.unitOf(target) === unit
       ? []
       : [
           new Violation(

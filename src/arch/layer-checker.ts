@@ -66,9 +66,7 @@ export class LayerChecker {
     { spec, target }: ResolvedImport,
   ): Violation[] {
     if (!this.scan.inProject(target, this.map.project)) return [];
-    // `package.json` проекта — версия и имя продукта, не код: слоёв им не
-    // обойти (D-141). Другой JSON вне слоёв — как прежде.
-    if (target === join(this.map.project, 'package.json')) return [];
+    if (LayerChecker.productManifest(target, from, this.map.project)) return [];
     const to = this.map.placeOf(target);
     if (to === undefined) {
       return from === undefined
@@ -83,6 +81,21 @@ export class LayerChecker {
     }
     const imp: Import = { file, path, from, to, spec, target };
     return from === undefined ? this.outside(imp) : this.layered(imp, from);
+  }
+
+  /**
+   * `package.json` корня проекта — версия и имя продукта для того, кто
+   * запускает: раннеров и сборки (ось `runner`), не модели (D-141). Другой
+   * файл вне слоёв — как прежде.
+   */
+  static productManifest(
+    target: string,
+    from: LayerPlace | undefined,
+    project: string,
+  ): boolean {
+    return (
+      from?.layer.axis === 'runner' && target === join(project, 'package.json')
+    );
   }
 
   /** Файл вне слоёв видит всё, кроме модуля домена мимо входа (`OUTSIDE_ACCESS`). */
