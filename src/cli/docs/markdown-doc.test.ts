@@ -34,6 +34,9 @@ describe('unclosedFence', () => {
     ['```` закрыта ````', '````md\n```\nвнутри\n```\n````\n'],
     ['нет оград', '# Тема\nтекст\n'],
     ['CRLF', '```ts\r\nx\r\n```\r\n'],
+    ['ограда в пункте списка', '- шаг:\n- ```sh\n  bun x\n  ```\n'],
+    ['ограда в нумерованном пункте', '1. ```ts\n   y\n   ```\nтекст\n'],
+    ['строка со вставкой — не ограда', '```` ``` ```` — пример\n``` `x` ```\n'],
   ])('%s — undefined', (_name, text) => {
     expect(doc(text).unclosedFence()).toBe(undefined);
   });
@@ -54,8 +57,16 @@ describe('unclosedFence', () => {
     ]);
   });
 
-  test('короче открывающей и с подписью — не закрывает', () => {
-    expect(doc('````\n```\n```ts\n').unclosedFence()).toBe(1);
+  test('короче открывающей — не закрывает', () => {
+    expect(doc('````\n```\n').unclosedFence()).toBe(1);
+  });
+
+  test('с подписью — не закрывает', () => {
+    expect(doc('```\nx\n```ts\n').unclosedFence()).toBe(1);
+  });
+
+  test('пункт списка с оградой не закрывает открытую', () => {
+    expect(doc('```\nx\n- ```\n').unclosedFence()).toBe(1);
   });
 });
 

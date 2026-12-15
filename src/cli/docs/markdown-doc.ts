@@ -10,8 +10,11 @@ import type {
 const FRONT_MATTER_RE = /^\uFEFF?---\r?\n[\s\S]*?\r?\n---\r?\n/;
 /** Ключ верхнего уровня строки front-matter: без отступа, имя и `:` */
 const FRONT_MATTER_KEY_RE = /^([A-Za-z_][\w-]*):/;
-/** Строка-граница блока кода: отступ, три и больше ``` или ~~~, хвост — подпись */
-const FENCE_RE = /^\s*(`{3,}|~{3,})(.*?)\s*$/;
+/**
+ * Строка-граница блока кода: отступ, маркеры пунктов списка (у открывающей),
+ * три и больше ``` или ~~~, хвост — подпись (у ``` — без бэктика)
+ */
+const FENCE_RE = /^\s*((?:(?:[-*+]|\d{1,9}[.)])\s+)*)(`{3,}|~{3,})(.*?)\s*$/;
 const HEADING_RE = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 /** Вставка кода в строке: содержимое между парными бэктиками */
 const CODE_SPAN_RE = /(`+)([^`\n]+?)\1/g;
@@ -173,15 +176,19 @@ export class MarkdownDoc {
     this.text.split('\n').forEach((text, i) => {
       if (i < skip) return;
       const line = i + 1;
-      const [, fence, label] = FENCE_RE.exec(text) ?? [];
+      const [, item, fence, label = ''] = FENCE_RE.exec(text) ?? [];
+      // Подпись ограды из бэктиков без бэктика: «``` `x` ```» — вставка.
+      const real =
+        fence !== undefined && !(fence[0] === '`' && label.includes('`'));
       if (open === undefined) {
-        if (fence !== undefined) open = { fence, line };
+        if (real) open = { fence, line };
         lines.push({ text, line, code: open !== undefined });
         return;
       }
       lines.push({ text, line, code: true });
       const closes =
-        fence !== undefined &&
+        real &&
+        item === '' &&
         fence[0] === open.fence[0] &&
         fence.length >= open.fence.length &&
         label === '';
