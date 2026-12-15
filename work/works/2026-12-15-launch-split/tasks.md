@@ -35,10 +35,10 @@
 
 ## Ф2 — два процесса основы (US-3…US-6, US-8)
 
-- [ ] бриф Ф2 (в нём: ветка «обе готовы» у общих слов, пробы входа по процессам), спайк агента по тексту
-- [ ] `processes/launch.md`, `processes/describe.md`, D-145 → documentalist
-- [ ] вход, оглавление, лист формы «Листы продукта», `extending`, `personas`, `people/product.md`, `queues`, `works`, `entry-probes`, `agent-context` → documentalist
-- [ ] тесты каталога, читающие таблицу шагов листа запуска, — по двум листам → автор
+- [x] бриф Ф2 (в нём: ветка «обе готовы» у общих слов, пробы входа по процессам), спайк агента по тексту
+- [x] `processes/launch.md`, `processes/describe.md`, D-145 → documentalist
+- [x] вход, оглавление, лист формы «Листы продукта», `extending`, `personas`, `people/product.md`, `queues`, `works`, `entry-probes`, `agent-context` → documentalist
+- [x] тесты каталога, читающие таблицу шагов листа запуска, — по двум листам → автор
 - [ ] пробы входа; гейт; ревью фазы отдельной комнатой (фаза с кодом тестов)
 
 ## Приёмка и выпуск
