@@ -90,6 +90,30 @@ describe('MutateCommand', () => {
     );
   });
 
+  test('мутант файла снят до мутантов следующего файла', async () => {
+    const seen: string[] = [];
+    const { root, command } = setup({
+      git: (args) =>
+        args[0] === 'rev-parse'
+          ? ''
+          : args[0] === 'ls-files'
+            ? 'x.ts\nx.test.ts\ny.ts\ny.test.ts\n'
+            : '@@ -2 +2 @@\n',
+      test: (files) => {
+        seen.push(
+          `${files[0]}:${readFileSync(join(root, 'x.ts'), 'utf8').split('\n')[1]?.trim()}`,
+        );
+        return false;
+      },
+    });
+    writeFileSync(join(root, 'y.ts'), SOURCE);
+    await command.run(['x.ts', 'y.ts']);
+    expect(seen).toEqual([
+      'x.test.ts:return a > 0;',
+      'y.test.ts:return a >= 0;',
+    ]);
+  });
+
   test('выживший — строкой таблицы; --strict — не ok', async () => {
     const { command } = setup({ test: () => true });
     const done = await command.run(['--strict']);
@@ -181,27 +205,27 @@ describe('MutateCommand', () => {
 describe('ProcessRunner', () => {
   const dir = () => mkdtempSync(join(tmpdir(), 'dmg-mutate-run-'));
 
-  test('tsc проекта: нет — undefined; есть — код выхода `tsc --noEmit`', () => {
+  test('tsc проекта: нет — undefined; есть — код выхода `tsc --noEmit`', async () => {
     const root = dir();
-    expect(new ProcessRunner(root).typecheck()).toBe(undefined);
+    expect(await new ProcessRunner(root).typecheck()).toBe(undefined);
     mkdirSync(join(root, 'node_modules/.bin'), { recursive: true });
     const tsc = join(root, 'node_modules/.bin/tsc');
     writeFileSync(tsc, '#!/bin/sh\n[ "$1" = --noEmit ] && [ ! -e broken ]\n');
     chmodSync(tsc, 0o755);
-    expect(new ProcessRunner(root).typecheck()).toBe(true);
+    expect(await new ProcessRunner(root).typecheck()).toBe(true);
     writeFileSync(join(root, 'broken'), '');
-    expect(new ProcessRunner(root).typecheck()).toBe(false);
+    expect(await new ProcessRunner(root).typecheck()).toBe(false);
   });
 
-  test('bun test — только названные файлы; git — stdout', () => {
+  test('bun test — только названные файлы; git — stdout', async () => {
     const root = dir();
     const body = (ok: boolean) =>
       `import { expect, test } from 'bun:test';\ntest('t', () => expect(${ok}).toBe(true));\n`;
     writeFileSync(join(root, 'ok.test.ts'), body(true));
     writeFileSync(join(root, 'bad.test.ts'), body(false));
     const runner = new ProcessRunner(root);
-    expect(runner.test(['ok.test.ts'])).toBe(true);
-    expect(runner.test(['bad.test.ts'])).toBe(false);
+    expect(await runner.test(['ok.test.ts'])).toBe(true);
+    expect(await runner.test(['bad.test.ts'])).toBe(false);
     expect(runner.git(['--version'])).toStartWith('git version');
   }, 30_000);
 });

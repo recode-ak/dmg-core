@@ -14,9 +14,11 @@ export type MutateRunner = {
   /** stdout `git <args>` */
   git(args: readonly string[]): string;
   /** `bun test` по файлам: прошли ли тесты */
-  test(files: readonly string[]): boolean;
+  test(files: readonly string[]): boolean | Promise<boolean>;
   /** `tsc --noEmit` проекта: собирается ли; `undefined` — `tsc` в проекте нет */
-  typecheck(): boolean | undefined;
+  typecheck(): boolean | undefined | Promise<boolean | undefined>;
+  /** Остановить идущий процесс — по сигналу, до выхода */
+  stop?(): void;
 };
 
 /** Время и дата: подменяются в тестах */
@@ -38,32 +40,53 @@ const REPORT_HEAD = [
   '|---|---|---|---|---|---|---|---|---|---|---|',
 ].join('\n');
 
-/** Запуск через процессы ОС: Bun, git, `tsc` проекта */
+/**
+ * Запуск через процессы ОС: Bun, git, `tsc` проекта. Тесты и `tsc` —
+ * асинхронно: цикл событий свободен, сигнал доходит до обработчика команды,
+ * а `stop` снимает идущий процесс — сиротой он не остаётся.
+ */
 export class ProcessRunner implements MutateRunner {
+  private current: Bun.Subprocess | undefined;
+
   constructor(private readonly cwd: string) {}
 
   git(args: readonly string[]): string {
-    return this.spawn(['git', ...args]).stdout.toString();
+    const proc = Bun.spawnSync(['git', ...args], {
+      cwd: this.cwd,
+      stdin: 'ignore',
+    });
+    return proc.stdout.toString();
   }
 
-  test(files: readonly string[]): boolean {
+  async test(files: readonly string[]): Promise<boolean> {
     return (
-      this.spawn(['bun', 'test', ...files.map((f) => `./${f}`)]).exitCode === 0
+      (await this.spawn(['bun', 'test', ...files.map((f) => `./${f}`)])) === 0
     );
   }
 
-  typecheck(): boolean | undefined {
+  async typecheck(): Promise<boolean | undefined> {
     const tsc = join(this.cwd, 'node_modules/.bin/tsc');
     if (!existsSync(tsc)) return undefined;
-    return this.spawn([tsc, '--noEmit']).exitCode === 0;
+    return (await this.spawn([tsc, '--noEmit'])) === 0;
   }
 
-  private spawn(cmd: string[]) {
-    return Bun.spawnSync(cmd, {
+  stop(): void {
+    this.current?.kill();
+  }
+
+  private async spawn(cmd: string[]): Promise<number> {
+    this.current = Bun.spawn(cmd, {
       cwd: this.cwd,
       stdin: 'ignore',
+      stdout: 'ignore',
+      stderr: 'ignore',
       timeout: 300_000,
     });
+    try {
+      return await this.current.exited;
+    } finally {
+      this.current = undefined;
+    }
   }
 }
 
@@ -105,7 +128,7 @@ export class MutateCommand {
     const root =
       this.runner.git(['rev-parse', '--show-toplevel']).trim() || this.cwd;
     const started = this.clock.now();
-    const { rows, untested, typed } = this.mutate(root, args);
+    const { rows, untested, typed } = await this.mutate(root, args);
     const seconds = ((this.clock.now() - started) / 1000).toFixed(1);
     const count = (o: Outcome) =>
       rows.filter(({ outcome }) => outcome === o).length;
@@ -139,7 +162,10 @@ export class MutateCommand {
     return { ok, out, messages: [] };
   }
 
-  private mutate(root: string, args: ReturnType<typeof MutateCommand.parse>) {
+  private async mutate(
+    root: string,
+    args: ReturnType<typeof MutateCommand.parse>,
+  ) {
     const listed = this.runner
       .git(['ls-files', '--cached', '--others', '--exclude-standard'])
       .split('\n')
@@ -164,6 +190,7 @@ export class MutateCommand {
       for (const [path, text] of originals) writeFileSync(path, text);
     };
     const onSignal = () => {
+      this.runner.stop?.();
       restore();
       process.exit(130);
     };
@@ -187,8 +214,8 @@ export class MutateCommand {
             mutated[line - 1] = mutant.text;
             writeFileSync(path, mutated.join('\n'));
             let outcome: Outcome = 'убит';
-            if (this.runner.test(tests)) {
-              const builds = this.runner.typecheck();
+            if (await this.runner.test(tests)) {
+              const builds = await this.runner.typecheck();
               if (builds === undefined) typed = false;
               outcome = builds === false ? 'отсеян типами' : 'выжил';
             }

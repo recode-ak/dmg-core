@@ -38,7 +38,6 @@ const SWAPS: readonly Swap[] = [
   { find: /(?<= )<(?= )/g, to: '<=', change: '< → <=' },
   { find: /&&/g, to: '||', change: '&& → ||' },
   { find: /\|\|/g, to: '&&', change: '|| → &&' },
-  { find: /\?\?/g, to: '||', change: '?? → ||' },
   { find: /(?<![\w)\]!=])!(?=[\w(.])/g, to: '', change: 'снято !' },
   { find: /\btrue\b/g, to: 'false', change: 'true → false' },
   { find: /\bfalse\b/g, to: 'true', change: 'false → true' },
@@ -48,7 +47,7 @@ const SKIP =
   /^\s*(?:$|\/\/|\/\*|\*|import\b|export (?:type|\{)|[})\]];?,?\s*$)/;
 const STRING = /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`/g;
 /** Вызов отдельной инструкцией: `x.y(…);`, `await f(…);` */
-const CALL = /^(\s*)(?:await\s+)?[\w$.]+(?:<[^>]*>)?\(.*\);\s*$/;
+const CALL = /^(\s*)(?:await\s+)?[\w$][\w$.]*(?:<[^>]*>)?\(.*\);\s*$/;
 const KEYWORD = /^\s*(?:return|const|let|var|throw|if|for|while|new|super)\b/;
 /** Строка-лексема (`'utf8'`, `'node:fs'`, `'--noEmit'`) аргументом или элементом массива: тип сужен, `''` — шум */
 const LEXEME_ARG = /^[\w:./-]+$/;
