@@ -21,8 +21,8 @@ const FILL_RE = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?>\s*\*\*Заполнить:\*\*\s*
 /** Пометка «человек решил вернуться позже» — в той же форме */
 const LATER_RE = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?>\s*\*\*Позже:\*\*\s*(.*)$/;
 
-/** Строка цели персоны в продукте в файле персоны: `**Цель в продукте:** …` с началом строки */
-const GOAL_RE = /^\*\*Цель в продукте:\*\*\s*\S/m;
+/** Строка цели персоны в продукте: `**Цель в продукте:** <фраза>` с начала строки, фраза — на ней же */
+const GOAL_RE = /^\*\*Цель в продукте:\*\*[^\S\n]*\S/;
 
 /** Текст пометки «Позже»: причина и когда вернуться */
 const LATER_TEXT_RE = /^\S.* — \S/;
@@ -176,14 +176,16 @@ export class LaunchReadiness {
    * Часть документа по месту: файл листа каталога — часть листа; на документ
    * ссылаются листы каталога, и все — части продукта (файлы персон из
    * оглавления персон) — продукт; иначе — проект. Ссылки из документов вне
-   * каталога не считаются.
+   * каталога и из входа документации (`entry`: называет всё дерево) не
+   * считаются.
    */
   private partOf(sheets: readonly LaunchEntry[]): (path: string) => LaunchPart {
     const own = new Map(sheets.map((sheet) => [sheet.path, sheet.part]));
     const linked = new Map<string, Set<LaunchPart>>();
+    const entry = sheets.find(({ name }) => name === 'entry')?.path;
     for (const doc of this.input.docs) {
       const part = own.get(doc.path);
-      if (part === undefined) continue;
+      if (part === undefined || doc.path === entry) continue;
       const dir = posix.dirname(doc.path);
       for (const { target } of doc.links()) {
         const path = posix.normalize(
@@ -333,7 +335,10 @@ export class LaunchReadiness {
         return 'оглавление не называет ни одного существующего файла персоны: заведи файл рядом с оглавлением и назови его ссылкой';
       }
       const aimless = files.filter(
-        (path) => !GOAL_RE.test(this.input.project.read(path) ?? ''),
+        (path) =>
+          !new MarkdownDoc(path, this.input.project.read(path) ?? '')
+            .lines()
+            .some(({ text, code }) => !code && GOAL_RE.test(text)),
       );
       return aimless.length === 0
         ? undefined

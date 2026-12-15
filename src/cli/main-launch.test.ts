@@ -7,7 +7,7 @@ import { installProvider, put } from './cli.test-kit';
 
 const MAIN = join(import.meta.dir, 'main.ts');
 const USAGE_LAUNCH =
-  'dmg-core launch [--check [project|product] | --write [<пункт>…]]';
+  'dmg-core launch [--check [project|product] | --write [<пункт>…] | --done <часть> | --reopen <часть>]';
 const ITEMS =
   'docs, contour, product, values, personas, founder, stack, plans, instructions';
 const WRITE = 'Запись: dmg-core launch --write [<пункт>…]';
@@ -235,6 +235,10 @@ describe('dmg-core launch: ошибки', () => {
       'launch: проверяется одна часть: dmg-core launch --check [project|product]',
     ],
     [
+      ['--check', 'project', 'values'],
+      'launch: пункт называется после --write: dmg-core launch --write values',
+    ],
+    [
       ['--check', 'project', '--write'],
       'launch: --check и --write вместе не идут — проверка ничего не пишет',
     ],
@@ -245,6 +249,22 @@ describe('dmg-core launch: ошибки', () => {
     [
       ['product', '--check'],
       'launch: часть проверки — после --check: dmg-core launch --check product; пункт — после --write: dmg-core launch --write product',
+    ],
+    [
+      ['--done'],
+      'launch: --done называет часть: dmg-core launch --done project|product',
+    ],
+    [
+      ['--reopen', 'values'],
+      'launch: часть метки — project или product: values',
+    ],
+    [
+      ['--done', 'project', '--check'],
+      'launch: --done и --reopen идут одни: dmg-core launch --done <часть>',
+    ],
+    [
+      ['--reopen', 'project', '--done', 'product'],
+      'launch: --done и --reopen идут одни: dmg-core launch --done <часть>',
     ],
     [
       ['values'],
@@ -351,18 +371,18 @@ describe('dmg-core launch --check', () => {
     expect(result).toMatchObject({ code: 1, stderr: '' });
     const rows = result.stdout.trimEnd().split('\n');
     expect(rows[0]).toBe(
-      'launch --check: не готов — проект: не готов, не хватает 4; продукт: не описан, не хватает 7',
+      'launch --check: не готов — проект: не готов, не хватает 4; продукт: не описан, не хватает 6',
     );
     expect(rows.slice(1, 4)).toEqual([
       'Проект: не готов — не хватает 4',
       '  Не хватает:',
       '    шаг «Стек и команды» — docs/product/about/tech-stack.md — заполни по пометкам «Заполнить» (строки: 5); агент предложит чужой стек или возьмёт то, от чего продукт отказался',
     ]);
-    const product = rows.indexOf('Продукт: не описан — не хватает 7');
+    const product = rows.indexOf('Продукт: не описан — не хватает 6');
     expect(rows.slice(product - 2, product + 3)).toEqual([
       '  Позже: нет',
       '  По-своему: нет',
-      'Продукт: не описан — не хватает 7',
+      'Продукт: не описан — не хватает 6',
       '  Не хватает:',
       '    шаг «Продукт» — llms.txt — заполни по пометкам «Заполнить» (строки: 3); агент не узнаёт с входа документации, что за проект',
     ]);
@@ -471,6 +491,82 @@ describe('dmg-core launch --check', () => {
     expect(result.stdout).toContain(
       'Продукт: не описан — не хватает 1\n  Не хватает:\n    документы не проходят проверку (нарушений — 1): dmg-core docs --check\n',
     );
+  });
+});
+
+describe('dmg-core launch --done и --reopen: метки частей', () => {
+  const marks = async () =>
+    JSON.parse(await read('.dmg/config.json')).launch?.done as
+      | string[]
+      | undefined;
+
+  test('часть не готова — метка не ставится: код 1, отчёт части в stdout, настройка не тронута', async () => {
+    await project();
+    run('--write');
+    const before = await read('.dmg/config.json');
+    const result = run('--done', 'project');
+    expect(result.code).toBe(1);
+    expect(result.stderr).toBe(
+      'launch --done project: метка не поставлена — проект не готов\n',
+    );
+    expect(result.stdout).toStartWith(
+      'launch --check project: не готов — не хватает 4\nНе хватает:\n',
+    );
+    expect(await read('.dmg/config.json')).toBe(before);
+  });
+
+  test('готова — метка в launch.done в порядке частей; повтор — «уже стоит»; --check видит метку; --reopen снимает', async () => {
+    await project();
+    run('--write');
+    await fill();
+    expect(run('--done', 'product')).toEqual({
+      code: 0,
+      stderr: '',
+      stdout: 'launch --done product: метка поставлена — продукт описан\n',
+    });
+    expect(run('--done', 'project').code).toBe(0);
+    expect(await marks()).toEqual(['project', 'product']);
+    const text = await read('.dmg/config.json');
+    expect(run('--done', 'project')).toEqual({
+      code: 0,
+      stderr: '',
+      stdout: 'launch --done project: метка уже стоит\n',
+    });
+    expect(await read('.dmg/config.json')).toBe(text);
+    expect(run('--check', 'product').stdout.split('\n')[0]).toBe(
+      'launch --check product: описан (метка стоит)',
+    );
+    expect(run('--reopen', 'product')).toEqual({
+      code: 0,
+      stderr: '',
+      stdout: 'launch --reopen product: метка снята\n',
+    });
+    expect(await marks()).toEqual(['project']);
+    expect(run('--reopen', 'product').stdout).toBe(
+      'launch --reopen product: метки нет\n',
+    );
+    expect(run('--check').stdout.split('\n')[1]).toBe(
+      'Проект: готов (метка стоит)',
+    );
+  });
+
+  test('правка листа после метки метку не снимает: --check — «не описан» и «метка стоит»', async () => {
+    await project({ launch: { done: ['product'] } });
+    run('--write');
+    expect(run('--check', 'product').stdout.split('\n')[0]).toBe(
+      'launch --check product: не описан — не хватает 6 (метка стоит)',
+    );
+    expect(await marks()).toEqual(['product']);
+  });
+
+  test('нет .dmg/config.json — отказ, код 1', async () => {
+    await put(temp().path, PACKAGE);
+    expect(run('--reopen', 'project')).toEqual({
+      code: 1,
+      stdout: '',
+      stderr:
+        'launch --reopen: нет .dmg/config.json — метка пишется в настройку проекта\n',
+    });
   });
 });
 

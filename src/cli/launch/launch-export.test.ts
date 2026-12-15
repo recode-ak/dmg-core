@@ -182,7 +182,7 @@ describe('LaunchExport: часть листа (part)', () => {
     expect(new LaunchExport({ sheets }).sheets()).toBe(sheets);
   });
 
-  test.each([[{ part: undefined }], [{ part: null }]])(
+  test.each([[{ part: undefined }]])(
     'свой шаг без части (%j) — отказ с именем листа и шагом',
     (patch) => {
       expect(one(patch)).toBe(
@@ -198,10 +198,13 @@ describe('LaunchExport: часть листа (part)', () => {
     );
   });
 
-  test.each([['owner'], [1], [['product']]])(
+  test.each([['owner'], [1], [['product']], [null]])(
     'часть не из перечня (%j) — отказ',
     (part) => {
       expect(one({ part })).toBe('launch.sheets[1].part — project или product');
+      expect(one({ part, step: 'Ценности' })).toBe(
+        'launch.sheets[1].part — project или product',
+      );
     },
   );
 

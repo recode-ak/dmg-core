@@ -11,7 +11,6 @@ const STEP = {
   values: 'Ценности',
   personas: 'Персоны',
   founder: 'Персона product',
-  start: 'С чего начнём',
   stack: 'Стек и команды',
   plans: 'Очереди и планы',
   instructions: 'Файл инструкций',
@@ -473,7 +472,7 @@ const SHEETS: readonly LaunchSheet[] = [
     name: 'deferred',
     item: PLANS_ITEM,
     path: 'docs/roadmap/deferred.md',
-    step: STEP.start,
+    step: STEP.plans,
     required: true,
     risk: 'отложенное желание теряется или делается молча',
     links: [
@@ -486,7 +485,7 @@ const SHEETS: readonly LaunchSheet[] = [
 
 **Назначение:** желания за рамкой работ: понятно, что хочется; когда — решает человек. Пункт — что отложено, почему и откуда.
 
-> **Заполнить:** что уже решили не делать сейчас и почему; пусто — так и написать — шаг «С чего начнём» описания продукта
+Пусто.
 `,
   },
   {

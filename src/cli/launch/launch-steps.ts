@@ -22,7 +22,6 @@ export const LAUNCH_STEPS: readonly LaunchStep[] = [
   { name: 'Ценности', part: 'product' },
   { name: 'Персона product', part: 'product' },
   { name: 'Персоны', part: 'product' },
-  { name: 'С чего начнём', part: 'product' },
 ];
 
 /** Части проверки в порядке отчёта */

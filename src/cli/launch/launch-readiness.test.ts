@@ -133,7 +133,6 @@ describe('LaunchReadiness: готов и не готов', () => {
       ['шаг «Персона product»', 'docs/product/about/founder.md'],
       ['шаг «Персоны»', PERSONAS],
       ['шаг «Персоны»', TRAITS],
-      ['шаг «С чего начнём»', 'docs/roadmap/deferred.md'],
     ]);
     expect(missing[5]).toBe(
       `шаг «Продукт» — ${PRODUCT} — заполни по пометкам «Заполнить» (строки: 5, 9, 13, 17); агент не знает, что за продукт и для кого: каждая работа начнётся с расспроса`,
@@ -433,6 +432,19 @@ describe('LaunchReadiness: свои проверки листов ядра', () 
     ]);
   });
 
+  test.each([
+    ['фраза на следующей строке', '**Цель в продукте:**\nпродавать хлеб.\n'],
+    ['строка в блоке кода', '```\n**Цель в продукте:** хлеб\n```\n'],
+  ])('строка цели персоны: %s — не цель, «не хватает»', (_, body) => {
+    const files = withFile(
+      'docs/product/about/personas/asel.md',
+      `# Асель\n\n**Кто:** пекарь.\n\n${body}`,
+    );
+    expect(check(files).missing).toEqual([
+      `шаг «Персоны» — ${PERSONAS} — нет строки **Цель в продукте:** в файлах персон: asel.md — зачем человек приходит в продукт, одной фразой; работу не на ком примерить: нет людей, от лица которых агент проверяет, нужна ли она`,
+    ]);
+  });
+
   test('нарушение DOC-13 относится к файлу инструкций, а не к строке о документах: в её счёт идут остальные', () => {
     const route = new Violation('DOC-13', 'AGENTS.md — вход проекта не ведёт');
     const line =
@@ -517,7 +529,7 @@ describe('LaunchReadiness: части проверки', () => {
   const heads = (lines: readonly string[]) =>
     lines.map((line) => line.split(' — ').slice(0, 2));
 
-  test('свежий каркас: проект — стек, команды, нумерация, инструкции; продукт — вход, листы продукта и «Отложенное»', () => {
+  test('свежий каркас: проект — стек, команды, нумерация, инструкции; продукт — вход и листы продукта', () => {
     const { project, product } = parts(FRESH);
     expect(heads(project.missing)).toEqual([
       ['шаг «Стек и команды»', 'docs/product/about/tech-stack.md'],
@@ -532,7 +544,6 @@ describe('LaunchReadiness: части проверки', () => {
       ['шаг «Персона product»', 'docs/product/about/founder.md'],
       ['шаг «Персоны»', PERSONAS],
       ['шаг «Персоны»', TRAITS],
-      ['шаг «С чего начнём»', 'docs/roadmap/deferred.md'],
     ]);
   });
 
@@ -585,6 +596,19 @@ describe('LaunchReadiness: части проверки', () => {
     expect(product.missing).toEqual([
       `${PERSONA}:5 — пометка «Заполнить»: что — шаг «Ценности» листа запуска`,
     ]);
+  });
+
+  test('ссылка входа документации не считается: документ, названный только входом, — в проекте', () => {
+    const files = {
+      ...READY,
+      'llms.txt': `${READY['llms.txt']}\n- [Модуль](docs/x.md)\n`,
+      'docs/x.md': `# Модуль\n\n${FILL}\n`,
+    };
+    const { project, product } = parts(files);
+    expect(project.missing).toEqual([
+      'docs/x.md:3 — пометка «Заполнить»: что — шаг «Ценности» листа запуска',
+    ]);
+    expect(product.missing).toEqual([]);
   });
 
   test('ссылка из документа вне каталога не считается; ссылка листа проекта — документ в проекте', () => {

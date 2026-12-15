@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { applyPlan } from '../gen/apply';
 import type { LaunchPart } from '../gen/launch-provider.types';
@@ -9,6 +10,7 @@ import {
   LaunchCatalogError,
 } from './launch/launch-catalog';
 import { LaunchFiles } from './launch/launch-files';
+import { LaunchMarks } from './launch/launch-marks';
 import { LaunchPlan } from './launch/launch-plan';
 import type {
   LaunchFile,
@@ -28,6 +30,13 @@ type LaunchArgs = {
   readonly check: boolean;
   readonly part?: LaunchPart;
   readonly items?: readonly string[];
+  readonly mark?: LaunchMark;
+};
+
+/** Метка части: поставить (`--done`) или снять (`--reopen`) */
+type LaunchMark = {
+  readonly action: 'done' | 'reopen';
+  readonly part: LaunchPart;
 };
 
 /** Итог части в заголовке: проект готов или нет, продукт описан или нет */
@@ -52,11 +61,12 @@ class LaunchWriteError extends Error {}
 const PROJECT_FILES = ['package.json', ProjectConfig.file];
 
 /**
- * Команда `dmg-core launch [--check [project|product] | --write [<пункт>…]]`
- * — каркас контура проекта по каталогу `LaunchSources` (листы ядра и
- * поставщиков `providers`): без флага — план, `--write` создаёт недостающие
- * листы (существующий файл не меняется), `--check` — отчёт готовности по
- * частям в stdout, с частью — одной части. Ошибка ввода —
+ * Команда `dmg-core launch [--check [project|product] | --write [<пункт>…] |
+ * --done <часть> | --reopen <часть>]` — каркас контура проекта по каталогу
+ * `LaunchSources` (листы ядра и поставщиков `providers`): без флага — план,
+ * `--write` создаёт недостающие листы (существующий файл не меняется),
+ * `--check` — отчёт готовности по частям в stdout, с частью — одной части;
+ * `--done`/`--reopen` — метка части в `launch.done` настройки. Ошибка ввода —
  * `usage: true` (код 2); «не готов», отказ настройки, поставщика, каталога
  * или записи — код 1.
  * @see src/cli/main-launch.test.ts
@@ -91,7 +101,13 @@ export class LaunchCommand {
       });
       LaunchCommand.known(args, catalog.items());
       const project = this.files.project();
-      if (args.check) return await this.check(catalog, project, args.part);
+      const done = config?.launch?.done ?? [];
+      if (args.mark !== undefined) {
+        return await this.mark(args.mark, catalog, project, done);
+      }
+      if (args.check) {
+        return await this.check(catalog, project, done, args.part);
+      }
       const plan = new LaunchPlan(catalog, project).build(args.items);
       if (args.write) this.record(plan.files);
       const head = `Каркас контура: ${catalog.name}, код серий ${catalog.code}`;
@@ -128,6 +144,7 @@ export class LaunchCommand {
   private async check(
     catalog: LaunchCatalog,
     project: LaunchProject,
+    done: readonly LaunchPart[],
     part?: LaunchPart,
   ): Promise<DocsResult> {
     const { tree, violations } = await new DocsCommand(
@@ -140,12 +157,13 @@ export class LaunchCommand {
       docs: tree.docs,
       violations,
     }).check();
-    const status = (of: LaunchPart, sep: string) => {
+    const status = (of: LaunchPart, sep: string, marked = true) => {
       const { missing } = result[of];
-      const [done, not] = DONE[of];
+      const [ready, not] = DONE[of];
+      const mark = marked && done.includes(of) ? ' (метка стоит)' : '';
       return missing.length === 0
-        ? done
-        : `${not}${sep}не хватает ${missing.length}`;
+        ? `${ready}${mark}`
+        : `${not}${sep}не хватает ${missing.length}${mark}`;
     };
     if (part !== undefined) {
       return {
@@ -160,7 +178,7 @@ export class LaunchCommand {
     const ready = LAUNCH_PARTS.every((of) => result[of].missing.length === 0);
     const head = ready
       ? 'launch --check: готов'
-      : `launch --check: не готов — ${LAUNCH_PARTS.map((of) => `${TITLE[of].toLowerCase()}: ${status(of, ', ')}`).join('; ')}`;
+      : `launch --check: не готов — ${LAUNCH_PARTS.map((of) => `${TITLE[of].toLowerCase()}: ${status(of, ', ', false)}`).join('; ')}`;
     return {
       ok: ready,
       messages: [],
@@ -172,6 +190,72 @@ export class LaunchCommand {
         ]),
       ],
     };
+  }
+
+  /**
+   * Метка части в `launch.done` настройки. `done` — только у готовой части:
+   * не готова — отказ и её отчёт; уже стоит — без записи. `reopen` — снять;
+   * нет — без записи. Текст настройки правится на месте (`LaunchMarks`).
+   */
+  private async mark(
+    mark: LaunchMark,
+    catalog: LaunchCatalog,
+    project: LaunchProject,
+    done: readonly LaunchPart[],
+  ): Promise<DocsResult> {
+    const { action, part } = mark;
+    const head = `launch --${action} ${part}`;
+    const text = this.files.read(ProjectConfig.file);
+    if (text === undefined) {
+      throw new LaunchWriteError(
+        `launch --${action}: нет ${ProjectConfig.file} — метка пишется в настройку проекта`,
+      );
+    }
+    if (action === 'reopen') {
+      if (!done.includes(part))
+        return { ok: true, messages: [], out: [`${head}: метки нет`] };
+      this.store(
+        text,
+        done.filter((of) => of !== part),
+      );
+      return { ok: true, messages: [], out: [`${head}: метка снята`] };
+    }
+    if (done.includes(part)) {
+      return { ok: true, messages: [], out: [`${head}: метка уже стоит`] };
+    }
+    const report = await this.check(catalog, project, done, part);
+    if (!report.ok) {
+      return {
+        ...report,
+        messages: [
+          `${head}: метка не поставлена — ${TITLE[part].toLowerCase()} ${DONE[part][1]}`,
+        ],
+      };
+    }
+    this.store(
+      text,
+      LAUNCH_PARTS.filter((of) => of === part || done.includes(of)),
+    );
+    return {
+      ok: true,
+      messages: [],
+      out: [
+        `${head}: метка поставлена — ${TITLE[part].toLowerCase()} ${DONE[part][0]}`,
+      ],
+    };
+  }
+
+  /** Запись меток в настройку; сбой — `LaunchWriteError` */
+  private store(text: string, done: readonly LaunchPart[]): void {
+    try {
+      writeFileSync(
+        join(this.root, ProjectConfig.file),
+        LaunchMarks.write(text, done),
+      );
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new LaunchWriteError(`launch: метка не записана: ${reason}`);
+    }
   }
 
   /** Три группы части с отступом `pad`; строки группы — ещё на два пробела глубже */
@@ -255,18 +339,23 @@ export class LaunchCommand {
     let check = false;
     let part: LaunchPart | undefined;
     const items: string[] = [];
+    const marks: LaunchMark[] = [];
     for (const [index, arg] of argv.entries()) {
       if (arg === '--write') {
         write = true;
       } else if (arg === '--check') {
         check = true;
+      } else if (arg === '--done' || arg === '--reopen') {
+        marks.push(LaunchCommand.mark(arg, argv[index + 1]));
+      } else if (LaunchCommand.marked(argv, index)) {
+        // часть метки — разобрана с её флагом
       } else if (arg.startsWith('-')) {
         throw new LaunchArgsError(`launch: неизвестный флаг ${arg}`);
       } else if (write) {
         items.push(arg);
       } else if (check && argv[index - 1] === '--check') {
         part = LaunchCommand.part(arg);
-      } else if (check && part !== undefined && LaunchCommand.isPart(arg)) {
+      } else if (part !== undefined && LaunchCommand.isPart(arg)) {
         throw new LaunchArgsError(
           'launch: проверяется одна часть: dmg-core launch --check [project|product]',
         );
@@ -279,12 +368,40 @@ export class LaunchCommand {
         'launch: --check и --write вместе не идут — проверка ничего не пишет',
       );
     }
+    const [mark] = marks;
+    if (mark !== undefined && (check || write || marks.length > 1)) {
+      throw new LaunchArgsError(
+        'launch: --done и --reopen идут одни: dmg-core launch --done <часть>',
+      );
+    }
     return {
       write,
       check,
       ...(part === undefined ? {} : { part }),
       ...(items.length === 0 ? {} : { items }),
+      ...(mark === undefined ? {} : { mark }),
     };
+  }
+
+  /** Флаг метки и часть сразу после него */
+  private static mark(flag: '--done' | '--reopen', next?: string): LaunchMark {
+    if (next === undefined || next.startsWith('-')) {
+      throw new LaunchArgsError(
+        `launch: ${flag} называет часть: dmg-core launch ${flag} project|product`,
+      );
+    }
+    if (!LaunchCommand.isPart(next)) {
+      throw new LaunchArgsError(
+        `launch: часть метки — project или product: ${next}`,
+      );
+    }
+    return { action: flag === '--done' ? 'done' : 'reopen', part: next };
+  }
+
+  /** Слово `index` — часть, названная флагом метки перед ним */
+  private static marked(argv: readonly string[], index: number): boolean {
+    const flag = argv[index - 1];
+    return index > 0 && (flag === '--done' || flag === '--reopen');
   }
 
   private static isPart(arg: string): arg is LaunchPart {

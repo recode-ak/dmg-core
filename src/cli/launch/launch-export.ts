@@ -95,7 +95,7 @@ export class LaunchExport {
   private part(sheet: Json, field: string): void {
     const { name, step, part } = sheet;
     const core = coreStepPart(step as string);
-    if (part !== undefined && part !== null) {
+    if (part !== undefined) {
       if (!LAUNCH_PARTS.includes(part as never)) {
         this.fail(`${field}.part — ${LAUNCH_PARTS.join(' или ')}`);
       }

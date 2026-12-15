@@ -766,6 +766,16 @@ describe('parse: launch', () => {
     expect(ProjectConfig.parse({}).launch).toBe(undefined);
   });
 
+  test('метки частей done — как есть, в порядке записи; нет — поля нет', () => {
+    expect(
+      ProjectConfig.parse({ launch: { done: ['product', 'project'] } }).launch,
+    ).toEqual({ own: [], done: ['product', 'project'] });
+    expect(ProjectConfig.parse({ launch: { done: [] } }).launch).toEqual({
+      own: [],
+      done: [],
+    });
+  });
+
   test('отказы по таблице — тексты отказов', () => {
     const own = (item: unknown) => ({ own: [item] });
     const rows: [string, unknown, string][] = [
@@ -814,6 +824,21 @@ describe('parse: launch', () => {
           ],
         },
         'launch.own[1].sheet — повтор «values»',
+      ],
+      [
+        'done не массив',
+        { done: 'project' },
+        'launch.done — массив частей: project, product',
+      ],
+      [
+        'done — не часть',
+        { done: ['project', 'docs'] },
+        'launch.done[1] — часть project или product',
+      ],
+      [
+        'done — повтор',
+        { done: ['product', 'product'] },
+        'launch.done[1] — повтор «product»',
       ],
       [
         'путь с ./',

@@ -660,7 +660,7 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
 });
 
 describe('LaunchCatalog: часть проверки у листа', () => {
-  test('лист ядра — часть своего шага: проект — каркас, стек, планы, инструкции; продукт — вход, листы продукта и «Отложенное» (шаг «С чего начнём»)', () => {
+  test('лист ядра — часть своего шага: проект — каркас, стек, планы, инструкции; продукт — вход и листы продукта; «Отложенное» — пустой реестр планов, проект', () => {
     const parts = Object.fromEntries(
       core()
         .sheets()
@@ -668,21 +668,14 @@ describe('LaunchCatalog: часть проверки у листа', () => {
     );
     expect(
       Object.keys(parts).filter((name) => parts[name] === 'product'),
-    ).toEqual([
-      'entry',
-      'product',
-      'values',
-      'personas',
-      'traits',
-      'founder',
-      'deferred',
-    ]);
+    ).toEqual(['entry', 'product', 'values', 'personas', 'traits', 'founder']);
     expect(parts['tech-stack']).toBe('project');
     expect(parts.numbering).toBe('project');
     expect(parts.instructions).toBe('project');
     expect(entry(core(), 'deferred')).toMatchObject({
       item: 'plans',
-      step: 'С чего начнём',
+      step: 'Очереди и планы',
+      part: 'project',
     });
   });
 

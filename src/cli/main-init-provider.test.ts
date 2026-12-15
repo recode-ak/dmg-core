@@ -193,6 +193,20 @@ describe('dmg-core init --profile --provider', () => {
     expect(await own()).toEqual([]);
   });
 
+  test('лист поставщика со своим шагом без part — код 1, отказ поставки без стека, ничего не записано', async () => {
+    await installProvider(temp().path, 'acme-ui', {
+      'dmg-core.ts': `export const launch = { sheets: [{ ...${SHEETS}[1], part: undefined }] };\n`,
+    });
+    const result = run('init', '--profile', 'single', '--provider', 'acme-ui');
+    expect(result).toEqual({
+      code: 1,
+      stdout: '',
+      stderr:
+        'Ошибка поставки acme-ui: вход acme-ui/dmg-core — launch.sheets[0].part — лист «voice», шаг «Голос» не из ядра: нужна часть project или product\n',
+    });
+    expect(await own()).toEqual([]);
+  });
+
   test('пакет установлен, но не поставщик — код 1, свой отказ, ничего не записано', async () => {
     await installed();
     const result = run('init', '--profile', 'single', '--provider', 'dmg-core');
