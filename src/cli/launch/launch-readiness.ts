@@ -321,13 +321,9 @@ export class LaunchReadiness {
    */
   private problem(sheet: LaunchEntry, doc: MarkdownDoc): string | undefined {
     if (sheet.name === 'product' && !sheet.own) {
-      const headings = new Set(doc.headings().map(({ text }) => text));
-      if (!headings.has('Для кого')) {
-        return 'нет раздела «Для кого»: назови людей продукта';
-      }
-      return headings.has('Цели')
+      return doc.headings().some((heading) => heading.text === 'Для кого')
         ? undefined
-        : 'нет раздела «Цели»: чего владелец хочет добиться';
+        : 'нет раздела «Для кого»: назови людей продукта';
     }
     if (sheet.name === 'personas') {
       const files = this.personas(doc);

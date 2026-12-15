@@ -312,8 +312,7 @@ describe('LaunchCatalog: тексты листов ядра', () => {
       })),
     );
     expect(notes.length).toBeGreaterThan(12);
-    // Пометка называет шаг той же части, что лист (у листа продукта — ещё
-    // «Цели»: раздел листа), и процесс этой части.
+    // Пометка называет шаг той же части, что лист, и процесс этой части.
     const partOf = (name?: string) =>
       LAUNCH_STEPS.find((step) => step.name === name)?.part;
     for (const { step, note } of notes) {

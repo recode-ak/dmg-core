@@ -18,7 +18,6 @@ export const LAUNCH_STEPS: readonly LaunchStep[] = [
   { name: 'Очереди и планы', part: 'project' },
   { name: 'Файл инструкций', part: 'project' },
   { name: 'Продукт', part: 'product' },
-  { name: 'Цели', part: 'product' },
   { name: 'Ценности', part: 'product' },
   { name: 'Персона product', part: 'product' },
   { name: 'Персоны', part: 'product' },
