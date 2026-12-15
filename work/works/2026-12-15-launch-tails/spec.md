@@ -89,7 +89,7 @@
 | М-5 | `ArchApp.graphEntry` (`src/arch/unit-checker.types.ts:4`), чтение конфига (`src/gen/project-config.ts`, `GenLayout`), каркас `src/cli/scaffold/project-files.ts:346` | меняется | вход графа из `graph.app` (C-DEBT-78); форма — проектирование (необязательное поле или помощник) |
 | М-6 | `MarkdownDoc` (`src/cli/docs/markdown-doc.ts:156-161`), каталог правил `docs/reference/rules.md` | меняется | незакрытая ограда (DISC-56), по вопросу 2 |
 | М-7 | `docs/guides/app.md`; ARC-08 (`src/arch/layer-checker.ts:70-78`) | меняется | путь версии раннера (DISC-58); правка правила — только если гайду нечего назвать без неё |
-| М-8 | `scripts/` — средство мутаций | новый | спайк (DISC-59), по вопросу 3 |
+| М-8 | `src/cli/` — команда `dmg-core mutate` (исполнено: не `scripts/` — команда в поставке, всем продуктам, D-143) | новый | спайк (DISC-59), по вопросу 3 |
 | М-9 | `scripts/consumer-e2e.sh` | меняется | по оценке (DISC-57) |
 
 Трассировка: US-1 → SC-4 → М-4; US-2 → SC-2 → М-2; US-3 → SC-3 → М-3; US-4 → SC-5 → М-6; US-5 → SC-6 → М-7; US-6 → SC-1 → М-1; US-7 → SC-7 → М-5; US-8 → SC-8 → М-8; US-9 → М-9.
