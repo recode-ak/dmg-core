@@ -301,12 +301,19 @@ describe('LaunchCatalog: тексты листов ядра', () => {
   });
 
   test('шаг листа и настройки — шаг таблицы процесса своей части; шаги процессов не повторяются; пометка называет шаг своего листа', async () => {
-    const steps = async (part: LaunchPart) =>
-      [...(await read(PROCESS[part])).matchAll(/^\| \d+ \| ([^|]+) \|/gm)].map(
-        (row) => (row[1] ?? '').trim(),
-      );
-    const project = await steps('project');
-    const product = await steps('product');
+    const rows = async (part: LaunchPart) =>
+      [
+        ...(await read(PROCESS[part])).matchAll(
+          /^\| \d+ \| ([^|]+) \| ([^|]+) \|/gm,
+        ),
+      ].map((row) => ({
+        step: (row[1] ?? '').trim(),
+        who: (row[2] ?? '').trim(),
+      }));
+    const projectRows = await rows('project');
+    const productRows = await rows('product');
+    const project = projectRows.map(({ step }) => step);
+    const product = productRows.map(({ step }) => step);
     expect(project.length).toBeGreaterThan(5);
     expect(product.length).toBeGreaterThan(4);
     expect(project.filter((step) => product.includes(step))).toEqual([]);
@@ -316,9 +323,23 @@ describe('LaunchCatalog: тексты листов ядра', () => {
     for (const { step } of LaunchCatalog.settings()) {
       expect(project).toContain(step);
     }
-    for (const { name, part } of LAUNCH_STEPS) {
-      expect(table[part]).toContain(name);
+    // Шаги ядра — в листе своей части и в порядке LAUNCH_STEPS (порядок отчёта).
+    for (const part of ['project', 'product'] as const) {
+      const names = LAUNCH_STEPS.filter((step) => step.part === part).map(
+        ({ name }) => name,
+      );
+      expect(table[part].filter((step) => names.includes(step))).toEqual(names);
     }
+    // Шаги владельца (счёт визарда «шаг N из M») — у описания продукта, не у запуска.
+    const owner = LAUNCH_STEPS.filter(({ part }) => part === 'product').map(
+      ({ name }) => name,
+    );
+    expect(
+      productRows
+        .filter(({ who }) => who === 'product')
+        .map(({ step }) => step),
+    ).toEqual(owner);
+    expect(projectRows.filter(({ who }) => who === 'product')).toEqual([]);
     const notes = sheets.flatMap((item) =>
       [...item.content.matchAll(/^> \*\*Заполнить:\*\* .*$/gm)].map((note) => ({
         step: item.step,
