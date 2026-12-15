@@ -101,7 +101,7 @@ export class ProcessRunner implements MutateRunner {
   }
 
   cleanup(dir: string): void {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true });
   }
 
   async test(dir: string, files: readonly string[]): Promise<boolean> {
@@ -138,7 +138,8 @@ export class ProcessRunner implements MutateRunner {
   private static nodeModules(root: string, at: string): string[] {
     const found: string[] = [];
     for (const entry of readdirSync(join(root, at), { withFileTypes: true })) {
-      if (!entry.isDirectory() || entry.name === '.git') continue;
+      // Скрытые (`.git`, `.cache`) — без своих `node_modules`.
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
       const path = join(at, entry.name);
       if (entry.name === 'node_modules') found.push(path);
       else found.push(...ProcessRunner.nodeModules(root, path));
@@ -282,7 +283,8 @@ export class MutateCommand {
     const rows: Row[] = [];
     const untested: string[] = [];
     const red: string[] = [];
-    let typed: 'да' | 'нет tsc' | 'красный' = 'да';
+    // `tsc` без мутаций — один раз, на первом выжившем.
+    let typed: 'да' | 'нет tsc' | 'красный' | undefined;
     const dir = this.runner.prepare(root, listed);
     const onSignal = () => {
       this.runner.stop?.();
@@ -291,7 +293,6 @@ export class MutateCommand {
     };
     for (const signal of SIGNALS) process.on(signal, onSignal);
     try {
-      let checked = false;
       for (const file of files) {
         const tests = [...relatedTests(file, listed), ...args.tests];
         if (tests.length === 0) {
@@ -318,12 +319,11 @@ export class MutateCommand {
               writeFileSync(path, mutated.join('\n'));
               let outcome: Outcome = 'убит';
               if (await this.runner.test(dir, tests)) {
-                if (!checked) {
+                if (typed === undefined) {
                   writeFileSync(path, text);
                   const base = await this.runner.typecheck(dir);
                   typed =
                     base === undefined ? 'нет tsc' : base ? 'да' : 'красный';
-                  checked = true;
                   writeFileSync(path, mutated.join('\n'));
                 }
                 const builds =

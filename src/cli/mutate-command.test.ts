@@ -69,6 +69,7 @@ describe('MutateCommand', () => {
     const { root, seen, cleaned, command } = setup();
     const done = await command.run(['--base', 'main']);
     expect(done.ok).toBe(true);
+    expect(done.out?.[0]).toBe('## Мутации: изменённые строки против main');
     expect(seen).toEqual([
       'x.test.ts:return a >= 0;',
       'x.test.ts:return a > 0;',
@@ -90,6 +91,15 @@ describe('MutateCommand', () => {
     const outside = setup({ git: () => ({ code: 128, out: '' }) }).command;
     expect(await outside.run(['--strict'])).toMatchObject({ ok: false });
     expect((await outside.run([])).messages[0]).toContain('не репозиторий git');
+    const { root: listedRoot, command: unlisted } = setup({
+      git: (args) =>
+        args[0] === 'ls-files'
+          ? { code: 128, out: '' }
+          : ok(args[0] === 'rev-parse' ? listedRoot : ''),
+    });
+    expect((await unlisted.run([])).messages).toEqual([
+      'dmg-core mutate: git ls-files --cached --others --exclude-standard — ошибка',
+    ]);
     const { root, command } = setup({
       git: (args) =>
         args[1] === '--verify'
@@ -146,8 +156,18 @@ describe('MutateCommand', () => {
               : '',
         ),
     });
-    expect((await command.run(['--all', join(root, 'x.ts')])).out).toContain(
+    const all = await command.run([
+      '--all',
+      '--report',
+      'm.md',
+      join(root, 'x.ts'),
+    ]);
+    expect(all.out?.[0]).toBe('## Мутации: все строки файлов');
+    expect(all.out).toContain(
       'Мутантов — 1: убито 1, выжило 0, отсеяно типами 0; 0.0 с.',
+    );
+    expect(readFileSync(join(root, 'm.md'), 'utf8')).toContain(
+      '| все строки | 1 | 1 | 0 | 0 |',
     );
     expect((await command.run([join(root, 'x.ts')])).out).toContain(
       'Мутантов — 0: убито 0, выжило 0, отсеяно типами 0; 0.0 с.',
@@ -196,6 +216,23 @@ describe('MutateCommand', () => {
     expect(done.out).toContain(
       'Мутантов — 1: убито 0, выжило 0, отсеяно типами 1; 0.0 с.',
     );
+  });
+
+  test('выживший собирается — выжил; tsc без мутаций — один раз, мутант после него — тот же', async () => {
+    const files: string[] = [];
+    const { command } = setup({
+      test: () => true,
+      typecheck: (dir) => {
+        const text = readFileSync(join(dir, 'x.ts'), 'utf8');
+        files.push(text);
+        return text === SOURCE || text === SOURCE.replace('a >= 0', 'a > 0');
+      },
+    });
+    const done = await command.run([]);
+    expect(done.out).toContain(
+      'Мутантов — 1: убито 0, выжило 1, отсеяно типами 0; 0.0 с.',
+    );
+    expect(files).toEqual([SOURCE, SOURCE.replace('a >= 0', 'a > 0')]);
   });
 
   test('tsc красный до мутаций — отсева нет, выживший остаётся выжившим', async () => {
@@ -292,6 +329,8 @@ describe('ProcessRunner', () => {
   test('копия проекта: файлы списка, node_modules ссылкой на любой глубине; снимается', () => {
     const root = dir();
     mkdirSync(join(root, 'a/node_modules/p'), { recursive: true });
+    mkdirSync(join(root, 'b/node_modules'), { recursive: true });
+    mkdirSync(join(root, '.cache/node_modules'), { recursive: true });
     mkdirSync(join(root, 'node_modules/.bin'), { recursive: true });
     writeFileSync(join(root, 'a/x.ts'), 'x');
     writeFileSync(join(root, 'a/node_modules/p/i.ts'), 'p');
@@ -300,6 +339,8 @@ describe('ProcessRunner', () => {
     expect(readFileSync(join(copy, 'a/x.ts'), 'utf8')).toBe('x');
     expect(readFileSync(join(copy, 'a/node_modules/p/i.ts'), 'utf8')).toBe('p');
     expect(existsSync(join(copy, 'node_modules/.bin'))).toBe(true);
+    expect(existsSync(join(copy, 'b/node_modules'))).toBe(true);
+    expect(existsSync(join(copy, '.cache'))).toBe(false);
     writeFileSync(join(copy, 'a/x.ts'), 'мутант');
     expect(readFileSync(join(root, 'a/x.ts'), 'utf8')).toBe('x');
     runner.cleanup(copy);

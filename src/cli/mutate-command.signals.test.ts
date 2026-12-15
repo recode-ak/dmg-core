@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { useTempDir } from '#core/testing/index';
 
@@ -24,7 +24,7 @@ const TEST = [
   "test('18 — взрослый, 17 — нет', async () => {",
   "  if (!adult(18) || adult(17)) throw new Error('мутант');",
   "  writeFileSync(process.env.MARK + '.' + Date.now(), '');",
-  '  await Bun.sleep(1500);',
+  '  await Bun.sleep(800);',
   "  writeFileSync(process.env.MARK + '.done', '');",
   '  expect(adult(18)).toBe(true);',
   '});',
@@ -57,10 +57,13 @@ describe('dmg-core mutate: сигнал', () => {
       );
       writeFileSync(join(dir, 'age.ts'), AFTER);
       const mark = join(dir, 'mark');
+      // Своё TMPDIR: копия прогона — в нём, после сигнала его быть не должно.
+      const tmp = join(dir, 'tmp');
+      sh('mkdir', tmp);
       const proc = Bun.spawn(['bun', MAIN, 'mutate'], {
         cwd: dir,
         stdout: 'ignore',
-        env: { ...process.env, MARK: mark },
+        env: { ...process.env, MARK: mark, TMPDIR: tmp },
       });
       // Первый запуск теста — без мутаций; ждём его старта и шлём сигнал.
       const deadline = Date.now() + 8000;
@@ -73,7 +76,8 @@ describe('dmg-core mutate: сигнал', () => {
       proc.kill(signal);
       expect(await proc.exited).toBe(130);
       expect(readFileSync(join(dir, 'age.ts'), 'utf8')).toBe(AFTER);
-      await Bun.sleep(2000);
+      expect(readdirSync(tmp)).toEqual([]);
+      await Bun.sleep(1000);
       expect(existsSync(`${mark}.done`)).toBe(false);
     },
     20_000,
