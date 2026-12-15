@@ -82,6 +82,7 @@ EOF
     (cd "$dir" && bun node_modules/dmg-core/src/cli/main.ts init --profile single --name pizzeria >/dev/null)
     (cd "$dir" && bun node_modules/dmg-core/src/cli/main.ts docs gen >/dev/null)
     [ -f "$dir/CLAUDE.md" ] || echo '@AGENTS.md' >"$dir/CLAUDE.md"
+    (cd "$dir" && node_modules/.bin/biome format --write .dmg/config.json >/dev/null 2>&1 || true)
     commit "$dir" "stand: каркас init"
     ;;
   pizzeria) # каркас init + техника проекта (выдумка стенда, не слова владельца), метка project
@@ -107,6 +108,7 @@ for rel, lines in fill.items():
     path.write_text(text)
 PY
     jq '.launch.done = ["project"]' "$dir/.dmg/config.json" >"$dir/.dmg/c.json" && mv "$dir/.dmg/c.json" "$dir/.dmg/config.json"
+    (cd "$dir" && node_modules/.bin/biome format --write .dmg/config.json >/dev/null 2>&1 || true)
     commit "$dir" "stand: проект готов — техника стенда, метка project"
     ;;
   *)
