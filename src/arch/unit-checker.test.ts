@@ -299,6 +299,21 @@ describe('UnitChecker: ARC-15 — между пакетами только им�
     ]);
   });
 
+  it('ARC-15: единица одна — её границы проверяются так же', () => {
+    repo
+      .root({ workspaces: ['platform/*'] })
+      .unit('platform/domain', {
+        name: '@t/domain',
+        exports: { '.': './src/index.ts' },
+      })
+      .write('platform/domain/src/index.ts', '../../../outside')
+      .write('outside.ts')
+      .write('scripts/app.graph.ts', '@t/domain');
+    expect(check()).toEqual([
+      'ARC-15: platform/domain/src/index.ts (@t/domain) импортирует за границу пакета относительным путём: ../../../outside',
+    ]);
+  });
+
   it('ARC-15: объявленная единица мимо exports', () => {
     standard();
     repo.write('backend/alpha/src/note.ts', '@t/domain/src/alpha/alpha.state');
@@ -471,6 +486,15 @@ describe('UnitChecker: ARC-16 (б) — замыкание входа графа 
         new LayerProvider('toy', [views]),
       ]),
     ).toEqual([]);
+  });
+
+  it('ARC-16 (а): единица платформы объявляет внешний пакет, не единицу — можно', () => {
+    standard();
+    repo.unit('platform/domain', {
+      ...DOMAIN,
+      dependencies: ['@t/kernel', 'ext-a'],
+    });
+    expect(check()).toEqual([]);
   });
 
   it('ARC-16: цикл импортов, цель в node_modules и вне project — без зацикливания и нарушений', () => {
