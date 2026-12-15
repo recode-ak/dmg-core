@@ -1,4 +1,5 @@
 import type { Violation } from '../../arch/violation';
+import type { LaunchPart } from '../../gen/launch-provider.types';
 import type { MarkdownDoc } from '../docs/markdown-doc';
 import type { LaunchCatalog } from './launch-catalog';
 import type { LaunchProject } from './launch-plan.types';
@@ -9,17 +10,15 @@ export type LaunchReadinessInput = {
   readonly project: LaunchProject;
   /** Документы дерева проекта от входа */
   readonly docs: readonly MarkdownDoc[];
-  /** Нарушения проверки документов */
+  /** Нарушения проверки документов: `file` — путь документа от корня */
   readonly violations: readonly Violation[];
-  /** Шаги листа запуска по порядку; шаг сверх списка — после них, в порядке каталога */
-  readonly steps: readonly string[];
 };
 
 /**
- * Отчёт готовности: строки трёх групп вывода в порядке шагов. Готов — когда
- * «не хватает» пуста; «позже» и «по-своему» готовности не мешают.
+ * Отчёт одной части: строки трёх групп вывода в порядке шагов. Готова —
+ * когда «не хватает» пуста; «позже» и «по-своему» готовности не мешают.
  */
-export type LaunchReadinessResult = {
+export type LaunchReadinessGroups = {
   /** «Не хватает»: `шаг «<шаг>» — <путь> — <что сделать>; <чем грозит>`; сверх листов — без шага */
   readonly missing: readonly string[];
   /** «Позже»: `шаг «<шаг>» — <путь> — <текст пометки>` */
@@ -27,3 +26,8 @@ export type LaunchReadinessResult = {
   /** «По-своему»: `<имя листа> — <путь>`; якорь планов — одной строкой */
   readonly own: readonly string[];
 };
+
+/** Отчёт готовности по частям: «Запуск проекта» и «Описание продукта» */
+export type LaunchReadinessResult = Readonly<
+  Record<LaunchPart, LaunchReadinessGroups>
+>;

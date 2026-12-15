@@ -390,6 +390,7 @@ describe('LaunchPlan: листы другого владельца', () => {
     path,
     content,
     step: 'Слой',
+    part: 'project',
     required: false,
     risk: 'слой не описан',
     links,
@@ -449,6 +450,7 @@ describe('LaunchPlan: mentions — строки листа о других ли�
   const base = {
     item: 'ui',
     step: 'Слой',
+    part: 'project' as const,
     required: false,
     risk: 'слой не описан',
   };

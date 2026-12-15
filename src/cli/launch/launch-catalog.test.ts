@@ -5,7 +5,8 @@ import { launch as exampleLaunch } from '../../testing/example-provider/dmg-core
 import { MarkdownDoc } from '../docs/markdown-doc';
 import { LaunchCatalog, LaunchCatalogError } from './launch-catalog';
 import type { LaunchCatalogOptions } from './launch-catalog.types';
-import { LAUNCH_STEPS, LAUNCH_TEMPLATES } from './launch-templates';
+import { LAUNCH_STEPS } from './launch-steps';
+import { LAUNCH_TEMPLATES } from './launch-templates';
 
 const core = (options: Partial<LaunchCatalogOptions> = {}) =>
   new LaunchCatalog({
@@ -26,6 +27,7 @@ const sheet = (
   path,
   content,
   step: 'Слой',
+  part: 'project',
   required: false,
   risk: 'без листа слой не описан',
   links,
@@ -224,7 +226,7 @@ describe('LaunchCatalog: контракт для пакета слоя', () => {
       'manager',
     ]);
     expect(having('Гайды')).toEqual(['docs-index']);
-    for (const step of LAUNCH_STEPS) expect(stable).toContain(`«${step}»`);
+    for (const { name } of LAUNCH_STEPS) expect(stable).toContain(`«${name}»`);
     expect(core().items()).toContain('plans');
     expect(stable).toContain('пункт `plans`');
     expect(stable).toContain(
@@ -268,15 +270,15 @@ describe('LaunchCatalog: тексты листов ядра', () => {
 
 ## Язык
 
-> **Заполнить:** на каком языке ответы, документы и комментарии — шаг «Файл инструкций» листа запуска
+> **Заполнить:** на каком языке ответы, документы и комментарии — шаг «Файл инструкций» запуска проекта
 
 ## Данные
 
-> **Заполнить:** какие данные нельзя потерять и где они лежат; «живых данных пока нет» — тоже ответ — шаг «Файл инструкций» листа запуска
+> **Заполнить:** какие данные нельзя потерять и где они лежат; «живых данных пока нет» — тоже ответ — шаг «Файл инструкций» запуска проекта
 
 ## Запреты
 
-> **Заполнить:** чего агенту нельзя делать без человека — шаг «Файл инструкций» листа запуска
+> **Заполнить:** чего агенту нельзя делать без человека — шаг «Файл инструкций» запуска проекта
 
 ## Гейт
 
@@ -310,8 +312,18 @@ describe('LaunchCatalog: тексты листов ядра', () => {
       })),
     );
     expect(notes.length).toBeGreaterThan(12);
+    // Пометка называет шаг той же части, что лист (у листа продукта — ещё
+    // «Цели»: раздел листа), и процесс этой части.
+    const partOf = (name?: string) =>
+      LAUNCH_STEPS.find((step) => step.name === name)?.part;
     for (const { step, note } of notes) {
-      expect(note).toEndWith(` — шаг «${step}» листа запуска`);
+      const [, named, process] =
+        / — шаг «([^»]+)» (запуска проекта|описания продукта)$/.exec(note) ??
+        [];
+      expect(partOf(named)).toBe(partOf(step));
+      expect(process).toBe(
+        partOf(step) === 'product' ? 'описания продукта' : 'запуска проекта',
+      );
     }
   });
 });
@@ -643,6 +655,106 @@ describe('LaunchCatalog: листы поставщиков и отказы', () 
     );
     expect(refusal(one('{{base}}\n'))).toBe(
       'лист «voice» (acme-ui): подстановка {{base}} — только у листа под docs/product/',
+    );
+  });
+});
+
+describe('LaunchCatalog: часть проверки у листа', () => {
+  test('лист ядра — часть своего шага: проект — каркас, стек, планы, инструкции; продукт — вход, листы продукта и «Отложенное» (шаг «С чего начнём»)', () => {
+    const parts = Object.fromEntries(
+      core()
+        .sheets()
+        .map(({ name, part }) => [name, part]),
+    );
+    expect(
+      Object.keys(parts).filter((name) => parts[name] === 'product'),
+    ).toEqual([
+      'entry',
+      'product',
+      'values',
+      'personas',
+      'traits',
+      'founder',
+      'deferred',
+    ]);
+    expect(parts['tech-stack']).toBe('project');
+    expect(parts.numbering).toBe('project');
+    expect(parts.instructions).toBe('project');
+    expect(entry(core(), 'deferred')).toMatchObject({
+      item: 'plans',
+      step: 'С чего начнём',
+    });
+  });
+
+  test('лист поставщика: свой шаг — часть из поля; шаг ядра без поля — часть шага', () => {
+    const catalog = core({
+      owned: [
+        LAUNCH_TEMPLATES,
+        {
+          owner: 'dmg-ui',
+          sheets: [
+            {
+              ...sheet('voice', 'docs/voice.md', '# Голос\n'),
+              step: 'Голос',
+              part: 'product',
+            },
+            {
+              ...sheet('tone', 'docs/tone.md', '# Тон\n'),
+              step: 'Ценности',
+              part: undefined,
+            },
+          ],
+        },
+      ],
+    });
+    expect(entry(catalog, 'voice').part).toBe('product');
+    expect(entry(catalog, 'tone').part).toBe('product');
+  });
+
+  test('свой шаг без части — отказ каталога с именем листа и владельца', () => {
+    expect(
+      refusal(() =>
+        core({
+          owned: [
+            LAUNCH_TEMPLATES,
+            {
+              owner: 'dmg-ui',
+              sheets: [
+                {
+                  ...sheet('voice', 'docs/voice.md', '# Голос\n'),
+                  part: undefined,
+                },
+              ],
+            },
+          ],
+        }),
+      ),
+    ).toBe(
+      'лист «voice» (dmg-ui): шаг «Слой» не из ядра — нужна часть project или product',
+    );
+  });
+
+  test('один свой шаг с разными частями у разных листов — отказ каталога', () => {
+    const owned = (
+      owner: string,
+      name: string,
+      part: 'project' | 'product',
+    ) => ({
+      owner,
+      sheets: [{ ...sheet(name, `docs/${name}.md`, `# ${name}\n`), part }],
+    });
+    expect(
+      refusal(() =>
+        core({
+          owned: [
+            LAUNCH_TEMPLATES,
+            owned('dmg-ui', 'channels', 'project'),
+            owned('dmg-maps', 'routes', 'product'),
+          ],
+        }),
+      ),
+    ).toBe(
+      'шаг «Слой»: часть project у «channels» (dmg-ui) и product у «routes» (dmg-maps)',
     );
   });
 });

@@ -10,7 +10,9 @@ type Row = {
 /**
  * Отчёт `docs --check`: строки `DOC-NN: путь[:строка] — суть: как исправить`
  * (`docs-format.md` § 12), по пути и номеру строки; нарушение файла целиком —
- * раньше строк этого файла.
+ * раньше строк этого файла. У нарушения `file` — путь документа от корня:
+ * по нему `launch --check` относит нарушение к части проверки.
+ * @see src/cli/docs/doc-report.test.ts
  */
 export class DocReport {
   private readonly rows: Row[] = [];
@@ -20,7 +22,7 @@ export class DocReport {
     this.rows.push({
       path,
       line: line ?? 0,
-      violation: new Violation(rule, `${place} — ${text}`),
+      violation: new Violation(rule, `${place} — ${text}`, path),
     });
   }
 

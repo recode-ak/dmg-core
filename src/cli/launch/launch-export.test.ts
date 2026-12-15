@@ -8,6 +8,7 @@ const SHEET = {
   path: 'docs/product/about/voice.md',
   content: '# Голос\n',
   step: 'Голос',
+  part: 'product' as const,
   required: false,
   risk: 'тексты продукта звучат вразнобой',
 };
@@ -52,7 +53,7 @@ describe('LaunchExport: форма экспорта launch', () => {
     'не объект с массивом sheets (%j) — отказ с требуемой формой',
     (launch) => {
       expect(refusal(launch)).toBe(
-        'launch: нужен { sheets: [{ name, item, path, content, step, required, risk, links?, mentions? }] }',
+        'launch: нужен { sheets: [{ name, item, path, content, step, part?, required, risk, links?, mentions? }] }',
       );
     },
   );
@@ -116,7 +117,7 @@ describe('LaunchExport: форма экспорта launch', () => {
   test.each([
     [
       { link: [] },
-      'link — неизвестное поле; поля листа: name, item, path, content, step, required, risk, links, mentions',
+      'link — неизвестное поле; поля листа: name, item, path, content, step, part, required, risk, links, mentions',
     ],
     [
       { links: [{ in: 'voice', line: '-', inside: 'Знания' }] },
@@ -166,6 +167,50 @@ describe('LaunchExport: форма экспорта launch', () => {
       }),
     ).toBe(
       'launch.sheets[1].links[2].in — второе место в файле листа «voice»: у листа одна строка в файле',
+    );
+  });
+});
+
+describe('LaunchExport: часть листа (part)', () => {
+  test('свой шаг с частью и шаг ядра без части или с той же частью — приняты', () => {
+    const sheets = [
+      SHEET,
+      { ...SHEET, name: 'channels', step: 'Каналы', part: 'project' as const },
+      { ...SHEET, name: 'tone', step: 'Каркас', part: undefined },
+      { ...SHEET, name: 'mood', step: 'Ценности', part: 'product' as const },
+    ];
+    expect(new LaunchExport({ sheets }).sheets()).toBe(sheets);
+  });
+
+  test.each([[{ part: undefined }], [{ part: null }]])(
+    'свой шаг без части (%j) — отказ с именем листа и шагом',
+    (patch) => {
+      expect(one(patch)).toBe(
+        'launch.sheets[1].part — лист «tone», шаг «Голос» не из ядра: нужна часть project или product',
+      );
+    },
+  );
+
+  test('свой шаг: поля part нет вовсе — тот же отказ', () => {
+    const { part: _, ...bare } = SHEET;
+    expect(refusal({ sheets: [bare] })).toBe(
+      'launch.sheets[0].part — лист «voice», шаг «Голос» не из ядра: нужна часть project или product',
+    );
+  });
+
+  test.each([['owner'], [1], [['product']]])(
+    'часть не из перечня (%j) — отказ',
+    (part) => {
+      expect(one({ part })).toBe('launch.sheets[1].part — project или product');
+    },
+  );
+
+  test('часть противоречит части шага ядра — отказ с частью шага', () => {
+    expect(one({ step: 'Ценности', part: 'project' })).toBe(
+      'launch.sheets[1].part — лист «tone», шаг «Ценности» ядра — часть product',
+    );
+    expect(one({ step: 'Каркас', part: 'product' })).toBe(
+      'launch.sheets[1].part — лист «tone», шаг «Каркас» ядра — часть project',
     );
   });
 });

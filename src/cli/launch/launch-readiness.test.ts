@@ -6,7 +6,8 @@ import { LaunchCatalog } from './launch-catalog';
 import type { LaunchCatalogOptions } from './launch-catalog.types';
 import { LaunchPlan } from './launch-plan';
 import { LaunchReadiness } from './launch-readiness';
-import { LAUNCH_STEPS, LAUNCH_TEMPLATES } from './launch-templates';
+import { coreStepPart } from './launch-steps';
+import { LAUNCH_TEMPLATES } from './launch-templates';
 
 type Files = Readonly<Record<string, string>>;
 
@@ -19,7 +20,8 @@ type Options = Partial<LaunchCatalogOptions> & {
 const catalog = (options: Partial<LaunchCatalogOptions> = {}) =>
   new LaunchCatalog({ name: 'bakery', owned: [LAUNCH_TEMPLATES], ...options });
 
-function check(files: Files, options: Options = {}) {
+/** Итог по частям */
+function parts(files: Files, options: Options = {}) {
   const { outside = [], violations = [], ...rest } = options;
   const docs = Object.entries(files)
     .filter(([path]) => path.endsWith('.md') || path === 'llms.txt')
@@ -30,8 +32,17 @@ function check(files: Files, options: Options = {}) {
     project: { read: (path) => files[path], graphs: [] },
     docs,
     violations,
-    steps: LAUNCH_STEPS,
   }).check();
+}
+
+/** Итог одним списком на группу: строки части проекта, затем продукта */
+function check(files: Files, options: Options = {}) {
+  const { project, product } = parts(files, options);
+  return {
+    missing: [...project.missing, ...product.missing],
+    later: [...project.later, ...product.later],
+    own: [...project.own, ...product.own],
+  };
 }
 
 const SETTINGS: Files = {
@@ -78,6 +89,22 @@ const READY: Files = {
   'docs/product/about/personas/asel.md': '# Асель\n\n**Кто:** пекарь.\n',
 };
 
+/** Лист слоя: свой шаг — часть из `part` (по умолчанию продукт), шаг ядра — часть шага */
+const sheet = (
+  name: string,
+  step: string,
+  part: LaunchSheet['part'] = 'product',
+): LaunchSheet => ({
+  name,
+  item: 'ui',
+  path: `docs/product/about/${name}.md`,
+  content: `# ${name}\n\n${FILL}\n`,
+  step,
+  part: coreStepPart(step) === undefined ? part : undefined,
+  required: false,
+  risk: 'слой не описан',
+});
+
 const withFile = (path: string, text: string | undefined): Files =>
   Object.fromEntries(
     Object.entries({ ...READY, [path]: text }).flatMap(([key, value]) =>
@@ -92,23 +119,23 @@ describe('LaunchReadiness: готов и не готов', () => {
     expect(check(READY)).toEqual(EMPTY);
   });
 
-  test('проект сразу после записи — «не хватает» ровно листы с пометками, в порядке шагов листа запуска, строка — шаг, путь, что сделать, чем грозит', () => {
+  test('проект сразу после записи — «не хватает» ровно листы с пометками, в порядке шагов (проект, затем продукт), строка — шаг, путь, что сделать, чем грозит', () => {
     const { missing, later, own } = check(FRESH);
     expect(missing.map((line) => line.split(' — ').slice(0, 2))).toEqual([
+      ['шаг «Стек и команды»', 'docs/product/about/tech-stack.md'],
+      ['шаг «Стек и команды»', 'docs/guides/commands.md'],
+      ['шаг «Очереди и планы»', 'docs/guides/numbering.md'],
+      ['шаг «Файл инструкций»', 'AGENTS.md'],
       ['шаг «Продукт»', 'llms.txt'],
       ['шаг «Продукт»', PRODUCT],
       ['шаг «Ценности»', VALUES],
+      ['шаг «Персона product»', 'docs/product/about/founder.md'],
       ['шаг «Персоны»', PERSONAS],
       ['шаг «Персоны»', TRAITS],
-      ['шаг «Персона product»', 'docs/product/about/founder.md'],
-      ['шаг «Стек и команды»', 'docs/product/about/tech-stack.md'],
-      ['шаг «Стек и команды»', 'docs/guides/commands.md'],
-      ['шаг «Очереди и планы»', 'docs/roadmap/deferred.md'],
-      ['шаг «Очереди и планы»', 'docs/guides/numbering.md'],
-      ['шаг «Файл инструкций»', 'AGENTS.md'],
+      ['шаг «С чего начнём»', 'docs/roadmap/deferred.md'],
     ]);
-    expect(missing[1]).toBe(
-      `шаг «Продукт» — ${PRODUCT} — заполни по пометкам «Заполнить» (строки: 5, 9, 13); агент не знает, что за продукт и для кого: каждая работа начнётся с расспроса`,
+    expect(missing[5]).toBe(
+      `шаг «Продукт» — ${PRODUCT} — заполни по пометкам «Заполнить» (строки: 5, 9, 13, 17); агент не знает, что за продукт и для кого: каждая работа начнётся с расспроса`,
     );
     expect({ later, own }).toEqual({ later: [], own: [] });
   });
@@ -218,10 +245,11 @@ describe('LaunchReadiness: исходы листа', () => {
 
   test('«Позже» у обязательного листа и «Позже» без причины или срока — «не хватает»', () => {
     expect(
-      check(withFile(PRODUCT, `# Продукт\n\n## Для кого\n\n${LATER}\n`))
-        .missing,
+      check(
+        withFile(PRODUCT, `# Продукт\n\n## Для кого\n\n## Цели\n\n${LATER}\n`),
+      ).missing,
     ).toEqual([
-      `шаг «Продукт» — ${PRODUCT} — пометка «Позже» в строке 5 не принимается: шаг обязателен к первой работе; агент не знает, что за продукт и для кого: каждая работа начнётся с расспроса`,
+      `шаг «Продукт» — ${PRODUCT} — пометка «Позже» в строке 7 не принимается: шаг обязателен к первой работе; агент не знает, что за продукт и для кого: каждая работа начнётся с расспроса`,
     ]);
     expect(
       check(withFile(VALUES, '# Ценности\n\n> **Позже:** потом\n')).missing,
@@ -295,6 +323,7 @@ describe('LaunchReadiness: по-своему', () => {
       path: 'docs/voice.md',
       content: '# Голос\n',
       step: 'Голос',
+      part: 'product' as const,
       required: false,
       risk: 'слой не описан',
     };
@@ -337,8 +366,8 @@ describe('LaunchReadiness: по-своему', () => {
       outside: ['docs/credo.md'],
     });
     expect(result.missing).toEqual([
-      `шаг «Ценности» — docs/credo.md — вне дерева документов: впиши в ${COMMON}, раздел «Знания проекта» строку: - [Ценности](../../credo.md) — всегда, до первой шляпы: на чём стоит каждое решение продукта; решения принимаются без опоры: нечем сверить, чем продукт не поступится`,
       'launch.own: неизвестный лист gone — убери объявление или верни пакет, который принёс лист',
+      `шаг «Ценности» — docs/credo.md — вне дерева документов: впиши в ${COMMON}, раздел «Знания проекта» строку: - [Ценности](../../credo.md) — всегда, до первой шляпы: на чём стоит каждое решение продукта; решения принимаются без опоры: нечем сверить, чем продукт не поступится`,
     ]);
   });
 
@@ -356,6 +385,19 @@ describe('LaunchReadiness: по-своему', () => {
 });
 
 describe('LaunchReadiness: свои проверки листов ядра', () => {
+  test('лист продукта без раздела «Цели» — «не хватает»: цели владельца — обязательный шаг описания', () => {
+    expect(
+      check(
+        withFile(
+          PRODUCT,
+          '# Продукт\n\nПечём хлеб.\n\n## Для кого\n\nГорожане.\n',
+        ),
+      ).missing,
+    ).toEqual([
+      `шаг «Продукт» — ${PRODUCT} — нет раздела «Цели»: чего владелец хочет добиться; агент не знает, что за продукт и для кого: каждая работа начнётся с расспроса`,
+    ]);
+  });
+
   test('лист продукта без раздела «Для кого» — «не хватает»', () => {
     expect(
       check(withFile(PRODUCT, '# Продукт\n\nПечём хлеб.\n')).missing,
@@ -402,16 +444,6 @@ describe('LaunchReadiness: свои проверки листов ядра', () 
 });
 
 describe('LaunchReadiness: сверх листов и порядок', () => {
-  const sheet = (name: string, step: string): LaunchSheet => ({
-    name,
-    item: 'ui',
-    path: `docs/product/about/${name}.md`,
-    content: `# ${name}\n\n${FILL}\n`,
-    step,
-    required: false,
-    risk: 'слой не описан',
-  });
-
   test('нарушения документов — одной строкой с числом; пометка «Заполнить» в чужом документе дерева — без шага, с путём и строкой', () => {
     const files = {
       ...READY,
@@ -422,12 +454,12 @@ describe('LaunchReadiness: сверх листов и порядок', () => {
       new Violation('DOC-01', 'docs/index.md — длиннее бюджета'),
     ];
     expect(check(files, { violations }).missing).toEqual([
-      'docs/product/about/personas/asel.md:3 — пометка «Заполнить»: что — шаг «Ценности» листа запуска',
       'документы не проходят проверку (нарушений — 2): dmg-core docs --check',
+      'docs/product/about/personas/asel.md:3 — пометка «Заполнить»: что — шаг «Ценности» листа запуска',
     ]);
   });
 
-  test('строки — по шагам листа запуска, внутри шага — по каталогу; шаги поставщика — после, в порядке каталога; без шага — в конце', () => {
+  test('строки — по частям (проект, затем продукт), в части — по шагам ядра, внутри шага — по каталогу; шаги поставщика — после, в порядке каталога; без шага — в конце части', () => {
     const owned = [
       LAUNCH_TEMPLATES,
       {
@@ -452,14 +484,150 @@ describe('LaunchReadiness: сверх листов и порядок', () => {
     const { missing, later } = check(files, { owned });
     expect(missing.map((line) => line.split(' — ').slice(0, 2))).toEqual([
       ['шаг «Каркас»', 'package.json'],
+      ['docs/x.md:3', 'пометка «Заполнить»: что'],
       ['шаг «Продукт»', 'llms.txt'],
       ['шаг «Ценности»', VALUES],
       ['шаг «Ценности»', 'docs/product/about/tone.md'],
       ['шаг «Голос»', 'docs/product/about/voice.md'],
-      ['docs/x.md:3', 'пометка «Заполнить»: что'],
     ]);
     expect(later).toEqual([
       'шаг «Каналы» — docs/product/about/channels.md — ещё спорим — после первой работы',
+    ]);
+  });
+});
+
+describe('LaunchReadiness: части проверки', () => {
+  const PERSONA = 'docs/product/about/personas/asel.md';
+  const heads = (lines: readonly string[]) =>
+    lines.map((line) => line.split(' — ').slice(0, 2));
+
+  test('свежий каркас: проект — стек, команды, нумерация, инструкции; продукт — вход, листы продукта и «Отложенное»', () => {
+    const { project, product } = parts(FRESH);
+    expect(heads(project.missing)).toEqual([
+      ['шаг «Стек и команды»', 'docs/product/about/tech-stack.md'],
+      ['шаг «Стек и команды»', 'docs/guides/commands.md'],
+      ['шаг «Очереди и планы»', 'docs/guides/numbering.md'],
+      ['шаг «Файл инструкций»', 'AGENTS.md'],
+    ]);
+    expect(heads(product.missing)).toEqual([
+      ['шаг «Продукт»', 'llms.txt'],
+      ['шаг «Продукт»', PRODUCT],
+      ['шаг «Ценности»', VALUES],
+      ['шаг «Персона product»', 'docs/product/about/founder.md'],
+      ['шаг «Персоны»', PERSONAS],
+      ['шаг «Персоны»', TRAITS],
+      ['шаг «С чего начнём»', 'docs/roadmap/deferred.md'],
+    ]);
+  });
+
+  test('готов — обе части пусты', () => {
+    expect(parts(READY)).toEqual({ project: EMPTY, product: EMPTY });
+  });
+
+  test('настройка и неизвестное имя launch.own — в проекте', () => {
+    const { project, product } = parts(
+      { ...READY, 'package.json': '{}' },
+      { own: [{ sheet: 'gone', path: 'docs/gone.md' }] },
+    );
+    expect(heads(project.missing)).toEqual([
+      ['шаг «Каркас»', 'package.json'],
+      [
+        'launch.own: неизвестный лист gone',
+        'убери объявление или верни пакет, который принёс лист',
+      ],
+    ]);
+    expect(product).toEqual(EMPTY);
+  });
+
+  test('«Позже» и «по-своему» листа продукта — в продукте; якорь планов — в проекте', () => {
+    const files = {
+      ...withFile(VALUES, undefined),
+      'docs/about.md': '# Ценности\n',
+      'docs/index.md': `${READY['docs/index.md']}\n- [Ценности](./about.md)\n`,
+      [TRAITS]: `# Склад\n\n${LATER}\n`,
+    };
+    const { project, product } = parts(files, {
+      own: [{ sheet: 'values', path: 'docs/about.md' }],
+    });
+    expect(product.later).toEqual([
+      `шаг «Персоны» — ${TRAITS} — ещё спорим — после первой работы`,
+    ]);
+    expect(product.own).toEqual(['values — docs/about.md']);
+    expect(project).toEqual(EMPTY);
+  });
+
+  test('пометка «Заполнить» в документе вне каталога — по месту: файл персоны — в продукте; документ без ссылки листа — в проекте', () => {
+    const files = {
+      ...READY,
+      [PERSONA]: `# Асель\n\n${FILL}\n`,
+      'docs/x.md': `# Чужой\n\n${FILL}\n`,
+    };
+    const { project, product } = parts(files);
+    expect(project.missing).toEqual([
+      'docs/x.md:3 — пометка «Заполнить»: что — шаг «Ценности» листа запуска',
+    ]);
+    expect(product.missing).toEqual([
+      `${PERSONA}:3 — пометка «Заполнить»: что — шаг «Ценности» листа запуска`,
+    ]);
+  });
+
+  test('ссылка из документа вне каталога не считается; ссылка листа проекта — документ в проекте', () => {
+    const named = {
+      ...READY,
+      [PERSONA]: `# Асель\n\n${FILL}\n`,
+      'docs/x.md': '# Модуль\n\n- [Асель](./product/about/personas/asel.md)\n',
+    };
+    expect(parts(named).product.missing).toHaveLength(1);
+    const both = {
+      ...named,
+      'docs/index.md': `${READY['docs/index.md']}\n- [Асель](./product/about/personas/asel.md)\n`,
+    };
+    const { project, product } = parts(both);
+    expect(project.missing).toHaveLength(1);
+    expect(product).toEqual(EMPTY);
+  });
+
+  test('нарушения документов — по части файла: лист продукта и файл персоны — в продукте; лист проекта и без файла — в проекте', () => {
+    const violations = [
+      new Violation('DOC-04', `${PRODUCT}:3 — ссылка в никуда`, PRODUCT),
+      new Violation('DOC-04', `${PERSONA}:1 — ссылка в никуда`, PERSONA),
+      new Violation(
+        'DOC-01',
+        'docs/index.md — длиннее бюджета',
+        'docs/index.md',
+      ),
+      new Violation('DOC-12', 'work/index.md — нет строки'),
+    ];
+    const { project, product } = parts(READY, { violations });
+    expect(project.missing).toEqual([
+      'документы не проходят проверку (нарушений — 2): dmg-core docs --check',
+    ]);
+    expect(product.missing).toEqual([
+      'документы не проходят проверку (нарушений — 2): dmg-core docs --check',
+    ]);
+  });
+
+  test('лист поставщика со своим шагом — в своей части после листов ядра', () => {
+    const owned = [
+      LAUNCH_TEMPLATES,
+      {
+        owner: 'acme-ui',
+        sheets: [sheet('voice', 'Голос'), sheet('units', 'Единицы', 'project')],
+      },
+    ];
+    const files = {
+      ...READY,
+      [VALUES]: `# Ценности\n\n${FILL}\n`,
+      'docs/product/about/voice.md': `# Голос\n\n${FILL}\n`,
+      'docs/product/about/units.md': `# Единицы\n\n${FILL}\n`,
+    };
+    const { project, product } = parts(files, { owned });
+    expect(heads(project.missing)).toEqual([
+      ['шаг «Единицы»', 'docs/product/about/units.md'],
+    ]);
+    expect(heads(product.missing)).toEqual([
+      ['шаг «Ценности»', VALUES],
+      ['шаг «Голос»', 'docs/product/about/voice.md'],
     ]);
   });
 });

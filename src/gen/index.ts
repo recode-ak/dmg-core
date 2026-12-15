@@ -11,6 +11,7 @@ export type {
 export type {
   LaunchLink,
   LaunchMention,
+  LaunchPart,
   LaunchProvider,
   LaunchSheet,
 } from './launch-provider.types';
