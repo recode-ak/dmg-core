@@ -1,14 +1,18 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import {
   chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   type GitResult,
   MutateCommand,
@@ -25,13 +29,25 @@ const SOURCE = [
 
 const ok = (out: string): GitResult => ({ code: 0, out });
 
+/** Временные каталоги теста — снимаются после него */
+const made: string[] = [];
+const temp = (prefix: string) => {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  made.push(dir);
+  return dir;
+};
+afterEach(() => {
+  for (const dir of made.splice(0))
+    rmSync(dir, { recursive: true, force: true });
+});
+
 /**
  * Проект во временном каталоге и подменённый запуск: каталог прогона — сам
  * проект, git отдаёт дифф строки 2, тест «ловит» мутанта, только если в
  * файле `a > 0`.
  */
 function setup(over: Partial<MutateRunner> = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'dmg-mutate-'));
+  const root = temp('dmg-mutate-test-');
   writeFileSync(join(root, 'x.ts'), SOURCE);
   const line = () =>
     readFileSync(join(root, 'x.ts'), 'utf8').split('\n')[1]?.trim();
@@ -98,7 +114,7 @@ describe('MutateCommand', () => {
           : ok(args[0] === 'rev-parse' ? listedRoot : ''),
     });
     expect((await unlisted.run([])).messages).toEqual([
-      'dmg-core mutate: git ls-files --cached --others --exclude-standard — ошибка',
+      'dmg-core mutate: git ls-files --full-name --cached --others --exclude-standard — ошибка',
     ]);
     const { root, command } = setup({
       git: (args) =>
@@ -172,6 +188,82 @@ describe('MutateCommand', () => {
     expect((await command.run([join(root, 'x.ts')])).out).toContain(
       'Мутантов — 0: убито 0, выжило 0, отсеяно типами 0; 0.0 с.',
     );
+  });
+
+  test('--all с файлами — база не нужна; без --all изменённое — от общего предка базы и HEAD', async () => {
+    const calls: string[] = [];
+    const { root, command } = setup({
+      git: (args) => {
+        calls.push(args.join(' '));
+        if (args[1] === '--verify') return { code: 1, out: '' };
+        if (args[0] === 'merge-base') return ok('f00d\n');
+        return ok(
+          args[0] === 'rev-parse'
+            ? root
+            : args[0] === 'ls-files'
+              ? 'x.ts\nx.test.ts\n'
+              : '@@ -2 +2 @@\n',
+        );
+      },
+    });
+    expect((await command.run(['--all', 'x.ts'])).ok).toBe(true);
+    expect((await command.run([])).ok).toBe(false);
+    calls.length = 0;
+    const based = setup({
+      git: (args) => {
+        calls.push(args.join(' '));
+        if (args[0] === 'merge-base') return ok('f00d\n');
+        return ok(
+          args[0] === 'rev-parse'
+            ? based.root
+            : args[0] === 'ls-files'
+              ? 'x.ts\nx.test.ts\n'
+              : args.includes('--name-only')
+                ? 'x.ts\n'
+                : '@@ -2 +2 @@\n',
+        );
+      },
+    });
+    await based.command.run([]);
+    expect(calls).toContain('merge-base main HEAD');
+    expect(calls).toContain('diff --name-only --diff-filter=d f00d -- .');
+    expect(calls).toContain('diff -U0 f00d -- :(top)x.ts');
+  });
+
+  test('запуск из подкаталога: тесты — в нём внутри копии, пути — от него, отчёт — от него', async () => {
+    const root = temp('dmg-mutate-test-');
+    mkdirSync(join(root, 'pkg'));
+    writeFileSync(join(root, 'pkg/x.ts'), SOURCE);
+    const runs: string[] = [];
+    const runner: MutateRunner = {
+      git: (args) =>
+        ok(
+          args[0] === 'rev-parse'
+            ? root
+            : args[0] === 'ls-files'
+              ? 'pkg/x.ts\npkg/x.test.ts\n'
+              : args.includes('--name-only')
+                ? 'pkg/x.ts\n'
+                : '@@ -2 +2 @@\n',
+        ),
+      prepare: () => root,
+      cleanup: () => {},
+      test: (dir, files) => {
+        runs.push(`${dir}:${files.join(',')}`);
+        return true;
+      },
+      typecheck: () => true,
+    };
+    const command = new MutateCommand(join(root, 'pkg'), '0.23.1', runner);
+    const done = await command.run([
+      '--report',
+      'm.md',
+      '--tests',
+      'other.test.ts',
+    ]);
+    expect(done.out).toContain('| pkg/x.ts:2 | >= → > | `return a > 0;` | |');
+    expect(runs[0]).toBe(`${join(root, 'pkg')}:x.test.ts,other.test.ts`);
+    expect(existsSync(join(root, 'pkg/m.md'))).toBe(true);
   });
 
   test('мутант файла снят до мутантов следующего файла', async () => {
@@ -324,28 +416,67 @@ describe('MutateCommand', () => {
 });
 
 describe('ProcessRunner', () => {
-  const dir = () => mkdtempSync(join(tmpdir(), 'dmg-mutate-run-'));
+  const dir = () => temp('dmg-mutate-run-');
 
-  test('копия проекта: файлы списка, node_modules ссылкой на любой глубине; снимается', () => {
+  test('копия репо: всё дерево без `.git`, ссылки ссылкой, пакеты — на оригинал, workspace — на копию; снимается', () => {
     const root = dir();
-    mkdirSync(join(root, 'a/node_modules/p'), { recursive: true });
-    mkdirSync(join(root, 'b/node_modules'), { recursive: true });
-    mkdirSync(join(root, '.cache/node_modules'), { recursive: true });
-    mkdirSync(join(root, 'node_modules/.bin'), { recursive: true });
-    writeFileSync(join(root, 'a/x.ts'), 'x');
-    writeFileSync(join(root, 'a/node_modules/p/i.ts'), 'p');
+    const at = (p: string, text = '') => {
+      mkdirSync(dirname(join(root, p)), { recursive: true });
+      writeFileSync(join(root, p), text);
+    };
+    at('a/x.ts', 'x');
+    at('.git/HEAD');
+    at('.dmg/graph.json', '{}');
+    at('node_modules/ext/i.ts', 'p');
+    at('pkgs/dom/age.ts', 'age');
+    mkdirSync(join(root, 'node_modules/@x'), { recursive: true });
+    symlinkSync('../../pkgs/dom', join(root, 'node_modules/@x/dom'));
+    symlinkSync(join(root, 'pkgs/dom'), join(root, 'node_modules/@x/abs'));
+    symlinkSync('a', join(root, 'link'));
     const runner = new ProcessRunner(root);
-    const copy = runner.prepare(root, ['a/x.ts', 'gone.ts']);
+    const copy = runner.prepare(root);
     expect(readFileSync(join(copy, 'a/x.ts'), 'utf8')).toBe('x');
-    expect(readFileSync(join(copy, 'a/node_modules/p/i.ts'), 'utf8')).toBe('p');
-    expect(existsSync(join(copy, 'node_modules/.bin'))).toBe(true);
-    expect(existsSync(join(copy, 'b/node_modules'))).toBe(true);
-    expect(existsSync(join(copy, '.cache'))).toBe(false);
+    expect(readFileSync(join(copy, '.dmg/graph.json'), 'utf8')).toBe('{}');
+    expect(existsSync(join(copy, '.git'))).toBe(false);
+    expect(readlinkSync(join(copy, 'link'))).toBe('a');
+    expect(readlinkSync(join(copy, 'node_modules/ext'))).toBe(
+      join(root, 'node_modules/ext'),
+    );
+    expect(realpathSync(join(copy, 'node_modules/@x/dom'))).toBe(
+      realpathSync(join(copy, 'pkgs/dom')),
+    );
+    expect(readlinkSync(join(copy, 'node_modules/@x/abs'))).toBe(
+      join(copy, 'pkgs/dom'),
+    );
     writeFileSync(join(copy, 'a/x.ts'), 'мутант');
     expect(readFileSync(join(root, 'a/x.ts'), 'utf8')).toBe('x');
     runner.cleanup(copy);
     expect(existsSync(copy)).toBe(false);
-    expect(existsSync(join(root, 'a/node_modules/p/i.ts'))).toBe(true);
+    expect(existsSync(join(root, 'node_modules/ext/i.ts'))).toBe(true);
+  });
+
+  test('копия прогона с мёртвым процессом снимается следующим прогоном, с живым — нет', () => {
+    const root = dir();
+    const dead = mkdtempSync(join(tmpdir(), 'dmg-mutate-999999999-'));
+    const alive = mkdtempSync(join(tmpdir(), `dmg-mutate-${process.pid}-`));
+    const runner = new ProcessRunner(root);
+    runner.cleanup(runner.prepare(root));
+    expect(existsSync(dead)).toBe(false);
+    expect(existsSync(alive)).toBe(true);
+    runner.cleanup(alive);
+  });
+
+  test('`tsc` ищется вверх до корня копии: проект в подкаталоге монорепо', async () => {
+    const root = dir();
+    mkdirSync(join(root, 'node_modules/.bin'), { recursive: true });
+    mkdirSync(join(root, 'pkg'));
+    const tsc = join(root, 'node_modules/.bin/tsc');
+    writeFileSync(tsc, '#!/bin/sh\n[ "$1" = --noEmit ]\n');
+    chmodSync(tsc, 0o755);
+    const runner = new ProcessRunner(root);
+    const copy = runner.prepare(root);
+    expect(await runner.typecheck(join(copy, 'pkg'))).toBe(true);
+    runner.cleanup(copy);
   });
 
   test('tsc проекта: нет — undefined; есть — код выхода `tsc --noEmit`', async () => {

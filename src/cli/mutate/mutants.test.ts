@@ -76,13 +76,12 @@ describe('mutantsOf', () => {
     ]);
   });
 
-  test('подпись и данные не мутируют: значение поля объекта, строка-элемент таблицы, лексема в массиве', () => {
+  test('подпись и данные не мутируют: значение поля объекта, строка-элемент таблицы', () => {
     expect(texts("  { find: /x/g, to: '!==', change: '=== → !==' },")).toEqual(
       [],
     );
     expect(texts("  '  dmg-core mutate [--base <ref>]',")).toEqual([]);
     expect(texts('  `| Дата | Коммит |`,')).toEqual([]);
-    expect(texts("  run(['git', 'rev-parse', 'HEAD']);")).toEqual(['  ;']);
   });
 
   test('ветвление и сообщения мутируют: сравнение, тернарный, аргумент-фраза', () => {
@@ -94,8 +93,15 @@ describe('mutantsOf', () => {
     expect(texts("  fail('gen — объект');")).toEqual(["  fail('');", '  ;']);
   });
 
-  test('строка-лексема аргументом вызова не мутирует: её тип сужен', () => {
-    expect(texts("  const t = readFileSync(path, 'utf8');")).toEqual([]);
+  test("лексема аргументом и элементом массива мутирует: `endsWith('')` — логика, суженный тип отсеет `tsc`", () => {
+    expect(texts("  if (path.endsWith('.test.ts')) x();")).toEqual([
+      "  if (path.endsWith('')) x();",
+    ]);
+    expect(texts("  run(['git', 'HEAD']);")).toEqual([
+      "  run(['', 'HEAD']);",
+      "  run(['git', '']);",
+      '  ;',
+    ]);
   });
 
   test('комментарии, импорты и пустые строки — без мутантов', () => {
@@ -126,5 +132,11 @@ describe('relatedTests', () => {
       'src/a/x.test.ts',
       'src/a/x.monorepo.test.ts',
     ]);
+  });
+
+  test('`.tsx`, `.mts`: имя без расширения, тесты любого из них', () => {
+    const files = ['a/Foo.tsx', 'a/Foo.test.tsx', 'a/b.mts', 'a/b.test.ts'];
+    expect(relatedTests('a/Foo.tsx', files)).toEqual(['a/Foo.test.tsx']);
+    expect(relatedTests('a/b.mts', files)).toEqual(['a/b.test.ts']);
   });
 });

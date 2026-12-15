@@ -5,12 +5,13 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { constants, tmpdir } from 'node:os';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { DocsResult } from './docs-command.types';
 import {
@@ -28,12 +29,12 @@ export type MutateRunner = {
   /** `git <args>` в корне проекта */
   git(args: readonly string[]): GitResult;
   /** Каталог прогона — копия проекта, где правятся мутанты */
-  prepare(root: string, files: readonly string[]): string;
+  prepare(root: string): string;
   /** Снять каталог прогона */
   cleanup(dir: string): void;
   /** `bun test` по файлам в каталоге прогона: прошли ли тесты */
   test(dir: string, files: readonly string[]): boolean | Promise<boolean>;
-  /** `tsc --noEmit` в каталоге прогона; `undefined` — `tsc` в проекте нет */
+  /** `tsc --noEmit` в каталоге проекта внутри прогона; `undefined` — `tsc` в проекте нет */
   typecheck(dir: string): boolean | undefined | Promise<boolean | undefined>;
   /** Остановить идущий процесс — по сигналу, до выхода */
   stop?(): void;
@@ -67,14 +68,18 @@ const REPORT_HEAD = [
 ].join('\n');
 
 /**
- * Запуск через процессы ОС. Мутанты правятся в копии проекта во временном
- * каталоге (файлы `git ls-files`, каталоги `node_modules` — ссылками):
- * рабочее дерево не трогается, прерванный прогон оставляет только копию.
- * Тесты и `tsc` — асинхронно: сигнал доходит до обработчика, `stop` снимает
- * идущий процесс.
+ * Запуск через процессы ОС. Мутанты правятся в копии репо во временном
+ * каталоге (`dmg-mutate-<pid>-…`): всё дерево, кроме `.git`, — и
+ * неотслеживаемое, что читают тесты; ссылки — ссылками; в каталогах
+ * `node_modules` пакеты — ссылками на оригинал, а ссылки на пакеты самого репо
+ * (workspaces) — на их копию. Рабочее дерево не трогается; копии прогонов,
+ * чей процесс умер (`kill -9`), снимает следующий прогон. Тесты и `tsc` —
+ * асинхронно: сигнал доходит до обработчика, `stop` снимает идущий процесс.
  */
 export class ProcessRunner implements MutateRunner {
   private current: Bun.Subprocess | undefined;
+  /** Копия последнего `prepare`: до неё `typecheck` ищет `tsc` вверх */
+  private copy: string | undefined;
 
   constructor(private readonly cwd: string) {}
 
@@ -86,18 +91,16 @@ export class ProcessRunner implements MutateRunner {
     return { code: proc.exitCode ?? 1, out: proc.stdout.toString() };
   }
 
-  prepare(root: string, files: readonly string[]): string {
-    const dir = mkdtempSync(join(tmpdir(), 'dmg-mutate-'));
-    for (const file of files) {
-      if (!existsSync(join(root, file))) continue;
-      mkdirSync(dirname(join(dir, file)), { recursive: true });
-      copyFileSync(join(root, file), join(dir, file));
+  prepare(root: string): string {
+    ProcessRunner.sweep();
+    this.copy = mkdtempSync(join(tmpdir(), `dmg-mutate-${process.pid}-`));
+    try {
+      ProcessRunner.tree(root, this.copy, '');
+    } catch (error) {
+      this.cleanup(this.copy);
+      throw error;
     }
-    for (const modules of ProcessRunner.nodeModules(root, '')) {
-      mkdirSync(dirname(join(dir, modules)), { recursive: true });
-      symlinkSync(join(root, modules), join(dir, modules));
-    }
-    return dir;
+    return this.copy;
   }
 
   cleanup(dir: string): void {
@@ -110,9 +113,13 @@ export class ProcessRunner implements MutateRunner {
   }
 
   async typecheck(dir: string): Promise<boolean | undefined> {
-    const tsc = join(dir, 'node_modules/.bin/tsc');
-    if (!existsSync(tsc)) return undefined;
-    return (await this.spawn(dir, [tsc, '--noEmit'])) === 0;
+    // `tsc` проекта или выше — до корня копии (монорепо: в корне).
+    for (let at = dir; ; at = dirname(at)) {
+      const tsc = join(at, 'node_modules/.bin/tsc');
+      if (existsSync(tsc))
+        return (await this.spawn(dir, [tsc, '--noEmit'])) === 0;
+      if (at === this.copy || dirname(at) === at) return undefined;
+    }
   }
 
   stop(): void {
@@ -134,17 +141,69 @@ export class ProcessRunner implements MutateRunner {
     }
   }
 
-  /** Каталоги `node_modules` проекта от корня; внутрь них и `.git` — не спускаемся */
-  private static nodeModules(root: string, at: string): string[] {
-    const found: string[] = [];
+  /** Каталог `at` репо — в копию: файлы копией, ссылки ссылкой, `.git` — нет */
+  private static tree(root: string, copy: string, at: string): void {
+    mkdirSync(join(copy, at), { recursive: true });
     for (const entry of readdirSync(join(root, at), { withFileTypes: true })) {
-      // Скрытые (`.git`, `.cache`) — без своих `node_modules`.
-      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
       const path = join(at, entry.name);
-      if (entry.name === 'node_modules') found.push(path);
-      else found.push(...ProcessRunner.nodeModules(root, path));
+      // Сама копия — если временный каталог внутри репо.
+      if (entry.name === '.git' || join(root, path) === copy) continue;
+      if (entry.isSymbolicLink()) {
+        symlinkSync(readlinkSync(join(root, path)), join(copy, path));
+      } else if (entry.name === 'node_modules' && entry.isDirectory()) {
+        ProcessRunner.modules(root, copy, path);
+      } else if (entry.isDirectory()) {
+        ProcessRunner.tree(root, copy, path);
+      } else if (entry.isFile()) {
+        copyFileSync(join(root, path), join(copy, path));
+      }
     }
-    return found;
+  }
+
+  /**
+   * Каталог `node_modules` (и `@scope` в нём): пакет — ссылкой на оригинал;
+   * ссылка пакета в репо вне `node_modules` (workspace) — на его копию, иначе
+   * тест соседнего пакета гонялся бы против немутированного кода.
+   */
+  private static modules(root: string, copy: string, at: string): void {
+    mkdirSync(join(copy, at), { recursive: true });
+    for (const entry of readdirSync(join(root, at), { withFileTypes: true })) {
+      const path = join(at, entry.name);
+      const to = join(copy, path);
+      if (entry.name.startsWith('@') && entry.isDirectory()) {
+        ProcessRunner.modules(root, copy, path);
+        continue;
+      }
+      let target = join(root, path);
+      if (entry.isSymbolicLink()) {
+        target = resolve(dirname(target), readlinkSync(target));
+        const inside = relative(root, target);
+        const own =
+          !inside.startsWith('..') &&
+          !isAbsolute(inside) &&
+          !inside.split(sep).includes('node_modules');
+        if (own) target = join(copy, inside);
+      }
+      symlinkSync(target, to);
+    }
+  }
+
+  /** Снять копии прогонов, чей процесс умер: имя `dmg-mutate-<pid>-…` */
+  private static sweep(): void {
+    for (const name of readdirSync(tmpdir())) {
+      const pid = Number(/^dmg-mutate-(\d+)-/.exec(name)?.[1]);
+      if (!pid || ProcessRunner.alive(pid)) continue;
+      rmSync(join(tmpdir(), name), { recursive: true, force: true });
+    }
+  }
+
+  private static alive(pid: number): boolean {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === 'EPERM';
+    }
   }
 }
 
@@ -152,14 +211,15 @@ export class ProcessRunner implements MutateRunner {
  * Команда `dmg-core mutate [--base <ref>] [--all] [--report <файл>]
  * [--strict] [--tests <тест>]… [<файл>…]` (D-143): мутации изменённых строк
  * против `--base` (умолчание `main`; рабочее дерево включено), с `--all` —
- * всех строк файлов. Файлов нет — изменённые файлы кода вне тестов
- * (`.ts`, `.tsx`, `.mts`, `.cts`; удалённые — нет). Прогон — в копии
- * проекта: сначала связанные тесты (`relatedTests` и `--tests`) и `tsc` без
+ * всех строк файлов (база не нужна, если файлы названы). Изменённое — от
+ * общего предка базы и `HEAD`. Файлов нет — изменённые файлы кода вне тестов
+ * в каталоге запуска (`.ts`, `.tsx`, `.mts`, `.cts`; удалённые — нет). Прогон
+ * — в копии репо, в каталоге запуска внутри неё: сначала связанные тесты (`relatedTests` и `--tests`) и `tsc` без
  * мутаций — красные тесты исключают файл, красный `tsc` выключает отсев;
  * затем на мутант — `bun test`, выживший — `tsc --noEmit`: не собирается —
  * отсеян типами. Нет базы или не git — отказ, код 1. `--report` — строка в
- * файл отчёта работы (нет — заводится с шапкой). `--strict` — не ok при
- * выживших.
+ * файл отчёта работы от каталога запуска (нет — заводится с шапкой).
+ * `--strict` — не ok при выживших. Сигнал — копия снята, код 128 + номер.
  * @see src/cli/main-mutate.test.ts
  */
 export class MutateCommand {
@@ -202,14 +262,16 @@ export class MutateCommand {
         `dmg-core mutate: ${this.cwd} — не репозиторий git`,
       );
     }).trim();
-    this.git(
-      ['rev-parse', '--verify', '--quiet', `${args.base}^{commit}`],
-      () => {
-        throw new MutateError(
-          `dmg-core mutate: нет базы «${args.base}» — назови её: --base <ветка или коммит>`,
-        );
-      },
-    );
+    if (!(args.all && args.files.length > 0)) {
+      this.git(
+        ['rev-parse', '--verify', '--quiet', `${args.base}^{commit}`],
+        () => {
+          throw new MutateError(
+            `dmg-core mutate: нет базы «${args.base}» — назови её: --base <ветка или коммит>`,
+          );
+        },
+      );
+    }
     const started = this.clock.now();
     const done = await this.mutate(root, args);
     const { rows } = done;
@@ -257,7 +319,7 @@ export class MutateCommand {
       ).trim();
       const base = args.all ? 'все строки' : args.base;
       const row = `| ${this.clock.today()} | ${commit} | ${base} | ${rows.length} | ${count('убит')} | ${survived.length} | ${count('отсеян типами')} |  |  | ${seconds} | ${this.version} |`;
-      MutateCommand.append(join(root, args.report), row);
+      MutateCommand.append(resolve(this.cwd, args.report), row);
       out.push('', `Строка отчёта — ${args.report}`);
     }
     const ok = !(args.strict && survived.length > 0);
@@ -265,41 +327,54 @@ export class MutateCommand {
   }
 
   private async mutate(root: string, args: Args) {
+    // Пути — от корня репо; тесты и `tsc` — в каталоге запуска внутри копии.
+    const fromRoot = (f: string) => relative(root, resolve(this.cwd, f));
     const listed = this.lines([
       'ls-files',
+      '--full-name',
       '--cached',
       '--others',
       '--exclude-standard',
     ]);
+    // Изменённое веткой: от общего предка, а не от ушедшей вперёд базы.
+    const base = args.all
+      ? args.base
+      : this.git(['merge-base', args.base, 'HEAD'], () => args.base).trim();
     const files =
       args.files.length > 0
-        ? args.files.map((f) => relative(root, resolve(this.cwd, f)))
+        ? args.files.map(fromRoot)
         : this.lines([
             'diff',
             '--name-only',
             '--diff-filter=d',
-            args.base,
+            base,
+            '--',
+            '.',
           ]).filter((f) => CODE.test(f));
     const rows: Row[] = [];
     const untested: string[] = [];
     const red: string[] = [];
     // `tsc` без мутаций — один раз, на первом выжившем.
     let typed: 'да' | 'нет tsc' | 'красный' | undefined;
-    const dir = this.runner.prepare(root, listed);
-    const onSignal = () => {
+    const dir = this.runner.prepare(root);
+    const at = join(dir, relative(root, this.cwd));
+    const onSignal = (signal: NodeJS.Signals) => {
       this.runner.stop?.();
       this.runner.cleanup(dir);
-      process.exit(130);
+      process.exit(128 + constants.signals[signal]);
     };
     for (const signal of SIGNALS) process.on(signal, onSignal);
     try {
       for (const file of files) {
-        const tests = [...relatedTests(file, listed), ...args.tests];
+        const tests = [
+          ...relatedTests(file, listed),
+          ...args.tests.map(fromRoot),
+        ].map((t) => relative(at, join(dir, t)));
         if (tests.length === 0) {
           untested.push(file);
           continue;
         }
-        if (!(await this.runner.test(dir, tests))) {
+        if (!(await this.runner.test(at, tests))) {
           red.push(file);
           continue;
         }
@@ -309,7 +384,7 @@ export class MutateCommand {
         const lines = args.all
           ? source.map((_, i) => i + 1)
           : changedLines(
-              this.git(['diff', '-U0', args.base, '--', file], () => ''),
+              this.git(['diff', '-U0', base, '--', `:(top)${file}`], () => ''),
             );
         try {
           for (const line of lines) {
@@ -318,16 +393,16 @@ export class MutateCommand {
               mutated[line - 1] = mutant.text;
               writeFileSync(path, mutated.join('\n'));
               let outcome: Outcome = 'убит';
-              if (await this.runner.test(dir, tests)) {
+              if (await this.runner.test(at, tests)) {
                 if (typed === undefined) {
                   writeFileSync(path, text);
-                  const base = await this.runner.typecheck(dir);
+                  const base = await this.runner.typecheck(at);
                   typed =
                     base === undefined ? 'нет tsc' : base ? 'да' : 'красный';
                   writeFileSync(path, mutated.join('\n'));
                 }
                 const builds =
-                  typed === 'да' ? await this.runner.typecheck(dir) : true;
+                  typed === 'да' ? await this.runner.typecheck(at) : true;
                 outcome = builds === false ? 'отсеян типами' : 'выжил';
               }
               rows.push({ ...mutant, file, line, outcome });

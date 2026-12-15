@@ -49,8 +49,6 @@ const STRING = /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`/g;
 /** Вызов отдельной инструкцией: `x.y(…);`, `await f(…);` */
 const CALL = /^(\s*)(?:await\s+)?[\w$][\w$.]*(?:<[^>]*>)?\(.*\);\s*$/;
 const KEYWORD = /^\s*(?:return|const|let|var|throw|if|for|while|new|super)\b/;
-/** Строка-лексема (`'utf8'`, `'node:fs'`, `'--noEmit'`) аргументом или элементом массива: тип сужен, `''` — шум */
-const LEXEME_ARG = /^[\w:./-]+$/;
 /** Перед строкой — ключ поля объекта: `{ key: `, `, key: `, ключ в начале строки (не тернарный `? a : `) */
 const FIELD_VALUE = /(?:^|[{,])\s*[\w$]+\??\s*:$/;
 /** Строка — вся строка кода: элемент таблицы или массива подписей (`'…',`) */
@@ -80,11 +78,9 @@ export function mutantsOf(line: string): Mutant[] {
   // сравнением текста, а живой мутант — шум (D-143).
   for (const { start, end, body, quote } of strings) {
     if (body === '') continue;
-    const before = line.slice(0, start).trimEnd();
-    const after = line.slice(end).trimStart();
-    const listed = /[([,]$/.test(before) && /^[)\],]/.test(after);
-    if (listed && LEXEME_ARG.test(body)) continue;
-    if (FIELD_VALUE.test(before)) continue;
+    // Аргумент и элемент массива мутируют: `endsWith('')` — логика, а где тип
+    // сужен (`'utf8'`), `''` отсеет `tsc`.
+    if (FIELD_VALUE.test(line.slice(0, start).trimEnd())) continue;
     if (DATA_ROW.test(line.slice(0, start)) && DATA_ROW.test(line.slice(end)))
       continue;
     mutants.push({
@@ -99,12 +95,14 @@ export function mutantsOf(line: string): Mutant[] {
   return mutants;
 }
 
-/** Тесты файла: `<имя>.test.ts` и разрезы `<имя>.<срез>.test.ts` в том же каталоге */
+const EXT = /\.[cm]?tsx?$/;
+
+/** Тесты файла: `<имя>.test.ts` и разрезы `<имя>.<срез>.test.ts` в том же каталоге (и `.tsx`, `.mts`, `.cts`) */
 export function relatedTests(file: string, files: readonly string[]): string[] {
   const dir = dirname(file);
-  const name = basename(file, '.ts');
+  const name = basename(file).replace(EXT, '');
   return files.filter((path) => {
-    if (dirname(path) !== dir || !path.endsWith('.test.ts')) return false;
+    if (dirname(path) !== dir || !/\.test\.[cm]?tsx?$/.test(path)) return false;
     // `<имя>.test.ts` — тоже `<имя>.`; `<имя>-…` — другой модуль.
     return basename(path).startsWith(`${name}.`);
   });

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { constants } from 'node:os';
 import { join } from 'node:path';
 import { useTempDir } from '#core/testing/index';
 
@@ -33,7 +34,7 @@ const TEST = [
 
 describe('dmg-core mutate: сигнал', () => {
   test.concurrent.each(['SIGINT', 'SIGTERM', 'SIGHUP'] as const)(
-    '%s посреди прогона — код 130, исходник цел, тест снят',
+    '%s посреди прогона — код 128 + номер, исходник цел, тест и копия сняты',
     async (signal) => {
       const dir = join(temp().path, signal);
       sh('mkdir', dir);
@@ -74,7 +75,7 @@ describe('dmg-core mutate: сигнал', () => {
         await Bun.sleep(20);
       }
       proc.kill(signal);
-      expect(await proc.exited).toBe(130);
+      expect(await proc.exited).toBe(128 + constants.signals[signal]);
       expect(readFileSync(join(dir, 'age.ts'), 'utf8')).toBe(AFTER);
       expect(readdirSync(tmp)).toEqual([]);
       await Bun.sleep(1000);
