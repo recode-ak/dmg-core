@@ -35,13 +35,13 @@
 - [ ] бриф Ф1 → менеджер (tech-lead, documentalist) — служебная
 - [ ] «ты» по команде § 1 плана во всей основе; «как начал» снято → менеджер (documentalist) — US-8, US-12
 - [ ] лист канала `owner-channel.md` из `describe.md`; ссылки `documentalist.md`, `launch.md` → менеджер (documentalist) — US-8
-- [ ] пробы входа по изменённым строкам — свежая сессия → менеджер — US-9
+- [ ] пробы входа по изменённым строкам — свежая сессия → менеджер — US-8, US-12
 - [ ] гейт, ревью отдельной комнатой (sonnet) → ревьюер — служебная
 - [ ] доклад координатору с `dmg-ui-ty.md` → менеджер — US-8 (слой)
 
 ## Ф2 — процесс «Дорожная карта»
 
-- [ ] бриф Ф2 → менеджер (documentalist, platform-architect, test-designer) — служебная
+- [ ] бриф Ф2 → менеджер (documentalist, platform-architect, test-designer) — служебная; учесть Kн2, Kн3, TDн1–3 круга 2 проверки плана (`roadmap.md` — до зелёного теста)
 - [ ] ссылки у спрошенных полей + тест DISC-74 — красный на полях без вопроса → test-designer — US-3, US-4
 - [ ] решения по полям без вопроса; «Термины», «Роли»/«Модули» формы — тест зелёный → менеджер (documentalist) — US-4
 - [ ] `processes/roadmap.md` (+ `roadmap-sheets.md` по бюджету) → менеджер (product, documentalist) — US-1, US-2, US-3, US-5, US-14
