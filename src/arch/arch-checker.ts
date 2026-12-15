@@ -18,7 +18,8 @@ import type { Violation } from './violation';
 /**
  * Приложение для `arch:check` (D-52, D-107, D-108, D-111): вход графа (`def`,
  * `providers`), места слоёв `LayerPlaces` (`layout` — `GenLayout.dirs()` или
- * нет), файл входа графа `graphEntry` (ARC-16, проверяется в обеих формах)
+ * нет), файл входа графа (ARC-16, в обеих формах) — `graphEntry`, без него
+ * `graph.app` конфига проекта (D-140)
  * и реестр отступлений `debt` (ARC-12).
  */
 export type ArchApp = GraphApp & LayerPlaces & UnitPlaces & DebtPlaces;
@@ -45,7 +46,8 @@ export class ArchChecker {
    * Исключения: неверный ID правила или слоя поставщика — ARC-13
    * (`ProviderRuleChecker`), места слоёв — `LayerMap`, единица `workspaces`
    * без `name` — `UnitMap`, `debt` — `DeviationRegistry`; неверный
-   * `graphEntry` — в `check()`.
+   * `graphEntry` или `graph.app` (нет ни того, ни другого, нет файла,
+   * битый конфиг) — в `check()`.
    */
   constructor(index: DefIndex, app?: ArchApp) {
     this.defs = new DefChecker(index);

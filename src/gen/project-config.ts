@@ -94,7 +94,7 @@ export class ProjectConfig {
   readonly gen: GenLayoutSettings;
   /** Дерево документации для `docs --check`; нет — умолчания `DocsSettings` */
   readonly docs?: DocsSection;
-  /** Файл приложения для команд графа без аргумента; нет — файл только аргументом */
+  /** Файл приложения для команд графа без аргумента и вход ARC-16 без `graphEntry`; нет — файл только аргументом */
   readonly graph?: GraphSection;
   /** Фабрика приложения и живые каталоги для `dmg-core call`; нет — команда отказывает */
   readonly call?: CallSection;
