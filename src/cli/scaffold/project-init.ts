@@ -28,9 +28,12 @@ const DMG_CORE = 'dmg-core';
  * @see src/cli/scaffold/project-init.test.ts
  */
 export class ProjectInit {
-  /** Подсказка следующего шага после записи каркаса. */
+  /**
+   * Подсказка следующего шага после записи каркаса: команды, затем запуск
+   * проекта (разработчик) и описание продукта (владелец) — по порядку.
+   */
   static readonly next =
-    'Дальше: bun install, bun run docs:gen, bun run check; затем скажи агенту «запусти продукт»';
+    'Дальше: bun install, bun run docs:gen, bun run check; затем:\n  разработчик — скажи агенту «настрой проект» (запуск проекта);\n  после него владелец — скажи агенту «опиши продукт» (описание продукта)';
 
   /** Строка вывода: `AGENTS.md` проекта уже есть и не тронут. */
   static readonly agentsExists =

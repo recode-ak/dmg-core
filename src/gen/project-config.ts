@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
+import type { LaunchPart } from './launch-provider.types';
 import type { GenLayoutSettings } from './layout';
 import type {
   CallSection,
@@ -441,20 +442,50 @@ export class ProjectConfig {
   /**
    * Секция `launch`: `own` — объявления своих листов; имя листа — один раз,
    * путь — в форме путей `docs.exempt`. Есть ли лист в каталоге, здесь не
-   * сверяется: поставщик листа мог быть снят.
+   * сверяется: поставщик листа мог быть снят. `done` — метки частей.
    */
   private static launchSection(json: unknown): LaunchSection | undefined {
     if (json === undefined) return undefined;
     const data = ProjectConfig.object(json, 'launch');
-    ProjectConfig.known(data, ['own'], 'launch.');
-    if (data.own === undefined) return { own: [] };
-    if (!Array.isArray(data.own)) {
+    ProjectConfig.known(data, ['own', 'done'], 'launch.');
+    const own = ProjectConfig.launchOwn(data.own);
+    return data.done === undefined
+      ? { own }
+      : { own, done: ProjectConfig.done(data.done) };
+  }
+
+  /** Метки частей `launch.done`: `project`, `product`, каждая — один раз */
+  private static done(json: unknown): LaunchPart[] {
+    if (!Array.isArray(json)) {
+      return ProjectConfig.fail(
+        'launch.done — массив частей: project, product',
+      );
+    }
+    const done: LaunchPart[] = [];
+    for (const [i, item] of json.entries()) {
+      if (item !== 'project' && item !== 'product') {
+        return ProjectConfig.fail(
+          `launch.done[${i}] — часть project или product`,
+        );
+      }
+      if (done.includes(item)) {
+        ProjectConfig.fail(`launch.done[${i}] — повтор «${item}»`);
+      }
+      done.push(item);
+    }
+    return done;
+  }
+
+  /** Объявления своих листов `launch.own`; нет — пусто */
+  private static launchOwn(json: unknown): LaunchOwn[] {
+    if (json === undefined) return [];
+    if (!Array.isArray(json)) {
       return ProjectConfig.fail(
         'launch.own — массив объявлений { sheet, path }',
       );
     }
     const own: LaunchOwn[] = [];
-    for (const [i, item] of data.own.entries()) {
+    for (const [i, item] of json.entries()) {
       const field = `launch.own[${i}]`;
       const entry = ProjectConfig.own(item, field);
       if (own.some((known) => known.sheet === entry.sheet)) {
@@ -462,7 +493,7 @@ export class ProjectConfig {
       }
       own.push(entry);
     }
-    return { own };
+    return own;
   }
 
   /** Объявление своего листа: имя и путь файла внутри корня */

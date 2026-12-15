@@ -1,6 +1,7 @@
 import type { LaunchSheet } from '../../gen/launch-provider.types';
 import { isKebab } from '../../gen/naming';
 import { ProjectConfig } from '../../gen/project-config';
+import { coreStepPart, LAUNCH_PARTS } from './launch-steps';
 
 /** Отказ формы экспорта `launch`: путь поля и что нужно — пользователю, без стека */
 export class LaunchExportError extends Error {}
@@ -16,6 +17,7 @@ const SHEET_KEYS = [
   'path',
   'content',
   'step',
+  'part',
   'required',
   'risk',
   'links',
@@ -35,7 +37,7 @@ const MENTION_KEYS = ['sheet', 'under', 'line'];
 export class LaunchExport {
   /** Требуемая форма — в отказе, когда `launch` не объект с массивом листов */
   static readonly shape =
-    '{ sheets: [{ name, item, path, content, step, required, risk, links?, mentions? }] }';
+    '{ sheets: [{ name, item, path, content, step, part?, required, risk, links?, mentions? }] }';
 
   constructor(private readonly launch: unknown) {}
 
@@ -77,12 +79,36 @@ export class LaunchExport {
       this.fail(`${field}.content — текст, кончается переводом строки`);
     }
     this.text(sheet, 'step', field);
+    this.part(sheet, field);
     if (typeof required !== 'boolean') {
       this.fail(`${field}.required — true или false`);
     }
     this.text(sheet, 'risk', field);
     this.links(links, name, `${field}.links`);
     this.mentions(mentions, name, `${field}.mentions`);
+  }
+
+  /**
+   * Часть проверки: у шага ядра — часть шага (поле не нужно, иное — отказ),
+   * у своего шага — обязательна; лист называется в отказе: путь поля — индекс.
+   */
+  private part(sheet: Json, field: string): void {
+    const { name, step, part } = sheet;
+    const core = coreStepPart(step as string);
+    if (part !== undefined) {
+      if (!LAUNCH_PARTS.includes(part as never)) {
+        this.fail(`${field}.part — ${LAUNCH_PARTS.join(' или ')}`);
+      }
+      if (core !== undefined && part !== core) {
+        this.fail(
+          `${field}.part — лист «${name}», шаг «${step}» ядра — часть ${core}`,
+        );
+      }
+    } else if (core === undefined) {
+      this.fail(
+        `${field}.part — лист «${name}», шаг «${step}» не из ядра: нужна часть ${LAUNCH_PARTS.join(' или ')}`,
+      );
+    }
   }
 
   /** Места: у листа одна строка в файле другого листа */

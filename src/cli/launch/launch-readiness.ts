@@ -1,4 +1,5 @@
 import { posix } from 'node:path';
+import type { LaunchPart } from '../../gen/launch-provider.types';
 import { ProjectConfig } from '../../gen/project-config';
 import { MarkdownDoc } from '../docs/markdown-doc';
 import { ProjectEntry } from '../docs/project-entry';
@@ -6,9 +7,11 @@ import type { LaunchEntry } from './launch-catalog.types';
 import { LaunchDoc } from './launch-doc';
 import { LaunchPlan } from './launch-plan';
 import type {
+  LaunchReadinessGroups,
   LaunchReadinessInput,
   LaunchReadinessResult,
 } from './launch-readiness.types';
+import { LAUNCH_PARTS, LAUNCH_STEPS } from './launch-steps';
 
 /**
  * Пометка «лист ждёт ответа человека»: цитата вне кода с начала строки —
@@ -17,6 +20,10 @@ import type {
 const FILL_RE = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?>\s*\*\*Заполнить:\*\*\s*(.*)$/;
 /** Пометка «человек решил вернуться позже» — в той же форме */
 const LATER_RE = /^\s*(?:(?:[-*+]|\d+[.)])\s+)?>\s*\*\*Позже:\*\*\s*(.*)$/;
+
+/** Строка цели персоны в продукте: `**Цель в продукте:** <фраза>` с начала строки, фраза — на ней же */
+const GOAL_RE = /^\*\*Цель в продукте:\*\*[^\S\n]*\S/;
+
 /** Текст пометки «Позже»: причина и когда вернуться */
 const LATER_TEXT_RE = /^\S.* — \S/;
 const LATER_FORM = '> **Позже:** <причина> — <когда вернуться>';
@@ -35,18 +42,20 @@ const DOC_EXT = '.md';
 /** Пометка в документе: строка файла и текст после слова пометки */
 type Mark = { readonly line: number; readonly text: string };
 
-/** Находка: группа вывода, строка и шаг, по которому она встаёт (нет — в конце) */
+/** Находка: часть, группа вывода, строка и шаг, по которому она встаёт (нет — в конце) */
 type Finding = {
-  readonly group: keyof LaunchReadinessResult;
+  readonly part: LaunchPart;
+  readonly group: keyof LaunchReadinessGroups;
   readonly step?: string;
   readonly text: string;
 };
 
 /**
- * Готовность продукта к первой работе по каталогу листов, состоянию проекта,
- * дереву документов и итогу их проверки. У листа один исход — первый по
- * порядку: файла нет, вне дерева (у файла инструкций — нет строки маршрута),
- * «Заполнить», своя проверка листа ядра, «Позже», свой путь. Ничего не пишет.
+ * Готовность к первой работе по частям — проект и продукт — по каталогу
+ * листов, состоянию проекта, дереву документов и итогу их проверки. У листа
+ * один исход — первый по порядку: файла нет, вне дерева (у файла инструкций
+ * — нет строки маршрута), «Заполнить», своя проверка листа ядра, «Позже»,
+ * свой путь. Документ вне каталога — к части по месту. Ничего не пишет.
  * @see src/cli/launch/launch-readiness.test.ts
  * @see docs/reference/launch.md
  */
@@ -65,22 +74,23 @@ export class LaunchReadiness {
       ...sheets.flatMap((sheet) => this.sheet(sheet)),
       ...this.fixed(),
       ...this.settings(plan),
-      ...(own === undefined ? [] : [{ group: 'own', text: own } as const]),
-      ...this.beyond(sheets).map(
-        (text) => ({ group: 'missing', text }) as const,
-      ),
+      ...(own === undefined
+        ? []
+        : [{ part: 'project', group: 'own', text: own } as const]),
+      ...this.beyond(sheets),
     ];
     const order = this.order(sheets);
-    const lines = (group: Finding['group']) =>
+    const lines = (part: LaunchPart, group: Finding['group']) =>
       found
-        .filter((finding) => finding.group === group)
+        .filter((finding) => finding.part === part && finding.group === group)
         .sort((a, b) => order(a.step) - order(b.step))
         .map(({ text }) => text);
-    return {
-      missing: lines('missing'),
-      later: lines('later'),
-      own: lines('own'),
-    };
+    const groups = (part: LaunchPart): LaunchReadinessGroups => ({
+      missing: lines(part, 'missing'),
+      later: lines(part, 'later'),
+      own: lines(part, 'own'),
+    });
+    return { project: groups('project'), product: groups('product') };
   }
 
   /** Объявления `launch.own` файла инструкций: не действуют — «не хватает» */
@@ -89,9 +99,10 @@ export class LaunchReadiness {
     return this.input.catalog.fixedOwn().flatMap(({ sheet: name, path }) => {
       const sheet = sheets.find((item) => item.name === name);
       if (sheet === undefined) return [];
-      const { step, risk } = sheet;
+      const { step, risk, part } = sheet;
       return [
         {
+          part,
           group: 'missing',
           step,
           text: `шаг «${step}» — ${path} — launch.own называет ${path} — файл инструкций проекта один: ${ProjectEntry.file} в корне; убери объявление; ${risk}`,
@@ -106,6 +117,7 @@ export class LaunchReadiness {
       .unset()
       .filter(({ file, steps }) => file === ProjectConfig.file || steps)
       .map((setting) => ({
+        part: 'project',
         group: 'missing',
         step: setting.step,
         text: `шаг «${setting.step}» — ${setting.file} — впиши: ${LaunchPlan.insert(setting)}; ${setting.risk}`,
@@ -113,44 +125,92 @@ export class LaunchReadiness {
   }
 
   /**
-   * «Не хватает» сверх листов `sheets`: неизвестные имена `launch.own`,
-   * пометки «Заполнить» в прочих документах дерева, нарушения документов
-   * одной строкой — без нарушения строки маршрута, если его назвал лист.
+   * «Не хватает» сверх листов `sheets`: неизвестные имена `launch.own` — к
+   * проекту; пометки «Заполнить» в прочих документах дерева и нарушения
+   * документов — к части по месту документа (`partOf`), нарушения — одной
+   * строкой на часть, без нарушения строки маршрута, если его назвал лист.
    */
-  private beyond(sheets: readonly LaunchEntry[]): string[] {
+  private beyond(sheets: readonly LaunchEntry[]): Finding[] {
     const { catalog, docs, violations } = this.input;
     const paths = new Set(sheets.map((sheet) => sheet.path));
     const routed = paths.has(ProjectEntry.file);
-    const failed = violations.filter(
-      ({ rule }) => !routed || rule !== ROUTE_RULE,
-    ).length;
+    const partOf = this.partOf(sheets);
+    const failed = violations
+      .filter(({ rule }) => !routed || rule !== ROUTE_RULE)
+      .map(({ file }) => (file === undefined ? 'project' : partOf(file)));
     return [
-      ...catalog
-        .unknownOwn()
-        .map(
-          (name) =>
-            `launch.own: неизвестный лист ${name} — убери объявление или верни пакет, который принёс лист`,
-        ),
+      ...catalog.unknownOwn().map(
+        (name): Finding => ({
+          part: 'project',
+          group: 'missing',
+          text: `launch.own: неизвестный лист ${name} — убери объявление или верни пакет, который принёс лист`,
+        }),
+      ),
       ...docs
         .filter((doc) => !paths.has(doc.path))
         .flatMap((doc) =>
           LaunchReadiness.marks(doc, FILL_RE).map(
-            ({ line, text }) =>
-              `${doc.path}:${line} — пометка «Заполнить»: ${text}`,
+            ({ line, text }): Finding => ({
+              part: partOf(doc.path),
+              group: 'missing',
+              text: `${doc.path}:${line} — пометка «Заполнить»: ${text}`,
+            }),
           ),
         ),
-      ...(failed === 0
-        ? []
-        : [
-            `документы не проходят проверку (нарушений — ${failed}): dmg-core docs --check`,
-          ]),
+      ...LAUNCH_PARTS.flatMap((part): Finding[] => {
+        const count = failed.filter((item) => item === part).length;
+        return count === 0
+          ? []
+          : [
+              {
+                part,
+                group: 'missing',
+                text: `документы не проходят проверку (нарушений — ${count}): dmg-core docs --check`,
+              },
+            ];
+      }),
     ];
   }
 
-  /** Место шага в выводе: шаги листа запуска, затем прочие по каталогу, без шага — в конце */
+  /**
+   * Часть документа по месту: файл листа каталога — часть листа; на документ
+   * ссылаются листы каталога, и все — части продукта (файлы персон из
+   * оглавления персон) — продукт; иначе — проект. Ссылки из документов вне
+   * каталога и из входа документации (`entry`: называет всё дерево) не
+   * считаются.
+   */
+  private partOf(sheets: readonly LaunchEntry[]): (path: string) => LaunchPart {
+    const own = new Map(sheets.map((sheet) => [sheet.path, sheet.part]));
+    const linked = new Map<string, Set<LaunchPart>>();
+    const entry = sheets.find(({ name }) => name === 'entry')?.path;
+    for (const doc of this.input.docs) {
+      const part = own.get(doc.path);
+      if (part === undefined || doc.path === entry) continue;
+      const dir = posix.dirname(doc.path);
+      for (const { target } of doc.links()) {
+        const path = posix.normalize(
+          posix.join(dir, target.split('#')[0] ?? ''),
+        );
+        linked.set(path, (linked.get(path) ?? new Set()).add(part));
+      }
+    }
+    return (path) => {
+      const part = own.get(path);
+      if (part !== undefined) return part;
+      const by = linked.get(path);
+      return by !== undefined && by.size === 1 && by.has('product')
+        ? 'product'
+        : 'project';
+    };
+  }
+
+  /** Место шага в выводе: шаги ядра, затем прочие по каталогу, без шага — в конце */
   private order(sheets: readonly LaunchEntry[]) {
     const steps = [
-      ...new Set([...this.input.steps, ...sheets.map((sheet) => sheet.step)]),
+      ...new Set([
+        ...LAUNCH_STEPS.map(({ name }) => name),
+        ...sheets.map((sheet) => sheet.step),
+      ]),
     ];
     return (step?: string) =>
       step === undefined ? steps.length : steps.indexOf(step);
@@ -158,10 +218,10 @@ export class LaunchReadiness {
 
   /** Находки листа: «не хватает» — одна, первая по порядку; «позже» — по пометке */
   private sheet(sheet: LaunchEntry): Finding[] {
-    const { name, path, step, risk } = sheet;
+    const { name, path, step, risk, part } = sheet;
     const head = `шаг «${step}» — ${path}`;
     const missing = (what: string, threat = risk): Finding[] => [
-      { group: 'missing', step, text: `${head} — ${what}; ${threat}` },
+      { part, group: 'missing', step, text: `${head} — ${what}; ${threat}` },
     ];
     // Свой лист на месте документа — документ: иначе в дерево он не войдёт.
     if (sheet.byDefault.endsWith(DOC_EXT) && !path.endsWith(DOC_EXT)) {
@@ -218,13 +278,16 @@ export class LaunchReadiness {
     if (first) {
       return later.map(
         (mark): Finding => ({
+          part,
           group: 'later',
           step,
           text: `${head} — ${mark.text}`,
         }),
       );
     }
-    return sheet.own ? [{ group: 'own', step, text: `${name} — ${path}` }] : [];
+    return sheet.own
+      ? [{ part, group: 'own', step, text: `${name} — ${path}` }]
+      : [];
   }
 
   /** Что сделать с листом вне дерева: строка его основного места или, если файла места нет, что сначала */
@@ -263,28 +326,40 @@ export class LaunchReadiness {
         : 'нет раздела «Для кого»: назови людей продукта';
     }
     if (sheet.name === 'personas') {
-      return this.personas(doc)
+      const files = this.personas(doc);
+      if (files.length === 0) {
+        return 'оглавление не называет ни одного существующего файла персоны: заведи файл рядом с оглавлением и назови его ссылкой';
+      }
+      const aimless = files.filter(
+        (path) =>
+          !new MarkdownDoc(path, this.input.project.read(path) ?? '')
+            .lines()
+            .some(({ text, code }) => !code && GOAL_RE.test(text)),
+      );
+      return aimless.length === 0
         ? undefined
-        : 'оглавление не называет ни одного существующего файла персоны: заведи файл рядом с оглавлением и назови его ссылкой';
+        : `нет строки **Цель в продукте:** в файлах персон: ${aimless.map((path) => posix.basename(path)).join(', ')} — зачем человек приходит в продукт, одной фразой`;
     }
     return undefined;
   }
 
-  /** Оглавление персон называет существующий `.md` своего каталога — не себя и не лист склада */
-  private personas(doc: MarkdownDoc): boolean {
+  /** Файлы персон оглавления: существующие `.md` его каталога — не оно само и не лист склада (ни свой, ни по умолчанию) */
+  private personas(doc: MarkdownDoc): string[] {
     const dir = posix.dirname(doc.path);
     const traits = this.input.catalog
       .sheets()
-      .find((sheet) => sheet.name === 'traits')?.path;
+      .find((sheet) => sheet.name === 'traits');
+    const skip = new Set([traits?.path, traits?.byDefault]);
     return doc
       .links()
       .map(({ target }) => posix.normalize(posix.join(dir, target)))
-      .some(
-        (path) =>
+      .filter(
+        (path, index, all) =>
+          all.indexOf(path) === index &&
           path.endsWith('.md') &&
           posix.dirname(path) === dir &&
           path !== doc.path &&
-          path !== traits &&
+          !skip.has(path) &&
           this.input.project.read(path) !== undefined,
       );
   }

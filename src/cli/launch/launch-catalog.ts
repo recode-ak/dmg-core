@@ -2,6 +2,7 @@ import { posix } from 'node:path';
 import type {
   LaunchLink,
   LaunchMention,
+  LaunchPart,
   LaunchSheet,
 } from '../../gen/launch-provider.types';
 import { ProjectConfig } from '../../gen/project-config';
@@ -16,6 +17,7 @@ import type {
   LaunchPlace,
   LaunchSetting,
 } from './launch-catalog.types';
+import { coreStepPart, LAUNCH_PARTS } from './launch-steps';
 
 /** Отказ каталога листов: сообщение — пользователю, без стека */
 export class LaunchCatalogError extends Error {}
@@ -31,6 +33,7 @@ const SLOT_RE = /\{\{([a-z]+)(?::([a-z0-9-]+))?\}\}/g;
 type Placed = {
   readonly sheet: LaunchSheet;
   readonly owner: string;
+  readonly part: LaunchPart;
   readonly path: string;
   readonly own: boolean;
 };
@@ -66,6 +69,8 @@ export class LaunchCatalog {
     const paths = new Map<string, string>();
     const fixed: LaunchOwn[] = [];
     const titled = (name: string, owner: string) => `«${name}» (${owner})`;
+    // Свой шаг поставщика: первая часть и чей лист её назвал — для отказа.
+    const steps = new Map<string, { part: LaunchPart; by: string }>();
     for (const { owner, sheets } of options.owned) {
       for (const sheet of sheets) {
         const known = placed.get(sheet.name);
@@ -81,6 +86,19 @@ export class LaunchCatalog {
           );
         }
         paths.set(sheet.path, titled(sheet.name, owner));
+        const part = coreStepPart(sheet.step) ?? sheet.part;
+        if (part === undefined) {
+          throw new LaunchCatalogError(
+            `лист «${sheet.name}» (${owner}): шаг «${sheet.step}» не из ядра — нужна часть ${LAUNCH_PARTS.join(' или ')}`,
+          );
+        }
+        const step = steps.get(sheet.step);
+        if (step && step.part !== part) {
+          throw new LaunchCatalogError(
+            `шаг «${sheet.step}»: часть ${step.part} у ${step.by} и ${part} у ${titled(sheet.name, owner)}`,
+          );
+        }
+        steps.set(sheet.step, { part, by: titled(sheet.name, owner) });
         // Файл инструкций проекта один: объявление своего пути не действует.
         const declared = own.get(sheet.name);
         const pinned = sheet.path === ProjectEntry.file;
@@ -91,6 +109,7 @@ export class LaunchCatalog {
         placed.set(sheet.name, {
           sheet,
           owner,
+          part,
           path: path ?? sheet.path,
           own: path !== undefined,
         });
@@ -310,6 +329,7 @@ export class LaunchCatalog {
     };
     return {
       ...sheet,
+      part: item.part,
       path,
       own,
       byDefault: sheet.path,

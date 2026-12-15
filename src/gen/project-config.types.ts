@@ -1,3 +1,4 @@
+import type { LaunchPart } from './launch-provider.types';
 import type { GenLayoutSettings } from './layout';
 
 /**
@@ -55,10 +56,12 @@ export type LaunchOwn = {
 
 /**
  * Секция `launch` (`dmg-core launch`): `own` — листы каркаса контура, которые
- * у продукта лежат не по умолчанию; заготовка такого листа не создаётся.
+ * у продукта лежат не по умолчанию; заготовка такого листа не создаётся;
+ * `done` — метки частей: проект готов, продукт описан (`launch --done`).
  */
 export type LaunchSection = {
   readonly own: readonly LaunchOwn[];
+  readonly done?: readonly LaunchPart[];
 };
 
 /** Разобранные секции конфига проекта — поля `ProjectConfig` */

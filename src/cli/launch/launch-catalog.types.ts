@@ -1,6 +1,7 @@
 import type {
   LaunchLink,
   LaunchMention,
+  LaunchPart,
   LaunchSheet,
 } from '../../gen/launch-provider.types';
 import type { LaunchOwn } from '../../gen/project-config.types';
@@ -39,7 +40,9 @@ export type LaunchPlace = LaunchLink & {
  * или по умолчанию), `content`, `links` и `mentions` — с выполненными
  * подстановками.
  */
-export type LaunchEntry = Omit<LaunchSheet, 'links' | 'mentions'> & {
+export type LaunchEntry = Omit<LaunchSheet, 'links' | 'mentions' | 'part'> & {
+  /** Часть проверки: у шага ядра — часть шага, у своего шага — из листа */
+  readonly part: LaunchPart;
   /** Объявлен в `launch.own` */
   readonly own: boolean;
   /** Путь листа по умолчанию — тот, что в каталоге владельца */
@@ -63,7 +66,7 @@ export type LaunchSetting = {
    * нет поля — когда ключ есть.
    */
   readonly steps?: true;
-  /** Имя шага листа запуска */
+  /** Имя шага процесса: запуска проекта или описания продукта */
   readonly step: string;
   /** Чем грозит работе отсутствие настройки — одной фразой */
   readonly risk: string;
