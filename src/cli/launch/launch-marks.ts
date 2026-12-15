@@ -26,6 +26,7 @@ export class LaunchMarks {
 
   private write(done: readonly LaunchPart[]): string {
     const list = `[${done.map((part) => `"${part}"`).join(', ')}]`;
+    const eol = this.text.includes('\r\n') ? '\r\n' : '\n';
     const root = this.skip(0);
     const { members, close } = this.members(root);
     const launch = members.find(({ key }) => key === 'launch');
@@ -33,12 +34,12 @@ export class LaunchMarks {
       const section = `"launch": { "done": ${list} }`;
       const last = members.at(-1);
       if (last === undefined) {
-        return this.splice(root, close + 1, `{\n  ${section}\n}`);
+        return this.splice(root, close + 1, `{${eol}  ${section}${eol}}`);
       }
       return this.splice(
         last.valueEnd,
         last.valueEnd,
-        `,${this.gap(root, members)}${section}`,
+        `,${this.gap(root, members[0] ?? last, eol)}${section}`,
       );
     }
     const inner = this.members(launch.valueStart).members;
@@ -58,13 +59,14 @@ export class LaunchMarks {
     return this.splice(first.keyStart, first.keyStart, `"done": ${list},${ws}`);
   }
 
-  /** Разделитель перед новым членом корня: перенос и отступ ключей или пробел */
-  private gap(open: number, members: readonly Member[]): string {
-    const first = members[0];
-    if (first === undefined) return ' ';
+  /**
+   * Разделитель перед новым членом корня: конец строки файла и отступ первого
+   * ключа или пробел — у корня в одну строку
+   */
+  private gap(open: number, first: Member, eol: string): string {
     const head = this.text.slice(open + 1, first.keyStart);
     const line = head.lastIndexOf('\n');
-    return line < 0 ? ' ' : `\n${head.slice(line + 1)}`;
+    return line < 0 ? ' ' : `${eol}${head.slice(line + 1)}`;
   }
 
   private splice(from: number, to: number, put: string): string {

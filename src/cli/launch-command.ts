@@ -223,6 +223,15 @@ export class LaunchCommand {
     if (done.includes(part)) {
       return { ok: true, messages: [], out: [`${head}: метка уже стоит`] };
     }
+    // Порядок частей: продукт описывается после готового проекта.
+    if (part === 'product' && !done.includes('project')) {
+      return {
+        ok: false,
+        messages: [
+          `${head}: сначала метка проекта — dmg-core launch --done project`,
+        ],
+      };
+    }
     const report = await this.check(catalog, project, done, part);
     if (!report.ok) {
       return {
@@ -245,13 +254,21 @@ export class LaunchCommand {
     };
   }
 
-  /** Запись меток в настройку; сбой — `LaunchWriteError` */
+  /**
+   * Запись меток в настройку. Записанное сверяется разбором настройки: метка
+   * не прочлась бы (повтор ключа `launch`) — `LaunchWriteError`, файл не
+   * тронут; сбой записи — тоже.
+   */
   private store(text: string, done: readonly LaunchPart[]): void {
-    try {
-      writeFileSync(
-        join(this.root, ProjectConfig.file),
-        LaunchMarks.write(text, done),
+    const written = LaunchMarks.write(text, done);
+    const read = ProjectConfig.parse(JSON.parse(written)).launch?.done ?? [];
+    if (read.join() !== done.join()) {
+      throw new LaunchWriteError(
+        `launch: метка не записана — ${ProjectConfig.file}: правка не читается как метки ${JSON.stringify(done)}; проверь, что секция launch одна`,
       );
+    }
+    try {
+      writeFileSync(join(this.root, ProjectConfig.file), written);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       throw new LaunchWriteError(`launch: метка не записана: ${reason}`);

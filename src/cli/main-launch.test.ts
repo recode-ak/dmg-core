@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rm, symlink } from 'node:fs/promises';
+import { chmod, mkdir, readFile, rm, symlink } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { useTempDir } from '#core/testing/index';
 import { installProvider, put } from './cli.test-kit';
@@ -520,11 +520,17 @@ describe('dmg-core launch --done и --reopen: метки частей', () => {
     run('--write');
     await fill();
     expect(run('--done', 'product')).toEqual({
+      code: 1,
+      stdout: '',
+      stderr:
+        'launch --done product: сначала метка проекта — dmg-core launch --done project\n',
+    });
+    expect(run('--done', 'project').code).toBe(0);
+    expect(run('--done', 'product')).toEqual({
       code: 0,
       stderr: '',
       stdout: 'launch --done product: метка поставлена — продукт описан\n',
     });
-    expect(run('--done', 'project').code).toBe(0);
     expect(await marks()).toEqual(['project', 'product']);
     const text = await read('.dmg/config.json');
     expect(run('--done', 'project')).toEqual({
@@ -542,9 +548,11 @@ describe('dmg-core launch --done и --reopen: метки частей', () => {
       stdout: 'launch --reopen product: метка снята\n',
     });
     expect(await marks()).toEqual(['project']);
-    expect(run('--reopen', 'product').stdout).toBe(
-      'launch --reopen product: метки нет\n',
-    );
+    expect(run('--reopen', 'product')).toEqual({
+      code: 0,
+      stderr: '',
+      stdout: 'launch --reopen product: метки нет\n',
+    });
     expect(run('--check').stdout.split('\n')[1]).toBe(
       'Проект: готов (метка стоит)',
     );
@@ -556,7 +564,40 @@ describe('dmg-core launch --done и --reopen: метки частей', () => {
     expect(run('--check', 'product').stdout.split('\n')[0]).toBe(
       'launch --check product: не описан — не хватает 6 (метка стоит)',
     );
+    const rows = run('--check').stdout.split('\n');
+    expect(rows[0]).toBe(
+      'launch --check: не готов — проект: не готов, не хватает 4; продукт: не описан, не хватает 6',
+    );
+    expect(rows).toContain('Продукт: не описан — не хватает 6 (метка стоит)');
     expect(await marks()).toEqual(['product']);
+  });
+
+  test('секция launch повторена — метка не прочлась бы: отказ, код 1, настройка не тронута', async () => {
+    await project();
+    run('--write');
+    await fill();
+    const config = `${(await read('.dmg/config.json')).slice(0, -1)},"launch":{}}`;
+    await put(temp().path, {
+      '.dmg/config.json': config.replace('{', '{"launch":{"own":[]},'),
+    });
+    const before = await read('.dmg/config.json');
+    const result = run('--done', 'project');
+    expect(result.code).toBe(1);
+    expect(result.stderr).toStartWith(
+      'launch: метка не записана — .dmg/config.json: правка не читается как метки ["project"]',
+    );
+    expect(await read('.dmg/config.json')).toBe(before);
+  });
+
+  test('сбой записи настройки — отказ с причиной, код 1', async () => {
+    await project();
+    run('--write');
+    await fill();
+    await chmod(join(temp().path, '.dmg/config.json'), 0o444);
+    const result = run('--done', 'project');
+    await chmod(join(temp().path, '.dmg/config.json'), 0o644);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toStartWith('launch: метка не записана: ');
   });
 
   test('нет .dmg/config.json — отказ, код 1', async () => {

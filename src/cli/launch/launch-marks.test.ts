@@ -53,4 +53,44 @@ describe('LaunchMarks.write — метки частей в тексте наст
       launch: { done: ['project'] },
     });
   });
+
+  test.each([
+    [
+      'строка со скобкой и литерал — члены корня, корень в одну строку',
+      '{ "a": "}", "b": true }\n',
+      '{ "a": "}", "b": true, "launch": { "done": ["project"] } }\n',
+    ],
+    [
+      'экранирование в строке и число последним членом',
+      '{\n  "a": "x\\"y\\\\",\n  "n": 12\n}\n',
+      '{\n  "a": "x\\"y\\\\",\n  "n": 12,\n  "launch": { "done": ["project"] }\n}\n',
+    ],
+    [
+      'строка значения в launch и «done» как значение вложенного объекта',
+      '{ "launch": { "note": "[", "own": [{ "sheet": "done", "path": "a.md" }] } }\n',
+      '{ "launch": { "done": ["project"], "note": "[", "own": [{ "sheet": "done", "path": "a.md" }] } }\n',
+    ],
+    [
+      'CRLF — новый член с концом строки файла',
+      '{\r\n  "a": 1\r\n}\r\n',
+      '{\r\n  "a": 1,\r\n  "launch": { "done": ["project"] }\r\n}\r\n',
+    ],
+    [
+      'CRLF, пустой корень',
+      '{}\r\n',
+      '{\r\n  "launch": { "done": ["project"] }\r\n}\r\n',
+    ],
+    [
+      'табы и хвостовые пробелы последнего члена',
+      '{\n\t"a": [1, 2]  \n}\n',
+      '{\n\t"a": [1, 2],\n\t"launch": { "done": ["project"] }  \n}\n',
+    ],
+  ])(
+    'форма настройки: %s — метка вписана, прочий текст байт-в-байт',
+    (_, text, out) => {
+      const written = LaunchMarks.write(text, ['project']);
+      expect(written).toBe(out);
+      expect(parse(written).launch).toMatchObject({ done: ['project'] });
+    },
+  );
 });
