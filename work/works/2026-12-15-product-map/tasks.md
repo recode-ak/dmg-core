@@ -45,7 +45,7 @@
 
 - [ ] стенд проб: «свежий» — каркас без листов (не `b5bcec4`, там продукт описан), ветка, а не отделённый `HEAD`; в клоне `CLAUDE.md` с `@AGENTS.md`, зависимости стенда; клоны — под `~`, не в `/tmp` (там файл инструкций не берётся) — по [f1-probes](./reviews/f1-probes.md) → менеджер — служебная
 
-- [ ] бриф Ф2 → менеджер (documentalist, platform-architect, test-designer) — служебная; учесть Kн2, Kн3, TDн1–3 круга 2 проверки плана (`roadmap.md` — до зелёного теста)
+- [x] бриф Ф2 → менеджер (documentalist, platform-architect, test-designer) — служебная; учесть Kн2, Kн3, TDн1–3 круга 2 проверки плана (`roadmap.md` — до зелёного теста) — [briefs/2-roadmap.md](./briefs/2-roadmap.md)
 - [ ] ссылки у спрошенных полей + тест DISC-74 — красный на полях без вопроса → test-designer — US-3, US-4
 - [ ] решения по полям без вопроса; «Термины», «Роли»/«Модули» формы — тест зелёный → менеджер (documentalist) — US-4
 - [ ] `processes/roadmap.md` (+ `roadmap-sheets.md` по бюджету) → менеджер (product, documentalist) — US-1, US-2, US-3, US-5, US-14
