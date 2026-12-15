@@ -785,3 +785,282 @@ describe('LaunchCatalog: часть проверки у листа', () => {
     );
   });
 });
+
+/** Лист формы части product: файл, текст и разделы формы */
+type FormSheet = {
+  readonly path: string;
+  readonly text: string;
+  readonly sections: readonly string[];
+};
+
+/** Формы листов части product: разделы, где каждый пункт-поле несёт источник */
+const FORMS = [
+  {
+    path: 'docs/product/product-description.md',
+    sections: ['Лист продукта', 'Лист ценностей'],
+  },
+  {
+    path: 'docs/product/personas.md',
+    sections: [
+      'Файл персоны',
+      'Оглавление персон',
+      'Склад',
+      'Персона специалиста',
+    ],
+  },
+] as const;
+const ROADMAP = 'docs/product/processes/roadmap.md';
+/** Виды источника без вопроса — закрытым перечнем «раздел / поле» */
+const WITHOUT_QUESTION: Readonly<Record<string, readonly string[]>> = {
+  'по мере роста': [
+    'Лист продукта / Роли',
+    'Лист продукта / Модули',
+    'Оглавление персон / Оси',
+  ],
+  'из листа стека': ['Лист продукта / Вводный абзац'],
+  'пишет агент': [
+    'Лист ценностей / Назначение',
+    'Оглавление персон / Источник и дата',
+  ],
+};
+/** Поле формы: `- **«Имя»**` или `` - `**Имя:**` `` */
+const FIELD_RE = /^- (?:\*\*«([^»]+)»\*\*|`\*\*([^`]+?):\*\*`)/;
+const SOURCE_RE = /\*Источник:\*\s*(.+?)\.?\s*$/;
+const STEP_RE = /^шаг «([^»]+)» — «([^»]+)»$/;
+
+/** Строки раздела заголовка уровня level (вне кода) до следующего заголовка не глубже */
+function section(
+  doc: MarkdownDoc,
+  level: number,
+  name: string,
+  from = 0,
+): string[] | undefined {
+  const lines = doc.lines().filter(({ code }) => !code);
+  const headings = doc.headings();
+  const start = headings.find(
+    (h) => h.level === level && h.text === name && h.line > from,
+  );
+  if (start === undefined) return undefined;
+  const end = headings.find((h) => h.line > start.line && h.level <= level);
+  return lines
+    .filter(
+      ({ line }) => line > start.line && (end === undefined || line < end.line),
+    )
+    .map(({ text }) => text);
+}
+
+/** Подразделы `###` раздела «Вопросы шагов» листа описания: шаг → текст */
+function stepQuestions(describe: MarkdownDoc): Map<string, string> {
+  const steps = new Map<string, string>();
+  const questions = describe
+    .headings()
+    .find((h) => h.level === 2 && h.text === 'Вопросы шагов');
+  if (questions === undefined) return steps;
+  const end = describe
+    .headings()
+    .find((h) => h.line > questions.line && h.level <= 2);
+  for (const h of describe.headings()) {
+    const inside =
+      h.level === 3 &&
+      h.line > questions.line &&
+      (end === undefined || h.line < end.line);
+    if (inside)
+      steps.set(
+        h.text,
+        (section(describe, 3, h.text, h.line - 1) ?? []).join('\n'),
+      );
+  }
+  return steps;
+}
+
+/**
+ * Нарушения формы листов части product: поле формы без источника или с источником, который
+ * вопроса не называет. Шаг — заголовок «Вопросов шагов» `describe.md` и
+ * цитата его вопроса; вопрос дорожной карты — имя поля в «Вопросах
+ * владельцу» её листа; виды без вопроса — только у полей перечня.
+ */
+function formViolations(
+  forms: readonly FormSheet[],
+  describe: string,
+  roadmap: string | undefined,
+  allowed: Readonly<Record<string, readonly string[]>> = WITHOUT_QUESTION,
+): string[] {
+  const steps = stepQuestions(new MarkdownDoc('describe.md', describe));
+  const owner =
+    roadmap === undefined
+      ? undefined
+      : (
+          section(new MarkdownDoc(ROADMAP, roadmap), 2, 'Вопросы владельцу') ??
+          []
+        ).join('\n');
+  const found: string[] = [];
+  for (const form of forms) {
+    const doc = new MarkdownDoc(form.path, form.text);
+    for (const name of form.sections) {
+      const lines = section(doc, 2, name);
+      if (lines === undefined) {
+        found.push(`${form.path} «${name}»: раздела нет`);
+        continue;
+      }
+      const fields = lines.flatMap((text) => {
+        const match = FIELD_RE.exec(text);
+        return match ? [{ field: match[1] ?? match[2] ?? '', text }] : [];
+      });
+      if (fields.length === 0)
+        found.push(`${form.path} «${name}»: раздел без полей`);
+      for (const { field, text } of fields) {
+        const at = `${form.path} «${name}» / ${field}: `;
+        const source = SOURCE_RE.exec(text)?.[1];
+        if (source === undefined) {
+          found.push(`${at}нет источника`);
+          continue;
+        }
+        for (const kind of source.split('; ')) {
+          const step = STEP_RE.exec(kind);
+          if (step) {
+            const [, title = '', quote = ''] = step;
+            const questions = steps.get(title);
+            if (questions === undefined)
+              found.push(
+                `${at}шага «${title}» нет в «Вопросах шагов» describe.md`,
+              );
+            else if (!questions.includes(quote))
+              found.push(`${at}цитаты «${quote}» нет в шаге «${title}»`);
+          } else if (kind === 'вопрос дорожной карты') {
+            if (owner === undefined)
+              found.push(
+                `${at}вопрос дорожной карты: листа processes/roadmap.md нет`,
+              );
+            else if (!owner.includes(`«${field}»`))
+              found.push(
+                `${at}вопрос дорожной карты: поле не названо в «Вопросах владельцу» roadmap.md`,
+              );
+          } else if (kind in allowed) {
+            if (!allowed[kind]?.includes(`${name} / ${field}`))
+              found.push(`${at}«${kind}» — поле не в перечне`);
+          } else found.push(`${at}неизвестный источник «${kind}»`);
+        }
+      }
+    }
+  }
+  return found;
+}
+
+describe('Формы листов части product: у поля — источник, источник называет вопрос', () => {
+  const DESCRIBE = [
+    '## Шаги',
+    '',
+    '### Ценности',
+    '',
+    '- Что важно?',
+    '',
+    '## Вопросы шагов',
+    '',
+    '### Персоны',
+    '',
+    '- Кто люди продукта? Что ему мешает?',
+    '',
+    '## Итог',
+    '',
+    '- Чего боится — не вопрос шага.',
+  ].join('\n');
+  const OWNER =
+    '## Вопросы владельцу\n\n- ответ о закрытом — в «Чувствительное»\n';
+  const ALLOWED = { 'пишет агент': ['Форма / Назначение'] };
+  const form = (...lines: string[]): FormSheet => ({
+    path: 'f.md',
+    text: ['# Ф', '', '## Форма', '', ...lines, '', '## Дальше', ''].join('\n'),
+    sections: ['Форма'],
+  });
+  const check = (sheet: FormSheet) =>
+    formViolations([sheet], DESCRIBE, OWNER, ALLOWED);
+
+  test.each([
+    [
+      'поле без источника',
+      form('- `**Кто:**` — кто он'),
+      'f.md «Форма» / Кто: нет источника',
+    ],
+    [
+      'неизвестный вид',
+      form('- `**Кто:**` — кто он. *Источник:* спросим потом.'),
+      'f.md «Форма» / Кто: неизвестный источник «спросим потом»',
+    ],
+    [
+      'шаг вне «Вопросов шагов»',
+      form('- `**Кто:**` — кто он. *Источник:* шаг «Ценности» — «Что важно».'),
+      'f.md «Форма» / Кто: шага «Ценности» нет в «Вопросах шагов» describe.md',
+    ],
+    [
+      'цитаты нет в подразделе шага',
+      form(
+        '- `**Боится:**` — страх. *Источник:* шаг «Персоны» — «Чего боится».',
+      ),
+      'f.md «Форма» / Боится: цитаты «Чего боится» нет в шаге «Персоны»',
+    ],
+    [
+      'поле не названо в «Вопросах владельцу»',
+      form('- **«Термины»** — слова дела. *Источник:* вопрос дорожной карты.'),
+      'f.md «Форма» / Термины: вопрос дорожной карты: поле не названо в «Вопросах владельцу» roadmap.md',
+    ],
+    [
+      'вид без вопроса у поля вне перечня',
+      form('- **«Ценности»** — что важно. *Источник:* пишет агент.'),
+      'f.md «Форма» / Ценности: «пишет агент» — поле не в перечне',
+    ],
+    [
+      'раздел формы без строк полей',
+      form('Поля — прозой: кто он и чего хочет.'),
+      'f.md «Форма»: раздел без полей',
+    ],
+  ])('%s → нарушение', (_, sheet, violation) => {
+    expect(check(sheet)).toEqual([violation]);
+  });
+
+  test('листа дорожной карты нет — отказ строкой, а не исключение чтения', () => {
+    const sheet = form(
+      '- **«Чувствительное»** — что закрыто. *Источник:* вопрос дорожной карты.',
+    );
+    expect(formViolations([sheet], DESCRIBE, undefined, ALLOWED)).toEqual([
+      'f.md «Форма» / Чувствительное: вопрос дорожной карты: листа processes/roadmap.md нет',
+    ]);
+  });
+
+  test('раздела формы нет — нарушение с именем раздела', () => {
+    expect(check({ ...form(), sections: ['Форма', 'Склад'] })).toEqual([
+      'f.md «Форма»: раздел без полей',
+      'f.md «Склад»: раздела нет',
+    ]);
+  });
+
+  test('верная разметка: цитата в шаге, имя в «Вопросах владельцу», перечень, два вида; жирное правило — не поле', () => {
+    const sheet = form(
+      '- `**Кто:**` — кто он. *Источник:* шаг «Персоны» — «Кто люди продукта».',
+      '- **«Чувствительное»** — что закрыто. *Источник:* вопрос дорожной карты.',
+      '- **«Назначение»** — о листе. *Источник:* пишет агент.',
+      '- `**Мешает:**` — боль. *Источник:* шаг «Персоны» — «Что ему мешает»; пишет агент',
+      '- **вопрос команде:** что помогает — правило, не поле',
+    );
+    expect(check(sheet)).toEqual([
+      'f.md «Форма» / Мешает: «пишет агент» — поле не в перечне',
+    ]);
+  });
+
+  test('формы основы: у каждого поля источник, и он называет вопрос', async () => {
+    const forms = await Promise.all(
+      FORMS.map(async ({ path, sections }) => ({
+        path,
+        sections,
+        text: await read(path),
+      })),
+    );
+    const roadmap = Bun.file(join(ROOT, ROADMAP));
+    expect(
+      formViolations(
+        forms,
+        await read(PROCESS.product),
+        (await roadmap.exists()) ? await roadmap.text() : undefined,
+      ),
+    ).toEqual([]);
+  });
+});
