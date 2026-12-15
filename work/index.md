@@ -12,9 +12,7 @@
 
 ## Ждёт выпуска
 
-| Работа | Что сделано | Коммит и гейт |
-|---|---|---|
-| [2026-12-15-launch-tails](./works/2026-12-15-launch-tails/summary.md) | трек 27 [карты заявок](./maps/platform-requests.md): `dmg-core mutate` и шаг сдачи (D-143), правка на месте и лестница масштаба, `graphEntry` из `graph.app` (D-140), `package.json` раннерам (D-141), DOC-15 (D-142), e2e со слоем; выпуск `0.23.1` | слияние fast-forward `aace0d7`; гейт 3882 pass, e2e ok |
+Пусто.
 
 ## Очередь
 
