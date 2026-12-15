@@ -21,7 +21,8 @@
 #    AGENTS.md каркаса — consumer-check --scaffold; путь к tarball в
 #    зависимости (и overrides monorepo) — от корня проекта.
 # 6. Проект со слоем: фикстура поставщика tarball'ом с ядром-peer →
-#    init --provider, docs --check, launch, launch --check (DISC-57).
+#    init --provider, docs --check, launch, launch --check,
+#    чтобы поломка входа поставщика была видна до выпуска.
 set -euo pipefail
 
 PKG="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -371,7 +372,7 @@ graph_e2e() {
   fi
 }
 
-# Проект со слоем из собранных пакетов (DISC-57): фикстура поставщика —
+# Проект со слоем из собранных пакетов: фикстура поставщика —
 # пакетом-tarball, ядро — его peer; init --provider пишет листы слоя,
 # документы зелёные, launch видит листы, --check просит только «Заполнить».
 provider_e2e() {
