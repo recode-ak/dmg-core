@@ -6,6 +6,7 @@
  * @see src/cli/dmg-core-cli.providers.test.ts
  * @see src/gen/main.test.ts
  * @see src/cli/provider-package.test.ts
+ * @see scripts/consumer-e2e.sh — копия пакетом: импорт `../../gen/index` → `dmg-core/gen`
  */
 import { join } from 'node:path';
 import {

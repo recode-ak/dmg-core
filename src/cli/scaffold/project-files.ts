@@ -326,8 +326,8 @@ export class ProjectFiles {
  * состав приложения (\`AppDef\`, поставщики с правилами и слоями) — из входа
  * графа \`${appDef.name}.graph.ts\`, каталоги слоёв — из \`.dmg/config.json\`
  * (\`GenLayout.dirs()\`, \`layerDirs()\`), раннеры-процессы — списком; файл
- * входа графа (\`graphEntry\`) — его замыкание импортов не доходит до
- * реализаций (ARC-16).
+ * входа графа — \`graph.app\` того же конфига: его замыкание импортов не
+ * доходит до реализаций (ARC-16, D-140).
  * Выход 1 — есть нарушения. \`--strict\` — незаполненные \`TODO\` в описаниях
  * Def тоже нарушения (MAN-01).
  */
@@ -343,7 +343,6 @@ const app: ArchApp = {
   layout: layout.dirs(),
   layers: layout.layerDirs(),
   runners: [join(root, '${runner}')],
-  graphEntry: join(root, '${appDef.graphFile}'),
 };
 
 // Незаполненные TODO в Def — предупреждения; --strict делает их нарушениями.

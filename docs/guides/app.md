@@ -33,13 +33,14 @@ verified: 9665ad5
 - [runner-cli.ts](../../src/testing/example/runners/cli/runner-cli.ts): argv → `Result` разбора → `Trace` (канал `cli`) → резолвер → одна точка `dispatch`; коды выхода 0 / 1 (ввод) / 2 (отказ UC).
 - [runner-env.ts](../../src/testing/example/runners/cli/runner-env.ts) и [main.ts](../../src/testing/example/runners/cli/main.ts): `process.env` → `AppEnv` — единственное место чтения окружения.
 - [example.arch.ts](../../src/testing/example/example.arch.ts): каталоги слоёв в `ArchApp` — сборка, kernel, домен и реализации из `layout`, раннеры-процессы — `runners`; их импорты проверяет `arch:check` (D-107).
-- [example.app.ts](../../src/testing/example/platform/domain/example.app.ts): `AppDef` — манифест состава приложения; в конфиг проверок `ArchApp` поле `def` приходит через вход графа (`{ ...ExampleGraph, entry, project, layout, runners, graphEntry }`; `graphEntry` — путь к файлу входа графа, D-108).
+- [example.app.ts](../../src/testing/example/platform/domain/example.app.ts): `AppDef` — манифест состава приложения; в конфиг проверок `ArchApp` поле `def` приходит через вход графа (`{ ...ExampleGraph, entry, project, layout, runners }`; файл входа графа — `graph.app` из `.dmg/config.json`, другой — полем `graphEntry`, D-108, D-140).
 
 ## 4. Чеклист правил
 
 - ARC-07 — сборка импортирует фреймворк, `kernel`, контракты домена, `backend/app` и входы (`index`) пакетов реализации; внутрь пакета реализации — нет (D-52).
 - ARC-08 — раннер-процесс импортирует сборку, `kernel`, контракты домена и фреймворк; пакеты реализации и `backend/app` — нет; операции — только через `api.dispatch`.
 - ARC-09 — `process.env` читает только точка входа раннера; сборка получает `AppEnv`.
+- Версия и имя продукта — раннер или сборка импортирует `package.json` корня проекта (`import pkg from '<путь>/package.json'`), в `single` и в `monorepo` из своей единицы (D-141); сборка в один файл (`bun build`) встраивает его. Домену и модулям — нет: версия нужна тому, кто запускает. Другие данные вне слоёв (настройки, сиды) — окружением (`AppEnv`) или своим слоем.
 - ARC-05 — граф `dependsOn` без циклов: `ApiApp` проверяет его при сборке.
 - ERR-01 — ошибка сборки и конфигурации (нет зависимости, неверное окружение, модуль не подключён в резолвере) — исключение, а не `Result`.
 

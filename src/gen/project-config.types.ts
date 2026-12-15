@@ -28,7 +28,11 @@ export type DocsSection = {
   readonly limits?: Partial<DocsLimits>;
 };
 
-/** Секция `graph`: файл приложения `GraphApp` от корня проекта — вход запросов, `graph` и `docs gen` без аргумента */
+/**
+ * Секция `graph`: файл приложения `GraphApp` от корня проекта — вход запросов,
+ * `graph` и `docs gen` без аргумента и ARC-16 `arch:check` без
+ * `ArchApp.graphEntry` (D-140)
+ */
 export type GraphSection = {
   readonly app: string;
 };

@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import type { GenLayoutSettings } from './layout';
@@ -93,7 +94,7 @@ export class ProjectConfig {
   readonly gen: GenLayoutSettings;
   /** Дерево документации для `docs --check`; нет — умолчания `DocsSettings` */
   readonly docs?: DocsSection;
-  /** Файл приложения для команд графа без аргумента; нет — файл только аргументом */
+  /** Файл приложения для команд графа без аргумента и вход ARC-16 без `graphEntry`; нет — файл только аргументом */
   readonly graph?: GraphSection;
   /** Фабрика приложения и живые каталоги для `dmg-core call`; нет — команда отказывает */
   readonly call?: CallSection;
@@ -112,16 +113,34 @@ export class ProjectConfig {
 
   /** Конфиг из корня проекта; нет файла — undefined; бросает `ProjectConfigError` */
   static async read(root: string): Promise<ProjectConfig | undefined> {
-    const { file, legacyFile } = ProjectConfig;
-    if (await Bun.file(join(root, legacyFile)).exists()) {
-      throw new ProjectConfigError(
-        `${legacyFile} переименован в ${file} — перенеси файл`,
-      );
+    if (await Bun.file(join(root, ProjectConfig.legacyFile)).exists()) {
+      ProjectConfig.legacy();
     }
-    const text = await readFile(join(root, file), 'utf8').catch(
+    const text = await readFile(join(root, ProjectConfig.file), 'utf8').catch(
       () => undefined,
     );
-    if (text === undefined) return undefined;
+    return text === undefined ? undefined : ProjectConfig.fromText(text);
+  }
+
+  /** Как `read`, синхронно — для синхронных проверок (`ArchChecker`, D-140) */
+  static readSync(root: string): ProjectConfig | undefined {
+    if (existsSync(join(root, ProjectConfig.legacyFile))) {
+      ProjectConfig.legacy();
+    }
+    const path = join(root, ProjectConfig.file);
+    return existsSync(path)
+      ? ProjectConfig.fromText(readFileSync(path, 'utf8'))
+      : undefined;
+  }
+
+  private static legacy(): never {
+    const { file, legacyFile } = ProjectConfig;
+    throw new ProjectConfigError(
+      `${legacyFile} переименован в ${file} — перенеси файл`,
+    );
+  }
+
+  private static fromText(text: string): ProjectConfig {
     let json: unknown;
     try {
       json = JSON.parse(text);
