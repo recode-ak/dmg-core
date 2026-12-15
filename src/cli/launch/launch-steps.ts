@@ -8,8 +8,9 @@ export type LaunchStep = {
 
 /**
  * Шаги ядра по процессам: «Запуск проекта» (`docs/product/processes/launch.md`)
- * — часть `project`, «Описание продукта» — `product`. Порядок — порядок
- * строк отчёта готовности: сначала часть проекта, затем продукта.
+ * — часть `project`, «Описание продукта» (`docs/product/processes/describe.md`)
+ * — `product`. Порядок — порядок строк отчёта готовности: сначала часть
+ * проекта, затем продукта.
  * @see docs/reference/launch-check.md
  */
 export const LAUNCH_STEPS: readonly LaunchStep[] = [

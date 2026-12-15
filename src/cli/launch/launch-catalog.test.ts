@@ -1,12 +1,20 @@
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import type { LaunchSheet } from '../../gen/launch-provider.types';
+import type { LaunchPart, LaunchSheet } from '../../gen/launch-provider.types';
 import { launch as exampleLaunch } from '../../testing/example-provider/dmg-core';
 import { MarkdownDoc } from '../docs/markdown-doc';
 import { LaunchCatalog, LaunchCatalogError } from './launch-catalog';
 import type { LaunchCatalogOptions } from './launch-catalog.types';
 import { LAUNCH_STEPS } from './launch-steps';
 import { LAUNCH_TEMPLATES } from './launch-templates';
+
+const ROOT = join(import.meta.dir, '../../..');
+/** Листы процессов основы по части проверки */
+const PROCESS: Record<LaunchPart, string> = {
+  project: 'docs/product/processes/launch.md',
+  product: 'docs/product/processes/describe.md',
+};
+const read = (path: string) => Bun.file(join(ROOT, path)).text();
 
 const core = (options: Partial<LaunchCatalogOptions> = {}) =>
   new LaunchCatalog({
@@ -234,25 +242,24 @@ describe('LaunchCatalog: контракт для пакета слоя', () => {
     );
   });
 
-  test('разделы листа запуска ядра, которые дополняет слой, есть в листе и названы в гайде поставщика', async () => {
-    const root = join(import.meta.dir, '../../..');
-    const LAUNCH = 'docs/product/processes/launch.md';
-    const sheet = new MarkdownDoc(
-      LAUNCH,
-      await Bun.file(join(root, LAUNCH)).text(),
-    );
+  test('разделы обоих листов процесса, которые дополняет слой, есть в листах и названы в гайде поставщика', async () => {
     const guide = await Bun.file(
-      join(root, 'docs/guides/provider-extension.md'),
+      join(ROOT, 'docs/guides/provider-extension.md'),
     ).text();
     const stable = guide
       .split('\n')
       .find((row) => row.startsWith('- **Имена ядра'));
-    const sections = sheet
-      .headings()
-      .filter(({ level }) => level === 2)
-      .map(({ text }) => text);
+    for (const path of Object.values(PROCESS)) {
+      const sections = new MarkdownDoc(path, await read(path))
+        .headings()
+        .filter(({ level }) => level === 2)
+        .map(({ text }) => text);
+      for (const section of ['Шаги', 'Вопросы шагов']) {
+        expect(sections).toContain(section);
+      }
+      expect(stable).toContain(`\`${path}\``);
+    }
     for (const section of ['Шаги', 'Вопросы шагов']) {
-      expect(sections).toContain(section);
       expect(stable).toContain(`«${section}»`);
     }
   });
@@ -293,17 +300,24 @@ describe('LaunchCatalog: тексты листов ядра', () => {
     expect(content).not.toContain('docs/product/about/personas');
   });
 
-  test('шаги листов и настроек — шаги таблицы листа запуска; пометка «Заполнить» называет шаг своего листа', async () => {
-    const sheet = await Bun.file(
-      join(import.meta.dir, '../../../docs/product/processes/launch.md'),
-    ).text();
-    const steps = [...sheet.matchAll(/^\| \d+ \| ([^|]+) \|/gm)].map((row) =>
-      (row[1] ?? '').trim(),
-    );
-    expect(steps.length).toBeGreaterThan(8);
+  test('шаг листа и настройки — шаг таблицы процесса своей части; шаги процессов не повторяются; пометка называет шаг своего листа', async () => {
+    const steps = async (part: LaunchPart) =>
+      [...(await read(PROCESS[part])).matchAll(/^\| \d+ \| ([^|]+) \|/gm)].map(
+        (row) => (row[1] ?? '').trim(),
+      );
+    const project = await steps('project');
+    const product = await steps('product');
+    expect(project.length).toBeGreaterThan(5);
+    expect(product.length).toBeGreaterThan(4);
+    expect(project.filter((step) => product.includes(step))).toEqual([]);
+    const table = { project, product };
     const sheets = core().sheets();
-    for (const { step } of [...sheets, ...LaunchCatalog.settings()]) {
-      expect(steps).toContain(step);
+    for (const { step, part } of sheets) expect(table[part]).toContain(step);
+    for (const { step } of LaunchCatalog.settings()) {
+      expect(project).toContain(step);
+    }
+    for (const { name, part } of LAUNCH_STEPS) {
+      expect(table[part]).toContain(name);
     }
     const notes = sheets.flatMap((item) =>
       [...item.content.matchAll(/^> \*\*Заполнить:\*\* .*$/gm)].map((note) => ({
