@@ -97,7 +97,7 @@ export function relatedTests(file: string, files: readonly string[]): string[] {
   const name = basename(file, '.ts');
   return files.filter((path) => {
     if (dirname(path) !== dir || !path.endsWith('.test.ts')) return false;
-    const base = basename(path);
-    return base === `${name}.test.ts` || base.startsWith(`${name}.`);
+    // `<имя>.test.ts` — тоже `<имя>.`; `<имя>-…` — другой модуль.
+    return basename(path).startsWith(`${name}.`);
   });
 }
