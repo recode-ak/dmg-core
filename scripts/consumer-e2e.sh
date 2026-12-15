@@ -20,6 +20,8 @@
 #    заготовок: arch:check — предупреждения (0), --strict — MAN-01 (1);
 #    AGENTS.md каркаса — consumer-check --scaffold; путь к tarball в
 #    зависимости (и overrides monorepo) — от корня проекта.
+# 6. Проект со слоем: фикстура поставщика tarball'ом с ядром-peer →
+#    init --provider, docs --check, launch, launch --check (DISC-57).
 set -euo pipefail
 
 PKG="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -369,6 +371,63 @@ graph_e2e() {
   fi
 }
 
+# Проект со слоем из собранных пакетов (DISC-57): фикстура поставщика —
+# пакетом-tarball, ядро — его peer; init --provider пишет листы слоя,
+# документы зелёные, launch видит листы, --check просит только «Заполнить».
+provider_e2e() {
+  local src="$WORK/provider-src" dir="$WORK/provider" out code
+  echo "e2e: проект со слоем (init --provider из собранных пакетов)"
+  mkdir "$src" "$dir"
+  sed "s|'../../gen/index'|'dmg-core/gen'|" \
+    "$PKG/src/testing/example-provider/dmg-core.ts" >"$src/dmg-core.ts"
+  if ! grep -q "from 'dmg-core/gen'" "$src/dmg-core.ts"; then
+    echo "e2e: provider — импорт ядра в фикстуре поставщика не подменён" >&2
+    exit 1
+  fi
+  jq --arg v "$(jq -r .version "$PKG/package.json")" \
+    'del(.private) | .peerDependencies = { "dmg-core": $v }' \
+    "$PKG/src/testing/example-provider/package.json" >"$src/package.json"
+  (cd "$src" && bun pm pack --destination "$WORK" >/dev/null)
+  cd "$dir"
+  echo '{ "name": "bakery" }' >package.json
+  bun add "$TARBALL" "$(ls "$WORK"/example-provider-*.tgz)" >/dev/null
+  run_logged "$WORK/provider-init.log" "provider — init --provider красный" \
+    bunx dmg-core init --profile single --provider example-provider
+  for sheet in example-units example-unit-rules; do
+    if ! grep -qx "Создан: docs/product/about/$sheet.md" "$WORK/provider-init.log"; then
+      tail -20 "$WORK/provider-init.log" >&2
+      echo "e2e: provider — init не создал лист поставщика $sheet" >&2
+      exit 1
+    fi
+  done
+  if [ "$(jq -c .providers .dmg/config.json)" != '["example-provider"]' ]; then
+    echo "e2e: provider — providers в .dmg/config.json: $(jq -c .providers .dmg/config.json)" >&2
+    exit 1
+  fi
+  bun install --linker isolated >/dev/null
+  run_logged "$WORK/provider-docs-gen.log" "provider — docs gen красный" \
+    bunx dmg-core docs gen
+  run_logged "$WORK/provider-docs.log" "provider — docs --check красный" \
+    bunx dmg-core docs --check
+  run_logged "$WORK/provider-launch.log" "provider — launch красный" \
+    bunx dmg-core launch
+  if ! grep -q '  example-units — docs/product/about/example-units.md' "$WORK/provider-launch.log"; then
+    tail -20 "$WORK/provider-launch.log" >&2
+    echo "e2e: provider — launch не видит листа поставщика" >&2
+    exit 1
+  fi
+  # Каркас без ответов — код 1; строки поставщика просят только «Заполнить».
+  code=0
+  out="$(bunx dmg-core launch --check 2>&1)" || code=$?
+  if [ "$code" -ne 1 ] ||
+    ! grep -q 'docs/product/about/example-units.md — заполни по пометкам «Заполнить»' <<<"$out"; then
+    echo "$out" | tail -20 >&2
+    echo "e2e: provider — launch --check: код $code, нет строки листа поставщика" >&2
+    exit 1
+  fi
+}
+
 profile_e2e single src/runners/cli/main.ts acme src/platform/domain/acme.app.ts
 profile_e2e monorepo runners/cli/src/main.ts @acme/school platform/domain/src/school.app.ts
+provider_e2e
 echo "e2e: ok"
