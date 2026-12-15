@@ -81,7 +81,11 @@ export class ProcessRunner implements MutateRunner {
   /** Копия последнего `prepare`: до неё `typecheck` ищет `tsc` вверх */
   private copy: string | undefined;
 
-  constructor(private readonly cwd: string) {}
+  /** `temp` — где класть копии (умолчание — временный каталог ОС) */
+  constructor(
+    private readonly cwd: string,
+    private readonly temp: string = tmpdir(),
+  ) {}
 
   git(args: readonly string[]): GitResult {
     const proc = Bun.spawnSync(['git', ...args], {
@@ -92,8 +96,8 @@ export class ProcessRunner implements MutateRunner {
   }
 
   prepare(root: string): string {
-    ProcessRunner.sweep();
-    this.copy = mkdtempSync(join(tmpdir(), `dmg-mutate-${process.pid}-`));
+    this.sweep();
+    this.copy = mkdtempSync(join(this.temp, `dmg-mutate-${process.pid}-`));
     try {
       ProcessRunner.tree(root, this.copy, '');
     } catch (error) {
@@ -189,11 +193,11 @@ export class ProcessRunner implements MutateRunner {
   }
 
   /** Снять копии прогонов, чей процесс умер: имя `dmg-mutate-<pid>-…` */
-  private static sweep(): void {
-    for (const name of readdirSync(tmpdir())) {
+  private sweep(): void {
+    for (const name of readdirSync(this.temp)) {
       const pid = Number(/^dmg-mutate-(\d+)-/.exec(name)?.[1]);
       if (!pid || ProcessRunner.alive(pid)) continue;
-      rmSync(join(tmpdir(), name), { recursive: true, force: true });
+      rmSync(join(this.temp, name), { recursive: true, force: true });
     }
   }
 

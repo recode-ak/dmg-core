@@ -8,6 +8,13 @@ import { useTempDir } from '#core/testing/index';
 const MAIN = join(import.meta.dir, 'main.ts');
 const temp = useTempDir('dmg-core-mutate-');
 
+/** Свой каталог копий: мутант `sweep` не снимет копию идущего прогона */
+function own(dir: string): string {
+  const tmp = join(dir, '.tmp');
+  mkdirSync(tmp, { recursive: true });
+  return tmp;
+}
+
 function sh(...cmd: string[]) {
   const proc = Bun.spawnSync(cmd, { cwd: temp().path });
   if (proc.exitCode !== 0) throw new Error(proc.stderr.toString());
@@ -46,7 +53,7 @@ describe('dmg-core mutate', () => {
     writeFileSync(join(dir, 'age.ts'), AFTER);
     const proc = Bun.spawnSync(
       ['bun', MAIN, 'mutate', '--strict', '--report', 'work/mutations.md'],
-      { cwd: dir },
+      { cwd: dir, env: { ...process.env, TMPDIR: own(dir) } },
     );
     const out = proc.stdout.toString();
     expect(out).toContain('Мутантов — 1: убито 1, выжило 0, отсеяно типами 0;');
@@ -94,7 +101,7 @@ describe('dmg-core mutate', () => {
     put('pkgs/dom/age.ts', AFTER);
     const proc = Bun.spawnSync(
       ['bun', MAIN, 'mutate', '--strict', '--tests', 'pkgs/app/use.test.ts'],
-      { cwd: dir },
+      { cwd: dir, env: { ...process.env, TMPDIR: own(dir) } },
     );
     expect(proc.stdout.toString()).toContain(
       'Мутантов — 1: убито 1, выжило 0, отсеяно типами 0;',

@@ -433,7 +433,7 @@ describe('ProcessRunner', () => {
     symlinkSync('../../pkgs/dom', join(root, 'node_modules/@x/dom'));
     symlinkSync(join(root, 'pkgs/dom'), join(root, 'node_modules/@x/abs'));
     symlinkSync('a', join(root, 'link'));
-    const runner = new ProcessRunner(root);
+    const runner = new ProcessRunner(root, dir());
     const copy = runner.prepare(root);
     expect(readFileSync(join(copy, 'a/x.ts'), 'utf8')).toBe('x');
     expect(readFileSync(join(copy, '.dmg/graph.json'), 'utf8')).toBe('{}');
@@ -457,9 +457,11 @@ describe('ProcessRunner', () => {
 
   test('копия прогона с мёртвым процессом снимается следующим прогоном, с живым — нет', () => {
     const root = dir();
-    const dead = mkdtempSync(join(tmpdir(), 'dmg-mutate-999999999-'));
-    const alive = mkdtempSync(join(tmpdir(), `dmg-mutate-${process.pid}-`));
-    const runner = new ProcessRunner(root);
+    // Свой каталог копий: тест на мутанте `sweep` не снимет копию прогона.
+    const base = dir();
+    const dead = mkdtempSync(join(base, 'dmg-mutate-999999999-'));
+    const alive = mkdtempSync(join(base, `dmg-mutate-${process.pid}-`));
+    const runner = new ProcessRunner(root, base);
     runner.cleanup(runner.prepare(root));
     expect(existsSync(dead)).toBe(false);
     expect(existsSync(alive)).toBe(true);
@@ -473,7 +475,7 @@ describe('ProcessRunner', () => {
     const tsc = join(root, 'node_modules/.bin/tsc');
     writeFileSync(tsc, '#!/bin/sh\n[ "$1" = --noEmit ]\n');
     chmodSync(tsc, 0o755);
-    const runner = new ProcessRunner(root);
+    const runner = new ProcessRunner(root, dir());
     const copy = runner.prepare(root);
     expect(await runner.typecheck(join(copy, 'pkg'))).toBe(true);
     runner.cleanup(copy);
@@ -481,7 +483,7 @@ describe('ProcessRunner', () => {
 
   test('tsc проекта: нет — undefined; есть — код выхода `tsc --noEmit`', async () => {
     const root = dir();
-    const runner = new ProcessRunner(root);
+    const runner = new ProcessRunner(root, dir());
     expect(await runner.typecheck(root)).toBe(undefined);
     mkdirSync(join(root, 'node_modules/.bin'), { recursive: true });
     const tsc = join(root, 'node_modules/.bin/tsc');
@@ -498,7 +500,7 @@ describe('ProcessRunner', () => {
       `import { expect, test } from 'bun:test';\ntest('t', () => expect(${pass}).toBe(true));\n`;
     writeFileSync(join(root, 'ok.test.ts'), body(true));
     writeFileSync(join(root, 'bad.test.ts'), body(false));
-    const runner = new ProcessRunner(root);
+    const runner = new ProcessRunner(root, dir());
     expect(await runner.test(root, ['ok.test.ts'])).toBe(true);
     expect(await runner.test(root, ['bad.test.ts'])).toBe(false);
     expect(runner.git(['--version'])).toMatchObject({ code: 0 });
