@@ -1,8 +1,18 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MutateCommand, type MutateRunner } from './mutate-command';
+import {
+  MutateCommand,
+  type MutateRunner,
+  ProcessRunner,
+} from './mutate-command';
 
 const SOURCE = [
   'export function ok(a: number) {',
@@ -137,6 +147,18 @@ describe('MutateCommand', () => {
     ]);
   });
 
+  test('строка отчёта названа; обработчики сигналов сняты после прогона', async () => {
+    const { command } = setup();
+    const before =
+      process.listenerCount('SIGINT') + process.listenerCount('SIGTERM');
+    expect((await command.run(['--report', 'work/m.md'])).out).toContain(
+      'Строка отчёта — work/m.md',
+    );
+    expect(
+      process.listenerCount('SIGINT') + process.listenerCount('SIGTERM'),
+    ).toBe(before);
+  });
+
   test('неизвестный флаг — справка', async () => {
     const { command } = setup();
     expect(await command.run(['--bad'])).toMatchObject({
@@ -154,4 +176,32 @@ describe('MutateCommand', () => {
     await expect(command.run([])).rejects.toThrow('сбой запуска');
     expect(readFileSync(join(root, 'x.ts'), 'utf8')).toBe(SOURCE);
   });
+});
+
+describe('ProcessRunner', () => {
+  const dir = () => mkdtempSync(join(tmpdir(), 'dmg-mutate-run-'));
+
+  test('tsc проекта: нет — undefined; есть — код выхода `tsc --noEmit`', () => {
+    const root = dir();
+    expect(new ProcessRunner(root).typecheck()).toBe(undefined);
+    mkdirSync(join(root, 'node_modules/.bin'), { recursive: true });
+    const tsc = join(root, 'node_modules/.bin/tsc');
+    writeFileSync(tsc, '#!/bin/sh\n[ "$1" = --noEmit ] && [ ! -e broken ]\n');
+    chmodSync(tsc, 0o755);
+    expect(new ProcessRunner(root).typecheck()).toBe(true);
+    writeFileSync(join(root, 'broken'), '');
+    expect(new ProcessRunner(root).typecheck()).toBe(false);
+  });
+
+  test('bun test — только названные файлы; git — stdout', () => {
+    const root = dir();
+    const body = (ok: boolean) =>
+      `import { expect, test } from 'bun:test';\ntest('t', () => expect(${ok}).toBe(true));\n`;
+    writeFileSync(join(root, 'ok.test.ts'), body(true));
+    writeFileSync(join(root, 'bad.test.ts'), body(false));
+    const runner = new ProcessRunner(root);
+    expect(runner.test(['ok.test.ts'])).toBe(true);
+    expect(runner.test(['bad.test.ts'])).toBe(false);
+    expect(runner.git(['--version'])).toStartWith('git version');
+  }, 30_000);
 });

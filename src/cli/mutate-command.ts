@@ -39,7 +39,7 @@ const REPORT_HEAD = [
 ].join('\n');
 
 /** Запуск через процессы ОС: Bun, git, `tsc` проекта */
-class ProcessRunner implements MutateRunner {
+export class ProcessRunner implements MutateRunner {
   constructor(private readonly cwd: string) {}
 
   git(args: readonly string[]): string {

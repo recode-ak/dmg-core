@@ -69,6 +69,24 @@ describe('mutantsOf', () => {
     ]);
   });
 
+  test('подпись и данные не мутируют: значение поля объекта, строка-элемент таблицы, лексема в массиве', () => {
+    expect(texts("  { find: /x/g, to: '!==', change: '=== → !==' },")).toEqual(
+      [],
+    );
+    expect(texts("  '  dmg-core mutate [--base <ref>]',")).toEqual([]);
+    expect(texts('  `| Дата | Коммит |`,')).toEqual([]);
+    expect(texts("  run(['git', 'rev-parse', 'HEAD']);")).toEqual(['  ;']);
+  });
+
+  test('ветвление и сообщения мутируют: сравнение, тернарный, аргумент-фраза', () => {
+    expect(texts("  return kind === 'a' ? x : 'нет';")).toEqual([
+      "  return kind !== 'a' ? x : 'нет';",
+      "  return kind === '' ? x : 'нет';",
+      "  return kind === 'a' ? x : '';",
+    ]);
+    expect(texts("  fail('gen — объект');")).toEqual(["  fail('');", '  ;']);
+  });
+
   test('строка-лексема аргументом вызова не мутирует: её тип сужен', () => {
     expect(texts("  const t = readFileSync(path, 'utf8');")).toEqual([]);
   });

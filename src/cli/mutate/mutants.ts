@@ -50,8 +50,12 @@ const STRING = /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`/g;
 /** Вызов отдельной инструкцией: `x.y(…);`, `await f(…);` */
 const CALL = /^(\s*)(?:await\s+)?[\w$.]+(?:<[^>]*>)?\(.*\);\s*$/;
 const KEYWORD = /^\s*(?:return|const|let|var|throw|if|for|while|new|super)\b/;
-/** Строка-лексема (`'utf8'`, `'node:fs'`) аргументом вызова: тип сужен, `''` — шум */
+/** Строка-лексема (`'utf8'`, `'node:fs'`, `'--noEmit'`) аргументом или элементом массива: тип сужен, `''` — шум */
 const LEXEME_ARG = /^[\w:./-]+$/;
+/** Перед строкой — ключ поля объекта: `{ key: `, `, key: `, ключ в начале строки (не тернарный `? a : `) */
+const FIELD_VALUE = /(?:^|[{,])\s*[\w$]+\??\s*:$/;
+/** Строка — вся строка кода: элемент таблицы или массива подписей (`'…',`) */
+const DATA_ROW = /^\s*$|^\s*[,+]?\s*$/;
 
 /** Мутанты строки кода: каждая замена — отдельный мутант, по порядку операторов и места */
 export function mutantsOf(line: string): Mutant[] {
@@ -73,12 +77,17 @@ export function mutantsOf(line: string): Mutant[] {
       mutants.push({ text, change });
     }
   }
+  // Подписи и данные — не ветвление: `''` в них тесты ловят разве что
+  // сравнением текста, а живой мутант — шум (D-143).
   for (const { start, end, body, quote } of strings) {
     if (body === '') continue;
     const before = line.slice(0, start).trimEnd();
     const after = line.slice(end).trimStart();
-    const argument = /[(,]$/.test(before) && /^[),]/.test(after);
-    if (argument && LEXEME_ARG.test(body)) continue;
+    const listed = /[([,]$/.test(before) && /^[)\],]/.test(after);
+    if (listed && LEXEME_ARG.test(body)) continue;
+    if (FIELD_VALUE.test(before)) continue;
+    if (DATA_ROW.test(line.slice(0, start)) && DATA_ROW.test(line.slice(end)))
+      continue;
     mutants.push({
       text: `${line.slice(0, start)}''${line.slice(end)}`,
       change: `${quote}${body}${quote} → ''`,
