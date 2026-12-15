@@ -1,5 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
+import { ProjectConfig } from '../gen/project-config';
 import { ImportSpecifier } from './import-specifier';
 import type { LayerPlaces } from './layer-checker.types';
 import type { LayerMap } from './layer-map';
@@ -48,15 +49,38 @@ export class UnitChecker {
     return [...this.declarations(), ...this.files(), ...this.closure(entry)];
   }
 
+  // `graph.app` вне проекта отвергает разбор конфига: проверка «внутри
+  // project» нужна только полю.
   private graphEntry(): string {
-    const entry = resolve(this.places.graphEntry);
+    const { graphEntry } = this.places;
+    if (graphEntry === undefined) return this.configEntry();
+    const entry = resolve(graphEntry);
     if (!this.scan.inside(entry, this.map.project)) {
       throw new Error(
         `ArchApp.graphEntry — файл вне ArchApp.project: ${entry}`,
       );
     }
+    return UnitChecker.existing(entry, 'ArchApp.graphEntry');
+  }
+
+  /** Вход графа из `graph.app` конфига проекта (D-140). */
+  private configEntry(): string {
+    const { project } = this.map;
+    const app = ProjectConfig.readSync(project)?.graph?.app;
+    if (app === undefined) {
+      throw new Error(
+        `ArchApp.graphEntry не задан, и в ${ProjectConfig.file} нет graph.app`,
+      );
+    }
+    return UnitChecker.existing(
+      join(project, app),
+      `graph.app (${ProjectConfig.file})`,
+    );
+  }
+
+  private static existing(entry: string, source: string): string {
     if (statSync(entry, { throwIfNoEntry: false })?.isFile() !== true) {
-      throw new Error(`ArchApp.graphEntry — нет файла: ${entry}`);
+      throw new Error(`${source} — нет файла: ${entry}`);
     }
     return entry;
   }

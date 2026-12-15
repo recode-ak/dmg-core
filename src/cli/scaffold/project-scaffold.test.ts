@@ -281,7 +281,8 @@ describe('ProjectScaffold single: прочие конфиги', () => {
     expect(src).toContain('layout: layout.dirs(),');
     expect(src).toContain('layers: layout.layerDirs(),');
     expect(src).toContain("runners: [join(root, 'src/runners/cli')]");
-    expect(src).toContain("graphEntry: join(root, 'scripts/acme.graph.ts'),");
+    // Вход графа — graph.app конфига (D-140), второго пути в скрипте нет.
+    expect(src).not.toContain('graphEntry');
     expect(src).not.toContain('layout.module');
     expect(src).not.toContain('root: join(');
     expect(src).not.toContain("'src/runners/assembly'");

@@ -591,6 +591,59 @@ describe('UnitChecker: single — единиц нет, ARC-14, ARC-15 и ARC-16 
   });
 });
 
+// Без `graphEntry` вход графа — `graph.app` конфига проекта (D-140): тот же
+// файл, что у `dmg-core graph` и запросов, без второго пути в скрипте.
+describe('UnitChecker: вход графа из graph.app', () => {
+  /** single: вход графа доходит до реализации — одно нарушение ARC-16. */
+  const leaking = (): void => {
+    repo
+      .root({ name: 'single' })
+      .write('backend/alpha/src/index.ts')
+      .write('scripts/app.graph.ts', '../backend/alpha/src/index');
+  };
+  const config = (json: unknown): void => {
+    repo.file('.dmg/config.json', JSON.stringify(json));
+  };
+  const LEAK =
+    'ARC-16: вход графа scripts/app.graph.ts доходит до реализации: scripts/app.graph.ts импортирует backend alpha: ../backend/alpha/src/index';
+
+  it('нет graphEntry, есть graph.app — ARC-16 по входу из конфига', () => {
+    leaking();
+    config({ graph: { app: 'scripts/app.graph.ts' } });
+    expect(check({ graphEntry: undefined })).toEqual([LEAK]);
+  });
+
+  it('graphEntry задан — побеждает graph.app', () => {
+    leaking();
+    repo.write('scripts/clean.graph.ts');
+    config({ graph: { app: 'scripts/clean.graph.ts' } });
+    expect(check({ graphEntry: at('scripts/app.graph.ts') })).toEqual([LEAK]);
+  });
+
+  it('нет graphEntry и нет конфига — отказ с подсказкой', () => {
+    leaking();
+    expect(refusal(() => check({ graphEntry: undefined }))).toBe(
+      'ArchApp.graphEntry не задан, и в .dmg/config.json нет graph.app',
+    );
+  });
+
+  it('нет graphEntry, в конфиге нет секции graph — тот же отказ', () => {
+    leaking();
+    config({ providers: [] });
+    expect(refusal(() => check({ graphEntry: undefined }))).toBe(
+      'ArchApp.graphEntry не задан, и в .dmg/config.json нет graph.app',
+    );
+  });
+
+  it('нет graphEntry, graph.app на файл, которого нет, — отказ с источником', () => {
+    leaking();
+    config({ graph: { app: 'scripts/нет.graph.ts' } });
+    expect(refusal(() => check({ graphEntry: undefined }))).toBe(
+      `graph.app (.dmg/config.json) — нет файла: ${at('scripts/нет.graph.ts')}`,
+    );
+  });
+});
+
 describe('UnitChecker: отказ', () => {
   it('ARC-16: вход графа вне project — отказ', () => {
     standard();

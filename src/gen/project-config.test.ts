@@ -90,6 +90,36 @@ describe('read', () => {
   });
 });
 
+// Синхронное чтение — для проверок архитектуры (`ArchChecker` синхронный):
+// тот же разбор и те же отказы, что у `read`.
+describe('readSync', () => {
+  test('нет файлов — undefined', () => {
+    expect(ProjectConfig.readSync(root)).toBe(undefined);
+  });
+
+  test('конфиг с graph.app — та же форма, что у read', async () => {
+    put('.dmg/config.json', JSON.stringify({ graph: { app: 'app.graph.ts' } }));
+    expect(ProjectConfig.readSync(root)).toEqual(
+      await ProjectConfig.read(root),
+    );
+    expect(ProjectConfig.readSync(root)?.graph?.app).toBe('app.graph.ts');
+  });
+
+  test('есть dmg-core.json — тот же отказ, что у read', () => {
+    put('dmg-core.json', '{}');
+    expect(() => ProjectConfig.readSync(root)).toThrow(
+      new ProjectConfigError(
+        'dmg-core.json переименован в .dmg/config.json — перенеси файл',
+      ),
+    );
+  });
+
+  test('битый JSON — отказ с префиксом файла', () => {
+    put('.dmg/config.json', '{ "gen": ');
+    expect(() => ProjectConfig.readSync(root)).toThrow(PREFIX);
+  });
+});
+
 describe('parse: общая форма', () => {
   test('пустой объект — значения по умолчанию', () => {
     const config = ProjectConfig.parse({});

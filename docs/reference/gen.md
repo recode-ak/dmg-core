@@ -84,10 +84,10 @@ export const SchoolArch: ArchApp = {
   project: root,
   layout: layout.dirs(), // kernel, domain/{m}, backend/{m}, assembly
   runners: [join(root, 'runners/bot/src')],
-  graphEntry: join(root, 'scripts/school.graph.ts'), // файл входа графа (ARC-16)
+  // файл входа графа (ARC-16) — graph.app конфига; другой — graphEntry
 };
 ```
 
-Состав приложения и поставщики графа `ArchApp` берёт из входа графа (D-97): один список поставщиков для `dmg-core graph` и `arch:check`; путь к его файлу — `graphEntry` (D-108).
+Состав приложения и поставщики графа `ArchApp` берёт из входа графа (D-97): один список поставщиков для `dmg-core graph` и `arch:check`; путь к его файлу — `graph.app` в `.dmg/config.json`, другой — полем `graphEntry` (D-108, D-140).
 
 Каркас проекта (конфиги, `check`, корень сборки, раннер, листы контура) создаёт `dmg-core init --profile single|monorepo [--name <имя>] [--provider <пакет>]… [--dry-run]`, секцию `gen` пишет он же (`.dmg/config.json` — в git, `.dmg/graph.json` — в `.gitignore`). `--provider` — пакет-поставщик слоя, флаг повторяется: каркас пишет секцию `providers` в порядке флагов (секцию `layers` — нет) и ставит листы контура по каталогу ядра и этих поставщиков ([launch.md](./launch.md) § 1). Пакет ставится до `init`: пакета нет в `node_modules` — отказ «Поставщик «<пакет>» не установлен: поставь его до init — bun add <пакет>», пакет есть, а входа `<пакет>/dmg-core` у него нет — «У пакета «<пакет>» нет входа <пакет>/dmg-core — это не поставщик»; ничего не записано, с `--dry-run` тоже. Пустое значение, один пакет дважды и `--provider` без `--profile` — ошибка ввода. В проекте с `docs.generated` запись (`--write`) кончается строкой «Дальше: bun run docs:gen — состояние изменилось»: снимок состояния в гейте отстал от графа (DOC-11). Без `gen.package` генератор пишет только исходники: пакет модуля и workspace — забота проекта.
