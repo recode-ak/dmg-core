@@ -64,7 +64,7 @@
 - [x] `people/product.md`, `people/domain-modeler.md`, `stages/modeling.md` → менеджер (product, domain-modeler) — US-6, US-10
 - [x] `works.md`, `queues.md` → менеджер (documentalist) — US-11
 - [x] гейт; спайк нового к готовому и цикла; «на бумаге» — свежим агентом → свежие агенты — US-6, US-10, US-11
-- [ ] ревью отдельной комнатой (sonnet) → ревьюер — служебная
+- [x] ревью отдельной комнатой (sonnet) → ревьюер — служебная — [f3-review](./reviews/f3-review.md): принять после правок, внесено
 
 ## Приёмка и выпуск
 
