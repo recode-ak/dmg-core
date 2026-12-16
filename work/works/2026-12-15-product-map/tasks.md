@@ -61,8 +61,8 @@
 - [x] 3 прогона sonnet построения без общих инструкций пользователя (контрольная проба): хвост ушёл — наблюдение; остался — DISC «хвост о работе после показа», триггер «канал мессенджера / повтор в продукте» → менеджер — служебная (условие координатора) — флагами не снимаются, учётные данные не трогаем (`q_dficvyr3s5`): DISC-75
 
 - [ ] бриф Ф3 → менеджер (domain-modeler) — служебная
-- [ ] `people/product.md`, `people/domain-modeler.md`, `stages/modeling.md` → менеджер (product, domain-modeler) — US-6, US-10
-- [ ] `works.md`, `queues.md` → менеджер (documentalist) — US-11
+- [x] `people/product.md`, `people/domain-modeler.md`, `stages/modeling.md` → менеджер (product, domain-modeler) — US-6, US-10
+- [x] `works.md`, `queues.md` → менеджер (documentalist) — US-11
 - [ ] гейт; спайк нового к готовому и цикла; «на бумаге» — свежим агентом → свежие агенты — US-6, US-10, US-11
 - [ ] ревью отдельной комнатой (sonnet) → ревьюер — служебная
 
