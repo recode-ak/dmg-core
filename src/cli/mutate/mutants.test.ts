@@ -133,6 +133,7 @@ describe('mutantsOf', () => {
     expect(numbers('x = v2 + t3d;')).toEqual([]);
     expect(numbers('x = 1.5 + 2.25;')).toEqual([]);
     expect(numbers('x = 1_000 + 0x10 + 1e3 + 10n;')).toEqual([]);
+    expect(numbers('x = 1; // через 30 дней')).toEqual([]);
   });
 
   test('у мутанта — что заменено', () => {

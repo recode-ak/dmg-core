@@ -410,8 +410,44 @@ describe('MutateCommand', () => {
     const done = await command.run(['--base', 'main']);
     expect(runs).toEqual([['y.test.ts']]);
     expect(done.out).toContain(
-      '- x.ts — тесты красные до мутаций: файл пропущен',
+      '- x.ts — тесты по графу красные до мутаций, по имени тестов нет: файл пропущен',
     );
+  });
+
+  test('корень репо под ссылкой — граф по реальным путям (резолвер отдаёт реальные)', async () => {
+    const real = temp('dmg-mutate-real-');
+    writeFileSync(join(real, 'x.ts'), SOURCE);
+    const link = join(temp('dmg-mutate-link-'), 'repo');
+    symlinkSync(real, link);
+    const seen: string[] = [];
+    const runner: MutateRunner = {
+      git: (args) =>
+        args[0] === 'rev-parse'
+          ? ok(args[1] === '--show-toplevel' ? link : 'abc1234')
+          : args[0] === 'ls-files'
+            ? ok(args.includes('--cached') ? 'x.ts\ny.test.ts\n' : '')
+            : args.includes('--name-only')
+              ? ok('x.ts\n')
+              : ok('@@ -2 +2 @@\n'),
+      prepare: () => link,
+      cleanup: () => {},
+      test: (_dir, files) => {
+        seen.push(files.join(','));
+        return true;
+      },
+      typecheck: () => true,
+      imports: (file) =>
+        realpathSync(file) === join(real, 'y.test.ts')
+          ? [join(real, 'x.ts')]
+          : [],
+    };
+    writeFileSync(join(real, 'y.test.ts'), '');
+    const command = new MutateCommand(link, '0.26.0', runner, {
+      now: () => 0,
+      today: () => '2026-12-18',
+    });
+    await command.run(['--base', 'main']);
+    expect(seen[0]).toBe('y.test.ts');
   });
 
   test('тесты по графу красные до мутаций — файл идёт с тестами по имени, строкой об этом', async () => {

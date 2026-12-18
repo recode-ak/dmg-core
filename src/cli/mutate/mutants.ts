@@ -78,9 +78,14 @@ export function mutantsOf(line: string): Mutant[] {
   }
   // Порог: целое десятичное `≥ 2` вне строки, индекса `[n]`, имени и дроби;
   // `0` и `1` — пустота и единица, их мутанты — шум (D-151).
+  // Хвостовой комментарий — не код: число в нём мутант не трогает.
+  const comment = [...line.matchAll(/\/\//g)].find(
+    (m) => !inString(m.index),
+  )?.index;
   for (const m of line.matchAll(NUMBER)) {
     const n = Number(m[0]);
     if (n < 2 || inString(m.index)) continue;
+    if (comment !== undefined && m.index > comment) continue;
     for (const to of [n + 1, n - 1]) {
       const text =
         line.slice(0, m.index) + to + line.slice(m.index + m[0].length);

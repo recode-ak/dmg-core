@@ -253,8 +253,12 @@ export class ProcessRunner implements MutateRunner {
  * всех строк файлов (база не нужна, если файлы названы). Изменённое — от
  * общего предка базы и `HEAD`. Файлов нет — изменённые файлы кода вне тестов
  * в каталоге запуска (`.ts`, `.tsx`, `.mts`, `.cts`; удалённые — нет). Прогон
- * — в копии репо, в каталоге запуска внутри неё: сначала связанные тесты (`relatedTests` и `--tests`) и `tsc` без
- * мутаций — красные тесты исключают файл, красный `tsc` выключает отсев;
+ * — в копии репо, в каталоге запуска внутри неё: сначала связанные тесты —
+ * по имени (`relatedTests`), по графу импортов тестов каталога запуска (не
+ * дальше двух шагов, `ImportGraph`, D-151) и `--tests` — и `tsc` без
+ * мутаций: красные тесты исключают файл (красны только по графу — файл идёт
+ * с тестами по имени), красный `tsc` выключает отсев; новый файл вне git —
+ * все строки;
  * затем на мутант — `bun test`, выживший — `tsc --noEmit`: не собирается —
  * отсеян типами. Нет базы или не git — отказ, код 1. `--report` — строка в
  * файл отчёта работы от каталога запуска (нет — заводится с шапкой).
@@ -337,6 +341,10 @@ export class MutateCommand {
       ...done.red.map(
         (file) => `- ${file} — тесты красные до мутаций: файл пропущен`,
       ),
+      ...done.graphRed.map(
+        (file) =>
+          `- ${file} — тесты по графу красные до мутаций, по имени тестов нет: файл пропущен`,
+      ),
       ...done.narrowed.map(
         (file) =>
           `- ${file} — тесты по графу красные до мутаций: только по имени и \`--tests\``,
@@ -415,6 +423,7 @@ export class MutateCommand {
     const untested: string[] = [];
     const red: string[] = [];
     const narrowed: string[] = [];
+    const graphRed: string[] = [];
     // `tsc` без мутаций — один раз, на первом выжившем.
     let typed: 'да' | 'нет tsc' | 'красный' | undefined;
     const dir = this.runner.prepare(root);
@@ -450,7 +459,7 @@ export class MutateCommand {
             named.length < tests.length &&
             (await this.runner.test(at, named));
           if (!narrow) {
-            red.push(file);
+            (named.length === 0 ? graphRed : red).push(file);
             continue;
           }
           narrowed.push(file);
@@ -498,7 +507,7 @@ export class MutateCommand {
       for (const signal of SIGNALS) process.off(signal, onSignal);
       this.runner.cleanup(dir);
     }
-    return { rows, untested, red, narrowed, typed };
+    return { rows, untested, red, graphRed, narrowed, typed };
   }
 
   /** stdout `git`; код не 0 — `fail` */
