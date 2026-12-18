@@ -338,7 +338,7 @@ export class LaunchReadiness {
       );
       return aimless.length === 0
         ? undefined
-        : `нет строки **Цель в продукте:** в файлах персон: ${aimless.map((path) => posix.basename(path)).join(', ')} — зачем человек приходит в продукт, одной фразой`;
+        : `нет строки **Цель в продукте:** в файлах персон: ${aimless.map((path) => posix.basename(path)).join(', ')} — зачем человек приходит в продукт, одной фразой, строкой к персоне: её живой текст не переписывается`;
     }
     return undefined;
   }

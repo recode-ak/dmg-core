@@ -76,6 +76,17 @@ export type WorkEntry = {
   readonly dir: boolean;
 };
 
+/** Запись работы «В работе» для DOC-16: задачи, журнал и брифы фаз */
+export type HandoverWork = {
+  /** Каталог записи от корня: `work/works/<имя>` */
+  readonly dir: string;
+  /** `tasks.md`; нет — работа не проверяется (малая работа) */
+  readonly tasks: MarkdownDoc | undefined;
+  readonly journal: MarkdownDoc | undefined;
+  /** Файлы `briefs/*.md` записи, путь от корня */
+  readonly briefs: readonly MarkdownDoc[];
+};
+
 /** Вход проверки индекса работ (DOC-12): два индекса и записи каталогов `work/` без скрытых */
 export type WorkIndexInput = {
   /** `work/index.md`; нет — проверка молчит */
