@@ -235,6 +235,13 @@ describe('mutantsOf — операторы ревью (D-160)', () => {
     expect(by('          v.is(x, y) &&', 'строка-операнд')).toEqual(['']);
     expect(by('    return x &&', 'строка-операнд')).toEqual([]);
     expect(by('    if (x ||', 'строка-операнд')).toEqual([]);
+    expect(by('      (from.layer === undefined ||', 'строка-операнд')).toEqual(
+      [],
+    );
+    expect(by('      false) ||', 'строка-операнд')).toEqual([]);
+    expect(by('      : head &&', 'строка-операнд')).toEqual([]);
+    expect(by('      f(a, [b]) ||', 'строка-операнд')).toEqual(['']);
+    expect(by("      f(')') ||", 'строка-операнд')).toEqual(['']);
   });
 
   test('повтор текста на строке — один мутант', () => {
@@ -294,6 +301,59 @@ describe('mutantsOf — операторы ревью (D-160)', () => {
       text: '    return b;',
       change: 'операнд || снят',
     });
+  });
+
+  test('обёртка: разворот перед вызовом — не цепочка; получатель КАПСОМ, сигнатура, `await f(x);` — нет', () => {
+    expect(by('    [...new Set(list)].map((t) => t);', 'обёртка')).toEqual([
+      '    [...list].map((t) => t);',
+    ]);
+    expect(by('    const a = SEGMENT.test(x);', 'обёртка')).toEqual([]);
+    expect(by('  of(x: string): Path;', 'обёртка')).toEqual([]);
+    expect(by('  abstract run(dir: string): void;', 'обёртка')).toEqual([]);
+    expect(by('export function f(x: number): string;', 'обёртка')).toEqual([]);
+    expect(by('    await f(x);', 'обёртка')).toEqual([]);
+    expect(by('    f(x) || g;', 'обёртка')).toEqual(['    x || g;']);
+    expect(by('    const a = ok ? f(x) : none;', 'обёртка')).toEqual([
+      '    const a = ok ? x : none;',
+    ]);
+  });
+
+  test('операнд: граница группы — `=>`, `?`/`:` тернарного, `,` аргументов; `} else if` — условие', () => {
+    expect(
+      by('      .filter((f) => CODE.test(f) && !fresh.has(f))', 'операнд'),
+    ).toEqual([
+      '      .filter((f) => !fresh.has(f))',
+      '      .filter((f) => CODE.test(f))',
+    ]);
+    expect(by("    const mark = marked && ok ? '*' : '';", 'операнд')).toEqual([
+      "    const mark = ok ? '*' : '';",
+      "    const mark = marked ? '*' : '';",
+    ]);
+    expect(by('    check(title, x, a && b);', 'операнд')).toEqual([
+      '    check(title, x, b);',
+      '    check(title, x, a);',
+    ]);
+    expect(by('    const a = x?.y ?? z;', 'операнд')).toEqual([]);
+    expect(by('    } else if (a && b) {', 'операнд')).toEqual([
+      '    } else if (b) {',
+      '    } else if (a) {',
+    ]);
+    expect(by("  ok('= x') && go;", 'операнд')).toEqual([
+      '  go;',
+      "  ok('= x');",
+    ]);
+    expect(by('    const m = ok ? a : b && c;', 'операнд')).toEqual([
+      '    const m = ok ? a : c;',
+      '    const m = ok ? a : b;',
+    ]);
+    expect(by('    return x?.y && z;', 'операнд')).toEqual([
+      '    return z;',
+      '    return x?.y;',
+    ]);
+    expect(by('      .filter((f) =>a && b)', 'операнд')).toEqual([
+      '      .filter((f) =>b)',
+      '      .filter((f) =>a)',
+    ]);
   });
 
   test('одинаковый текст от разных замен — один мутант', () => {

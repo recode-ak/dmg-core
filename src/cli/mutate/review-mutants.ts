@@ -28,7 +28,11 @@ const CALL =
 const DECLARATION = /^(?::[^=]*)?\{|^=>/;
 /** Строка-операнд многострочной цепочки: `  cond &&` */
 const OPERAND_LINE = /^\s*\S.*\s(?:&&|\|\|)\s*$/;
-const STATEMENT = /^\s*(?:if|return|while|for|const|let|var|case)\b/;
+const STATEMENT =
+  /^\s*(?:\}\s*)?(?:else\s+)?(?:if|return|while|for|const|let|var|case)\b/;
+/** Начало строки-сигнатуры: модификаторы перед именем */
+const SIGNATURE_HEAD =
+  /^\s*(?:(?:export|declare|function|abstract|public|private|protected|static|readonly|async|get|set)\s+)*$/;
 /** Хвост выражения: после `return`, `=` (не сравнения), `=>` */
 const TAIL = /\breturn\s+|[^=!<>]=\s+|=>\s+/;
 /** Охранная строка: `if (…) return|throw|continue|break …;` в одну строку */
@@ -81,19 +85,25 @@ function unwrapped(line: string, code: boolean[]): Mutant[] {
     if (!code[m.index]) continue;
     const names = callee.split(/\??\./);
     if (names.some((name) => KEYWORDS.has(name))) continue;
-    // `xs.map(f)` — вызов у значения: получатель не в обёртке
-    if (names.length > 1 && !/^[A-Z]/.test(callee)) continue;
-    if (/[.\])]\s*$/.test(line.slice(0, m.index))) continue;
+    // `xs.map(f)`, `SEGMENT.test(x)` — вызов у значения: получатель не в
+    // обёртке; `Тип.метод(x)` — снимается
+    if (names.length > 1 && !/^[A-Z][\w$]*[a-z]/.test(names[0] ?? '')) continue;
+    const head = line.slice(0, m.index);
+    // после `.`, `)`, `]` — звено цепочки; разворот `...` — не цепочка
+    if (/(?:(?<!\.)\.|[\])])\s*$/.test(head) && !/\.\.\.\s*$/.test(head))
+      continue;
     const open = m.index + m[0].length - 1;
     const call = argsOf(line, code, open);
     if (call === undefined || call.args.length !== 1) continue;
-    if (DECLARATION.test(line.slice(call.close + 1).trimStart())) continue;
-    // `new XError(…)` → бросок строки — шум; вызов-инструкция `f(x);` → `x;` —
-    // то же, что «вызов убран»
+    const after = line.slice(call.close + 1).trimStart();
+    if (DECLARATION.test(after)) continue;
+    // сигнатура без тела: `f(x): T;` — интерфейс, перегрузка, абстрактный
+    if (SIGNATURE_HEAD.test(head) && after.startsWith(':')) continue;
+    // `new XError(…)` → бросок строки — шум; вызов-инструкция `f(x);`,
+    // `await f(x);` → `x;` — то же, что «вызов убран»
     if (isNew && /Error$/.test(callee)) continue;
     const instruction =
-      line.slice(0, m.index).trim() === '' &&
-      /^;?\s*$/.test(line.slice(call.close + 1));
+      /^\s*(?:await\s+)?$/.test(head) && /^;?\s*$/.test(after);
     if (instruction) continue;
     const [arg] = call.args;
     const inner = arg === undefined ? '' : line.slice(arg.from, arg.to).trim();
@@ -149,7 +159,7 @@ function finallies(line: string, code: boolean[]): Mutant[] {
  */
 function operands(line: string, code: boolean[]): Mutant[] {
   const out: Mutant[] = [];
-  if (OPERAND_LINE.test(line) && !STATEMENT.test(line)) {
+  if (OPERAND_LINE.test(line) && !STATEMENT.test(line) && whole(line, code)) {
     out.push({ text: '', change: 'строка-операнд снята' });
   }
   const groups: Span[] = [];
@@ -178,23 +188,62 @@ function operands(line: string, code: boolean[]): Mutant[] {
   return out;
 }
 
-/** Мутанты группы: каждый операнд цепочки снят вместе с соседним оператором */
-function dropped(line: string, code: boolean[], group: Span): Mutant[] {
-  const ops: { at: number; op: string }[] = [];
+/**
+ * Строка — целый операнд: скобки парные, не ветвь тернарного (`: x &&`,
+ * `? x &&`). `(a ||` и `b) ||` — не снимаются.
+ */
+function whole(line: string, code: boolean[]): boolean {
+  if (/^\s*[?:]/.test(line)) return false;
   let depth = 0;
-  for (let i = group.from; i < group.to; i++) {
+  for (let i = 0; i < line.length; i++) {
     if (!code[i]) continue;
     const c = line[i] ?? '';
     if ('([{'.includes(c)) depth++;
-    else if (')]}'.includes(c)) depth--;
-    else if (depth === 0 && /^(?:&&|\|\|)/.test(line.slice(i, i + 2))) {
-      ops.push({ at: i, op: line.slice(i, i + 2) });
+    else if (')]}'.includes(c) && --depth < 0) return false;
+  }
+  return depth === 0;
+}
+
+/**
+ * Мутанты группы: каждый операнд цепочки снят вместе с соседним оператором.
+ * Граница группы — `,`, `=>`, `?` и `:` тернарного на её уровне: части —
+ * отдельные группы.
+ */
+function dropped(line: string, code: boolean[], group: Span): Mutant[] {
+  const ops: { at: number; op: string }[] = [];
+  const cuts: Span[] = [];
+  let depth = 0;
+  // скобка, закрывшая уровень группы (хвост `=> a && b)` внутри вызова), — её конец
+  let end = group.to;
+  for (let i = group.from; i < end; i++) {
+    if (!code[i]) continue;
+    const c = line[i] ?? '';
+    const two = line.slice(i, i + 2);
+    if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c)) {
+      if (--depth < 0) end = i;
+    } else if (depth !== 0) continue;
+    else if (two === '&&' || two === '||') {
+      ops.push({ at: i, op: two });
       i++;
+    } else if (two === '=>') {
+      cuts.push({ from: i, to: i + 2 });
+      i++;
+      // `?.` — не тернарный; `??` с `&&`/`||` без скобок не смешивается
+    } else if (two === '?.') i++;
+    else if (c === ',' || c === '?' || c === ':') {
+      cuts.push({ from: i, to: i + 1 });
     }
+  }
+  if (cuts.length > 0) {
+    const edges = [{ from: group.from, to: group.from }, ...cuts];
+    return edges.flatMap((cut, i) =>
+      dropped(line, code, { from: cut.to, to: cuts[i]?.from ?? end }),
+    );
   }
   const [first] = ops;
   if (first === undefined || ops.some(({ op }) => op !== first.op)) return [];
-  const bounds = [group.from, ...ops.map(({ at }) => at), group.to];
+  const bounds = [group.from, ...ops.map(({ at }) => at), end];
   const spans = bounds.slice(0, -1).map((at, i) => {
     const from = i === 0 ? at : at + 2;
     const text = line.slice(from, bounds[i + 1]);
