@@ -32,8 +32,9 @@ const LATIN: Record<string, string> = {
 /** «Сдача Ф2», «Сдача Ф2+Ф3», «Сдача Ф2, Ф3», «Сдача Ф2 и Ф3» */
 const HANDOVER_RE =
   /Сдача\s+(Ф\d+[a-zа-яё]?(?:\s*(?:,|\+|и)\s*Ф\d+[a-zа-яё]?)*)/u;
-const HANDED_RE = /сдач/i;
-const REVIEW_RE = /ревью/i;
+const HANDED_RE = /сдач/iu;
+/** «Ревью» словом: «превью» — не ревью */
+const REVIEW_RE = /(?<!\p{L})ревью/iu;
 /** Пункт сдачи — слово с заглавной, перед ним не буква */
 const DEVIATIONS_RE = /(?<!\p{L})Отступлен/u;
 const GAPS_RE = /(?<!\p{L})Пробел/u;
@@ -60,7 +61,8 @@ type Handover = { path: string; line: number; text: string[] };
  * сданная фаза `tasks.md` имеет сдачу — раздел «Сдача» брифа фазы или строку
  * «Сдача Ф<N>» журнала — с пунктами «Отступления» и «Пробелы»; бриф сданной
  * фазы без своей «Сдачи» — нарушение, если журнал её не несёт. Фаза сдана,
- * когда отмечены её пункты со словом «сдача»; без них — все, кроме ревью.
+ * когда отмечены её пункты сдачи — со словом «сдача», где «ревью» не стоит
+ * раньше («Ревью Ф1 — после сдачи» — пункт ревью); без них — все, кроме ревью.
  * Работы «Ждёт выпуска», малая работа без `tasks.md` и строки в блоке кода не
  * проверяются. Нет `work/index.md` — молчит.
  * @see src/cli/docs/phase-handover.test.ts
@@ -190,9 +192,17 @@ function phases(tasks: MarkdownDoc): Map<string, Phase> {
   return found;
 }
 
-/** Сдана: отмечены пункты со «сдачей»; их нет — все, кроме ревью, и они есть */
+/** Пункт сдачи: «сдача» есть, «ревью» не раньше неё («бриф → сдача → ревью» — сдачи) */
+function isHandover(text: string): boolean {
+  const handed = HANDED_RE.exec(text)?.index;
+  if (handed === undefined) return false;
+  const review = REVIEW_RE.exec(text)?.index;
+  return review === undefined || review > handed;
+}
+
+/** Сдана: отмечены пункты сдачи; их нет — все, кроме ревью, и они есть */
 function handed({ items }: Phase): boolean {
-  const handover = items.filter(({ text }) => HANDED_RE.test(text));
+  const handover = items.filter(({ text }) => isHandover(text));
   if (handover.length > 0) return handover.every(({ done }) => done);
   const work = items.filter(({ text }) => !REVIEW_RE.test(text));
   return work.length > 0 && work.every(({ done }) => done);
