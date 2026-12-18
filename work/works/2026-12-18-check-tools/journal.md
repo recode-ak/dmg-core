@@ -24,3 +24,4 @@
 | 2026-12-18 | ревью Ф2 | отдельная комната (субагент): reviewer, platform-architect; 155 тыс. токенов, 8 мин | принять после правок: 2 важных (случай «только по графу» без теста; новая обязанность в `implementation.md` не названа), 6 заметок — все приняты; 600 с трека 38 — таймауты `bun test`, не `flock` — DISC-82; [reviews/f2.md](./reviews/f2.md) |
 | 2026-12-18 | правки Ф2 — e2e | после коммита `6efaeb8` | `e2e: ok`, код 0 |
 | 2026-12-18 | Ф3 — спайк замера операторов | менеджер в шляпах tech-lead, test-designer; копии ядра, dmg-ui, open-school в `~/.cache/t45` | взяты (а), (б), (д), (е); не взяты (в), (г), (ж); рост open-school +25 % — [briefs/f3-operators.md](./briefs/f3-operators.md) § 2 |
+| 2026-12-18 | Ф3 — сдача | код `5d471cb`, e2e ok; open-school итоговым кодом 607/88 против 513/81 | [briefs/f3-operators.md](./briefs/f3-operators.md#сдача) |
