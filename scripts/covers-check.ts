@@ -151,6 +151,20 @@ const VERDICT_RE = /(?<!\p{L})(?<!не\s)(?:обновл[её]н|не затро
 /** Перед путём от корня — только `./` или `../` (ссылка markdown) */
 const RELATIVE_RE = /(?:^|[^\w./-])(?:\.{1,2}\/)+$/;
 
+/** Строка `line` с оградой `mark` закрывает открытую `fence`: тот же знак, не короче, ничего больше */
+function closesFence(
+  fence: string,
+  mark: string | undefined,
+  line: string,
+): boolean {
+  return (
+    mark !== undefined &&
+    mark[0] === fence[0] &&
+    mark.length >= fence.length &&
+    line.trim() === mark
+  );
+}
+
 /**
  * Разделы «Сдача» брифа — от заголовка с «Сдача» до заголовка того же уровня
  * или выше, вне блоков кода (закрывает ограда того же знака не короче, CRLF
@@ -163,13 +177,7 @@ export function handoverSections(text: string): string | undefined {
   for (const line of text.split(/\r?\n/)) {
     const mark = FENCE_RE.exec(line)?.[1];
     if (mark && fence === undefined) fence = mark;
-    else if (
-      mark &&
-      fence !== undefined &&
-      mark[0] === fence[0] &&
-      mark.length >= fence.length &&
-      line.trim() === mark
-    ) {
+    else if (fence !== undefined && closesFence(fence, mark, line)) {
       fence = undefined;
       if (level !== undefined) sections.push(line);
       continue;
@@ -238,12 +246,7 @@ export function e2eMissing(
       continue;
     }
     if (fence !== undefined) {
-      const closes =
-        mark !== undefined &&
-        mark[0] === fence[0] &&
-        mark.length >= fence.length &&
-        line.trim() === mark;
-      if (closes) fence = undefined;
+      if (closesFence(fence, mark, line)) fence = undefined;
       continue;
     }
     if (E2E_RUN_RE.test(line) && E2E_OUTCOME_RE.test(line)) return undefined;

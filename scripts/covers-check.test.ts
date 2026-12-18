@@ -390,6 +390,13 @@ describe('e2eMissing: строка «bun run e2e» с итогом в сдаче
     expect(e2eMissing([path], handover('- нет'))).toBeUndefined();
   });
 
+  it.each(['- `bun run e2e` — book', '- `bun run e2e` — okay'])(
+    '«ok» внутри слова — не итог: %s',
+    (line) => {
+      expect(e2eMissing(cli, handover(line))).toBe('src/cli/main.ts');
+    },
+  );
+
   it('строка e2e вне раздела «Сдача» — пропуск', () => {
     const text = md('# Бриф', '- `bun run e2e` — зелёный', '## Сдача', '- нет');
     expect(e2eMissing(cli, text)).toBe('src/cli/main.ts');
