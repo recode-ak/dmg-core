@@ -17,5 +17,5 @@
 ## Гейт и выпуск
 
 - `bun run check` — гейт любой правки; правка CLI, каркаса `init` или состава поставки — ещё `bun run e2e`.
-- Правка кода — документы с `covers:` по путям правки: `bun run docs:impact <пути>`; что куда писать — [docs/writing-docs.md](docs/writing-docs.md).
+- Правка кода — документы с `covers:` по путям правки: `bun run docs:impact <пути>`, в сдаче фазы — перечнем, сверка `bun run docs:impact --check <файл сдачи> --base <коммит до фазы>`; что куда писать — [docs/writing-docs.md](docs/writing-docs.md).
 - Выпуск — [RELEASING.md](RELEASING.md); ломающее — решение с «Что сломано» и «Подъём» в [docs/decisions.md](docs/decisions.md).

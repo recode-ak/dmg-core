@@ -31,7 +31,7 @@ const LATIN: Record<string, string> = {
 };
 /** «Сдача Ф2», «Сдача Ф2+Ф3», «Сдача Ф2, Ф3», «Сдача Ф2 и Ф3» */
 const HANDOVER_RE =
-  /Сдача\s+(Ф\d+[a-zа-яё]?(?:\s*(?:,|\+|и)\s*Ф?\d+[a-zа-яё]?)*)/iu;
+  /Сдача\s+(Ф\d+[a-zа-яё]?(?:\s*(?:,|\+|и)\s*Ф\d+[a-zа-яё]?)*)/u;
 const HANDED_RE = /сдач/i;
 const REVIEW_RE = /ревью/i;
 /** Пункт сдачи — слово с заглавной, перед ним не буква */
@@ -264,15 +264,22 @@ function entry(lines: readonly DocLine[], start: number): DocLine[] {
   const marker = ITEM_RE.exec(first.text);
   const indent = marker ? (marker[1] ?? '').length : -1;
   const body = [first];
+  const depth = (text: string) => text.length - text.trimStart().length;
   for (const next of lines.slice(start + 1)) {
-    if (next.code || next.text.trim() === '' || HEADING_RE.test(next.text)) {
+    if (next.code || HEADING_RE.test(next.text)) break;
+    if (next.text.trim() === '') {
+      // Пункт списка идёт через пустую строку: следующую проверит цикл
+      if (!marker) break;
+      continue;
+    }
+    if (marker) {
+      if (depth(next.text) <= indent) break;
+    } else if (
+      ITEM_RE.test(next.text) ||
+      next.text.trimStart().startsWith('|')
+    ) {
       break;
     }
-    const item = ITEM_RE.exec(next.text);
-    if (marker) {
-      const depth = next.text.length - next.text.trimStart().length;
-      if (depth <= indent) break;
-    } else if (item || next.text.trimStart().startsWith('|')) break;
     body.push(next);
   }
   return body;

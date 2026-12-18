@@ -144,6 +144,61 @@ export function impactOf(
     .map((doc) => doc.path);
 }
 
+const HEADING_RE = /^(#{1,6})\s+(.*)$/;
+const FENCE_RE = /^\s*(```|~~~)/;
+/** Пометка документа в сдаче: «обновлён», «не затронут» (словоформы) */
+const VERDICT_RE = /(?<!\p{L})(?:обновл[её]н|не затронут)/iu;
+
+/**
+ * Разделы «Сдача» брифа — от заголовка с «Сдача» до заголовка того же уровня
+ * или выше, вне блоков кода; разделов нет — undefined (В2, D-152).
+ */
+export function handoverSections(text: string): string | undefined {
+  const sections: string[] = [];
+  let level: number | undefined;
+  let fence = false;
+  for (const line of text.split('\n')) {
+    if (FENCE_RE.test(line)) fence = !fence;
+    const heading = fence ? null : HEADING_RE.exec(line);
+    if (heading) {
+      const depth = (heading[1] ?? '').length;
+      if (level !== undefined && depth <= level) level = undefined;
+      if (level === undefined && (heading[2] ?? '').includes('Сдача')) {
+        level = depth;
+      }
+    }
+    if (level !== undefined) sections.push(line);
+  }
+  return sections.length === 0 ? undefined : sections.join('\n').trimEnd();
+}
+
+/**
+ * Документы `impacted`, которые разделы «Сдача» текста `handover` не называют
+ * строкой с путём и пометкой «обновлён» или «не затронут» (В2, D-152).
+ */
+export function unnamedImpact(
+  impacted: readonly string[],
+  handover: string,
+): string[] {
+  const lines = (handoverSections(handover) ?? '').split('\n');
+  return impacted.filter(
+    (path) =>
+      !lines.some((line) => namesPath(line, path) && VERDICT_RE.test(line)),
+  );
+}
+
+/** Строка называет путь целиком: не часть другого пути */
+function namesPath(line: string, path: string): boolean {
+  let at = line.indexOf(path);
+  while (at !== -1) {
+    const next = line[at + path.length] ?? '';
+    const before = line[at - 1] ?? '';
+    if (!/[\w./-]/.test(next) && !/[\w./-]/.test(before)) return true;
+    at = line.indexOf(path, at + 1);
+  }
+  return false;
+}
+
 /**
  * Документы с `covers:`, поиск файлов по шаблону и время коммитов git пакета
  * с корнем `root`. Время — дата коммита: незакоммиченное не видно, rebase и

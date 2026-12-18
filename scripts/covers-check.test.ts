@@ -5,8 +5,10 @@ import {
   coversOf,
   coversReport,
   exitCode,
+  handoverSections,
   impactOf,
   lastCodeChangeAt,
+  unnamedImpact,
 } from './covers-check';
 import { type DocFile, readDocs } from './docs-check';
 
@@ -250,6 +252,107 @@ describe('impactOf: документы по изменённым путям', ()
     expect(impactOf(docs, ['/home/u/dmg-core/src/domain/'])).toEqual([
       'docs/guides/aggregate.md',
     ]);
+  });
+});
+
+/** Текст из строк, с переводом строки в конце. */
+const md = (...lines: string[]) => `${lines.join('\n')}\n`;
+
+describe('handoverSections: разделы «Сдача» брифа', () => {
+  it('нет раздела «Сдача» — undefined', () => {
+    expect(handoverSections(md('# Бриф', '## 1. Цель', 'текст'))).toBe(
+      undefined,
+    );
+  });
+
+  it('раздел — до заголовка того же уровня; глубже — внутри', () => {
+    const text = md(
+      '## 1. Цель',
+      'до',
+      '## 14. Сдача',
+      'внутри',
+      '### Документы',
+      'тоже',
+      '## 15. Хвосты',
+      'после',
+    );
+    expect(handoverSections(text)).toBe(
+      md('## 14. Сдача', 'внутри', '### Документы', 'тоже').trimEnd(),
+    );
+  });
+
+  it('два раздела «Сдача» — оба; «Сдача» в блоке кода — не раздел', () => {
+    const text = md(
+      '```',
+      '## Сдача',
+      'код',
+      '```',
+      '## Сдача',
+      'а',
+      '## Сдача добавки',
+      'б',
+    );
+    expect(handoverSections(text)).toBe(
+      md('## Сдача', 'а', '## Сдача добавки', 'б').trimEnd(),
+    );
+  });
+});
+
+describe('unnamedImpact: документы docs:impact, не названные в сдаче', () => {
+  const impacted = ['docs/reference/docs-format.md', 'docs/reference/a.md'];
+
+  it('строка с путём и «обновлён» или «не затронут» — названо', () => {
+    const handover = md(
+      '## Сдача',
+      '- `docs/reference/docs-format.md` — обновлён (§ 12).',
+      '- `docs/reference/a.md` — не затронут, потому что правка внутренняя.',
+    );
+    expect(unnamedImpact(impacted, handover)).toEqual([]);
+  });
+
+  it('путь без «обновлён» или «не затронут» — не названо', () => {
+    const handover = md(
+      '## Сдача',
+      '- `docs/reference/docs-format.md` — смотрел.',
+      '- `docs/reference/a.md` — обновлён.',
+    );
+    expect(unnamedImpact(impacted, handover)).toEqual([
+      'docs/reference/docs-format.md',
+    ]);
+  });
+
+  it('путь не назван или назван вне «Сдачи» — не названо', () => {
+    const handover = md(
+      '## 9. Документы',
+      '- `docs/reference/a.md` — обновлён.',
+      '## Сдача',
+      '- `docs/reference/docs-format.md` — обновлён.',
+    );
+    expect(unnamedImpact(impacted, handover)).toEqual(['docs/reference/a.md']);
+  });
+
+  it('путь — частью другого пути, слева или справа, — не засчитан', () => {
+    for (const line of [
+      '- `docs/reference/a.md.orig` — обновлён.',
+      '- `old/docs/reference/a.md` — обновлён.',
+    ]) {
+      expect(
+        unnamedImpact(['docs/reference/a.md'], md('## Сдача', line)),
+      ).toEqual(['docs/reference/a.md']);
+    }
+  });
+
+  it('словоформы: «Обновлён», «не затронуто», «не затронута» — названо', () => {
+    const handover = md(
+      '## Сдача',
+      '`docs/reference/docs-format.md` — Обновлён.',
+      '`docs/reference/a.md` — не затронуто: правка внутренняя.',
+    );
+    expect(unnamedImpact(impacted, handover)).toEqual([]);
+  });
+
+  it('нет документов — пусто', () => {
+    expect(unnamedImpact([], md('## Сдача'))).toEqual([]);
   });
 });
 
