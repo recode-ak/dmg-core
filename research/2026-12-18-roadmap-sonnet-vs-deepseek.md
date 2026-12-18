@@ -22,6 +22,9 @@
 | Sonnet | Claude Sonnet 5.5 (`claude-sonnet-5-5`) | по умолчанию | Claude Code 2.1.352, `claude -p --model sonnet` | ревьюер — `claude-sonnet-5-5`; ответов Opus — 0 |
 | DeepSeek, чистый и заражённый | DeepSeek V4 Pro (`deepseek/deepseek-v4-pro`) | `thinking: high` | pi 1.10.0, `pi -p` | комнаты pi-rooms — `deepseek-v4-pro` |
 
+- **Claude:** `claude-opus-5-5` и `claude-sonnet-5-5` — полные ID моделей, как их вернул API; суффикса снимка с датой у них нет.
+- **DeepSeek:** API (`GET https://api.deepseek.com/models`, 2026-12-18) называет `deepseek-v4-pro` моделью `DeepSeek-V4-Pro` (контекст 1 048 576, вывод до 393 216, усилие low / high / max); снимка с датой нет. `system_fingerprint` пробного запроса сразу после прогонов — `d400d062347a13495558bb956f2a0a0c`: сборка на стороне DeepSeek может меняться без смены ID. Для сравнения: `deepseek-flash` в тот же день — `DeepSeek-V4.1-Flash`, метка сборки `1214`; в прогонах не участвовал.
+
 Эталон — сессия `0246c351` (`~/tmp-probes-f3/sample/school`, 15:42–15:55 UTC): по времени совпадает с коммитами работы `e87da9b`–`f9f4e4f`.
 
 ## Заражение историей git
