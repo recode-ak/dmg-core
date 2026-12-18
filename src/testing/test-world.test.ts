@@ -87,9 +87,22 @@ describe('TestWorld.create — порядок: сборка → сев → за�
       at: AT,
     });
     expect(steps).toEqual(['app', `seed:${AT}`, 'start']);
-    world.stop();
-    world.stop();
+    await world.stop();
+    await world.stop();
     expect(steps).toEqual(['app', `seed:${AT}`, 'start', 'stop']);
+  });
+
+  test('stop ждёт асинхронную остановку start', async () => {
+    let stopped = false;
+    const world = await TestWorld.create({
+      app: plain,
+      start: () => async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        stopped = true;
+      },
+    });
+    await world.stop();
+    expect(stopped).toBe(true);
   });
 });
 

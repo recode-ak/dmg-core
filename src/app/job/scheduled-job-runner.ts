@@ -1,5 +1,6 @@
 import type { AnyJobDef } from '#core/domain/contracts/job-def';
 import type { AnyModuleDef } from '#core/domain/contracts/module-def';
+import type { Timestamp } from '#core/kernel/time/timestamp';
 import { Trace } from '#core/kernel/trace/trace';
 import type { Clock, Logger } from '../context';
 import type { JobRunRepo } from './job-run-repo';
@@ -28,8 +29,9 @@ export type ScheduledJobRunnerDeps = {
 const SOURCE = 'job-runner';
 
 /**
- * D-71: владеет жизнью одного задания — считает следующий запуск, прогоняет
- * через `runJob`, пишет `lastRunAt` и армит следующий.
+ * D-71: владеет жизнью одного задания — читает историю, считает следующий
+ * запуск, прогоняет через `runJob`, ждёт записи `lastRunAt` и армит следующий.
+ * `stop()` ждёт идущий прогон с записью истории (D-149).
  * @see docs/guides/job.md
  */
 export class ScheduledJobRunner {
@@ -37,48 +39,42 @@ export class ScheduledJobRunner {
   private readonly startDelayMs: number;
 
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private running = false;
+  /** Номер запуска: план и взвод прежнего `start()` после `stop()` не армят. */
+  private epoch = 0;
   private started = false;
+  /** Чтение истории и первый взвод текущего запуска. */
+  private planning: Promise<void> | undefined;
+  /** Последний прогон с записью истории (идущий или завершённый). */
+  private running: Promise<void> | undefined;
 
   constructor(deps: ScheduledJobRunnerDeps) {
     this.deps = deps;
     this.startDelayMs = deps.startDelayMs ?? DEFAULT_START_DELAY_MS;
   }
 
-  /** Запускает задание по расписанию. Повторный вызов игнорируется. */
+  /**
+   * Запускает задание по расписанию: история читается асинхронно, взвод —
+   * после чтения. Повторный вызов игнорируется.
+   */
   start(): void {
     if (this.started) return;
     this.started = true;
-
-    const lastRun = this.deps.store.getLastRunAt(this.job.name);
-    const current = this.deps.clock();
-
-    // runAtStart без истории: первый прогон через стартовую задержку
-    if (lastRun === undefined && this.isRunAtStart()) {
-      this.arm(this.startDelayMs);
-      return;
-    }
-
-    const next = this.deps.planner.nextRunAfter(
-      this.job.schedule,
-      lastRun ?? current,
-    );
-
-    if (next <= current) {
-      // Misfire: упущенный запуск — один догоняющий прогон
-      this.arm(this.startDelayMs);
-    } else {
-      this.arm(next - current);
-    }
+    this.epoch++;
+    this.planning = this.plan(this.epoch);
   }
 
-  /** Останавливает задание (снимает таймер). Идущий прогон не прерывается. */
-  stop(): void {
+  /**
+   * Останавливает задание: снимает таймер, новых прогонов нет; разрешается
+   * после идущего прогона и записи его истории. Повтор — без ошибки.
+   */
+  async stop(): Promise<void> {
     this.started = false;
     if (this.timer !== undefined) {
       clearTimeout(this.timer);
       this.timer = undefined;
     }
+    await this.planning;
+    await this.running;
   }
 
   private get job(): AnyJobDef {
@@ -90,16 +86,50 @@ export class ScheduledJobRunner {
     return schedule.kind === 'interval' && schedule.runAtStart === true;
   }
 
-  private arm(delayMs: number): void {
+  private live(epoch: number): boolean {
+    return this.started && this.epoch === epoch;
+  }
+
+  /** Первый взвод по истории; история не читается — план «без истории». */
+  private async plan(epoch: number): Promise<void> {
+    let lastRun: Timestamp | undefined;
+    try {
+      lastRun = await this.deps.store.getLastRunAt(this.job.name);
+    } catch (err) {
+      this.warn('История прогонов не читается', err);
+    }
+    if (!this.live(epoch)) return;
+    const current = this.deps.clock();
+
+    // runAtStart без истории: первый прогон через стартовую задержку
+    if (lastRun === undefined && this.isRunAtStart()) {
+      this.arm(this.startDelayMs, epoch);
+      return;
+    }
+
+    const next = this.deps.planner.nextRunAfter(
+      this.job.schedule,
+      lastRun ?? current,
+    );
+
+    if (next <= current) {
+      // Misfire: упущенный запуск — один догоняющий прогон
+      this.arm(this.startDelayMs, epoch);
+    } else {
+      this.arm(next - current, epoch);
+    }
+  }
+
+  private arm(delayMs: number, epoch: number): void {
     this.timer = setTimeout(() => {
-      void this.runOnce();
+      this.timer = undefined;
+      // Таймер снимает `stop()`, взвод — только после прогона: здесь прогон
+      // один; завершённый остаётся разрешённым обещанием — `stop()` не ждёт.
+      this.running = this.runOnce(epoch);
     }, delayMs);
   }
 
-  private async runOnce(): Promise<void> {
-    if (this.running) return;
-    this.running = true;
-
+  private async runOnce(epoch: number): Promise<void> {
     try {
       const res = await this.deps.api.runJob(
         this.deps.module,
@@ -113,21 +143,27 @@ export class ScheduledJobRunner {
         );
       }
     } catch (err) {
-      this.deps.logger.warn(
-        SOURCE,
-        `Ошибка прогона job '${this.job.name}': ${String(err)}`,
-      );
-    } finally {
-      this.running = false;
-      // lastRunAt фиксируем и при ошибке: рестарт не должен зацикливать догон
-      this.deps.store.setLastRunAt(this.job.name, this.deps.clock());
-      if (this.started) {
-        const next = this.deps.planner.nextRunAfter(
-          this.job.schedule,
-          this.deps.clock(),
-        );
-        this.arm(Math.max(0, next - this.deps.clock()));
-      }
+      this.warn('Ошибка прогона', err);
     }
+    // lastRunAt фиксируем и при ошибке: рестарт не должен зацикливать догон
+    try {
+      await this.deps.store.setLastRunAt(this.job.name, this.deps.clock());
+    } catch (err) {
+      this.warn('История прогонов не пишется', err);
+    }
+    if (this.live(epoch)) {
+      const next = this.deps.planner.nextRunAfter(
+        this.job.schedule,
+        this.deps.clock(),
+      );
+      this.arm(Math.max(0, next - this.deps.clock()), epoch);
+    }
+  }
+
+  private warn(what: string, err: unknown): void {
+    this.deps.logger.warn(
+      SOURCE,
+      `${what} job '${this.job.name}': ${String(err)}`,
+    );
   }
 }

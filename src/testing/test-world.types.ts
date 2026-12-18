@@ -39,8 +39,11 @@ export type WorldSpec<A, P, U extends Identified, W> = {
    * субъекта `U`: так `U` выводится из `caller` при любом порядке полей.
    */
   readonly seed?: (world: W) => Promise<void>;
-  /** Подписка реакций; возвращает остановку. Нет — реакций нет. */
-  readonly start?: (app: A) => () => void;
+  /**
+   * Запуск сборки (реакции, задания); возвращает остановку — синхронную или
+   * асинхронную, `world.stop()` её ждёт. Нет — реакций нет.
+   */
+  readonly start?: (app: A) => (() => void) | (() => Promise<void>);
   /** Данные людей продукта по ключу; ядро их не читает. */
   readonly persons?: Readonly<Record<string, P>>;
   /** Резолвер продукта: `Caller` по uuid человека; роли — по засеянным данным. */

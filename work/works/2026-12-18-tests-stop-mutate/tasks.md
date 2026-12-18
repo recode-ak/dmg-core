@@ -6,11 +6,12 @@
 - [x] проверка spec и плана отдельной комнатой → проверка ([reviews/spec-plan.md](./reviews/spec-plan.md): круг и сверка, вердикты «согласен»)
 
 ## Ф1 — остановка планировщика и мира (US-1, US-2)
-- [ ] бриф
-- [ ] тесты красные → код → зелёные (`ScheduledJobRunner`, `InProcJobScheduler`, `MemoryJobRunRepo`, `TestWorld`)
-- [ ] каркас `init`, пример — `await stop()`; `bun run e2e`
-- [ ] документы: `job.md`, `testing.md`, D-149, DEBT-9 снят
-- [ ] гейт фазы, мутации, сдача, коммит; ревью отдельной комнатой
+- [x] бриф
+- [x] тесты красные → код → зелёные (`ScheduledJobRunner`, `InProcJobScheduler`, `MemoryJobRunRepo`, `TestWorld`)
+- [x] каркас `init`, пример — `await stop()`; `bun run e2e`
+- [x] документы: `job.md`, `app.md`, `testing.md`, D-149, DEBT-9 снят
+- [x] гейт фазы, мутации, сдача, коммит
+- [ ] ревью отдельной комнатой
 
 ## Ф2 — ожидание над любой шиной (US-3)
 - [ ] бриф, тесты, `SettlingBus`, экспорт, `testing.md`, мутации, сдача

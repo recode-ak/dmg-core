@@ -15,8 +15,10 @@ const every20ms = { kind: 'interval', intervalMs: 20 } as const;
 function makeScheduler(
   modules: Parameters<typeof moduleOf>[1][] = [],
   names: string[] = [],
+  options: ConstructorParameters<typeof FakeJobApi>[0] = {},
 ) {
-  const api = new FakeJobApi();
+  const api = new FakeJobApi(options);
+  const store = new MemoryJobRunRepo();
   const logger = new MemoryLogger();
   const defs = modules.map((jobs, i) => moduleOf(names[i] ?? `m${i}`, jobs));
   const scheduler = new InProcJobScheduler({
@@ -24,17 +26,17 @@ function makeScheduler(
     modules: defs,
     clock: () => Date.now(),
     logger,
-    store: new MemoryJobRunRepo(),
+    store,
     startDelayMs: 5,
   });
   activeSchedulers.push(scheduler);
-  return { scheduler, api, logger };
+  return { scheduler, api, logger, store };
 }
 
 const activeSchedulers: InProcJobScheduler[] = [];
 
-afterAll(() => {
-  for (const scheduler of activeSchedulers.splice(0)) scheduler.stop();
+afterAll(async () => {
+  await Promise.all(activeSchedulers.splice(0).map((s) => s.stop()));
 });
 
 describe('InProcJobScheduler', () => {
@@ -47,7 +49,7 @@ describe('InProcJobScheduler', () => {
     scheduler.start();
     await waitFor(() => api.starts('job-a') >= 1 && api.starts('job-b') >= 1);
 
-    scheduler.stop();
+    await scheduler.stop();
     const aRuns = api.starts('job-a');
     const bRuns = api.starts('job-b');
     await sleep(60);
@@ -72,11 +74,36 @@ describe('InProcJobScheduler', () => {
     expect(() => scheduler.start()).toThrow('уже запущен');
   });
 
-  test('после stop можно запустить снова', () => {
+  test('после stop можно запустить снова', async () => {
     const { scheduler } = makeScheduler([[jobDefOf('job-a', every20ms)]]);
 
     scheduler.start();
-    scheduler.stop();
+    await scheduler.stop();
+    expect(() => scheduler.start()).not.toThrow();
+  });
+
+  test('stop ждёт идущие прогоны всех заданий с записью истории', async () => {
+    const { scheduler, api, store } = makeScheduler(
+      [[jobDefOf('job-a', every20ms)], [jobDefOf('job-b', every20ms)]],
+      [],
+      { durationMs: 40 },
+    );
+
+    scheduler.start();
+    await waitFor(() => api.starts('job-a') >= 1 && api.starts('job-b') >= 1);
+    await scheduler.stop();
+
+    expect(await store.getLastRunAt('job-a')).toBeDefined();
+    expect(await store.getLastRunAt('job-b')).toBeDefined();
+  });
+
+  test('start до разрешения stop — ошибка с подсказкой; после — запуск', async () => {
+    const { scheduler } = makeScheduler([[jobDefOf('job-a', every20ms)]]);
+
+    scheduler.start();
+    const stopping = scheduler.stop();
+    expect(() => scheduler.start()).toThrow('await stop()');
+    await stopping;
     expect(() => scheduler.start()).not.toThrow();
   });
 

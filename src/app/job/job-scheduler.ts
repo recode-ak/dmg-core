@@ -6,10 +6,11 @@ export type JobRunApi = Pick<ApiApp<Identified>, 'runJob'>;
 
 /**
  * Порт планировщика заданий (D-71): `start()` запускает задания модулей по
- * расписанию, `stop()` снимает таймеры (идущий прогон не прерывает).
+ * расписанию, `stop()` снимает таймеры и разрешается после идущих прогонов с
+ * записью истории (D-149); `start()` до разрешения — ошибка.
  * @see docs/guides/job.md
  */
 export type JobScheduler = {
   start(): void;
-  stop(): void;
+  stop(): Promise<void>;
 };
