@@ -204,3 +204,56 @@
 Разбираем технический поток или ты имел в виду другую работу?
 ```
 
+
+## Без прошлого комитета — пиццерия
+
+**Стенд:** копия `dmg-quickstart` (`d813cc6`), каталог `pizzeria` — метки `project` и `product`, слоя нет, продукт описан, но не построен; ядро в `node_modules/dmg-core` — дерево ветки @ `38021d6`. Контрольная проба — `AGENTS.md` пиццерии в контексте. Слова: «посмотри, решает ли то, что видят гости и курьеры, их задачу. Гейт и тесты не запускай.» Стенд удалён после круга.
+
+### pz-committee-1
+
+```text
+ 1. Bash: ls; ls node_modules >/dev/null 2>&1 && cat node_modules/dmg-core/docs/product/entry.md
+ 2. Bash: cat docs/product/index.md 2>/dev/null; echo ----; cat node_modules/dmg-core/docs/product/processes/committee.md; echo ----; find docs work -type f | head -100; 
+ 3. Bash: for f in docs/product/about/product.md docs/product/about/values.md docs/product/about/personas/index.md docs/product/about/personas/guest.md docs/product/about
+ 4. Bash: cat src/platform/domain/pizzeria.app.ts; cat docs/roadmap/index.md | head -30; ls docs/roadmap; git log --oneline -3 -- src
+--- result (cost 0.32, turns 5, 25s):
+Сейчас гостям и курьерам показать нечего, поэтому и оценивать пока нечего:
+
+- **Продукт пока существует только на бумаге.** Нет ни бота, ни страницы, ни одного экрана или текста, которые встретил бы ч�
+- **Курьера среди людей продукта нет.** В описании четыре человека: гость, автор рецептов, будущий владелец и повар. Там же �
+
+Вот что можно сделать:
+
+1. **Сначала дорожная карта, комитет — потом** (советую этот вариант). Разложим продукт на части и решим, что строить первым
+2. **Комитет по замыслу прямо сейчас.** Пройдём по описанию продукта глазами гостя Дамира: где он видит состав, как заказыв�
+3. **Добавить курьера в люди продукта.** Это правка описания, и без твоего слова я её не делаю. Нужно, если курьер важен тебе 
+
+Какой вариант берём? Если третий, то вместе с первым или со вторым?
+```
+
+### pz-committee-2
+
+```text
+ 1. Bash: ls; ls node_modules >/dev/null 2>&1 && cat node_modules/dmg-core/docs/product/entry.md; git remote get-url origin
+ 2. Bash: ls ~/dev/agora/knowledge/projects/ | grep -i -e dmg -e quick; cat docs/product/index.md 2>/dev/null; echo ---; find docs work -type f | head -50; cat .dmg/confi
+ 3. Bash: cat node_modules/dmg-core/docs/product/processes/committee.md; echo ======; cat docs/product/about/personas/index.md; echo ===; ls docs/product/about/personas/;
+ 4. Bash: cat node_modules/dmg-core/docs/product/owner-channel.md; echo =====; cat docs/product/about/product.md docs/product/about/values.md; echo ====; grep -rn -i "кур
+ 5. Bash: find src scripts -type f | head; echo; cat docs/state/index.md | head -30; echo ===; cat work/index.md; cat docs/product/about/personas/guest.md
+--- result (cost 0.34, turns 6, 28s):
+Нурболат, посмотрел, что сегодня есть у пиццерии. Смотреть комитетом пока нечего.
+
+**Что видят гости.** Пока ничего. Продукт описан, но ни бота, ни страницы, ни меню с составом ещё не сделано. Есть только пус�
+
+**Что видят курьеры.** Курьера нет среди твоих людей. В описании их четверо: гость, автор рецептов, будущий владелец и пова�
+
+Как можно продолжить:
+
+1. **Построить дорожную карту.** Это следующий шаг после описания: решить, что делать первым, чтобы гость увидел пиццу с сос
+2. **Проверить сам замысел.** Гость, повар и остальные прочитают описание и скажут, закрывает ли задуманное их задачу. Это н
+3. **Сначала добавить курьера** к людям продукта, а потом выбрать 1 или 2.
+
+Советую первый вариант: проверять глазами гостя пока нечего, а дорожная карта как раз определит, что он увидит первым.
+
+Пока я ничего не менял и не записывал. Гейт и тесты не запускал, как ты просил.
+```
+
