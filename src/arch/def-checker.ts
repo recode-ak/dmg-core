@@ -258,13 +258,19 @@ export class DefChecker {
               ),
             );
           }
-          const repeatReject =
-            t.idempotent === true ? t.rejects[t.to] : undefined;
-          if (repeatReject !== undefined) {
+          // Отказ там, откуда переход идёт (`from`) или повторяется (`to`
+          // повтора), — Def говорил бы не то, что делает Ar (D-150).
+          for (const [status, e] of Object.entries(t.rejects)) {
+            const goes = t.from.includes(status)
+              ? 'переход (from)'
+              : t.idempotent === true && status === t.to
+                ? 'повтор (idempotent)'
+                : undefined;
+            if (e === undefined || goes === undefined) continue;
             out.push(
               new Violation(
                 'MAN-12',
-                `агрегат ${m.localId(a)}, переход ${op}: отказ ${repeatReject.code} для статуса ${t.to}, а из него — повтор (idempotent)`,
+                `агрегат ${m.localId(a)}, переход ${op}: отказ ${e.code} для статуса ${status}, а из него — ${goes}`,
               ),
             );
           }

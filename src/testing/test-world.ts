@@ -54,7 +54,9 @@ export class TestWorld<A, P = never, U extends Identified = Identified> {
    * две регистрации.
    */
   private readonly waiters = new Set<{ readonly run: WorldWaiter }>();
-  private stopReactions: (() => void) | undefined;
+  private stopReactions: (() => void) | (() => Promise<void>) | undefined;
+  /** Остановка из `start`: повтор `stop()` ждёт её же. */
+  private stopping: Promise<void> = Promise.resolve();
 
   private constructor(
     /** Сборка продукта. */
@@ -177,9 +179,16 @@ export class TestWorld<A, P = never, U extends Identified = Identified> {
     throw new Error(`TestWorld: мир не оседает за ${MAX_ROUNDS} кругов`);
   }
 
-  /** Останавливает реакции; повтор — без ошибки. */
-  stop(): void {
-    this.stopReactions?.();
+  /**
+   * Останавливает сборку остановкой из `start` и ждёт её (задания — до конца
+   * идущих прогонов, D-149); повтор — то же ожидание. Реакции, запущенные до
+   * остановки, ждёт `settled()`.
+   */
+  stop(): Promise<void> {
+    const stop = this.stopReactions;
     this.stopReactions = undefined;
+    if (stop !== undefined)
+      this.stopping = new Promise<void>((resolve) => resolve(stop()));
+    return this.stopping;
   }
 }

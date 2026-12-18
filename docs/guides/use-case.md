@@ -5,7 +5,7 @@ covers:
   - src/app/use-case/**
   - src/app/operation/**
   - src/gen/kinds/operation.ts
-verified: b801e4a
+verified: 81babab
 ---
 
 # Use case — гайд
@@ -106,7 +106,7 @@ verified: b801e4a
 - API-07 — `this.call` — в `fetch`, не в `load` (D-58); в `load` — только для Policy, с `biome-ignore` и причиной.
 - MAN-11 — `callers` объявлены; субъект — через `this.subject(caller)`, не через `kind`; Policy вызывается всегда.
 - DOM-17 — состояние агрегата наружу — `view()`, не `snapshot()`.
-- ERR-02 — ошибки каждого правила и проброшенные ошибки зависимостей — в `errors`.
+- ERR-02 — ошибки каждого правила и проброшенные ошибки зависимостей — в `errors`; код вне `errors` и ядра (обход типа) — в тесте `SERVER_INTERNAL` и `error` в логе (D-150).
 - DOM-16 — правило возвращает ошибку своей группы.
 
 ## 7. Типичные ловушки

@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -14,6 +15,7 @@ import { constants, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { DocsResult } from './docs-command.types';
+import { ImportGraph } from './mutate/import-graph';
 import {
   changedLines,
   type Mutant,
@@ -36,6 +38,8 @@ export type MutateRunner = {
   test(dir: string, files: readonly string[]): boolean | Promise<boolean>;
   /** `tsc --noEmit` в каталоге проекта внутри прогона; `undefined` — `tsc` в проекте нет */
   typecheck(dir: string): boolean | undefined | Promise<boolean | undefined>;
+  /** Абсолютные пути импортов абсолютного файла (реальные); не разобран — пусто */
+  imports(file: string): readonly string[];
   /** Остановить идущий процесс — по сигналу, до выхода */
   stop?(): void;
 };
@@ -56,6 +60,8 @@ class MutateError extends Error {}
 
 /** Код: `.ts`, `.tsx`, `.mts`, `.cts` — без тестов и объявлений типов */
 const CODE = /(?<!\.test|\.d)\.[cm]?tsx?$/;
+/** Файл теста: `.test.ts`, `.test.tsx`, `.test.mts`, `.test.cts` */
+const TEST = /\.test\.[cm]?tsx?$/;
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 
 const REPORT_HEAD = [
@@ -129,6 +135,34 @@ export class ProcessRunner implements MutateRunner {
 
   stop(): void {
     this.current?.kill();
+  }
+
+  imports(file: string): readonly string[] {
+    let text: string;
+    try {
+      text = readFileSync(file, 'utf8');
+    } catch {
+      return [];
+    }
+    // Shebang ломает `scanImports`: строка — не код модуля.
+    if (text.startsWith('#!')) text = text.slice(text.indexOf('\n') + 1);
+    let found: Bun.Import[];
+    try {
+      found = new Bun.Transpiler({
+        loader: file.endsWith('x') ? 'tsx' : 'ts',
+      }).scanImports(text);
+    } catch {
+      return [];
+    }
+    const out: string[] = [];
+    for (const { path } of found) {
+      try {
+        out.push(realpathSync(Bun.resolveSync(path, dirname(file))));
+      } catch {
+        // пакет без файла, встроенный модуль — не узел графа
+      }
+    }
+    return out;
   }
 
   private async spawn(cwd: string, cmd: string[]): Promise<number> {
@@ -219,8 +253,12 @@ export class ProcessRunner implements MutateRunner {
  * всех строк файлов (база не нужна, если файлы названы). Изменённое — от
  * общего предка базы и `HEAD`. Файлов нет — изменённые файлы кода вне тестов
  * в каталоге запуска (`.ts`, `.tsx`, `.mts`, `.cts`; удалённые — нет). Прогон
- * — в копии репо, в каталоге запуска внутри неё: сначала связанные тесты (`relatedTests` и `--tests`) и `tsc` без
- * мутаций — красные тесты исключают файл, красный `tsc` выключает отсев;
+ * — в копии репо, в каталоге запуска внутри неё: сначала связанные тесты —
+ * по имени (`relatedTests`), по графу импортов тестов каталога запуска (не
+ * дальше двух шагов, `ImportGraph`, D-151) и `--tests` — и `tsc` без
+ * мутаций: красные тесты исключают файл (красны только по графу — файл идёт
+ * с тестами по имени), красный `tsc` выключает отсев; новый файл вне git —
+ * все строки;
  * затем на мутант — `bun test`, выживший — `tsc --noEmit`: не собирается —
  * отсеян типами. Нет базы или не git — отказ, код 1. `--report` — строка в
  * файл отчёта работы от каталога запуска (нет — заводится с шапкой).
@@ -303,6 +341,14 @@ export class MutateCommand {
       ...done.red.map(
         (file) => `- ${file} — тесты красные до мутаций: файл пропущен`,
       ),
+      ...done.graphRed.map(
+        (file) =>
+          `- ${file} — тесты по графу красные до мутаций, по имени тестов нет: файл пропущен`,
+      ),
+      ...done.narrowed.map(
+        (file) =>
+          `- ${file} — тесты по графу красные до мутаций: только по имени и \`--tests\``,
+      ),
     ];
     if (survived.length > 0) {
       out.push(
@@ -341,6 +387,21 @@ export class MutateCommand {
       '--others',
       '--exclude-standard',
     ]);
+    // Новые файлы вне git — целиком: диффа против базы у них нет.
+    const fresh = new Set(
+      this.lines([
+        'ls-files',
+        '--full-name',
+        '--others',
+        '--exclude-standard',
+      ]).filter((f) => CODE.test(f)),
+    );
+    // Тесты другого имени — по графу импортов (D-151).
+    const graph = new ImportGraph(
+      realpathSync(root),
+      listed.filter((f) => TEST.test(f)),
+      (file) => this.runner.imports(file),
+    );
     // Изменённое веткой: от общего предка, а не от ушедшей вперёд базы.
     const base = args.all
       ? args.base
@@ -355,10 +416,14 @@ export class MutateCommand {
             base,
             '--',
             '.',
-          ]).filter((f) => CODE.test(f));
+          ])
+            .filter((f) => CODE.test(f) && !fresh.has(f))
+            .concat([...fresh]);
     const rows: Row[] = [];
     const untested: string[] = [];
     const red: string[] = [];
+    const narrowed: string[] = [];
+    const graphRed: string[] = [];
     // `tsc` без мутаций — один раз, на первом выжившем.
     let typed: 'да' | 'нет tsc' | 'красный' | undefined;
     const dir = this.runner.prepare(root);
@@ -371,26 +436,47 @@ export class MutateCommand {
     for (const signal of SIGNALS) process.on(signal, onSignal);
     try {
       for (const file of files) {
-        const tests = [
+        const inRun = (list: readonly string[]) =>
+          [...new Set(list)].map((t) => relative(at, join(dir, t)));
+        const named = inRun([
           ...relatedTests(file, listed),
           ...args.tests.map(fromRoot),
-        ].map((t) => relative(at, join(dir, t)));
+        ]);
+        let tests = inRun([
+          ...relatedTests(file, listed),
+          ...graph.testsOf(file),
+          ...args.tests.map(fromRoot),
+        ]);
         if (tests.length === 0) {
           untested.push(file);
           continue;
         }
         if (!(await this.runner.test(at, tests))) {
-          red.push(file);
-          continue;
+          // Тест по графу бывает красным сам по себе (окружение пакета, e2e):
+          // файл не теряется — идёт с тестами по имени, как до графа.
+          const narrow =
+            named.length > 0 &&
+            named.length < tests.length &&
+            (await this.runner.test(at, named));
+          if (!narrow) {
+            (named.length === 0 ? graphRed : red).push(file);
+            continue;
+          }
+          narrowed.push(file);
+          tests = named;
         }
         const path = join(dir, file);
         const text = readFileSync(path, 'utf8');
         const source = text.split('\n');
-        const lines = args.all
-          ? source.map((_, i) => i + 1)
-          : changedLines(
-              this.git(['diff', '-U0', base, '--', `:(top)${file}`], () => ''),
-            );
+        const lines =
+          args.all || fresh.has(file)
+            ? source.map((_, i) => i + 1)
+            : changedLines(
+                this.git(
+                  ['diff', '-U0', base, '--', `:(top)${file}`],
+                  () => '',
+                ),
+              );
         try {
           for (const line of lines) {
             for (const mutant of mutantsOf(source[line - 1] ?? '')) {
@@ -421,7 +507,7 @@ export class MutateCommand {
       for (const signal of SIGNALS) process.off(signal, onSignal);
       this.runner.cleanup(dir);
     }
-    return { rows, untested, red, typed };
+    return { rows, untested, red, graphRed, narrowed, typed };
   }
 
   /** stdout `git`; код не 0 — `fail` */

@@ -13,6 +13,7 @@ import type {
 import type { DomainRuleDef } from '#core/domain/rules/domain-rule-def';
 import type { Caller, Identified } from '#core/kernel/caller/caller';
 import { CoreErrors } from '#core/kernel/errors/core-errors';
+import type { DomainError } from '#core/kernel/errors/error';
 import { IssueText } from '#core/kernel/errors/issue-text';
 import { serializeError } from '#core/kernel/errors/serialize-error';
 import { ok, type Result } from '#core/kernel/result/result';
@@ -159,7 +160,7 @@ export abstract class UseCaseFromDef<
    * Шаги: `checkCaller` → допуск заместителя → `parseInput` → `load` →
    * `checkPolicy` → `fetch` → `checkRules` → `execute` → `parseOutput` → фиксация (с публикацией) →
    * запись в лог операций (любой исход; выход query — сводкой, D-73). Непредвиденное исключение —
-   * `SERVER_INTERNAL` с записью в лог.
+   * `SERVER_INTERNAL` с записью в лог; ошибка ответа вне `errors` и ядра — по режиму (`declared`, D-150).
    */
   handle(
     input: unknown,
@@ -170,7 +171,7 @@ export abstract class UseCaseFromDef<
       { input, caller, trace },
       async (run) => {
         try {
-          return await this.run(input, caller, trace, run);
+          return this.declared(await this.run(input, caller, trace, run));
         } catch (error) {
           this.resolve.app.logger.error(
             this.def.name,
@@ -182,6 +183,35 @@ export abstract class UseCaseFromDef<
       },
       this.def.type === 'query' ? 'size' : 'full',
     );
+  }
+
+  /**
+   * Ошибка ответа — из `errors` Def или ядра (ERR-02). Тип это уже ловит;
+   * обход типа (`as`, JS) — вне `production` сбой `SERVER_INTERNAL` с
+   * `error` в лог, в `production` — `warn` и ответ как есть: отказ
+   * пользователю из-за описания контракта хуже записи для разбора (как у
+   * `emits`, `createUow`).
+   */
+  private declared(
+    res: Result<OutputOf<D>, UseCaseErrorOf<D>>,
+  ): Result<OutputOf<D>, UseCaseErrorOf<D>> {
+    if (res.ok) return res;
+    // Ошибка UC — `DomainError`; дженерик `D` здесь не сужен.
+    const { code } = res.error as DomainError;
+    if (
+      this.def.errors.some((e) => e.code === code) ||
+      Object.values(CoreErrors).some((e) => e.code === code)
+    ) {
+      return res;
+    }
+    const { logger, mode } = this.resolve.app;
+    const message = `Ошибка ${code} вне errors UC (ERR-02)`;
+    if (mode === 'production') {
+      logger.warn(this.def.name, message);
+      return res;
+    }
+    logger.error(this.def.name, message);
+    return CoreErrors.SERVER_INTERNAL.err();
   }
 
   /**

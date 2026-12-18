@@ -39,6 +39,8 @@ export class InProcJobScheduler implements JobScheduler {
 
   private runners: ScheduledJobRunner[] = [];
   private started = false;
+  /** Остановка, которая ещё не разрешилась: `start()` до неё — ошибка. */
+  private stopping: Promise<void> | undefined;
 
   constructor(deps: InProcJobSchedulerDeps) {
     this.api = deps.api;
@@ -51,6 +53,11 @@ export class InProcJobScheduler implements JobScheduler {
 
   /** Запускает задания всех модулей по расписанию. */
   start(): void {
+    if (this.stopping !== undefined) {
+      throw new Error(
+        'Планировщик ещё останавливается: дождитесь остановки (await stop()) перед start()',
+      );
+    }
     if (this.started) {
       throw new Error(
         'Планировщик уже запущен: вызовите stop() перед повторным start()',
@@ -83,13 +90,23 @@ export class InProcJobScheduler implements JobScheduler {
     }
   }
 
-  /** Останавливает все задания; идущие прогоны не прерываются. */
-  stop(): void {
-    for (const runner of this.runners) {
-      runner.stop();
-    }
+  /**
+   * Останавливает все задания: новых прогонов нет; разрешается после идущих
+   * прогонов и записи их истории (D-149). Повтор до разрешения — то же
+   * обещание.
+   */
+  stop(): Promise<void> {
+    if (this.stopping !== undefined) return this.stopping;
+    const runners = this.runners;
     this.runners = [];
     this.started = false;
+    const stopping = Promise.all(runners.map((r) => r.stop()))
+      .then(() => {})
+      .finally(() => {
+        this.stopping = undefined;
+      });
+    this.stopping = stopping;
+    return stopping;
   }
 
   /** Пары «модуль — задание»; повтор имени задания — ошибка конфигурации. */

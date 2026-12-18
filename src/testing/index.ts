@@ -38,6 +38,7 @@ export {
   type RepoQuery,
   type RepoScenario,
 } from './repo-contract';
+export { SettlingBus } from './settling-bus';
 export { type StubCall, StubFacade } from './stub-facade';
 export { TempDir, useTempDir } from './temp-dir';
 export { TEST_TRACE, testTrace } from './test-trace';

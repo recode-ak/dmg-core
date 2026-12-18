@@ -26,7 +26,7 @@ verified: 24c4d3d
 ```ts
 statuses: { open: { label: 'Открыта' }, done: { label: 'Выполнена' } },
 transitions: {
-  // rejects — ошибка на каждый статус вне from (MAN-12), полноту проверяет компилятор
+  // rejects — ошибка на каждый статус вне from и только для них (MAN-12): полноту и лишний отказ проверяет компилятор
   complete: { from: ['open'], to: 'done', rejects: { done: TaskErrors.ALREADY_DONE } },
 },
 
@@ -69,7 +69,7 @@ close(outcome: Outcome, at: Timestamp): Result<void, RejectOf<typeof TaskArDef, 
 - DOM-19 — статические методы — только `create*` и `restore`.
 - DOM-14 — `uuid` и момент `at` приходят аргументами, статус меняет только `transition`.
 - MAN-06 — каждое событие из `events` публикует какая-то операция (`emits` UC/ER/Job).
-- MAN-12 — у каждого перехода `rejects` покрывает все статусы вне `from` (у повтора `idempotent` — и вне `to`) ошибками своей группы; `idempotent` — только при `to` вне `from` и без отказа для `to`.
+- MAN-12 — у каждого перехода `rejects` покрывает все статусы вне `from` (у повтора `idempotent` — и вне `to`) ошибками своей группы и только их: отказ для статуса из `from` (у повтора — для `to`) — ошибка типа и нарушение; `idempotent` — только при `to` вне `from`.
 - MAN-01 — у Def есть `label` и `description`, у статусов — `label`.
 - ERR-01 — штатный отказ возвращается как `Err` и не бросается.
 - CODE-02 — `private`, а не `#private`.

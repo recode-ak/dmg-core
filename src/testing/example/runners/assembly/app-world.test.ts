@@ -89,7 +89,7 @@ describe('учебное приложение на мире тестов', () =>
       );
       expect(task.assignment).toBeUndefined();
     } finally {
-      w.stop();
+      await w.stop();
     }
   });
 });

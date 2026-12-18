@@ -434,7 +434,7 @@ describe('App на мире тестов', () => {
       });
       expect(() => world.app.start()).toThrow();
     } finally {
-      world.stop();
+      await world.stop();
     }
     expect(() => world.app.start()).not.toThrow();
   });
