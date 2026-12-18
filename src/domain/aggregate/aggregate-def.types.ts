@@ -46,7 +46,8 @@ type RepeatStatus<T> = T extends {
 
 /**
  * Отказы каждого перехода покрывают все статусы вне его `from` (и вне `to`
- * у повтора); у повтора отказ для `to` и `to` в `from` — ошибки типа (MAN-12).
+ * у повтора); отказ для статуса из `from`, у повтора — для `to`, и `to` в
+ * `from` у повтора — ошибки типа (MAN-12).
  */
 export type RejectsComplete<A> = A extends {
   readonly statuses: infer St;
@@ -63,7 +64,7 @@ export type RejectsComplete<A> = A extends {
                   keyof St & string,
                   F | RepeatStatus<T[K]>
                 >]: RejectErrorDef;
-              };
+              } & { readonly [X in F & string]?: never };
             } & ([RepeatStatus<T[K]>] extends [never]
               ? unknown
               : [Extract<RepeatStatus<T[K]>, F>] extends [never]

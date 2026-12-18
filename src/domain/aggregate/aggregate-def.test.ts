@@ -98,6 +98,26 @@ describe('AggregateDef', () => {
     });
   });
 
+  it('отказ для статуса из `from` — ошибка типа (MAN-12): Def говорил бы не то, что делает Ar', () => {
+    AggregateDef.define({
+      name: 'note',
+      label: 'Заметка',
+      description: 'Заметка со статусом.',
+      state: NoteState,
+      statuses: { draft: { label: 'Черновик' }, closed: { label: 'Закрыта' } },
+      transitions: {
+        close: {
+          from: ['draft'],
+          to: 'closed',
+          // @ts-expect-error из `draft` переход идёт — отказа для него нет
+          rejects: { draft: NoteErrors.CLOSED, closed: NoteErrors.CLOSED },
+        },
+      },
+      events: NoteEvents,
+      errors: NoteErrors,
+    });
+  });
+
   it('повтор (`idempotent`) — отказ не нужен и для статуса `to`', () => {
     const def = AggregateDef.define({
       name: 'note',

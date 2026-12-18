@@ -19,6 +19,7 @@ import {
   SystemCaller,
   UserCaller,
 } from '#core/kernel/caller/caller';
+import { CoreErrors } from '#core/kernel/errors/core-errors';
 import { ErrorDef } from '#core/kernel/errors/error-def';
 import { ErrorText } from '#core/kernel/errors/error-text';
 import { F } from '#core/kernel/fields/fields';
@@ -253,6 +254,46 @@ describe('UseCaseFromDef.handle — операция', () => {
         message: 'UoW: событие todo.task.archived не заявлено в emits',
       },
     ]);
+  });
+
+  test('ошибка вне errors (обход типа) в test → SERVER_INTERNAL, error в лог, ничего не записано', async () => {
+    uc.mutate = () => OtherErrors.FAILED.err() as never;
+    const res = await uc.handle({ taskId: TASK }, user(OWNER), REQ);
+    expectErr(res, 'SERVER_INTERNAL');
+    expect(tasks.rows.get(TASK)?.status).toBe('open');
+    expect(ctx.logs).toEqual([
+      {
+        level: 'error',
+        source: 'completeTask',
+        message: 'Ошибка OTHER_FAILED вне errors UC (ERR-02)',
+      },
+    ]);
+  });
+
+  test('ошибка вне errors в production — warn, ответ как есть', async () => {
+    const prod = testAppContext({ mode: 'production', at: T0 });
+    uc = new CompleteTask({ app: prod.app, facades, tasks });
+    uc.mutate = () => OtherErrors.FAILED.err() as never;
+    const res = await uc.handle({ taskId: TASK }, user(OWNER), REQ);
+    expectErr(res as never, 'OTHER_FAILED');
+    expect(prod.logs).toEqual([
+      {
+        level: 'warn',
+        source: 'completeTask',
+        message: 'Ошибка OTHER_FAILED вне errors UC (ERR-02)',
+      },
+    ]);
+  });
+
+  test('ошибка ядра вне errors — ответ как есть, лог пуст', async () => {
+    uc.mutate = () =>
+      CoreErrors.VERSION_CONFLICT.err({
+        aggregate: 'task',
+        uuid: TASK,
+      }) as never;
+    const res = await uc.handle({ taskId: TASK }, user(OWNER), REQ);
+    expectErr(res, 'VERSION_CONFLICT');
+    expect(ctx.logs).toEqual([]);
   });
 
   test('исключение → SERVER_INTERNAL и запись в лог', async () => {
