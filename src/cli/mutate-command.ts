@@ -266,7 +266,9 @@ export class ProcessRunner implements MutateRunner {
  * все строки;
  * затем на мутант — `bun test`, выживший — `tsc --noEmit`: не собирается —
  * отсеян типами. Нет базы или не git — отказ, код 1. `--report` — строка в
- * файл отчёта работы от каталога запуска (нет — заводится с шапкой).
+ * файл отчёта работы от каталога запуска (нет — заводится с шапкой) после
+ * последней строки отчёта; пропущенный файл с мутантами — в её «Пробелах».
+ * Пропуск файла — строкой вывода (нет тестов, красные до мутаций).
  * `--strict` — не ok при выживших. Сигнал — копия снята, код 128 + номер.
  * @see src/cli/main-mutate.test.ts
  */
@@ -585,7 +587,12 @@ export class MutateCommand {
       writeFileSync(path, `${REPORT_HEAD}\n${row}\n`);
       return false;
     }
-    const lines = readFileSync(path, 'utf8').trimEnd().split('\n');
+    const old = readFileSync(path, 'utf8').trimEnd();
+    if (old === '') {
+      writeFileSync(path, `${REPORT_HEAD}\n${row}\n`);
+      return false;
+    }
+    const lines = old.split('\n');
     let at = lines.findLastIndex((line) => REPORT_ROW.test(line));
     if (at === -1) {
       at = lines.findIndex(

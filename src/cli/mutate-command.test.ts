@@ -710,6 +710,40 @@ describe('MutateCommand', () => {
     );
   });
 
+  test('«Пробелы»: тесты только по графу, красные, по имени тестов нет — назван', async () => {
+    const { root, command } = setup({
+      imports: (file) =>
+        file.endsWith('z.test.ts') ? [join(root, 'x.ts')] : [],
+      test: () => false,
+      git: (args) =>
+        ok(
+          args[0] === 'rev-parse'
+            ? args[1] === '--show-toplevel'
+              ? root
+              : 'abc1234'
+            : args.includes('--cached')
+              ? 'x.ts\nz.test.ts\n'
+              : args.includes('--name-only')
+                ? 'x.ts\n'
+                : '@@ -2 +2 @@\n+  return a >= 0;\n',
+        ),
+    });
+    writeFileSync(join(root, 'z.test.ts'), "import './x';\n");
+    const out = (await command.run(['--report', 'work/m.md'])).out;
+    expect(out?.join('\n')).toContain('по имени тестов нет: файл пропущен');
+    expect(gaps(root)).toBe('пропущено: x.ts — тесты красные до мутаций');
+  });
+
+  test('--report: пустой файл отчёта — полная шапка, без предупреждения', async () => {
+    const { root, command } = setup({ test: () => true });
+    report(root, '');
+    const out = (await command.run(['--report', 'work/m.md'])).out;
+    expect(readFileSync(join(root, 'work/m.md'), 'utf8')).toStartWith(
+      '# Мутации\n',
+    );
+    expect(out).not.toContain('Шапки отчёта не было — добавлена в конец.');
+  });
+
   test('«Пробелы»: тесты по графу красные, по имени зелёные — не пропуск', async () => {
     const { root, command } = setup({
       imports: (file) =>
