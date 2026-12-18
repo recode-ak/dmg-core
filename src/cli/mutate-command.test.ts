@@ -518,6 +518,222 @@ describe('MutateCommand', () => {
     ]);
   });
 
+  /** Строки отчёта и заметки: файл в `work/m.md` проекта стенда */
+  const report = (root: string, ...lines: string[]) => {
+    mkdirSync(join(root, 'work'), { recursive: true });
+    writeFileSync(join(root, 'work/m.md'), `${lines.join('\n')}\n`);
+  };
+  const HEAD = [
+    '# Мутации',
+    '',
+    '| Дата | Коммит | База | Мутантов | Убито | Выжило | Отсеяно типами | Ложных | Пробелы | Время, с | dmg-core |',
+    '|---|---|---|---|---|---|---|---|---|---|---|',
+  ];
+  const ROW =
+    '| 2026-12-15 | abc1234 | main | 1 | 0 | 1 | 0 |  |  | 0.0 | 0.23.1 |';
+  const read = (root: string) =>
+    readFileSync(join(root, 'work/m.md'), 'utf8').trimEnd().split('\n');
+
+  test('--report: заметка под таблицей — строка встаёт после последней строки, заметка ниже', async () => {
+    const { root, command } = setup({ test: () => true });
+    const old =
+      '| 2026-12-14 | 0000000 | main | 3 | 3 | 0 | 0 | 0 | 0 | 1.0 | 0.23.1 |';
+    report(root, ...HEAD, old, '', 'Шум: выживший — равносилен.');
+    await command.run(['--report', 'work/m.md']);
+    expect(read(root)).toEqual([
+      ...HEAD,
+      old,
+      ROW,
+      '',
+      'Шум: выживший — равносилен.',
+    ]);
+  });
+
+  test('--report: строки перемежаются заметками (форма dmg-ui) — после последней строки', async () => {
+    const { root, command } = setup({ test: () => true });
+    const a =
+      '| 2026-12-13 | 1111111 | main | 1 | 1 | 0 | 0 | 0 | 0 | 1.0 | 0.23.1 |';
+    const b =
+      '| 2026-12-14 | 2222222 | main | 1 | 1 | 0 | 0 | 0 | 0 | 1.0 | 0.23.1 |';
+    report(root, ...HEAD, a, '', 'Ф1: заметка.', b, 'Ф2: заметка.');
+    await command.run(['--report', 'work/m.md']);
+    expect(read(root)).toEqual([
+      ...HEAD,
+      a,
+      '',
+      'Ф1: заметка.',
+      b,
+      ROW,
+      'Ф2: заметка.',
+    ]);
+  });
+
+  test('--report: последняя строка с `\\|` в ячейке — строка узнаётся по дате', async () => {
+    const { root, command } = setup({ test: () => true });
+    const piped =
+      '| 2026-12-14 | 2222222 | main | 2 | 1 | 1 | 0 | 0 | 1: `a \\|\\| b` | 1.0 | 0.23.1 |';
+    report(root, ...HEAD, piped, '', 'заметка');
+    await command.run(['--report', 'work/m.md']);
+    expect(read(root)).toEqual([...HEAD, piped, ROW, '', 'заметка']);
+  });
+
+  test('--report: шапка без строк — строка сразу после разделителя', async () => {
+    const { root, command } = setup({ test: () => true });
+    report(root, ...HEAD, '', 'Отчёт пуст.');
+    await command.run(['--report', 'work/m.md']);
+    expect(read(root)).toEqual([...HEAD, ROW, '', 'Отчёт пуст.']);
+  });
+
+  test('--report: файл без шапки и строк — шапка и строка в конец, в выводе предупреждение', async () => {
+    const { root, command } = setup({ test: () => true });
+    report(root, '# Чужой файл', '', 'текст');
+    const out = (await command.run(['--report', 'work/m.md'])).out;
+    expect(read(root)).toEqual([
+      '# Чужой файл',
+      '',
+      'текст',
+      '',
+      ...HEAD.slice(2),
+      ROW,
+    ]);
+    expect(out).toContain('Шапки отчёта не было — добавлена в конец.');
+  });
+
+  test('--report: чужая таблица выше шапки отчёта — строка после разделителя отчёта', async () => {
+    const { root, command } = setup({ test: () => true });
+    const other = ['| a | b |', '|---|---|', '| 1 | 2 |', ''];
+    report(root, ...other, ...HEAD, '', 'Отчёт пуст.');
+    await command.run(['--report', 'work/m.md']);
+    expect(read(root)).toEqual([...other, ...HEAD, ROW, '', 'Отчёт пуст.']);
+  });
+
+  test('--report: новый файл — без предупреждения о шапке', async () => {
+    const { command } = setup({ test: () => true });
+    const out = (await command.run(['--report', 'work/new.md'])).out;
+    expect(out).not.toContain('Шапки отчёта не было — добавлена в конец.');
+  });
+
+  /** Ячейка «Пробелы» строки отчёта */
+  const gaps = (root: string) =>
+    (
+      read(root)
+        .filter((l) => l.startsWith('| 2026-12-15'))
+        .at(-1) ?? ''
+    )
+      .split('|')[9]
+      ?.trim();
+
+  test('«Пробелы»: файл без связанных тестов с мутантом — назван', async () => {
+    const { root, command } = setup({
+      git: (args) =>
+        ok(
+          args[0] === 'rev-parse'
+            ? args[1] === '--show-toplevel'
+              ? root
+              : 'abc1234'
+            : args.includes('--cached') || args.includes('--name-only')
+              ? 'x.ts\n'
+              : '@@ -2 +2 @@\n+  return a >= 0;\n',
+        ),
+    });
+    await command.run(['--report', 'work/m.md']);
+    expect(gaps(root)).toBe('пропущено: x.ts — нет тестов');
+  });
+
+  test('«Пробелы»: «|» в имени файла — экранирован', async () => {
+    const { root, command } = setup({
+      test: () => false,
+      git: (args) =>
+        ok(
+          args[0] === 'rev-parse'
+            ? args[1] === '--show-toplevel'
+              ? root
+              : 'abc1234'
+            : args.includes('--cached')
+              ? 'a|b.ts\n'
+              : args.includes('--name-only')
+                ? 'a|b.ts\n'
+                : '@@ -2 +2 @@\n+  return a >= 0;\n',
+        ),
+    });
+    writeFileSync(join(root, 'a|b.ts'), SOURCE);
+    await command.run(['--report', 'work/m.md']);
+    const row = read(root).find((l) => l.startsWith('| 2026-12-15')) ?? '';
+    expect(row).toContain('| пропущено: a\\|b.ts — нет тестов |');
+  });
+
+  test('«Пробелы»: тесты красные до мутаций — назван с причиной', async () => {
+    const { root, command } = setup({ test: () => false });
+    await command.run(['--report', 'work/m.md']);
+    expect(gaps(root)).toBe('пропущено: x.ts — тесты красные до мутаций');
+  });
+
+  test('«Пробелы»: пропущенный файл без мутантов в изменённых строках — ячейка пуста', async () => {
+    const { root, command } = setup({
+      test: () => false,
+      git: (args) =>
+        ok(
+          args[0] === 'rev-parse'
+            ? args[1] === '--show-toplevel'
+              ? root
+              : 'abc1234'
+            : args.includes('--cached') || args.includes('--name-only')
+              ? 'x.ts\nx.test.ts\n'
+              : '@@ -3 +3 @@\n+}\n',
+        ),
+    });
+    const out = (await command.run(['--report', 'work/m.md'])).out;
+    expect(gaps(root)).toBe('');
+    expect(out).toContain('- x.ts — тесты красные до мутаций: файл пропущен');
+  });
+
+  test('«Пробелы»: два пропущенных — через «; », в порядке файлов', async () => {
+    const { root, command } = setup({
+      test: () => false,
+      git: (args) =>
+        ok(
+          args[0] === 'rev-parse'
+            ? args[1] === '--show-toplevel'
+              ? root
+              : 'abc1234'
+            : args.includes('--cached')
+              ? 'x.ts\nx.test.ts\ny.ts\n'
+              : args.includes('--name-only')
+                ? 'x.ts\ny.ts\n'
+                : '@@ -2 +2 @@\n+  return a >= 0;\n',
+        ),
+    });
+    writeFileSync(join(root, 'y.ts'), SOURCE);
+    await command.run(['--report', 'work/m.md']);
+    expect(gaps(root)).toBe(
+      'пропущено: x.ts — тесты красные до мутаций; пропущено: y.ts — нет тестов',
+    );
+  });
+
+  test('«Пробелы»: тесты по графу красные, по имени зелёные — не пропуск', async () => {
+    const { root, command } = setup({
+      imports: (file) =>
+        file.endsWith('z.test.ts') ? [join(root, 'x.ts')] : [],
+      test: (_dir, files) => !files.some((f) => f.endsWith('z.test.ts')),
+      git: (args) =>
+        ok(
+          args[0] === 'rev-parse'
+            ? args[1] === '--show-toplevel'
+              ? root
+              : 'abc1234'
+            : args.includes('--cached')
+              ? 'x.ts\nx.test.ts\nz.test.ts\n'
+              : args.includes('--name-only')
+                ? 'x.ts\n'
+                : '@@ -2 +2 @@\n+  return a >= 0;\n',
+        ),
+    });
+    writeFileSync(join(root, 'z.test.ts'), "import './x';\n");
+    const out = (await command.run(['--report', 'work/m.md'])).out;
+    expect(out?.join('\n')).toContain('только по имени');
+    expect(gaps(root)).toBe('');
+  });
+
   test('строка отчёта названа; обработчики сигналов сняты после прогона', async () => {
     const { command } = setup();
     const count = () =>
