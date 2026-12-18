@@ -87,6 +87,31 @@ describe('dmg-core docs --check: индекс работ (DOC-12)', () => {
   });
 });
 
+describe('dmg-core docs --check: сдача фазы (DOC-16)', () => {
+  test('фаза сдана в tasks.md, сдачи нет — код 1, DOC-16; сдача с пунктами — код 0', async () => {
+    await put(temp().path, {
+      ...CLEAN,
+      'work/index.md':
+        '# Работы\n\n## В работе\n\n- [а](./works/2026-12-14-a/spec.md) — трек\n',
+      'work/works/2026-12-14-a/spec.md': '# А\n',
+      'work/works/2026-12-14-a/tasks.md': '# Задачи\n\n## Ф1\n- [x] сдача\n',
+    });
+    const lost = run('--check');
+    expect(lost.code).toBe(1);
+    expect(lost.stderr).toContain(
+      'DOC-16: work/works/2026-12-14-a/tasks.md:3 — фаза Ф1 сдана, сдачи нет',
+    );
+
+    await put(temp().path, {
+      'work/works/2026-12-14-a/journal.md':
+        '# Журнал\n\n- **Сдача Ф1.** Отступления: нет. Пробелы: нет.\n',
+    });
+    const handed = run('--check');
+    expect(handed.stderr).toBe('');
+    expect(handed.code).toBe(0);
+  });
+});
+
 describe('dmg-core docs --check: вход проекта (DOC-13)', () => {
   test('AGENTS.md без строки маршрута на лист входа — код 1, DOC-13; со строкой — код 0', async () => {
     await put(temp().path, { ...CLEAN, 'AGENTS.md': '# Демо\n\nПравила.\n' });

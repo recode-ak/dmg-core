@@ -68,7 +68,7 @@ export class WorkIndex {
   report(into: DocReport): void {
     const { index, archiveIndex } = this.input;
     if (!index) return;
-    const live = this.liveLinks(index);
+    const live = sectionLinks(index, LIVE);
     const named = live.map((link) => this.resolve(INDEX, link));
     this.works(into, named);
     this.archive(into);
@@ -203,15 +203,6 @@ export class WorkIndex {
     }
   }
 
-  /** Ссылки разделов «В работе» и «Ждёт выпуска»: от заголовка `##` до следующего `#`–`##` */
-  private liveLinks(index: MarkdownDoc): DocLink[] {
-    const sections = index.headings().filter(({ level }) => level <= 2);
-    return index.links().filter((link) => {
-      const section = sections.findLast(({ line }) => line < link.line);
-      return section?.level === 2 && LIVE.has(section.text);
-    });
-  }
-
   /** Цель ссылки путём от корня, без `/` на конце */
   private resolve(index: string, link: DocLink): string {
     return DocLinks.resolve(index, link.target).replace(/\/$/, '');
@@ -223,4 +214,16 @@ export class WorkIndex {
       (target) => target === record || target.startsWith(`${record}/`),
     );
   }
+}
+
+/** Ссылки разделов `names` индекса: от заголовка `##` до следующего `#`–`##` */
+export function sectionLinks(
+  index: MarkdownDoc,
+  names: ReadonlySet<string>,
+): DocLink[] {
+  const sections = index.headings().filter(({ level }) => level <= 2);
+  return index.links().filter((link) => {
+    const section = sections.findLast(({ line }) => line < link.line);
+    return section?.level === 2 && names.has(section.text);
+  });
 }
