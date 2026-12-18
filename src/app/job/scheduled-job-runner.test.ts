@@ -444,3 +444,44 @@ describe('ScheduledJobRunner — задержка длиннее таймера'
     }
   });
 });
+
+describe('ScheduledJobRunner — сбой планирования', () => {
+  test('расписание бросает после прогона — warn, stop() разрешается, start() снова планирует', async () => {
+    const job = jobDefOf(JOB_NAME, { kind: 'interval', intervalMs: 10 });
+    const api = new FakeJobApi({});
+    const logger = new MemoryLogger();
+    const real = new JobSchedulePlanner();
+    let calls = 0;
+    const planner = {
+      nextRunAfter: (schedule: JobSchedule, after: number) => {
+        calls++;
+        if (calls === 2) throw new Error('расписание сломано');
+        return real.nextRunAfter(schedule, after);
+      },
+    } as JobSchedulePlanner;
+    const runner = new ScheduledJobRunner({
+      module: moduleOf('test-module', [job]),
+      job,
+      api,
+      planner,
+      store: new MemoryJobRunRepo(),
+      clock: () => Date.now(),
+      logger,
+      startDelayMs: START_DELAY_MS,
+    });
+    active.push(runner);
+
+    runner.start();
+    await waitFor(() => logger.records.length >= 1);
+    expect(logger.records).toEqual([
+      {
+        level: 'warn',
+        source: 'job-runner',
+        message: `Сбой планирования job '${JOB_NAME}': Error: расписание сломано`,
+      },
+    ]);
+    await runner.stop();
+    runner.start();
+    await waitFor(() => api.starts() >= 2);
+  });
+});

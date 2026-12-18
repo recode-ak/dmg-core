@@ -63,7 +63,7 @@ export class ScheduledJobRunner {
     if (this.started) return;
     this.started = true;
     this.epoch++;
-    this.planning = this.plan(this.epoch);
+    this.planning = this.plan(this.epoch).catch(this.failed);
   }
 
   /**
@@ -137,7 +137,7 @@ export class ScheduledJobRunner {
       this.timer = undefined;
       // Таймер снимает `stop()`, взвод — только после прогона: здесь прогон
       // один; завершённый остаётся разрешённым обещанием — `stop()` не ждёт.
-      this.running = this.runOnce(epoch);
+      this.running = this.runOnce(epoch).catch(this.failed);
     }, delayMs);
   }
 
@@ -166,6 +166,14 @@ export class ScheduledJobRunner {
       this.arm(Math.max(0, next - this.deps.clock()), epoch);
     }
   }
+
+  /**
+   * Сбой часов или расписания при взводе: задание до `start()` не взведено,
+   * но `stop()` не отказывает (D-149) — отказ ловится у источника.
+   */
+  private readonly failed = (err: unknown): void => {
+    this.warn('Сбой планирования', String(err));
+  };
 
   /**
    * Предупреждение раннера; сбой самого лога глотается — писать его некуда,

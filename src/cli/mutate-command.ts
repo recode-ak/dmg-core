@@ -337,6 +337,10 @@ export class MutateCommand {
       ...done.red.map(
         (file) => `- ${file} — тесты красные до мутаций: файл пропущен`,
       ),
+      ...done.narrowed.map(
+        (file) =>
+          `- ${file} — тесты по графу красные до мутаций: только по имени и \`--tests\``,
+      ),
     ];
     if (survived.length > 0) {
       out.push(
@@ -410,6 +414,7 @@ export class MutateCommand {
     const rows: Row[] = [];
     const untested: string[] = [];
     const red: string[] = [];
+    const narrowed: string[] = [];
     // `tsc` без мутаций — один раз, на первом выжившем.
     let typed: 'да' | 'нет tsc' | 'красный' | undefined;
     const dir = this.runner.prepare(root);
@@ -422,20 +427,34 @@ export class MutateCommand {
     for (const signal of SIGNALS) process.on(signal, onSignal);
     try {
       for (const file of files) {
-        const tests = [
-          ...new Set([
-            ...relatedTests(file, listed),
-            ...graph.testsOf(file),
-            ...args.tests.map(fromRoot),
-          ]),
-        ].map((t) => relative(at, join(dir, t)));
+        const inRun = (list: readonly string[]) =>
+          [...new Set(list)].map((t) => relative(at, join(dir, t)));
+        const named = inRun([
+          ...relatedTests(file, listed),
+          ...args.tests.map(fromRoot),
+        ]);
+        let tests = inRun([
+          ...relatedTests(file, listed),
+          ...graph.testsOf(file),
+          ...args.tests.map(fromRoot),
+        ]);
         if (tests.length === 0) {
           untested.push(file);
           continue;
         }
         if (!(await this.runner.test(at, tests))) {
-          red.push(file);
-          continue;
+          // Тест по графу бывает красным сам по себе (окружение пакета, e2e):
+          // файл не теряется — идёт с тестами по имени, как до графа.
+          const narrow =
+            named.length > 0 &&
+            named.length < tests.length &&
+            (await this.runner.test(at, named));
+          if (!narrow) {
+            red.push(file);
+            continue;
+          }
+          narrowed.push(file);
+          tests = named;
         }
         const path = join(dir, file);
         const text = readFileSync(path, 'utf8');
@@ -479,7 +498,7 @@ export class MutateCommand {
       for (const signal of SIGNALS) process.off(signal, onSignal);
       this.runner.cleanup(dir);
     }
-    return { rows, untested, red, typed };
+    return { rows, untested, red, narrowed, typed };
   }
 
   /** stdout `git`; код не 0 — `fail` */

@@ -136,9 +136,16 @@ describe('MutateCommand', () => {
     expect(await command.run(['--base', 'mian', '--all'])).toEqual(refused);
   });
 
-  test('тесты красные до мутаций — файл пропущен, мутантов нет', async () => {
-    const { command } = setup({ test: () => false });
+  test('тесты красные до мутаций — файл пропущен, мутантов нет; без тестов по графу — один прогон', async () => {
+    const runs: string[][] = [];
+    const { command } = setup({
+      test: (_dir, files) => {
+        runs.push([...files]);
+        return false;
+      },
+    });
     const done = await command.run(['--strict']);
+    expect(runs).toEqual([['x.test.ts']]);
     expect(done.out).toContain(
       '- x.ts — тесты красные до мутаций: файл пропущен',
     );
@@ -380,6 +387,65 @@ describe('MutateCommand', () => {
       'Мутантов — 1: убито 1, выжило 0, отсеяно типами 0; 0.0 с.',
     );
     expect(asked.some((a) => a.includes('-U0'))).toBe(false);
+  });
+
+  test('тесты только по графу и красные — файл пропущен; пустой набор не гоняется (`bun test` без файлов — весь набор)', async () => {
+    const runs: string[][] = [];
+    const { root, command } = setup({
+      git: (args) => {
+        if (args[0] === 'rev-parse')
+          return ok(args[1] === '--show-toplevel' ? root : 'abc1234');
+        if (args[0] === 'ls-files')
+          return ok(args.includes('--cached') ? 'x.ts\ny.test.ts\n' : '');
+        if (args.includes('--name-only')) return ok('x.ts\n');
+        return ok('@@ -2 +2 @@\n');
+      },
+      imports: (file) =>
+        file === join(root, 'y.test.ts') ? [join(root, 'x.ts')] : [],
+      test: (_dir, files) => {
+        runs.push([...files]);
+        return false;
+      },
+    });
+    const done = await command.run(['--base', 'main']);
+    expect(runs).toEqual([['y.test.ts']]);
+    expect(done.out).toContain(
+      '- x.ts — тесты красные до мутаций: файл пропущен',
+    );
+  });
+
+  test('тесты по графу красные до мутаций — файл идёт с тестами по имени, строкой об этом', async () => {
+    const { root, seen, command } = setup({
+      git: (args) => {
+        if (args[0] === 'rev-parse')
+          return ok(args[1] === '--show-toplevel' ? root : 'abc1234');
+        if (args[0] === 'ls-files')
+          return ok(
+            args.includes('--cached') ? 'x.ts\nx.test.ts\ny.test.ts\n' : '',
+          );
+        if (args.includes('--name-only')) return ok('x.ts\n');
+        return ok('@@ -2 +2 @@\n');
+      },
+      imports: (file) =>
+        file === join(root, 'y.test.ts') ? [join(root, 'x.ts')] : [],
+      test: (_dir, files) => {
+        const text = readFileSync(join(root, 'x.ts'), 'utf8').split('\n')[1];
+        seen.push(`${files.join(',')}:${text?.trim()}`);
+        return !files.includes('y.test.ts') && text?.trim() !== 'return a > 0;';
+      },
+    });
+    const done = await command.run(['--base', 'main']);
+    expect(seen).toEqual([
+      'x.test.ts,y.test.ts:return a >= 0;',
+      'x.test.ts:return a >= 0;',
+      'x.test.ts:return a > 0;',
+    ]);
+    expect(done.out).toContain(
+      '- x.ts — тесты по графу красные до мутаций: только по имени и `--tests`',
+    );
+    expect(done.out).toContain(
+      'Мутантов — 1: убито 1, выжило 0, отсеяно типами 0; 0.0 с.',
+    );
   });
 
   test('файл без тестов — строкой «нет связанных тестов»; --tests добавляет тесты', async () => {

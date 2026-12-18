@@ -30,6 +30,27 @@ describe('ImportGraph', () => {
     expect(g.testsOf('src/d.ts')).toEqual([]);
   });
 
+  test('дальше двух шагов — не держит: сборка и e2e — интеграция; ближние — первыми', () => {
+    const { g } = graph(
+      {
+        'src/far.test.ts': ['src/app.ts'],
+        'src/app.ts': ['src/uc.ts'],
+        'src/uc.ts': ['src/ar.ts'],
+        'src/uc.test.ts': ['src/uc.ts'],
+        'src/ar-kit.test.ts': ['src/ar.ts'],
+      },
+      ['src/far.test.ts', 'src/uc.test.ts', 'src/ar-kit.test.ts'],
+    );
+    expect(g.testsOf('src/ar.ts')).toEqual([
+      'src/ar-kit.test.ts',
+      'src/uc.test.ts',
+    ]);
+    expect(g.testsOf('src/uc.ts')).toEqual([
+      'src/uc.test.ts',
+      'src/far.test.ts',
+    ]);
+  });
+
   test('цикл импортов не зацикливает; файл сканируется один раз', () => {
     const { g, scanned } = graph(
       {

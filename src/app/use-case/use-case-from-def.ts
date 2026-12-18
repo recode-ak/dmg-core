@@ -160,7 +160,7 @@ export abstract class UseCaseFromDef<
    * Шаги: `checkCaller` → допуск заместителя → `parseInput` → `load` →
    * `checkPolicy` → `fetch` → `checkRules` → `execute` → `parseOutput` → фиксация (с публикацией) →
    * запись в лог операций (любой исход; выход query — сводкой, D-73). Непредвиденное исключение —
-   * `SERVER_INTERNAL` с записью в лог.
+   * `SERVER_INTERNAL` с записью в лог; ошибка ответа вне `errors` и ядра — по режиму (`declared`, D-150).
    */
   handle(
     input: unknown,
