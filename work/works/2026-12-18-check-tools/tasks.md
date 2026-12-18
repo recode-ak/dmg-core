@@ -4,7 +4,7 @@
 
 ## Моделирование и проектирование
 - [x] spec — рамка, истории, критерии → менеджер (keeper, platform-architect)
-- [ ] plan.md — расхождения, устройство, фазы → менеджер (tech-lead, platform-architect, test-designer)
+- [x] plan.md — расхождения, устройство, фазы → менеджер (tech-lead, platform-architect, test-designer)
 - [ ] проверка spec и плана отдельной комнатой (служебная)
 
 ## Ф1 — сверка сдачи: DOC-16 `handed()`, строка e2e в `docs:impact --check` (US-4)
