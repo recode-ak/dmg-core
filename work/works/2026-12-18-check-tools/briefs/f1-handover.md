@@ -73,7 +73,7 @@ DOC-16 (`phase-handover.test.ts`, юнит):
 
 Чего не проверяем повторно: разбор раздела «Сдача» (`handoverSections` — свои тесты).
 
-**Мутации:** да — ветвления `handed()` и `e2eMissing`: `dmg-core mutate --base <коммит до фазы> --report work/works/2026-12-18-check-tools/mutations.md`; `docs-impact.test.ts` держит скрипт процессом — `--tests scripts/docs-impact.test.ts` для `scripts/docs-impact.ts`.
+**Мутации:** да — ветвления `handed()` и `e2eMissing`: `dmg-core mutate --base <коммит до фазы> --report work/works/2026-12-18-check-tools/mutations.md`; `scripts/docs-impact.ts` держит только `docs-impact.test.ts` — он зовёт git пакета и в копии `mutate` красный (spec § 6, git-части нет): файл будет пропущен — мутанты его правки (вызов `e2eMissing`, ветка ошибки, код выхода) руками на рабочем дереве, итог — в «Пробелах».
 
 ## 8. Документы
 
