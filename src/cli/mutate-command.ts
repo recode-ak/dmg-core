@@ -63,11 +63,16 @@ const CODE = /(?<!\.test|\.d)\.[cm]?tsx?$/;
 /** Файл теста: `.test.ts`, `.test.tsx`, `.test.mts`, `.test.cts` */
 const TEST = /\.test\.[cm]?tsx?$/;
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+/** Строка отчёта: строка таблицы, первая ячейка — дата (`\\|` в ячейках счёт столбцов сбивает) */
+const REPORT_ROW = /^\| \d{4}-\d{2}-\d{2} \|/;
+/** Строка шапки таблицы отчёта и разделитель под ней */
+const REPORT_TABLE = /^\| Дата \| Коммит \|/;
+const SEPARATOR = /^\|(?:\s*:?-+:?\s*\|)+\s*$/;
 
 const REPORT_HEAD = [
   '# Мутации',
   '',
-  'Строки дописывает `dmg-core mutate --report`; «Ложных» и «Пробелы» — исполнитель при сдаче фазы. Работа с этим файлом при закрытии подаёт платформе заявку «к сведению» (D-143).',
+  'Строки дописывает `dmg-core mutate --report` — после последней строки таблицы; «Пробелы» — пропущенные командой файлы и пробелы исполнителя, «Ложных» — исполнитель при сдаче фазы. Работа с этим файлом при закрытии подаёт платформе заявку «к сведению» (D-143).',
   '',
   '| Дата | Коммит | База | Мутантов | Убито | Выжило | Отсеяно типами | Ложных | Пробелы | Время, с | dmg-core |',
   '|---|---|---|---|---|---|---|---|---|---|---|',
@@ -261,7 +266,9 @@ export class ProcessRunner implements MutateRunner {
  * все строки;
  * затем на мутант — `bun test`, выживший — `tsc --noEmit`: не собирается —
  * отсеян типами. Нет базы или не git — отказ, код 1. `--report` — строка в
- * файл отчёта работы от каталога запуска (нет — заводится с шапкой).
+ * файл отчёта работы от каталога запуска (нет — заводится с шапкой) после
+ * последней строки отчёта; пропущенный файл с мутантами — в её «Пробелах».
+ * Пропуск файла — строкой вывода (нет тестов, красные до мутаций).
  * `--strict` — не ok при выживших. Сигнал — копия снята, код 128 + номер.
  * @see src/cli/main-mutate.test.ts
  */
@@ -369,9 +376,17 @@ export class MutateCommand {
         () => '',
       ).trim();
       const base = args.all ? 'все строки' : args.base;
-      const row = `| ${this.clock.today()} | ${commit} | ${base} | ${rows.length} | ${count('убит')} | ${survived.length} | ${count('отсеян типами')} |  |  | ${seconds} | ${this.version} |`;
-      MutateCommand.append(resolve(this.cwd, args.report), row);
+      const gaps = done.skipped
+        .map(({ file, why }) => `пропущено: ${file} — ${why}`)
+        .join('; ')
+        .replaceAll('|', '\\|');
+      const row = `| ${this.clock.today()} | ${commit} | ${base} | ${rows.length} | ${count('убит')} | ${survived.length} | ${count('отсеян типами')} |  | ${gaps} | ${seconds} | ${this.version} |`;
+      const headless = MutateCommand.append(
+        resolve(this.cwd, args.report),
+        row,
+      );
       out.push('', `Строка отчёта — ${args.report}`);
+      if (headless) out.push('Шапки отчёта не было — добавлена в конец.');
     }
     const ok = !(args.strict && survived.length > 0);
     return { ok, out, messages: [] };
@@ -424,6 +439,8 @@ export class MutateCommand {
     const red: string[] = [];
     const narrowed: string[] = [];
     const graphRed: string[] = [];
+    /** Пропущенные файлы с мутантами — в «Пробелы» строки отчёта */
+    const skipped: { file: string; why: string }[] = [];
     // `tsc` без мутаций — один раз, на первом выжившем.
     let typed: 'да' | 'нет tsc' | 'красный' | undefined;
     const dir = this.runner.prepare(root);
@@ -434,6 +451,31 @@ export class MutateCommand {
       process.exit(128 + constants.signals[signal]);
     };
     for (const signal of SIGNALS) process.on(signal, onSignal);
+    /** Текст файла в копии и номера его строк под мутации */
+    const target = (file: string) => {
+      const text = readFileSync(join(dir, file), 'utf8');
+      const source = text.split('\n');
+      const lines =
+        args.all || fresh.has(file)
+          ? source.map((_, i) => i + 1)
+          : changedLines(
+              this.git(['diff', '-U0', base, '--', `:(top)${file}`], () => ''),
+            );
+      return { text, source, lines };
+    };
+    /** Пропуск файла: строкой вывода, а с мутантами — ещё в «Пробелы» */
+    const skip = (file: string, into: string[], why: string) => {
+      into.push(file);
+      let source: string[] = [];
+      let lines: number[] = [];
+      try {
+        ({ source, lines } = target(file));
+      } catch {
+        // файла нет в копии — мутировать нечего
+      }
+      if (lines.some((line) => mutantsOf(source[line - 1] ?? '').length > 0))
+        skipped.push({ file, why });
+    };
     try {
       for (const file of files) {
         const inRun = (list: readonly string[]) =>
@@ -448,7 +490,7 @@ export class MutateCommand {
           ...args.tests.map(fromRoot),
         ]);
         if (tests.length === 0) {
-          untested.push(file);
+          skip(file, untested, 'нет тестов');
           continue;
         }
         if (!(await this.runner.test(at, tests))) {
@@ -459,24 +501,18 @@ export class MutateCommand {
             named.length < tests.length &&
             (await this.runner.test(at, named));
           if (!narrow) {
-            (named.length === 0 ? graphRed : red).push(file);
+            skip(
+              file,
+              named.length === 0 ? graphRed : red,
+              'тесты красные до мутаций',
+            );
             continue;
           }
           narrowed.push(file);
           tests = named;
         }
         const path = join(dir, file);
-        const text = readFileSync(path, 'utf8');
-        const source = text.split('\n');
-        const lines =
-          args.all || fresh.has(file)
-            ? source.map((_, i) => i + 1)
-            : changedLines(
-                this.git(
-                  ['diff', '-U0', base, '--', `:(top)${file}`],
-                  () => '',
-                ),
-              );
+        const { text, source, lines } = target(file);
         try {
           for (const line of lines) {
             for (const mutant of mutantsOf(source[line - 1] ?? '')) {
@@ -507,7 +543,7 @@ export class MutateCommand {
       for (const signal of SIGNALS) process.off(signal, onSignal);
       this.runner.cleanup(dir);
     }
-    return { rows, untested, red, graphRed, narrowed, typed };
+    return { rows, untested, red, graphRed, narrowed, skipped, typed };
   }
 
   /** stdout `git`; код не 0 — `fail` */
@@ -539,12 +575,39 @@ export class MutateCommand {
     return { ...values, files: positionals };
   }
 
-  /** Строка в конец файла отчёта; нет файла — с шапкой */
-  private static append(path: string, row: string): void {
-    const head = existsSync(path)
-      ? readFileSync(path, 'utf8').trimEnd()
-      : REPORT_HEAD;
+  /**
+   * Строка в файл отчёта — сразу после последней строки отчёта (строка
+   * таблицы с датой первой ячейкой: заметки исполнителя под ней и между
+   * строками остаются на месте); строк нет — после разделителя шапки; нет и
+   * шапки — шапка таблицы и строка в конец (`true`). Нет файла — с шапкой.
+   */
+  private static append(path: string, row: string): boolean {
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, `${head}\n${row}\n`);
+    if (!existsSync(path)) {
+      writeFileSync(path, `${REPORT_HEAD}\n${row}\n`);
+      return false;
+    }
+    const old = readFileSync(path, 'utf8').trimEnd();
+    if (old === '') {
+      writeFileSync(path, `${REPORT_HEAD}\n${row}\n`);
+      return false;
+    }
+    const lines = old.split('\n');
+    let at = lines.findLastIndex((line) => REPORT_ROW.test(line));
+    if (at === -1) {
+      at = lines.findIndex(
+        (line, i) =>
+          REPORT_TABLE.test(line) && SEPARATOR.test(lines[i + 1] ?? ''),
+      );
+      if (at !== -1) at += 1;
+    }
+    const headless = at === -1;
+    if (headless) {
+      lines.push('', ...REPORT_HEAD.split('\n').slice(-2), row);
+    } else {
+      lines.splice(at + 1, 0, row);
+    }
+    writeFileSync(path, `${lines.join('\n')}\n`);
+    return headless;
   }
 }

@@ -32,6 +32,10 @@ describe('mutantsOf', () => {
       '  if (a !== b && c >= d) return;',
       '  if (a === b && c > d) return;',
       '  if (a === b || c >= d) return;',
+      // операторы ревью (D-160): операнды цепочки, охранная строка
+      '  if (c >= d) return;',
+      '  if (a === b) return;',
+      '',
     ]);
   });
 
@@ -115,6 +119,7 @@ describe('mutantsOf', () => {
     expect(mutantsOf('  if (n > 30) return;').slice(1)).toEqual([
       { text: '  if (n > 31) return;', change: '30 → 31' },
       { text: '  if (n > 29) return;', change: '30 → 29' },
+      { text: '', change: 'охранная строка снята' },
     ]);
     expect(texts('const MAX = 2 ** 31 - 1;')).toEqual([
       'const MAX = 3 ** 31 - 1;',
@@ -141,6 +146,236 @@ describe('mutantsOf', () => {
       text: 'if (a !== b) {',
       change: '=== → !==',
     });
+  });
+});
+
+describe('mutantsOf — операторы ревью (D-160)', () => {
+  /** Тексты мутантов строки, чья замена начинается с `kind` */
+  const by = (line: string, kind: string) =>
+    mutantsOf(line)
+      .filter(({ change }) => change.startsWith(kind))
+      .map(({ text }) => text);
+
+  test('обёртка вызова с одним аргументом снята: функция, метод, `new`', () => {
+    expect(by('    const root = realpathSync(x);', 'обёртка')).toEqual([
+      '    const root = x;',
+    ]);
+    expect(by('    const a = new Set(list);', 'обёртка')).toEqual([
+      '    const a = list;',
+    ]);
+    expect(by('    const a = Path.of.it(x);', 'обёртка')).toEqual([
+      '    const a = x;',
+    ]);
+    expect(mutantsOf('    const root = realpathSync(x);')).toContainEqual({
+      text: '    const root = x;',
+      change: 'обёртка realpathSync(…) снята',
+    });
+  });
+
+  test('не обёртка: цепочка, объявление, стрелка, разворот, без аргументов и с двумя', () => {
+    expect(by('    const a = xs.map(f);', 'обёртка')).toEqual([]);
+    expect(by('    return [...xs].filter(ok);', 'обёртка')).toEqual([]);
+    expect(by('  test(dir: string): boolean {', 'обёртка')).toEqual([]);
+    expect(by('  run(dir) {', 'обёртка')).toEqual([]);
+    expect(by('export function f(x: number) {', 'обёртка')).toEqual([]);
+    expect(by('    const g = (x) => 1;', 'обёртка')).toEqual([]);
+    expect(by('    const a = f(...xs);', 'обёртка')).toEqual([]);
+    expect(by('    const a = f();', 'обёртка')).toEqual([]);
+    expect(by('    const a = f(a, b);', 'обёртка')).toEqual([]);
+    expect(by('    log(x);', 'обёртка')).toEqual([]);
+    expect(by("    throw new TypeError('нет');", 'обёртка')).toEqual([]);
+    expect(by('    if (ok(x)) return;', 'обёртка')).toEqual([
+      '    if (x) return;',
+    ]);
+    expect(by('    while (x) {', 'обёртка')).toEqual([]);
+    expect(by("    const a = 'f(x)'; // g(y)", 'обёртка')).toEqual([]);
+  });
+
+  test('вложенные вызовы — по мутанту на обёртку', () => {
+    expect(by('    const a = f(g(x));', 'обёртка')).toEqual([
+      '    const a = g(x);',
+      '    const a = f(x);',
+    ]);
+  });
+
+  test('`.finally(` → `.then(`; в строке — нет', () => {
+    expect(by('    }).finally(() => {', '.finally')).toEqual([
+      '    }).then(() => {',
+    ]);
+    expect(by("    const a = '.finally(';", '.finally')).toEqual([]);
+  });
+
+  test('операнд цепочки одного вида — по одному; смешанные — нет', () => {
+    expect(by('    return a && b && c;', 'операнд')).toEqual([
+      '    return b && c;',
+      '    return a && c;',
+      '    return a && b;',
+    ]);
+    expect(by('    if (a || b) {', 'операнд')).toEqual([
+      '    if (b) {',
+      '    if (a) {',
+    ]);
+    expect(by('    if (a && b || c) {', 'операнд')).toEqual([]);
+    expect(by("    const a = 'x && y';", 'операнд')).toEqual([]);
+  });
+
+  test('строка-продолжение выражения: операнды всей строки', () => {
+    expect(
+      by(
+        '        fields !== undefined && Object.hasOwn(fields, step)',
+        'операнд',
+      ),
+    ).toEqual([
+      '        Object.hasOwn(fields, step)',
+      '        fields !== undefined',
+    ]);
+  });
+
+  test('строка-операнд многострочной цепочки снята целиком; ключевое слово — нет', () => {
+    expect(by('          v.is(x, y) &&', 'строка-операнд')).toEqual(['']);
+    expect(by('    return x &&', 'строка-операнд')).toEqual([]);
+    expect(by('    if (x ||', 'строка-операнд')).toEqual([]);
+    expect(by('      (from.layer === undefined ||', 'строка-операнд')).toEqual(
+      [],
+    );
+    expect(by('      false) ||', 'строка-операнд')).toEqual([]);
+    expect(by('      : head &&', 'строка-операнд')).toEqual([]);
+    expect(by('      f(a, [b]) ||', 'строка-операнд')).toEqual(['']);
+    expect(by("      f(')') ||", 'строка-операнд')).toEqual(['']);
+  });
+
+  test('повтор текста на строке — один мутант', () => {
+    const texts = mutantsOf('          v.is(x, y) &&').map(({ text }) => text);
+    expect(texts.filter((t) => t === '')).toHaveLength(1);
+  });
+
+  test('строки и комментарии — не код: кавычки трёх видов, экранирование, деление', () => {
+    expect(by('    const a = "f(x)";', 'обёртка')).toEqual([]);
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: текст исходника
+    expect(by('    const a = `f(${x})`;', 'обёртка')).toEqual([]);
+    expect(by("    const a = '\\'' + f(x);", 'обёртка')).toEqual([
+      "    const a = '\\'' + x;",
+    ]);
+    expect(by("    const a = f('\\)', y);", 'обёртка')).toEqual([]);
+    expect(by("    const a = 'f(' + g(x);", 'обёртка')).toEqual([
+      "    const a = 'f(' + x;",
+    ]);
+    expect(by("    const a = f('a, b');", 'обёртка')).toEqual([
+      "    const a = 'a, b';",
+    ]);
+    expect(by('    const a = x / f(y);', 'обёртка')).toEqual([
+      '    const a = x / y;',
+    ]);
+    expect(by('    const a = ok ? f(x) : none;', 'обёртка')).toEqual([
+      '    const a = ok ? x : none;',
+    ]);
+    expect(by('    if (isError(x)) return;', 'обёртка')).toEqual([
+      '    if (x) return;',
+    ]);
+    expect(by('    const a = f(g(a, b));', 'обёртка')).toEqual([
+      '    const a = g(a, b);',
+    ]);
+  });
+
+  test('операнды: вложенные скобки, без пробелов, скобка в строке, ведущий оператор, имя замены', () => {
+    expect(by('    return f(a && b) && c;', 'операнд')).toEqual([
+      '    return f(b) && c;',
+      '    return f(a) && c;',
+      '    return c;',
+      '    return f(a && b);',
+    ]);
+    expect(by('    return a&&b;', 'операнд')).toEqual([
+      '    return b;',
+      '    return a;',
+    ]);
+    expect(by("    if (a && f(')')) {", 'операнд')).toEqual([
+      "    if (f(')')) {",
+      '    if (a) {',
+    ]);
+    expect(by("  ok('a = ') && go;", 'операнд')).toEqual([
+      '  go;',
+      "  ok('a = ');",
+    ]);
+    expect(by('    && ready(x)', 'операнд')).toEqual([]);
+    expect(mutantsOf('    return a || b;')).toContainEqual({
+      text: '    return b;',
+      change: 'операнд || снят',
+    });
+  });
+
+  test('обёртка: разворот перед вызовом — не цепочка; получатель КАПСОМ, сигнатура, `await f(x);` — нет', () => {
+    expect(by('    [...new Set(list)].map((t) => t);', 'обёртка')).toEqual([
+      '    [...list].map((t) => t);',
+    ]);
+    expect(by('    const a = SEGMENT.test(x);', 'обёртка')).toEqual([]);
+    expect(by('  of(x: string): Path;', 'обёртка')).toEqual([]);
+    expect(by('  abstract run(dir: string): void;', 'обёртка')).toEqual([]);
+    expect(by('export function f(x: number): string;', 'обёртка')).toEqual([]);
+    expect(by('    await f(x);', 'обёртка')).toEqual([]);
+    expect(by('    f(x) || g;', 'обёртка')).toEqual(['    x || g;']);
+    expect(by('    const a = ok ? f(x) : none;', 'обёртка')).toEqual([
+      '    const a = ok ? x : none;',
+    ]);
+  });
+
+  test('операнд: граница группы — `=>`, `?`/`:` тернарного, `,` аргументов; `} else if` — условие', () => {
+    expect(
+      by('      .filter((f) => CODE.test(f) && !fresh.has(f))', 'операнд'),
+    ).toEqual([
+      '      .filter((f) => !fresh.has(f))',
+      '      .filter((f) => CODE.test(f))',
+    ]);
+    expect(by("    const mark = marked && ok ? '*' : '';", 'операнд')).toEqual([
+      "    const mark = ok ? '*' : '';",
+      "    const mark = marked ? '*' : '';",
+    ]);
+    expect(by('    check(title, x, a && b);', 'операнд')).toEqual([
+      '    check(title, x, b);',
+      '    check(title, x, a);',
+    ]);
+    expect(by('    const a = x?.y ?? z;', 'операнд')).toEqual([]);
+    expect(by('    } else if (a && b) {', 'операнд')).toEqual([
+      '    } else if (b) {',
+      '    } else if (a) {',
+    ]);
+    expect(by("  ok('= x') && go;", 'операнд')).toEqual([
+      '  go;',
+      "  ok('= x');",
+    ]);
+    expect(by('    const m = ok ? a : b && c;', 'операнд')).toEqual([
+      '    const m = ok ? a : c;',
+      '    const m = ok ? a : b;',
+    ]);
+    expect(by('    return x?.y && z;', 'операнд')).toEqual([
+      '    return z;',
+      '    return x?.y;',
+    ]);
+    expect(by('      .filter((f) =>a && b)', 'операнд')).toEqual([
+      '      .filter((f) =>b)',
+      '      .filter((f) =>a)',
+    ]);
+  });
+
+  test('одинаковый текст от разных замен — один мутант', () => {
+    const texts = mutantsOf('  const a = f(x) || f(x);').map(
+      ({ text }) => text,
+    );
+    expect(texts.filter((t) => t === '  const a = f(x);')).toHaveLength(1);
+  });
+
+  test('охранная строка в одну строку снята; блок и многострочная — нет', () => {
+    for (const line of [
+      '    if (this.stopping !== undefined) return this.stopping;',
+      "    if (!ok) throw new Error('нет');",
+      '      if (x === undefined) continue;',
+      '      if (done) break;',
+      '    if (this.stopping) return;',
+    ]) {
+      expect(by(line, 'охранная')).toEqual(['']);
+    }
+    expect(by('    if (x) {', 'охранная')).toEqual([]);
+    expect(by('    if (x) return {', 'охранная')).toEqual([]);
+    expect(by('    if (x) { return; }', 'охранная')).toEqual([]);
   });
 });
 

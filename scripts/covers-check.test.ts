@@ -5,6 +5,7 @@ import {
   checkCovers,
   coversOf,
   coversReport,
+  e2eMissing,
   exitCode,
   type GitRun,
   handoverSections,
@@ -325,6 +326,95 @@ describe('handoverSections: разделы «Сдача» брифа', () => {
     expect(handoverSections('# Бриф\r\n## Сдача\r\nа\r\n')).toBe(
       md('## Сдача', 'а').trimEnd(),
     );
+  });
+});
+
+describe('e2eMissing: строка «bun run e2e» с итогом в сдаче', () => {
+  const cli = ['src/cli/main.ts'];
+  const handover = (...lines: string[]) => md('# Бриф', '## Сдача', ...lines);
+
+  it('путь CLI и строка с итогом — строка есть', () => {
+    expect(
+      e2eMissing(cli, handover('- `bun run e2e` — зелёный.')),
+    ).toBeUndefined();
+  });
+
+  it('путь CLI, строки нет — первый путь, который требует e2e', () => {
+    const paths = ['docs/a.md', 'src/cli/main.ts', 'package.json'];
+    expect(e2eMissing(paths, handover('- гейт зелёный'))).toBe(
+      'src/cli/main.ts',
+    );
+  });
+
+  it('строка без итога — пропуск', () => {
+    expect(e2eMissing(cli, handover('- `bun run e2e` — после коммита'))).toBe(
+      'src/cli/main.ts',
+    );
+  });
+
+  it.each([
+    '- `bun run e2e` — Зелёный',
+    '- `bun run e2e` — зеленый',
+    '- `bun run e2e`: e2e: ok',
+    '- bun run e2e — прошёл',
+    '- bun run e2e — прошел',
+    '- `bun run e2e` — красный: состав поставки',
+    '- `bun run e2e` — упал',
+    '- `bun run e2e` — код 0',
+    '- `bun run e2e` — не запущено: правка без CLI',
+    '| e2e | `bun run e2e` | зелёный |',
+  ])('форма с итогом: %s', (line) => {
+    expect(e2eMissing(cli, handover(line))).toBeUndefined();
+  });
+
+  it.each([
+    'package.json',
+    'scripts/consumer-e2e.sh',
+    'scripts/consumer-check.ts',
+    'src/cli/scaffold/project-scaffold.ts',
+    'src/cli/main.test.ts',
+    'src/gen/kinds/app-wiring.ts',
+    'biome-plugins/dom-14-no-clock.grit',
+  ])('путь %s — строка нужна', (path) => {
+    expect(e2eMissing([path], handover('- нет'))).toBe(path);
+  });
+
+  it.each([
+    'src/kernel/x.ts',
+    'docs/reference/mutate.md',
+    'scripts/docs-impact.ts',
+    'src/clix.ts',
+    'scripts/consumer-e2e.sh.bak',
+    'src/generate.ts',
+  ])('путь %s — строка не нужна', (path) => {
+    expect(e2eMissing([path], handover('- нет'))).toBeUndefined();
+  });
+
+  it.each(['- `bun run e2e` — book', '- `bun run e2e` — okay'])(
+    '«ok» внутри слова — не итог: %s',
+    (line) => {
+      expect(e2eMissing(cli, handover(line))).toBe('src/cli/main.ts');
+    },
+  );
+
+  it('строка e2e вне раздела «Сдача» — пропуск', () => {
+    const text = md('# Бриф', '- `bun run e2e` — зелёный', '## Сдача', '- нет');
+    expect(e2eMissing(cli, text)).toBe('src/cli/main.ts');
+  });
+
+  it('строка e2e в ограде кода — пропуск', () => {
+    const text = handover('```', 'bun run e2e # зелёный', '```');
+    expect(e2eMissing(cli, text)).toBe('src/cli/main.ts');
+  });
+
+  it('ограда из четырёх знаков не закрывается тремя — строка внутри не читается', () => {
+    const text = handover('````', '```', '- `bun run e2e` — зелёный', '````');
+    expect(e2eMissing(cli, text)).toBe('src/cli/main.ts');
+  });
+
+  it('ограда кончилась — строка после неё читается', () => {
+    const text = handover('```', 'x', '```', '- `bun run e2e` — зелёный');
+    expect(e2eMissing(cli, text)).toBeUndefined();
   });
 });
 

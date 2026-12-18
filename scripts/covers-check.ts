@@ -151,6 +151,20 @@ const VERDICT_RE = /(?<!\p{L})(?<!не\s)(?:обновл[её]н|не затро
 /** Перед путём от корня — только `./` или `../` (ссылка markdown) */
 const RELATIVE_RE = /(?:^|[^\w./-])(?:\.{1,2}\/)+$/;
 
+/** Строка `line` с оградой `mark` закрывает открытую `fence`: тот же знак, не короче, ничего больше */
+function closesFence(
+  fence: string,
+  mark: string | undefined,
+  line: string,
+): boolean {
+  return (
+    mark !== undefined &&
+    mark[0] === fence[0] &&
+    mark.length >= fence.length &&
+    line.trim() === mark
+  );
+}
+
 /**
  * Разделы «Сдача» брифа — от заголовка с «Сдача» до заголовка того же уровня
  * или выше, вне блоков кода (закрывает ограда того же знака не короче, CRLF
@@ -163,13 +177,7 @@ export function handoverSections(text: string): string | undefined {
   for (const line of text.split(/\r?\n/)) {
     const mark = FENCE_RE.exec(line)?.[1];
     if (mark && fence === undefined) fence = mark;
-    else if (
-      mark &&
-      fence !== undefined &&
-      mark[0] === fence[0] &&
-      mark.length >= fence.length &&
-      line.trim() === mark
-    ) {
+    else if (fence !== undefined && closesFence(fence, mark, line)) {
       fence = undefined;
       if (level !== undefined) sections.push(line);
       continue;
@@ -201,6 +209,49 @@ export function unnamedImpact(
     (path) =>
       !lines.some((line) => namesPath(line, path) && VERDICT_RE.test(line)),
   );
+}
+
+/** Пути фазы, после правки которых гоняется `bun run e2e` (`AGENTS.md`): CLI, каркас `init` и что он импортирует, поставка */
+const E2E_DIRS = ['src/cli/', 'src/gen/', 'biome-plugins/'];
+const E2E_FILES = new Set([
+  'package.json',
+  'scripts/consumer-e2e.sh',
+  'scripts/consumer-check.ts',
+]);
+const E2E_RUN_RE = /bun run e2e/;
+/** Итог прогона в строке: слово, без регистра, «ё» = «е» */
+const E2E_OUTCOME_RE =
+  /зел[её]н|красн|прош[её]л|упал|(?<![\w-])ok(?![\w-])|код \d+|не запущен/iu;
+
+/**
+ * Путь фазы, который требует строку `bun run e2e` с итогом в разделах
+ * «Сдача» текста `handover` (первый по порядку), если строки нет;
+ * `undefined` — строка есть или не нужна. Строки в ограде кода — не строки
+ * сдачи (DISC-83, D-160).
+ */
+export function e2eMissing(
+  paths: readonly string[],
+  handover: string,
+): string | undefined {
+  const needs = paths.find(
+    (path) =>
+      E2E_FILES.has(path) || E2E_DIRS.some((dir) => path.startsWith(dir)),
+  );
+  if (needs === undefined) return undefined;
+  let fence: string | undefined;
+  for (const line of (handoverSections(handover) ?? '').split('\n')) {
+    const mark = FENCE_RE.exec(line)?.[1];
+    if (mark && fence === undefined) {
+      fence = mark;
+      continue;
+    }
+    if (fence !== undefined) {
+      if (closesFence(fence, mark, line)) fence = undefined;
+      continue;
+    }
+    if (E2E_RUN_RE.test(line) && E2E_OUTCOME_RE.test(line)) return undefined;
+  }
+  return needs;
 }
 
 /** Строка называет путь целиком: не часть другого пути; `./`, `../` перед ним — можно */

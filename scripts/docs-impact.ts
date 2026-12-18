@@ -6,7 +6,8 @@
  * `bun run docs:impact --check <файл сдачи> --base <ref>` — сдача фазы с кодом
  * называет каждый такой документ по путям фазы (`git diff --name-only
  * --no-renames <ref>` и новые файлы вне git) строкой с путём от корня пакета
- * и «обновлён» или «не затронут»;
+ * и «обновлён» или «не затронут»; путь CLI, каркаса или поставки (`e2eMissing`)
+ * — ещё строку `bun run e2e` с итогом (DISC-83, D-160);
  * пропуск — список и код 1, неверный вызов — код 2 (В2, D-152).
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -14,6 +15,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'bun';
 import {
   checkArgs,
+  e2eMissing,
   type GitRun,
   handoverSections,
   impactOf,
@@ -63,7 +65,13 @@ function check(args: readonly string[]): void {
       `error: ${path} — не назван в сдаче: строка с путём от корня пакета (как здесь; ссылкой — тоже) и «обновлён» или «не затронут, потому что…»`,
     );
   }
-  if (missing.length > 0) process.exit(1);
+  const e2e = e2eMissing(phase.paths, text);
+  if (e2e !== undefined) {
+    console.error(
+      `error: фаза правит ${e2e} — в сдаче нет строки «bun run e2e» с итогом (зелёный, красный, код <n>, «не запущено: <причина>»); порядок: коммит фазы → bun run e2e → строка в сдаче`,
+    );
+  }
+  if (missing.length > 0 || e2e !== undefined) process.exit(1);
   console.log(`docs:impact: названы все — ${impacted.length}`);
 }
 

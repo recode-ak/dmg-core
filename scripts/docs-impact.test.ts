@@ -73,9 +73,17 @@ describe('docs:impact без --check — прежний вывод', () => {
 describe('docs:impact --check: сверка', () => {
   const ROOT = join(import.meta.dir, '..');
   const all = readCovers(ROOT).docs.map((doc) => doc.path);
+  /** Первый коммит истории пакета: против него фаза правит всё, CLI тоже */
+  const rootCommit = () =>
+    Bun.spawnSync(['git', 'rev-list', '--max-parents=0', 'HEAD'], { cwd: ROOT })
+      .stdout.toString()
+      .trim()
+      .split('\n')[0] ?? '';
 
   it('сдача называет все документы с covers — код 0, «названы все»', () => {
     const lines = all.map((path) => `- \`${path}\` — обновлён.`);
+    // Строка e2e — чтобы тест не зависел от правок CLI в рабочем дереве.
+    lines.push('- `bun run e2e` — зелёный.');
     const out = run(
       '--check',
       file(`## Сдача\n\n${lines.join('\n')}\n`),
@@ -97,5 +105,31 @@ describe('docs:impact --check: сверка', () => {
     const out = run('--check', file('## Сдача\n\n- нет\n'), '--base', first);
     expect(out.code).toBe(1);
     expect(out.stderr).toContain('— не назван в сдаче');
+  });
+
+  it('фаза правит CLI, документы названы, строки e2e нет — код 1 и строка об e2e', () => {
+    const first = rootCommit();
+    const lines = all.map((path) => `- \`${path}\` — обновлён.`);
+    const out = run(
+      '--check',
+      file(`## Сдача\n\n${lines.join('\n')}\n`),
+      '--base',
+      first,
+    );
+    expect(out.code).toBe(1);
+    expect(out.stderr).toContain('в сдаче нет строки «bun run e2e» с итогом');
+    expect(out.stderr).not.toContain('— не назван в сдаче');
+  });
+
+  it('та же сдача со строкой e2e — код 0', () => {
+    const lines = all.map((path) => `- \`${path}\` — обновлён.`);
+    lines.push('- `bun run e2e` — e2e: ok, код 0.');
+    const out = run(
+      '--check',
+      file(`## Сдача\n\n${lines.join('\n')}\n`),
+      '--base',
+      rootCommit(),
+    );
+    expect(out.code).toBe(0);
   });
 });

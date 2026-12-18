@@ -160,6 +160,42 @@ describe('PhaseHandover — когда фаза сдана', () => {
     expect(check({ tasks: one })).toEqual([]);
     expect(check({ tasks: one.replace('[ ]', '[x]') })).toHaveLength(1);
   });
+
+  test('«Ревью Ф1 — после сдачи» — пункт ревью: сдача отмечена — фаза сдана (dmg-ui 3dff532)', () => {
+    const tasks = md(
+      '## Ф1 — комитет',
+      '- [x] Сдача Ф1 — `brief-f1.md`, «Сдача»',
+      '- [ ] Ревью Ф1 — отдельная комната, после сдачи',
+    );
+    expect(check({ tasks })).toEqual([
+      expect.stringContaining('фаза Ф1 сдана, сдачи нет'),
+    ]);
+  });
+
+  test('«Ревью Ф1 — после сдачи» отмечен, сдача — нет: фаза не сдана', () => {
+    const tasks = md('## Ф1', '- [ ] Сдача Ф1', '- [x] Ревью Ф1 — после сдачи');
+    expect(check({ tasks })).toEqual([]);
+  });
+
+  test('пункт ревью «после сдачи» — единственный со «сдачей»: правило «все, кроме ревью»', () => {
+    const tasks = md('## Ф1', '- [x] тесты и код', '- [ ] Ревью — после сдачи');
+    expect(check({ tasks })).toHaveLength(1);
+    expect(check({ tasks: tasks.replace('[x]', '[ ]') })).toEqual([]);
+  });
+
+  test('«превью» — не ревью: неотмеченный пункт превью держит фазу несданной', () => {
+    const tasks = md('## Ф1', '- [x] тесты и код', '- [ ] превью экрана');
+    expect(check({ tasks })).toEqual([]);
+    expect(check({ tasks: tasks.replace('[ ]', '[x]') })).toHaveLength(1);
+  });
+
+  test('«превью» перед «сдачей» — пункт сдачи, а не ревью', () => {
+    const tasks = md('## Ф1', '- [ ] превью и сдача', '- [ ] ревью');
+    expect(check({ tasks })).toEqual([]);
+    expect(
+      check({ tasks: tasks.replace('[ ] превью', '[x] превью') }),
+    ).toHaveLength(1);
+  });
 });
 
 describe('PhaseHandover — фаза пунктами и журнал (форма dmg-ui)', () => {
