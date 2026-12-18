@@ -55,6 +55,8 @@ export class TestWorld<A, P = never, U extends Identified = Identified> {
    */
   private readonly waiters = new Set<{ readonly run: WorldWaiter }>();
   private stopReactions: (() => void) | (() => Promise<void>) | undefined;
+  /** Остановка из `start`: повтор `stop()` ждёт её же. */
+  private stopping: Promise<void> = Promise.resolve();
 
   private constructor(
     /** Сборка продукта. */
@@ -179,12 +181,14 @@ export class TestWorld<A, P = never, U extends Identified = Identified> {
 
   /**
    * Останавливает сборку остановкой из `start` и ждёт её (задания — до конца
-   * идущих прогонов, D-149); повтор — без ошибки. Реакции, запущенные до
+   * идущих прогонов, D-149); повтор — то же ожидание. Реакции, запущенные до
    * остановки, ждёт `settled()`.
    */
-  async stop(): Promise<void> {
+  stop(): Promise<void> {
     const stop = this.stopReactions;
     this.stopReactions = undefined;
-    await stop?.();
+    if (stop !== undefined)
+      this.stopping = new Promise<void>((resolve) => resolve(stop()));
+    return this.stopping;
   }
 }

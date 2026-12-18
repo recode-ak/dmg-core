@@ -187,7 +187,12 @@ describe('ScheduledJobRunner — interval', () => {
     expect(warns.length).toBeGreaterThanOrEqual(2);
     expect(warns.every((r) => r.message.includes(JOB_NAME))).toBe(true);
     // Один warn — Err из runJob (код ошибки), другой — текст исключения
-    expect(warns.some((r) => r.message.includes('SERVER_INTERNAL'))).toBe(true);
+    expect(
+      warns.some(
+        (r) =>
+          r.message === `Ошибка прогона job '${JOB_NAME}': SERVER_INTERNAL`,
+      ),
+    ).toBe(true);
     expect(
       warns.some(
         (r) =>
@@ -372,5 +377,70 @@ describe('ScheduledJobRunner — остановка', () => {
             `История прогонов не пишется job '${JOB_NAME}': Error: история не пишется`,
       ),
     ).toBe(true);
+  });
+});
+
+describe('ScheduledJobRunner — сбой лога', () => {
+  test('warn бросает — история пишется, следующий прогон есть', async () => {
+    const job = jobDefOf(JOB_NAME, { kind: 'interval', intervalMs: 10 });
+    const api = new FakeJobApi({ outcome: () => 'err' });
+    const store = new SlowJobRunRepo({});
+    const logger = new MemoryLogger();
+    logger.warn = () => {
+      throw new Error('лог недоступен');
+    };
+    const runner = new ScheduledJobRunner({
+      module: moduleOf('test-module', [job]),
+      job,
+      api,
+      planner: new JobSchedulePlanner(),
+      store,
+      clock: () => Date.now(),
+      logger,
+      startDelayMs: START_DELAY_MS,
+    });
+    active.push(runner);
+
+    runner.start();
+    await waitFor(() => api.starts() >= 2);
+
+    expect(store.writes).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('ScheduledJobRunner — задержка длиннее таймера', () => {
+  test('ежемесячное задание: таймер не длиннее 2^31−1 мс, по нему — перевзвод, а не прогон', async () => {
+    // Сейчас 1 января; следующий запуск — 1 февраля: ≈ 31 сутки > 24,8 суток
+    setSystemTime(new Date('2026-01-01T13:00:00.000Z'));
+    const long: { fn: () => void; ms: number }[] = [];
+    const real = globalThis.setTimeout;
+    globalThis.setTimeout = ((fn: () => void, ms = 0) => {
+      if (ms < 60_000) return real(fn, ms);
+      long.push({ fn, ms });
+      return real(() => {}, 0);
+    }) as typeof setTimeout;
+    try {
+      const { runner, api } = makeRunner({
+        kind: 'monthlyAt',
+        day: 1,
+        hour: 12,
+        minute: 0,
+      });
+      active.push(runner);
+
+      runner.start();
+      await waitFor(() => long.length >= 1);
+      expect(long[0]?.ms).toBe(2 ** 31 - 1);
+
+      long[0]?.fn();
+      expect(long.length).toBe(2);
+      expect((long[0]?.ms ?? 0) + (long[1]?.ms ?? 0)).toBe(
+        Date.UTC(2026, 1, 1, 12, 0) - Date.UTC(2026, 0, 1, 13, 0),
+      );
+      await sleep(20);
+      expect(api.starts()).toBe(0);
+    } finally {
+      globalThis.setTimeout = real;
+    }
   });
 });

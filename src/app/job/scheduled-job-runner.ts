@@ -25,6 +25,9 @@ export type ScheduledJobRunnerDeps = {
   readonly startDelayMs?: number;
 };
 
+/** Наибольшая задержка таймера: дольше — срабатывает сразу. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 /** Источник записей раннера в логгере. */
 const SOURCE = 'job-runner';
 
@@ -96,7 +99,7 @@ export class ScheduledJobRunner {
     try {
       lastRun = await this.deps.store.getLastRunAt(this.job.name);
     } catch (err) {
-      this.warn('История прогонов не читается', err);
+      this.warn('История прогонов не читается', String(err));
     }
     if (!this.live(epoch)) return;
     const current = this.deps.clock();
@@ -121,6 +124,15 @@ export class ScheduledJobRunner {
   }
 
   private arm(delayMs: number, epoch: number): void {
+    // Таймер дольше 2^31−1 мс (≈ 24,8 суток) срабатывает сразу: длинная
+    // задержка — перевзводом по частям, а не прогоном.
+    if (delayMs > MAX_TIMER_MS) {
+      this.timer = setTimeout(
+        () => this.arm(delayMs - MAX_TIMER_MS, epoch),
+        MAX_TIMER_MS,
+      );
+      return;
+    }
     this.timer = setTimeout(() => {
       this.timer = undefined;
       // Таймер снимает `stop()`, взвод — только после прогона: здесь прогон
@@ -136,20 +148,15 @@ export class ScheduledJobRunner {
         this.job,
         Trace.forJob(this.job),
       );
-      if (!res.ok) {
-        this.deps.logger.warn(
-          SOURCE,
-          `Ошибка прогона job '${this.job.name}': ${res.error.code}`,
-        );
-      }
+      if (!res.ok) this.warn('Ошибка прогона', res.error.code);
     } catch (err) {
-      this.warn('Ошибка прогона', err);
+      this.warn('Ошибка прогона', String(err));
     }
     // lastRunAt фиксируем и при ошибке: рестарт не должен зацикливать догон
     try {
       await this.deps.store.setLastRunAt(this.job.name, this.deps.clock());
     } catch (err) {
-      this.warn('История прогонов не пишется', err);
+      this.warn('История прогонов не пишется', String(err));
     }
     if (this.live(epoch)) {
       const next = this.deps.planner.nextRunAfter(
@@ -160,10 +167,18 @@ export class ScheduledJobRunner {
     }
   }
 
-  private warn(what: string, err: unknown): void {
-    this.deps.logger.warn(
-      SOURCE,
-      `${what} job '${this.job.name}': ${String(err)}`,
-    );
+  /**
+   * Предупреждение раннера; сбой самого лога глотается — писать его некуда,
+   * а задание должно жить: запись истории и перевзвод идут дальше.
+   */
+  private warn(what: string, detail: string): void {
+    try {
+      this.deps.logger.warn(
+        SOURCE,
+        `${what} job '${this.job.name}': ${detail}`,
+      );
+    } catch {
+      // лог недоступен
+    }
   }
 }

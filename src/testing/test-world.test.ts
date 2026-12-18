@@ -104,6 +104,21 @@ describe('TestWorld.create — порядок: сборка → сев → за�
     await world.stop();
     expect(stopped).toBe(true);
   });
+
+  test('повтор stop до конца остановки — то же ожидание', async () => {
+    let stopped = false;
+    const world = await TestWorld.create({
+      app: plain,
+      start: () => async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        stopped = true;
+      },
+    });
+    const first = world.stop();
+    await world.stop();
+    expect(stopped).toBe(true);
+    await first;
+  });
 });
 
 describe('TestWorld.settled', () => {

@@ -100,9 +100,11 @@ export class InProcJobScheduler implements JobScheduler {
     const runners = this.runners;
     this.runners = [];
     this.started = false;
-    const stopping = Promise.all(runners.map((r) => r.stop())).then(() => {
-      this.stopping = undefined;
-    });
+    const stopping = Promise.all(runners.map((r) => r.stop()))
+      .then(() => {})
+      .finally(() => {
+        this.stopping = undefined;
+      });
     this.stopping = stopping;
     return stopping;
   }

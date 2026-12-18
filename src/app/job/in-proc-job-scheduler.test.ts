@@ -36,7 +36,7 @@ function makeScheduler(
 const activeSchedulers: InProcJobScheduler[] = [];
 
 afterAll(async () => {
-  await Promise.all(activeSchedulers.splice(0).map((s) => s.stop()));
+  await Promise.allSettled(activeSchedulers.splice(0).map((s) => s.stop()));
 });
 
 describe('InProcJobScheduler', () => {
@@ -114,5 +114,17 @@ describe('InProcJobScheduler', () => {
     ]);
 
     expect(() => scheduler.start()).toThrow('same-name');
+  });
+
+  test('повтор stop до разрешения — то же обещание; start всё ещё ждёт', async () => {
+    const { scheduler } = makeScheduler([[jobDefOf('job-a', every20ms)]]);
+
+    scheduler.start();
+    const first = scheduler.stop();
+    const second = scheduler.stop();
+    expect(second).toBe(first);
+    expect(() => scheduler.start()).toThrow('await stop()');
+    await first;
+    expect(() => scheduler.start()).not.toThrow();
   });
 });
