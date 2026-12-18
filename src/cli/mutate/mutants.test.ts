@@ -111,6 +111,30 @@ describe('mutantsOf', () => {
     expect(texts('')).toEqual([]);
   });
 
+  test('целое число ≥ 2 — мутанты n+1 и n−1 (пороги)', () => {
+    expect(mutantsOf('  if (n > 30) return;').slice(1)).toEqual([
+      { text: '  if (n > 31) return;', change: '30 → 31' },
+      { text: '  if (n > 29) return;', change: '30 → 29' },
+    ]);
+    expect(texts('const MAX = 2 ** 31 - 1;')).toEqual([
+      'const MAX = 3 ** 31 - 1;',
+      'const MAX = 1 ** 31 - 1;',
+      'const MAX = 2 ** 32 - 1;',
+      'const MAX = 2 ** 30 - 1;',
+    ]);
+  });
+
+  test('не порог: 0 и 1, индекс, строка, имя, дробь, `_`, не десятичное', () => {
+    const numbers = (line: string) =>
+      mutantsOf(line).filter(({ change }) => /^\d+ → \d+$/.test(change));
+    expect(numbers('x = 0 + 1;')).toEqual([]);
+    expect(numbers('x = a[2];')).toEqual([]);
+    expect(numbers("x = f('a3', `n 42`);")).toEqual([]);
+    expect(numbers('x = v2 + t3d;')).toEqual([]);
+    expect(numbers('x = 1.5 + 2.25;')).toEqual([]);
+    expect(numbers('x = 1_000 + 0x10 + 1e3 + 10n;')).toEqual([]);
+  });
+
   test('у мутанта — что заменено', () => {
     expect(mutantsOf('if (a === b) {')[0]).toEqual({
       text: 'if (a !== b) {',

@@ -59,7 +59,7 @@ function setup(over: Partial<MutateRunner> = {}) {
       if (args[0] === 'rev-parse') {
         return ok(args[1] === '--show-toplevel' ? root : 'abc1234');
       }
-      if (args[0] === 'ls-files') return ok('x.ts\nx.test.ts\n');
+      if (args.includes('--cached')) return ok('x.ts\nx.test.ts\n');
       if (args.includes('--name-only')) return ok('x.ts\nx.test.ts\n');
       return ok('@@ -2 +2 @@\n-  return a > -1;\n+  return a >= 0;\n');
     },
@@ -72,6 +72,7 @@ function setup(over: Partial<MutateRunner> = {}) {
       return line() !== 'return a > 0;';
     },
     typecheck: () => true,
+    imports: () => [],
     ...over,
   };
   const command = new MutateCommand(root, '0.23.1', runner, {
@@ -110,7 +111,7 @@ describe('MutateCommand', () => {
     expect((await outside.run([])).messages[0]).toContain('не репозиторий git');
     const { root: listedRoot, command: unlisted } = setup({
       git: (args) =>
-        args[0] === 'ls-files'
+        args.includes('--cached')
           ? { code: 128, out: '' }
           : ok(args[0] === 'rev-parse' ? listedRoot : ''),
     });
@@ -156,7 +157,7 @@ describe('MutateCommand', () => {
           : ok(
               args[0] === 'rev-parse'
                 ? root
-                : args[0] === 'ls-files'
+                : args.includes('--cached')
                   ? 'x.ts\nx.test.ts\n'
                   : '@@ -2 +2 @@\n',
             ),
@@ -172,7 +173,7 @@ describe('MutateCommand', () => {
         ok(
           args[0] === 'rev-parse'
             ? root
-            : args[0] === 'ls-files'
+            : args.includes('--cached')
               ? 'x.ts\nx.test.ts\n'
               : '',
         ),
@@ -205,7 +206,7 @@ describe('MutateCommand', () => {
         return ok(
           args[0] === 'rev-parse'
             ? root
-            : args[0] === 'ls-files'
+            : args.includes('--cached')
               ? 'x.ts\nx.test.ts\n'
               : '@@ -2 +2 @@\n',
         );
@@ -221,7 +222,7 @@ describe('MutateCommand', () => {
         return ok(
           args[0] === 'rev-parse'
             ? based.root
-            : args[0] === 'ls-files'
+            : args.includes('--cached')
               ? 'x.ts\nx.test.ts\n'
               : args.includes('--name-only')
                 ? 'x.ts\n'
@@ -245,7 +246,7 @@ describe('MutateCommand', () => {
         ok(
           args[0] === 'rev-parse'
             ? root
-            : args[0] === 'ls-files'
+            : args.includes('--cached')
               ? 'pkg/x.ts\npkg/x.test.ts\n'
               : args.includes('--name-only')
                 ? 'pkg/x.ts\n'
@@ -258,6 +259,7 @@ describe('MutateCommand', () => {
         return true;
       },
       typecheck: () => true,
+      imports: () => [],
     };
     const command = new MutateCommand(join(root, 'pkg'), '0.23.1', runner);
     const done = await command.run([
@@ -277,7 +279,7 @@ describe('MutateCommand', () => {
         ok(
           args[0] === 'rev-parse'
             ? root
-            : args[0] === 'ls-files'
+            : args.includes('--cached')
               ? 'x.ts\nx.test.ts\ny.ts\ny.test.ts\n'
               : '@@ -2 +2 @@\n',
         ),
@@ -350,6 +352,36 @@ describe('MutateCommand', () => {
     expect(done.out).toContain('Проверка типов не шла: нет `tsc` в проекте.');
   });
 
+  test('тесты — по имени, затем держащие файл через импорты; новый файл вне git — все строки', async () => {
+    const asked: string[][] = [];
+    const { root, seen, command } = setup({
+      git: (args) => {
+        asked.push([...args]);
+        if (args[0] === 'rev-parse')
+          return ok(args[1] === '--show-toplevel' ? root : 'abc1234');
+        if (args[0] === 'ls-files')
+          return ok(
+            args.includes('--cached')
+              ? 'x.ts\nx.test.ts\ny.test.ts\nz.test.ts\n'
+              : 'x.ts\n',
+          );
+        if (args.includes('--name-only')) return ok('');
+        return ok('');
+      },
+      imports: (file) =>
+        file === join(root, 'y.test.ts') ? [join(root, 'x.ts')] : [],
+    });
+    const done = await command.run(['--base', 'main']);
+    expect(seen).toEqual([
+      'x.test.ts,y.test.ts:return a >= 0;',
+      'x.test.ts,y.test.ts:return a > 0;',
+    ]);
+    expect(done.out).toContain(
+      'Мутантов — 1: убито 1, выжило 0, отсеяно типами 0; 0.0 с.',
+    );
+    expect(asked.some((a) => a.includes('-U0'))).toBe(false);
+  });
+
   test('файл без тестов — строкой «нет связанных тестов»; --tests добавляет тесты', async () => {
     const { root, command } = setup({
       git: (args) =>
@@ -358,7 +390,7 @@ describe('MutateCommand', () => {
             ? args[1] === '--show-toplevel'
               ? root
               : 'abc1234'
-            : args[0] === 'ls-files' || args.includes('--name-only')
+            : args.includes('--cached') || args.includes('--name-only')
               ? 'x.ts\n'
               : '@@ -2 +2 @@\n',
         ),
@@ -543,4 +575,64 @@ describe('ProcessRunner', () => {
     expect(runner.git(['--version']).out).toStartWith('git version');
     expect(runner.git(['no-such-command']).code).not.toBe(0);
   }, 30_000);
+
+  test('импорты файла: относительный и `#…` — реальные пути; shebang не мешает; пакет без файла — мимо', () => {
+    const root = realpathSync(dir());
+    writeFileSync(
+      join(root, 'package.json'),
+      JSON.stringify({ name: 'p', imports: { '#p/*': './src/*.ts' } }),
+    );
+    mkdirSync(join(root, 'src'));
+    writeFileSync(join(root, 'src/b.ts'), 'export const b = 1;\n');
+    writeFileSync(join(root, 'src/c.ts'), 'export const c = 1;\n');
+    writeFileSync(
+      join(root, 'a.ts'),
+      [
+        '#!/usr/bin/env bun',
+        "import { b } from './src/b';",
+        "import { c } from '#p/c';",
+        "import { readFileSync } from 'node:fs';",
+        "import { x } from 'no-such-package';",
+        'export const a = [b, c, readFileSync, x];',
+        '',
+      ].join('\n'),
+    );
+    const runner = new ProcessRunner(root, dir());
+    expect(runner.imports(join(root, 'a.ts'))).toEqual([
+      join(root, 'src/b.ts'),
+      join(root, 'src/c.ts'),
+    ]);
+    expect(runner.imports(join(root, 'none.ts'))).toEqual([]);
+  });
+
+  test('сквозной: мутанта убивает тест другого имени, держащий файл через цепочку импортов', async () => {
+    const root = realpathSync(dir());
+    const git = (...args: string[]) =>
+      Bun.spawnSync(['git', ...args], { cwd: root, stdin: 'ignore' });
+    git('init', '-q');
+    git('config', 'user.email', 't@t');
+    git('config', 'user.name', 't');
+    writeFileSync(join(root, 'x.ts'), SOURCE.replace('>= 0', '> -1'));
+    writeFileSync(
+      join(root, 'mid.ts'),
+      "import { ok } from './x';\nexport const check = ok;\n",
+    );
+    writeFileSync(
+      join(root, 'y.test.ts'),
+      "import { expect, test } from 'bun:test';\nimport { check } from './mid';\ntest('0', () => expect(check(0)).toBe(true));\n",
+    );
+    git('add', '.');
+    git('commit', '-qm', 'base');
+    writeFileSync(join(root, 'x.ts'), SOURCE);
+    const command = new MutateCommand(
+      root,
+      '0.26.0',
+      new ProcessRunner(root, dir()),
+      { now: () => 0, today: () => '2026-12-18' },
+    );
+    const done = await command.run(['--base', 'HEAD']);
+    expect(done.out).toContain(
+      'Мутантов — 1: убито 1, выжило 0, отсеяно типами 0; 0.0 с.',
+    );
+  }, 60_000);
 });

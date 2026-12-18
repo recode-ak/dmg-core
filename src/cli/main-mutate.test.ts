@@ -56,15 +56,16 @@ describe('dmg-core mutate', () => {
       { cwd: dir, env: { ...process.env, TMPDIR: own(dir) } },
     );
     const out = proc.stdout.toString();
-    expect(out).toContain('Мутантов — 1: убито 1, выжило 0, отсеяно типами 0;');
+    // `>=` → `>` и порог `18` → `19`, `17` (D-151)
+    expect(out).toContain('Мутантов — 3: убито 3, выжило 0, отсеяно типами 0;');
     expect(proc.exitCode).toBe(0);
     expect(readFileSync(join(dir, 'age.ts'), 'utf8')).toBe(AFTER);
     expect(readFileSync(join(dir, 'work/mutations.md'), 'utf8')).toMatch(
-      /\n\| \d{4}-\d{2}-\d{2} \| [0-9a-f]+ \| main \| 1 \| 1 \| 0 \| 0 \| {2}\| {2}\| [\d.]+ \| \d+\.\d+\.\d+ \|\n$/,
+      /\n\| \d{4}-\d{2}-\d{2} \| [0-9a-f]+ \| main \| 3 \| 3 \| 0 \| 0 \| {2}\| {2}\| [\d.]+ \| \d+\.\d+\.\d+ \|\n$/,
     );
   }, 30_000);
 
-  test('монорепо: тест соседнего пакета видит мутанта через ссылку workspace; файл вне git — в копии', () => {
+  test('монорепо: тест соседнего пакета держит файл через ссылку workspace — граф находит его без --tests; файл вне git — в копии', () => {
     const dir = temp().path;
     const put = (path: string, text: string) => {
       mkdirSync(dirname(join(dir, path)), { recursive: true });
@@ -99,12 +100,12 @@ describe('dmg-core mutate', () => {
     mkdirSync(join(dir, 'node_modules/@x'), { recursive: true });
     symlinkSync('../../pkgs/dom', join(dir, 'node_modules/@x/dom'));
     put('pkgs/dom/age.ts', AFTER);
-    const proc = Bun.spawnSync(
-      ['bun', MAIN, 'mutate', '--strict', '--tests', 'pkgs/app/use.test.ts'],
-      { cwd: dir, env: { ...process.env, TMPDIR: own(dir) } },
-    );
+    const proc = Bun.spawnSync(['bun', MAIN, 'mutate', '--strict'], {
+      cwd: dir,
+      env: { ...process.env, TMPDIR: own(dir) },
+    });
     expect(proc.stdout.toString()).toContain(
-      'Мутантов — 1: убито 1, выжило 0, отсеяно типами 0;',
+      'Мутантов — 3: убито 3, выжило 0, отсеяно типами 0;',
     );
     expect(proc.exitCode).toBe(0);
   }, 30_000);

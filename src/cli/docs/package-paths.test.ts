@@ -105,6 +105,22 @@ describe('установленный пакет', () => {
     expect(places(violations)).toEqual(['DOC-04 docs/x.md:3']);
   });
 
+  test('хвост строк сдачи `:N-M`, `:N,M-K` отбрасывается; путь без хвоста проверяется (R-64)', () => {
+    const violations = check({
+      'docs/x.md': md(
+        '`node_modules/dmg-x/docs/b.md:60-67`, `node_modules/dmg-x/docs/b.md:9,27-33`',
+        '`node_modules/dmg-x/docs/b.md:9,27-33,40`',
+        '`node_modules/dmg-x/docs/нет.md:9,27-33`',
+        '`node_modules/dmg-x/docs/b.md:9,`, `node_modules/dmg-x/docs/b.md:9-`',
+      ),
+    });
+    expect(violations.map((v) => v.message)).toEqual([
+      'docs/x.md:3 — путь node_modules/dmg-x/docs/нет.md не существует в установленном dmg-x: исправь путь или убери',
+      'docs/x.md:4 — путь node_modules/dmg-x/docs/b.md:9, не существует в установленном dmg-x: исправь путь или убери',
+      'docs/x.md:4 — путь node_modules/dmg-x/docs/b.md:9- не существует в установленном dmg-x: исправь путь или убери',
+    ]);
+  });
+
   test('путь с `..` — не проверяется', () => {
     expect(
       check({ 'docs/x.md': md('`node_modules/dmg-x/../dmg-x/нет.md`') }),
