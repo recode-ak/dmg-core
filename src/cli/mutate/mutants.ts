@@ -4,6 +4,7 @@
  * мутант, который не собирается, отсеивает `tsc` у команды (`MutateCommand`).
  */
 import { basename, dirname } from 'node:path';
+import { reviewMutants } from './review-mutants';
 
 /** Мутант строки: новый текст и что заменено */
 export type Mutant = { readonly text: string; readonly change: string };
@@ -110,7 +111,10 @@ export function mutantsOf(line: string): Mutant[] {
   if (call !== null && !KEYWORD.test(line)) {
     mutants.push({ text: `${call[1]};`, change: 'вызов убран' });
   }
-  return mutants;
+  mutants.push(...reviewMutants(line));
+  // Один текст — один мутант: разные замены дают его иногда одинаково.
+  const seen = new Set<string>();
+  return mutants.filter(({ text }) => !seen.has(text) && seen.add(text));
 }
 
 const EXT = /\.[cm]?tsx?$/;
