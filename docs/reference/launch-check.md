@@ -3,7 +3,7 @@ covers:
   - src/cli/launch/launch-readiness*.ts
   - src/cli/launch/launch-steps.ts
   - src/cli/launch-command.ts
-verified: 3ffd1df
+verified: e31fd0a
 ---
 
 # Готовность проекта и продукта: `launch --check`
