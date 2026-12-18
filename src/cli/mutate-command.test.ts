@@ -603,6 +603,14 @@ describe('ProcessRunner', () => {
       join(root, 'src/c.ts'),
     ]);
     expect(runner.imports(join(root, 'none.ts'))).toEqual([]);
+    // `.ts` — загрузчик `ts`: приведение `<T>x` в `tsx` не разбирается.
+    writeFileSync(
+      join(root, 'cast.ts'),
+      "import { b } from './src/b';\nexport const n = <number>(b as unknown);\n",
+    );
+    expect(runner.imports(join(root, 'cast.ts'))).toEqual([
+      join(root, 'src/b.ts'),
+    ]);
   });
 
   test('сквозной: мутанта убивает тест другого имени, держащий файл через цепочку импортов', async () => {
