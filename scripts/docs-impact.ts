@@ -4,23 +4,27 @@
  * префиксом `…/dmg-core/`.
  *
  * `bun run docs:impact --check <файл сдачи> --base <ref>` — сдача фазы с кодом
- * называет каждый такой документ по путям фазы (`git diff --name-only <ref>` и
- * новые файлы вне git) строкой с путём и «обновлён» или «не затронут»;
+ * называет каждый такой документ по путям фазы (`git diff --name-only
+ * --no-renames <ref>` и новые файлы вне git) строкой с путём от корня пакета
+ * и «обновлён» или «не затронут»;
  * пропуск — список и код 1, неверный вызов — код 2 (В2, D-152).
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'bun';
 import {
+  checkArgs,
+  type GitRun,
   handoverSections,
   impactOf,
+  phasePaths,
   readCovers,
   unnamedImpact,
 } from './covers-check';
 
 const ROOT = join(import.meta.dir, '..');
 const USAGE =
-  'использование: bun run docs:impact --check <файл сдачи> --base <ref>';
+  'использование: bun run docs:impact --check <файл сдачи> --base <ref> (пути — от корня пакета)';
 
 /** Отказ вызова: сообщение и код 2 */
 function refuse(message: string): never {
@@ -28,43 +32,35 @@ function refuse(message: string): never {
   process.exit(2);
 }
 
-/** Пути фазы: изменённые против `base` (рабочее дерево с ними) и новые вне git */
-function phasePaths(base: string): string[] {
-  const git = (...args: string[]) => spawnSync(['git', ...args], { cwd: ROOT });
-  const known = git('rev-parse', '--verify', '--quiet', `${base}^{commit}`);
-  if (!known.success) refuse(`нет коммита ${base}: --base — коммит до фазы`);
-  const diff = git('diff', '--name-only', base);
-  if (!diff.success)
-    refuse(`git diff ${base}: ${diff.stderr.toString().trim()}`);
-  const fresh = git('ls-files', '--others', '--exclude-standard');
-  return [
-    ...diff.stdout.toString().split('\n'),
-    ...fresh.stdout.toString().split('\n'),
-  ]
-    .map((path) => path.trim())
-    .filter((path) => path !== '');
-}
+/** git в корне пакета */
+const git: GitRun = (args) => {
+  const proc = spawnSync(['git', ...args], { cwd: ROOT });
+  return {
+    ok: proc.success,
+    out: proc.stdout.toString(),
+    err: proc.stderr.toString(),
+  };
+};
 
 function check(args: readonly string[]): void {
-  const at = args.indexOf('--base');
-  const base = at === -1 ? undefined : args[at + 1];
-  const file = args.find(
-    (arg, i) => arg !== '--check' && arg !== '--base' && i !== at + 1,
-  );
-  if (!file || !base || base.startsWith('--')) refuse(USAGE);
-  if (!existsSync(file)) refuse(`нет файла ${file}`);
+  const call = checkArgs(args);
+  if (!call) refuse(USAGE);
+  const { file, base } = call;
+  if (!existsSync(file)) refuse(`нет файла ${file} (путь — от корня пакета)`);
   const text = readFileSync(file, 'utf8');
   if (handoverSections(text) === undefined) {
     refuse(
       `в ${file} нет раздела «Сдача»: перечень docs:impact — в сдаче фазы`,
     );
   }
+  const phase = phasePaths(base, git);
+  if ('error' in phase) refuse(phase.error);
   const { docs } = readCovers(ROOT);
-  const impacted = impactOf(docs, phasePaths(base));
+  const impacted = impactOf(docs, phase.paths);
   const missing = unnamedImpact(impacted, text);
   for (const path of missing) {
     console.error(
-      `error: ${path} — не назван в сдаче: строка с путём и «обновлён» или «не затронут, потому что…»`,
+      `error: ${path} — не назван в сдаче: строка с путём от корня пакета (как здесь; ссылкой — тоже) и «обновлён» или «не затронут, потому что…»`,
     );
   }
   if (missing.length > 0) process.exit(1);

@@ -145,21 +145,36 @@ export function impactOf(
 }
 
 const HEADING_RE = /^(#{1,6})\s+(.*)$/;
-const FENCE_RE = /^\s*(```|~~~)/;
-/** Пометка документа в сдаче: «обновлён», «не затронут» (словоформы) */
-const VERDICT_RE = /(?<!\p{L})(?:обновл[её]н|не затронут)/iu;
+const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/;
+/** Пометка документа в сдаче: «обновлён», «не затронут» (словоформы); «не обновлён» — нет */
+const VERDICT_RE = /(?<!\p{L})(?<!не\s)(?:обновл[её]н|не затронут)/iu;
+/** Перед путём от корня — только `./` или `../` (ссылка markdown) */
+const RELATIVE_RE = /(?:^|[^\w./-])(?:\.{1,2}\/)+$/;
 
 /**
  * Разделы «Сдача» брифа — от заголовка с «Сдача» до заголовка того же уровня
- * или выше, вне блоков кода; разделов нет — undefined (В2, D-152).
+ * или выше, вне блоков кода (закрывает ограда того же знака не короче, CRLF
+ * читается); разделов нет — undefined (В2, D-152).
  */
 export function handoverSections(text: string): string | undefined {
   const sections: string[] = [];
   let level: number | undefined;
-  let fence = false;
-  for (const line of text.split('\n')) {
-    if (FENCE_RE.test(line)) fence = !fence;
-    const heading = fence ? null : HEADING_RE.exec(line);
+  let fence: string | undefined;
+  for (const line of text.split(/\r?\n/)) {
+    const mark = FENCE_RE.exec(line)?.[1];
+    if (mark && fence === undefined) fence = mark;
+    else if (
+      mark &&
+      fence !== undefined &&
+      mark[0] === fence[0] &&
+      mark.length >= fence.length &&
+      line.trim() === mark
+    ) {
+      fence = undefined;
+      if (level !== undefined) sections.push(line);
+      continue;
+    }
+    const heading = fence === undefined ? HEADING_RE.exec(line) : null;
     if (heading) {
       const depth = (heading[1] ?? '').length;
       if (level !== undefined && depth <= level) level = undefined;
@@ -174,7 +189,8 @@ export function handoverSections(text: string): string | undefined {
 
 /**
  * Документы `impacted`, которые разделы «Сдача» текста `handover` не называют
- * строкой с путём и пометкой «обновлён» или «не затронут» (В2, D-152).
+ * строкой с путём от корня пакета и пометкой «обновлён» или «не затронут»
+ * (В2, D-152).
  */
 export function unnamedImpact(
   impacted: readonly string[],
@@ -187,16 +203,65 @@ export function unnamedImpact(
   );
 }
 
-/** Строка называет путь целиком: не часть другого пути */
+/** Строка называет путь целиком: не часть другого пути; `./`, `../` перед ним — можно */
 function namesPath(line: string, path: string): boolean {
   let at = line.indexOf(path);
   while (at !== -1) {
     const next = line[at + path.length] ?? '';
-    const before = line[at - 1] ?? '';
-    if (!/[\w./-]/.test(next) && !/[\w./-]/.test(before)) return true;
+    const head = line.slice(0, at);
+    const before = head.at(-1) ?? '';
+    const bare = !/[\w./-]/.test(before) || RELATIVE_RE.test(head);
+    if (!/[\w./-]/.test(next) && bare) return true;
     at = line.indexOf(path, at + 1);
   }
   return false;
+}
+
+/** Вызов git с аргументами: успех, stdout, stderr */
+export type GitRun = (args: readonly string[]) => {
+  ok: boolean;
+  out: string;
+  err: string;
+};
+
+/** Аргументы `docs:impact --check <файл> --base <ref>` в любом порядке; неверный вызов — undefined */
+export function checkArgs(
+  args: readonly string[],
+): { file: string; base: string } | undefined {
+  let file: string | undefined;
+  let base: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? '';
+    if (arg === '--check') continue;
+    if (arg === '--base') {
+      base = args[++i];
+      if (base === undefined || base.startsWith('--')) return undefined;
+    } else if (arg.startsWith('--') || file !== undefined) return undefined;
+    else file = arg;
+  }
+  return file !== undefined && base !== undefined ? { file, base } : undefined;
+}
+
+/**
+ * Пути фазы: рабочее дерево против `base` без переименований (старый и новый
+ * путь) и новые файлы вне git; отказ — сообщение (В2, D-152).
+ */
+export function phasePaths(
+  base: string,
+  git: GitRun,
+): { paths: string[] } | { error: string } {
+  if (!git(['rev-parse', '--verify', '--quiet', `${base}^{commit}`]).ok) {
+    return { error: `нет коммита ${base}: --base — коммит до фазы` };
+  }
+  const diff = git(['diff', '--name-only', '--no-renames', base]);
+  if (!diff.ok) return { error: `git diff ${base}: ${diff.err.trim()}` };
+  const fresh = git(['ls-files', '--others', '--exclude-standard']);
+  if (!fresh.ok) return { error: `git ls-files: ${fresh.err.trim()}` };
+  const paths = `${diff.out}\n${fresh.out}`
+    .split('\n')
+    .map((path) => path.trim())
+    .filter((path) => path !== '');
+  return { paths };
 }
 
 /**

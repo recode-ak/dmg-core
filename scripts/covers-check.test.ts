@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'bun:test';
 import { join } from 'node:path';
 import {
+  checkArgs,
   checkCovers,
   coversOf,
   coversReport,
   exitCode,
+  type GitRun,
   handoverSections,
   impactOf,
   lastCodeChangeAt,
+  phasePaths,
   unnamedImpact,
 } from './covers-check';
 import { type DocFile, readDocs } from './docs-check';
@@ -296,6 +299,33 @@ describe('handoverSections: разделы «Сдача» брифа', () => {
       md('## Сдача', 'а', '## Сдача добавки', 'б').trimEnd(),
     );
   });
+
+  it('блок кода закрывает ограда того же знака не короче — чужая ограда внутри не закрывает', () => {
+    for (const [open, inner] of [
+      ['~~~', '```'],
+      ['````', '```'],
+    ] as const) {
+      const text = md(open, inner, '## Сдача', 'код', open, '## Сдача', 'а');
+      expect(handoverSections(text)).toBe(md('## Сдача', 'а').trimEnd());
+    }
+  });
+
+  it('ограда — три знака и отступ до трёх пробелов; «~~зачёркнуто~~», «``код``» и отступ 4 — не ограда', () => {
+    for (const line of ['~~старое~~ снято', '``код`` в начале', '    ```']) {
+      expect(handoverSections(md(line, '## Сдача', 'а'))).toBe(
+        md('## Сдача', 'а').trimEnd(),
+      );
+    }
+    expect(handoverSections(md('   ```', '## Сдача', '   ```'))).toBe(
+      undefined,
+    );
+  });
+
+  it('CRLF — заголовок «Сдача» находится', () => {
+    expect(handoverSections('# Бриф\r\n## Сдача\r\nа\r\n')).toBe(
+      md('## Сдача', 'а').trimEnd(),
+    );
+  });
 });
 
 describe('unnamedImpact: документы docs:impact, не названные в сдаче', () => {
@@ -353,6 +383,104 @@ describe('unnamedImpact: документы docs:impact, не названные
 
   it('нет документов — пусто', () => {
     expect(unnamedImpact([], md('## Сдача'))).toEqual([]);
+  });
+
+  it('ссылка markdown и `./` перед путём от корня — названо', () => {
+    const handover = md(
+      '## Сдача',
+      '- [docs-format.md](../../../../docs/reference/docs-format.md) — обновлён.',
+      '- ./docs/reference/a.md — не затронут: правка внутренняя.',
+    );
+    expect(unnamedImpact(impacted, handover)).toEqual([]);
+  });
+
+  it('`.../` перед путём — не относительный путь, не засчитан', () => {
+    const handover = md('## Сдача', '- `.../docs/reference/a.md` — обновлён.');
+    expect(unnamedImpact(['docs/reference/a.md'], handover)).toEqual([
+      'docs/reference/a.md',
+    ]);
+  });
+
+  it('«не обновлён» — не пометка', () => {
+    const handover = md('## Сдача', '- `docs/reference/a.md` — не обновлён.');
+    expect(unnamedImpact(['docs/reference/a.md'], handover)).toEqual([
+      'docs/reference/a.md',
+    ]);
+  });
+});
+
+describe('checkArgs: аргументы docs:impact --check', () => {
+  it('файл и база в любом порядке', () => {
+    const want = { file: 'b.md', base: 'abc' };
+    expect(checkArgs(['--check', 'b.md', '--base', 'abc'])).toEqual(want);
+    expect(checkArgs(['--base', 'abc', '--check', 'b.md'])).toEqual(want);
+  });
+
+  it('нет файла, нет базы, база — флаг, лишний аргумент или флаг — undefined', () => {
+    for (const args of [
+      ['--check', 'b.md'],
+      ['--check', '--base', 'abc'],
+      ['--check', 'b.md', '--base'],
+      ['--check', 'b.md', '--base', '--x'],
+      ['--check', 'b.md', 'c.md', '--base', 'abc'],
+      ['--check', 'b.md', '--base', 'abc', '--x'],
+    ]) {
+      expect(checkArgs(args)).toBe(undefined);
+    }
+  });
+});
+
+describe('phasePaths: пути фазы против базы', () => {
+  /** Подставной git: ответы по первому аргументу, вызовы — в `calls` */
+  function fakeGit(
+    answers: Record<string, { ok?: boolean; out?: string; err?: string }>,
+  ) {
+    const calls: string[][] = [];
+    const git: GitRun = (args) => {
+      calls.push([...args]);
+      const answer = answers[args[0] ?? ''] ?? {};
+      return {
+        ok: answer.ok ?? true,
+        out: answer.out ?? '',
+        err: answer.err ?? '',
+      };
+    };
+    return { git, calls };
+  }
+
+  it('рабочее дерево против базы без переименований и новые файлы вне git', () => {
+    const { git, calls } = fakeGit({
+      diff: { out: 'src/a.ts\n src/b.ts \n\n' },
+      'ls-files': { out: 'src/new.ts\n' },
+    });
+    expect(phasePaths('abc', git)).toEqual({
+      paths: ['src/a.ts', 'src/b.ts', 'src/new.ts'],
+    });
+    expect(calls).toEqual([
+      ['rev-parse', '--verify', '--quiet', 'abc^{commit}'],
+      ['diff', '--name-only', '--no-renames', 'abc'],
+      ['ls-files', '--others', '--exclude-standard'],
+    ]);
+  });
+
+  it('база не коммит — отказ до diff', () => {
+    const { git, calls } = fakeGit({ 'rev-parse': { ok: false } });
+    expect(phasePaths('нет', git)).toEqual({
+      error: 'нет коммита нет: --base — коммит до фазы',
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('сбой diff или ls-files — отказ с сообщением git', () => {
+    expect(
+      phasePaths('abc', fakeGit({ diff: { ok: false, err: ' плохо \n' } }).git),
+    ).toEqual({ error: 'git diff abc: плохо' });
+    expect(
+      phasePaths(
+        'abc',
+        fakeGit({ 'ls-files': { ok: false, err: 'сбой' } }).git,
+      ),
+    ).toEqual({ error: 'git ls-files: сбой' });
   });
 });
 
