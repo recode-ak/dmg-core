@@ -189,12 +189,12 @@ type Level =
 /**
  * Ветка тернарного — непустой шаблонный литерал → `''`, и вложенный в `${}`.
  * `:` — тернарный, когда на его уровне скобок ждёт `?` или строка с него
- * начата: поле объекта, `case` и тип так не выглядят. Строка с `extends` —
- * условный тип, не мутирует; блочный комментарий пропускается, RegExp не виден
+ * начата: поле объекта, `case` и тип так не выглядят. Строка с `extends`
+ * перед `?` — условный тип, не мутирует; блочный комментарий пропускается, RegExp не виден
  * (DISC-102).
  */
 function branches(line: string, code: boolean[]): Mutant[] {
-  const conditional = line.matchAll(/\bextends\b(?=[^?]*?)/g);
+  const conditional = line.matchAll(/\bextends\b(?=[^?]*\?)/g);
   if ([...conditional].some((m) => code[m.index])) return [];
   const out: Mutant[] = [];
   const stack: Level[] = [{ template: false, pending: 0 }];
