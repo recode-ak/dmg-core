@@ -12,3 +12,20 @@
 ## Журнал
 
 - 2026-12-22: заведена (поручение координатора). Проба экономного режима; база сравнения — [трек 45](../../archive/2026-12-18-check-tools/summary.md).
+
+## Бриф
+
+**Контракты.**
+
+- `docs:impact --check`: команда — inline-код с началом `git grep ` (не более одного переноса) или строка ограды (можно с `$ `) в последнем разделе «Сдача»; голое `git grep`, `…`, `...` — не команда. Разбор в argv как в sh, без оболочки; белый список флагов `-n -i -w -E -F -G -P -I -e --and --or --not --untracked`; до `--` — только образец. Найденное (кроме `work/` и файла сдачи) названо в той же «Сдаче» вне команд полным путём `путь:строка[,n-m]`; отказ по содержанию — код 1. Успех: `docs:impact: названы все — K; команд git grep: N, мест: M`. `GitRun` отдаёт ещё `code`.
+- DOC-16 «сдачи нет» называет `<каталог работы>/briefs/<N>-<фаза>.md` и `<каталог работы>/journal.md`; где читается сдача — без изменений.
+- Каркас: каждый `it` файла `main.test.ts` — с пределом `30_000`.
+- Слова «первой работы» в сообщении `launch --check` и примере поставщика сняты.
+
+**Тесты (до кода).** `scripts/handover-grep.test.ts` — разбор и отказы с подставным git, поиск — временный репозиторий; `scripts/covers-check.test.ts` — последний раздел «Сдача»; `scripts/docs-impact.test.ts` — скрипт процессом; дословные сообщения — `phase-handover.test.ts`, `launch-readiness.test.ts`; предел тестов — `project-scaffold.test.ts`.
+
+**Файлы.** `scripts/{handover-grep,covers-check,docs-impact}.ts`, `src/cli/docs/phase-handover.ts`, `src/cli/scaffold/app-sources.ts`, `src/cli/launch/launch-readiness{,.types}.ts`, `src/testing/example-provider/dmg-core.ts`, `docs/reference/launch-check.md`, `docs/decisions.md` (D-161), `docs/product/platform/about.md`, `docs/roadmap/discussion.md`, `CHANGELOG.md`.
+
+**Случаи.** Нет команд; все места названы; не названа одна из двух строк; место только внутри команды; оболочка (`|`, `;`, `$(…)`, `>`, шаблон без кавычек); запрещённый флаг — git не вызван; ревизия или путь до `--`; пустой образец; несуществующий путь; таймаут; новый файл вне git; две «Сдачи».
+
+**Мутации** — да: меняется логика (разбор и сверка).
