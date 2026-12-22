@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import type { JobSchedule } from '#core/domain/contracts/job-def';
 import { MemoryLogger } from '#core/testing/index';
+import { Lock } from '../uow/lock';
 import { MemoryJobRunRepo } from './job-run-repo';
 import { JobSchedulePlanner } from './job-schedule-planner';
 import {
@@ -74,6 +75,7 @@ function makeRunner(
     clock: () => Date.now(),
     logger,
     startDelayMs: START_DELAY_MS,
+    queue: new Lock(),
   });
   return { runner, api, store, logger, module, job };
 }
@@ -398,6 +400,7 @@ describe('ScheduledJobRunner — сбой лога', () => {
       clock: () => Date.now(),
       logger,
       startDelayMs: START_DELAY_MS,
+      queue: new Lock(),
     });
     active.push(runner);
 
@@ -468,6 +471,7 @@ describe('ScheduledJobRunner — сбой планирования', () => {
       clock: () => Date.now(),
       logger,
       startDelayMs: START_DELAY_MS,
+      queue: new Lock(),
     });
     active.push(runner);
 
