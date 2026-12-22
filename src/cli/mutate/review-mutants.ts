@@ -1,8 +1,9 @@
 /**
  * Мутанты, которые ревьюеры ставили руками (D-160): снятая обёртка вызова,
  * `.finally` → `.then`, снятый операнд цепочки `&&`/`||`, снятая охранная
- * строка. По тексту строки, без разбора TypeScript: несобирающийся мутант
- * отсеивает `tsc` у команды; строки и хвостовой `//` не трогаются.
+ * строка; из замера DISC-94 — `findLast`, поле-разворот, ветка тернарного с
+ * шаблоном (D-163). По тексту строки, без разбора TypeScript: несобирающийся
+ * мутант отсеивает `tsc` у команды; строки и хвостовой `//` не трогаются.
  * @see src/cli/mutate/mutants.test.ts
  */
 import type { Mutant } from './mutants';
@@ -40,6 +41,13 @@ const GUARD = /^\s*if\s*\(.*\)\s*(?:return|throw|continue|break)\b[^{]*;\s*$/;
 
 type Span = { readonly from: number; readonly to: number };
 
+/**
+ * Строка — поле-разворот по пути с точкой: `...spec.ids,`. Запятая
+ * обязательна: без неё это начало цепочки, и снятие не разбирается.
+ */
+const FIELD_SPREAD =
+  /^\s*\.\.\.[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)+\s*,\s*(?:\/\/.*)?$/;
+
 /** Мутанты операторов ревью для строки кода */
 export function reviewMutants(line: string): Mutant[] {
   const code = codeOf(line);
@@ -47,6 +55,11 @@ export function reviewMutants(line: string): Mutant[] {
     ...unwrapped(line, code),
     ...finallies(line, code),
     ...operands(line, code),
+    ...findLasts(line, code),
+    ...branches(line, code),
+    ...(FIELD_SPREAD.test(line)
+      ? [{ text: '', change: 'поле-разворот снято' }]
+      : []),
     ...(GUARD.test(line)
       ? [{ text: '', change: 'охранная строка снята' }]
       : []),
@@ -150,6 +163,100 @@ function finallies(line: string, code: boolean[]): Mutant[] {
       text: `${line.slice(0, m.index)}.then(${line.slice(m.index + 9)}`,
       change: '.finally → .then',
     }));
+}
+
+function findLasts(line: string, code: boolean[]): Mutant[] {
+  return [...line.matchAll(/\.findLast(Index)?\(/g)]
+    .filter((m) => code[m.index])
+    .map((m) => {
+      const index = m[1] ?? '';
+      return {
+        text: `${line.slice(0, m.index)}.find${index}(${line.slice(m.index + m[0].length)}`,
+        change: `.findLast${index} → .find${index}`,
+      };
+    });
+}
+
+/** Уровень разбора строки: код (скобка, `${`) или текст шаблонного литерала */
+type Level =
+  | { readonly template: false; pending: number }
+  | {
+      readonly template: true;
+      readonly from: number;
+      readonly branch: boolean;
+    };
+
+/**
+ * Ветка тернарного — непустой шаблонный литерал → `''`, и вложенный в `${}`.
+ * `:` — тернарный, когда на его уровне скобок ждёт `?` или строка с него
+ * начата: поле объекта, `case` и тип так не выглядят. Строка с `extends`
+ * перед `?` — условный тип, не мутирует; блочный комментарий пропускается, RegExp не виден
+ * (DISC-102).
+ */
+function branches(line: string, code: boolean[]): Mutant[] {
+  const conditional = line.matchAll(/\bextends\b(?=[^?]*\?)/g);
+  if ([...conditional].some((m) => code[m.index])) return [];
+  const out: Mutant[] = [];
+  const stack: Level[] = [{ template: false, pending: 0 }];
+  // последний значащий символ — `?` или `:` тернарного
+  let ternary = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i] ?? '';
+    const next = line[i + 1];
+    const level = stack.at(-1) as Level;
+    if (level.template) {
+      if (c === '\\') i++;
+      else if (c === '$' && next === '{') {
+        stack.push({ template: false, pending: 0 });
+        i++;
+      } else if (c === '`') {
+        stack.pop();
+        if (level.branch && i > level.from + 1) {
+          out.push({
+            text: `${line.slice(0, level.from)}''${line.slice(i + 1)}`,
+            change: "ветка тернарного → ''",
+          });
+        }
+      }
+      continue;
+    }
+    if (/\s/.test(c)) continue;
+    if (c === '/' && next === '/') break;
+    if (c === '/' && next === '*') {
+      const end = line.indexOf('*/', i + 2);
+      i = end < 0 ? line.length : end + 1;
+      continue;
+    }
+    const branch = ternary;
+    ternary = false;
+    if (c === "'" || c === '"') {
+      for (i++; i < line.length && line[i] !== c; i++) {
+        if (line[i] === '\\') i++;
+      }
+    } else if (c === '`') {
+      stack.push({ template: true, from: i, branch });
+    } else if ('([{'.includes(c)) {
+      stack.push({ template: false, pending: 0 });
+    } else if (')]}'.includes(c)) {
+      // скобка, открытая строкой выше, уровня не снимает
+      if (stack.length > 1) stack.pop();
+    } else if (c === '?') {
+      // `??`, `?.` и необязательное `x?:` — не тернарный
+      const optional = /^\?\s*:/.exec(line.slice(i));
+      if (next === '?' || next === '.') i++;
+      else if (optional !== null) i += optional[0].length - 1;
+      else {
+        level.pending++;
+        ternary = true;
+      }
+    } else if (c === ':') {
+      if (level.pending > 0) {
+        level.pending--;
+        ternary = true;
+      } else ternary = line.slice(0, i).trim() === '';
+    }
+  }
+  return out;
 }
 
 /**

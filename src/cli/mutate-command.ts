@@ -20,11 +20,15 @@ import {
   changedLines,
   type Mutant,
   mutantsOf,
+  parses,
   relatedTests,
 } from './mutate/mutants';
 
 /** Итог `git <args>`: код выхода и stdout */
 export type GitResult = { readonly code: number; readonly out: string };
+
+/** Итог прогона тестов; `таймаут` — предел вышел, тесты не зелёные и не красные */
+export type TestRun = 'зелёные' | 'красные' | 'таймаут';
 
 /** Запуск внешних команд: подменяется в тестах */
 export type MutateRunner = {
@@ -34,8 +38,8 @@ export type MutateRunner = {
   prepare(root: string): string;
   /** Снять каталог прогона */
   cleanup(dir: string): void;
-  /** `bun test` по файлам в каталоге прогона: прошли ли тесты */
-  test(dir: string, files: readonly string[]): boolean | Promise<boolean>;
+  /** `bun test` по файлам в каталоге прогона; итог — сравнивать с `'зелёные'`: любая строка истинна */
+  test(dir: string, files: readonly string[]): TestRun | Promise<TestRun>;
   /** `tsc --noEmit` в каталоге проекта внутри прогона; `undefined` — `tsc` в проекте нет */
   typecheck(dir: string): boolean | undefined | Promise<boolean | undefined>;
   /** Абсолютные пути импортов абсолютного файла (реальные); не разобран — пусто */
@@ -47,7 +51,7 @@ export type MutateRunner = {
 /** Время и дата: подменяются в тестах */
 export type MutateClock = { now(): number; today(): string };
 
-type Outcome = 'убит' | 'выжил' | 'отсеян типами';
+type Outcome = 'убит' | 'выжил' | 'отсеян типами' | 'таймаут' | 'не разобран';
 type Row = Mutant & {
   readonly file: string;
   readonly line: number;
@@ -72,7 +76,7 @@ const SEPARATOR = /^\|(?:\s*:?-+:?\s*\|)+\s*$/;
 const REPORT_HEAD = [
   '# Мутации',
   '',
-  'Строки дописывает `dmg-core mutate --report` — после последней строки таблицы; «Пробелы» — пропущенные командой файлы и пробелы исполнителя, «Ложных» — исполнитель при сдаче фазы. Работа с этим файлом при закрытии подаёт платформе заявку «к сведению» (D-143).',
+  'Строки дописывает `dmg-core mutate --report` — после последней строки таблицы; «Пробелы» — пропущенные командой файлы, таймауты, неразобранные и пробелы исполнителя, «Ложных» — исполнитель при сдаче фазы. Работа с этим файлом при закрытии подаёт платформе заявку «к сведению» (D-143).',
   '',
   '| Дата | Коммит | База | Мутантов | Убито | Выжило | Отсеяно типами | Ложных | Пробелы | Время, с | dmg-core |',
   '|---|---|---|---|---|---|---|---|---|---|---|',
@@ -92,10 +96,11 @@ export class ProcessRunner implements MutateRunner {
   /** Копия последнего `prepare`: до неё `typecheck` ищет `tsc` вверх */
   private copy: string | undefined;
 
-  /** `temp` — где класть копии (умолчание — временный каталог ОС) */
+  /** `temp` — где класть копии (умолчание — временный каталог ОС); `limit` — предел прогона процесса, мс */
   constructor(
     private readonly cwd: string,
     private readonly temp: string = tmpdir(),
+    private readonly limit: number = 300_000,
   ) {}
 
   git(args: readonly string[]): GitResult {
@@ -122,10 +127,17 @@ export class ProcessRunner implements MutateRunner {
     rmSync(dir, { recursive: true });
   }
 
-  async test(dir: string, files: readonly string[]): Promise<boolean> {
+  async test(dir: string, files: readonly string[]): Promise<TestRun> {
     const paths = files.map((f) => `./${f}`);
     // Убитому мутанту хватает первого упавшего теста.
-    return (await this.spawn(dir, ['bun', 'test', '--bail', ...paths])) === 0;
+    const { code, timedOut } = await this.spawn(dir, [
+      'bun',
+      'test',
+      '--bail',
+      ...paths,
+    ]);
+    if (timedOut) return 'таймаут';
+    return code === 0 ? 'зелёные' : 'красные';
   }
 
   async typecheck(dir: string): Promise<boolean | undefined> {
@@ -133,13 +145,13 @@ export class ProcessRunner implements MutateRunner {
     for (let at = dir; ; at = dirname(at)) {
       const tsc = join(at, 'node_modules/.bin/tsc');
       if (existsSync(tsc))
-        return (await this.spawn(dir, [tsc, '--noEmit'])) === 0;
+        return (await this.spawn(dir, [tsc, '--noEmit'])).code === 0;
       if (at === this.copy || dirname(at) === at) return undefined;
     }
   }
 
   stop(): void {
-    this.current?.kill();
+    this.current?.kill('SIGKILL');
   }
 
   imports(file: string): readonly string[] {
@@ -170,17 +182,28 @@ export class ProcessRunner implements MutateRunner {
     return out;
   }
 
-  private async spawn(cwd: string, cmd: string[]): Promise<number> {
-    this.current = Bun.spawn(cmd, {
+  /**
+   * Свой таймер, а не `timeout` у `spawn`: по коду выхода таймаут не отличить
+   * от чужого сигнала. `SIGKILL` — синхронный цикл с обработчиком `SIGTERM`
+   * иначе не снять.
+   */
+  private async spawn(cwd: string, cmd: string[]) {
+    const proc = Bun.spawn(cmd, {
       cwd,
       stdin: 'ignore',
       stdout: 'ignore',
       stderr: 'ignore',
-      timeout: 300_000,
     });
+    this.current = proc;
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      proc.kill('SIGKILL');
+    }, this.limit);
     try {
-      return await this.current.exited;
+      return { code: await proc.exited, timedOut };
     } finally {
+      clearTimeout(timer);
       this.current = undefined;
     }
   }
@@ -264,8 +287,9 @@ export class ProcessRunner implements MutateRunner {
  * мутаций: красные тесты исключают файл (красны только по графу — файл идёт
  * с тестами по имени), красный `tsc` выключает отсев; новый файл вне git —
  * все строки;
- * затем на мутант — `bun test`, выживший — `tsc --noEmit`: не собирается —
- * отсеян типами. Нет базы или не git — отказ, код 1. `--report` — строка в
+ * затем на мутант: не разбирается — «не разобран», тесты не идут; иначе
+ * `bun test`: снят по пределу — «таймаут» (не убит и не выжил), выживший —
+ * `tsc --noEmit`: не собирается — отсеян типами (D-162). Нет базы или не git — отказ, код 1. `--report` — строка в
  * файл отчёта работы от каталога запуска (нет — заводится с шапкой) после
  * последней строки отчёта; пропущенный файл с мутантами — в её «Пробелах».
  * Пропуск файла — строкой вывода (нет тестов, красные до мутаций).
@@ -329,13 +353,15 @@ export class MutateCommand {
     const count = (o: Outcome) =>
       rows.filter(({ outcome }) => outcome === o).length;
     const survived = rows.filter(({ outcome }) => outcome === 'выжил');
+    const timedOut = rows.filter(({ outcome }) => outcome === 'таймаут');
+    const unparsed = count('не разобран');
     const scope = args.all
       ? 'все строки файлов'
       : `изменённые строки против ${args.base}`;
     const out = [
       `## Мутации: ${scope}`,
       '',
-      `Мутантов — ${rows.length}: убито ${count('убит')}, выжило ${survived.length}, отсеяно типами ${count('отсеян типами')}; ${seconds} с.`,
+      `Мутантов — ${rows.length}: убито ${count('убит')}, выжило ${survived.length}, отсеяно типами ${count('отсеян типами')}${timedOut.length > 0 ? `, таймаут ${timedOut.length}` : ''}${unparsed > 0 ? `, не разобрано ${unparsed}` : ''}; ${seconds} с.`,
       ...(done.typed === 'нет tsc'
         ? ['Проверка типов не шла: нет `tsc` в проекте.']
         : []),
@@ -355,6 +381,10 @@ export class MutateCommand {
       ...done.narrowed.map(
         (file) =>
           `- ${file} — тесты по графу красные до мутаций: только по имени и \`--tests\``,
+      ),
+      ...timedOut.map(
+        ({ file, line, change }) =>
+          `- ${file}:${line} — ${change}: снят таймаутом — не убит и не выжил`,
       ),
     ];
     if (survived.length > 0) {
@@ -376,8 +406,12 @@ export class MutateCommand {
         () => '',
       ).trim();
       const base = args.all ? 'все строки' : args.base;
-      const gaps = done.skipped
-        .map(({ file, why }) => `пропущено: ${file} — ${why}`)
+      const places = timedOut.map(({ file, line }) => `${file}:${line}`);
+      const gaps = [
+        ...done.skipped.map(({ file, why }) => `пропущено: ${file} — ${why}`),
+        ...(places.length > 0 ? [`таймаут: ${places.join(', ')}`] : []),
+        ...(unparsed > 0 ? [`не разобрано: ${unparsed}`] : []),
+      ]
         .join('; ')
         .replaceAll('|', '\\|');
       const row = `| ${this.clock.today()} | ${commit} | ${base} | ${rows.length} | ${count('убит')} | ${survived.length} | ${count('отсеян типами')} |  | ${gaps} | ${seconds} | ${this.version} |`;
@@ -493,13 +527,13 @@ export class MutateCommand {
           skip(file, untested, 'нет тестов');
           continue;
         }
-        if (!(await this.runner.test(at, tests))) {
+        if ((await this.runner.test(at, tests)) !== 'зелёные') {
           // Тест по графу бывает красным сам по себе (окружение пакета, e2e):
           // файл не теряется — идёт с тестами по имени, как до графа.
           const narrow =
             named.length > 0 &&
             named.length < tests.length &&
-            (await this.runner.test(at, named));
+            (await this.runner.test(at, named)) === 'зелёные';
           if (!narrow) {
             skip(
               file,
@@ -513,24 +547,32 @@ export class MutateCommand {
         }
         const path = join(dir, file);
         const { text, source, lines } = target(file);
+        // Исходник, который `scan` не берёт, — проверка выключена: иначе все
+        // мутанты молча ушли бы в «не разобран».
+        const checked = parses(file, text);
         try {
           for (const line of lines) {
             for (const mutant of mutantsOf(source[line - 1] ?? '')) {
               const mutated = [...source];
               mutated[line - 1] = mutant.text;
-              writeFileSync(path, mutated.join('\n'));
-              let outcome: Outcome = 'убит';
-              if (await this.runner.test(at, tests)) {
-                if (typed === undefined) {
-                  writeFileSync(path, text);
-                  const base = await this.runner.typecheck(at);
-                  typed =
-                    base === undefined ? 'нет tsc' : base ? 'да' : 'красный';
-                  writeFileSync(path, mutated.join('\n'));
+              const next = mutated.join('\n');
+              let outcome: Outcome = 'не разобран';
+              if (!checked || parses(file, next)) {
+                writeFileSync(path, next);
+                const run = await this.runner.test(at, tests);
+                outcome = run === 'таймаут' ? 'таймаут' : 'убит';
+                if (run === 'зелёные') {
+                  if (typed === undefined) {
+                    writeFileSync(path, text);
+                    const base = await this.runner.typecheck(at);
+                    typed =
+                      base === undefined ? 'нет tsc' : base ? 'да' : 'красный';
+                    writeFileSync(path, next);
+                  }
+                  const builds =
+                    typed === 'да' ? await this.runner.typecheck(at) : true;
+                  outcome = builds === false ? 'отсеян типами' : 'выжил';
                 }
-                const builds =
-                  typed === 'да' ? await this.runner.typecheck(at) : true;
-                outcome = builds === false ? 'отсеян типами' : 'выжил';
               }
               rows.push({ ...mutant, file, line, outcome });
             }
