@@ -94,8 +94,8 @@ export class DocsDeclarations {
     DocsDeclarations.checkOwns(kind, owns, layout, section, where);
   }
 
-  // `owns` без раздела или у строки молча убрал бы свойство из вывода:
-  // вывести его некому.
+  // `owns` у страницы без раздела молча убрал бы свойство из вывода: вывести
+  // его некому. У строки значение уже видно на странице хозяина или в связях.
   private static checkOwns(
     kind: string,
     owns: unknown,
@@ -109,12 +109,7 @@ export class DocsDeclarations {
         `${where}: у вида «${kind}» owns — не массив строк`,
       );
     }
-    if (layout === 'row') {
-      throw new DocsGenError(
-        `${where}: у вида «${kind}» owns при layout 'row' — свойства пропускает только страница`,
-      );
-    }
-    if (section === undefined) {
+    if (section === undefined && layout !== 'row') {
       throw new DocsGenError(
         `${where}: у вида «${kind}» owns без section — пропущенные свойства некому вывести`,
       );

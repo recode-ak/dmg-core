@@ -2,12 +2,12 @@
 covers:
   - src/graph/**
   - src/cli/graph-command.ts
-verified: f8d4576
+verified: 38a457b
 ---
 
 # Граф приложения
 
-**Назначение:** формат графа — ядро (`Graph`, поставщики, `id`, документ `.dmg/graph.json`), поставщик домена (дерево `id`, виды узлов и рёбер, внешние `id`) и команда `dmg-core graph`; состояние из графа — [state.md](./state.md), запросы — [graph-query.md](./graph-query.md). Экспорт — `dmg-core/graph`. Решения — D-92, D-95, D-96, D-97, D-121, D-123 ([decisions.md](../decisions.md)). Правила проверок графа — MAN-15, MAN-16, ARC-13 ([rules.md](./rules.md)).
+**Назначение:** формат графа — ядро (`Graph`, поставщики, `id`, документ `.dmg/graph.json`), поставщик домена (дерево `id`, виды узлов и рёбер, внешние `id`), поставщик процессов и команда `dmg-core graph`; состояние из графа — [state.md](./state.md), запросы — [graph-query.md](./graph-query.md). Экспорт — `dmg-core/graph`. Решения — D-92, D-95, D-96, D-97, D-121, D-123, D-168 ([decisions.md](../decisions.md)). Правила проверок графа — MAN-15, MAN-16, ARC-13 ([rules.md](./rules.md)).
 
 ---
 
@@ -58,9 +58,9 @@ verified: f8d4576
 
 ## 5. Поставщик домена
 
-`DomainProvider` (имя — `dmg-core`, `DOMAIN_PROVIDER`; версия — версия пакета) строит вклад по `AppDef` и Def его модулей; правил у него нет. `AppGraph` (`{ def, providers? }` — тип `GraphApp`) добавляет его первым, затем поставщиков из `providers`: `build()` — граф, `document(version)` — документ с `app` = имя `AppDef` и `version`.
+`DomainProvider` (имя — `dmg-core`, `DOMAIN_PROVIDER`; версия — версия пакета) строит вклад по `AppDef` и Def его модулей; правил у него нет. `AppGraph` (`{ def, providers? }` — тип `GraphApp`) добавляет его первым, затем поставщика процессов (только если `def.processes` не пуст), затем поставщиков из `providers`: `build()` — граф, `document(version)` — документ с `app` = имя `AppDef` и `version`.
 
-**Дерево `id`** — FQN домена под корнем приложения, `/` вместо `.`. Правила дерева — только в `DomainIds` (`new DomainIds(appDef)`: `app()`, `module`, `aggregate`, `operation`, `event`, `error`, `rule`); другие поставщики ссылаются на узлы домена через него.
+**Дерево `id`** — FQN домена под корнем приложения, `/` вместо `.`. Правила дерева — только в `DomainIds` (`new DomainIds(appDef)`: `app()`, `module`, `aggregate`, `operation`, `event`, `error`, `rule`, `process`, `processStage`); другие поставщики ссылаются на узлы домена через него.
 
 | Узел | `id` |
 |---|---|
@@ -72,7 +72,7 @@ verified: f8d4576
 | ошибка | `<app>/<m>/<a>/<CODE>` |
 | доменное правило | `<app>/<m>/<a>/<name>` — агрегат-владелец ошибки правила |
 
-Имена в одном пространстве (модули в приложении; агрегаты и операции в модуле; события, ошибки и правила в агрегате) уникальны — MAN-16, иначе сборка падает `duplicate-node`. Имя приложения — сегмент `id` (MAN-15).
+Имена в одном пространстве (модули в приложении; агрегаты и операции в модуле; события, ошибки и правила в агрегате; модули и процессы в приложении, этапы в процессе) уникальны — MAN-16, иначе сборка падает `duplicate-node`. Имя приложения — сегмент `id` (MAN-15).
 
 **Виды узлов** (`DOMAIN_KINDS`; имя вида — `dmg` Def). Схемы свойств строгие: лишний ключ — `invalid-props`; ключ без значения не пишется; вложенное — JSON-форма `normalize()` Def.
 
@@ -107,6 +107,8 @@ Policy, `RulesDef`, статусы и переходы узлами не ста�
 **Внешние `id`** — под корнем `dmg-core`, узлами не становятся и видны в `externals`:
 - базовая ошибка пакета (`CoreErrors`) — `dmg-core/<CODE>`;
 - Def вне модулей приложения — `dmg-core/orphan/<dmg>/<name>`: событие — по FQN, ошибка — по коду (о таких Def сообщает MAN-06); правило с базовой ошибкой пакета — тоже внешний `id`.
+
+**Поставщик процессов** — `ProcessProvider` (`dmg-core-process`, `PROCESS_PROVIDER`, виды `PROCESS_KINDS`, версия пакета; D-168): `AppGraph` добавляет его после домена и только при непустом `def.processes` — без процессов `graph.json` прежний; правил нет. Узлы: `process` («Процесс», `<app>/<процесс>`, `DomainIds.process`) — `outcomes: { name, label }[]`, `stages: string[]` (порядок авторский, первый — начало: узлы и рёбра отсортированы по `id`); `processStage` («Этап процесса», `<app>/<процесс>/<этап>`, `DomainIds.processStage`, `partOfParent`, `visible` от процесса) — `who: { name, label }[]`, `outside`, `operations`, `next: { when, to?, outcome? }[]`, `nested: { process, outcomes: { name, to?, outcome? }[] }[]` (всегда список). Имена в свойствах — относительно приложения, монтирование их не ломает: операция — `id` без `<app>/`, вне модулей — внешний `id` целиком, повтор на этапе — одна запись. Рёбра от этапа, оба `impact: 'depends'`: `performs` («Выполняет») → операция, `nests` («Вкладывает процесс») → процесс. Сломанный Def: `build()` строит граф (цель мимо этапов и исходов, участник не из `actors`; вложенный не в составе — конец ребра внешний) или бросает `GraphError` (имя не по правилу сегмента, повтор `id`).
 
 ## 6. Ошибки `GraphError`
 

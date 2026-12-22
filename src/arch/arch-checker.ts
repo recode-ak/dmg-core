@@ -9,6 +9,7 @@ import { FileChecker, type ModuleLayout } from './file-checker';
 import { LayerChecker } from './layer-checker';
 import type { FrameworkDirs, LayerPlaces } from './layer-checker.types';
 import { LayerMap } from './layer-map';
+import { ProcessChecker } from './process-checker';
 import { ProviderRuleChecker } from './provider-rule-checker';
 import { UnitChecker } from './unit-checker';
 import type { UnitPlaces } from './unit-checker.types';
@@ -26,8 +27,8 @@ export type ArchApp = GraphApp & LayerPlaces & UnitPlaces & DebtPlaces;
 
 /**
  * Контрактные проверки по индексу Def: Def (`DefChecker`), а с приложением —
- * `AppDef` (`AppDefChecker`), файлы модулей (`FileChecker`, только при
- * `layout`), импорты по слоям (`LayerChecker`), единицы выноса
+ * `AppDef` (`AppDefChecker`), процессы (`ProcessChecker`, их файлы — только
+ * при `layout`), файлы модулей (`FileChecker`, только при `layout`), импорты по слоям (`LayerChecker`), единицы выноса
  * (`UnitChecker`), правила поставщиков графа (`ProviderRuleChecker`) и
  * отступления по реестру долга (`DeviationRegistry`). Без приложения — Def.
  * @see src/arch/arch-checker.test.ts
@@ -35,6 +36,7 @@ export type ArchApp = GraphApp & LayerPlaces & UnitPlaces & DebtPlaces;
 export class ArchChecker {
   private readonly defs: DefChecker;
   private readonly app: AppDefChecker | undefined;
+  private readonly processes: ProcessChecker | undefined;
   private readonly files: FileChecker | undefined;
   private readonly layers: LayerChecker | undefined;
   private readonly units: UnitChecker | undefined;
@@ -53,6 +55,10 @@ export class ArchChecker {
     this.defs = new DefChecker(index);
     if (app === undefined) return;
     this.app = new AppDefChecker(app.def);
+    this.processes = new ProcessChecker(
+      app.def,
+      app.layout && { project: app.project, domain: app.layout.domain },
+    );
     const providers = new ProviderRuleChecker(app);
     this.providers = providers;
     if (app.layout !== undefined) {
@@ -88,13 +94,14 @@ export class ArchChecker {
   }
 
   /**
-   * Порядок: `AppDef`, Def, файлы модулей, слои, единицы, правила
+   * Порядок: `AppDef`, процессы, Def, файлы модулей, слои, единицы, правила
    * поставщиков; с `debt` снятые отступления выпадают, строки
    * ARC-12 реестра — последними. Узлы графа — после правил поставщиков.
    */
   check(): Violation[] {
     const found = [
       ...(this.app?.check() ?? []),
+      ...(this.processes?.check() ?? []),
       ...this.defs.check(),
       ...(this.files?.check() ?? []),
       ...(this.layers?.check() ?? []),
@@ -111,12 +118,13 @@ export class ArchChecker {
 
   /**
    * Предупреждения: незаполненные `TODO` в текстах Def, метках статусов и
-   * (с приложением) Policy (MAN-01). Не входят в `check()` — заготовки после
+   * (с приложением) текстах процессов и Policy (MAN-01). Не входят в `check()` — заготовки после
    * `gen` проходят его без правок.
    */
   todos(): Violation[] {
     return [
       ...(this.app?.todos() ?? []),
+      ...(this.processes?.todos() ?? []),
       ...this.defs.todos(),
       ...(this.files?.todos() ?? []),
     ];

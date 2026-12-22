@@ -35,10 +35,20 @@ export type GraphDocsCodeQuery = {
   readonly optional?: boolean;
 };
 
+/** Файл `<база>.<suffix>.ts` прямо в подпапке корня слоя домена, вне модулей. */
+export type GraphDocsRootQuery = {
+  readonly place: 'domainRoot';
+  /** Подпапка корня слоя домена; вне модулей `docs gen` читает только её. */
+  readonly within: 'processes';
+  readonly name: string;
+  readonly suffix: string;
+  readonly optional?: boolean;
+};
+
 /** Поиск файлов кода для одного узла; промахи копит сам. */
 export interface GraphDocsCode {
   /** Путь от корня репозитория, если файл ровно один; иначе пусто. */
-  find(query: GraphDocsCodeQuery): readonly string[];
+  find(query: GraphDocsCodeQuery | GraphDocsRootQuery): readonly string[];
 }
 
 /** Объявление вида поставщика; не объявленный вид — страница общим рендером. */
@@ -50,8 +60,12 @@ export type GraphDocsKind = {
   section?(node: GraphNode, context: GraphDocsContext): readonly string[];
   /**
    * Ключи свойств, которые `section` вывел сам: «Свойства» страницы их
-   * пропускают, иначе значение было бы на странице дважды. Только у `'page'`
-   * вместе с `section`; ключа нет у узла — не ошибка.
+   * пропускают, иначе значение было бы на странице дважды. У `'page'` — только
+   * вместе с `section`; у `'row'` пропускают «Свойства» строки: значение уже
+   * видно на странице хозяина или в связях. У корня приложения и в таблице
+   * страниц не действует; исключение — процесс поставщика процессов: его
+   * ключи таблица страниц пропускает (`DocsLayout.omittedInTable`).
+   * Ключа нет у узла — не ошибка.
    */
   readonly owns?: readonly string[];
   /**

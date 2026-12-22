@@ -1,6 +1,9 @@
 import { toCamel } from '../../gen/naming';
 import type { CodeFile, CodeLayout, CodeSearch } from './code-paths.types';
-import type { GraphDocsCodeQuery } from './graph-docs.types';
+import type {
+  GraphDocsCodeQuery,
+  GraphDocsRootQuery,
+} from './graph-docs.types';
 
 /**
  * Поиск файлов кода одного узла по индексу `CodePaths`: слот — ровно один
@@ -9,6 +12,9 @@ import type { GraphDocsCodeQuery } from './graph-docs.types';
  * @see src/graph/docs/code-paths.test.ts
  */
 export class CodeLookup implements CodeSearch {
+  /** Подстановка `{m}`: каталоги всех модулей сразу. */
+  static readonly ANY_MODULE = '*';
+
   private readonly reasons: string[] = [];
 
   /** `layout` нет — файлы кода не читались, каждый обязательный слот — промах. */
@@ -24,13 +30,29 @@ export class CodeLookup implements CodeSearch {
     return trimmed === '.' ? '' : trimmed;
   }
 
-  find(query: GraphDocsCodeQuery): readonly string[] {
+  /** Корень слоя домена: каталог домена до первого сегмента с модулем. */
+  static domainRoot(layout: CodeLayout): string {
+    const any = CodeLookup.ANY_MODULE;
+    const segments = CodeLookup.normalize(layout.domainDir(any)).split('/');
+    const wild = segments.findIndex((s) => s.includes(any));
+    return (wild < 0 ? segments : segments.slice(0, wild)).join('/');
+  }
+
+  /** Подпапка корня слоя домена; корень — сам репозиторий — без `/`. */
+  static inDomainRoot(layout: CodeLayout, within: string): string {
+    const root = CodeLookup.domainRoot(layout);
+    return CodeLookup.normalize(root === '' ? within : `${root}/${within}`);
+  }
+
+  find(query: GraphDocsCodeQuery | GraphDocsRootQuery): readonly string[] {
     const dir = this.dirOf(query);
     if (dir === undefined) return [];
     const found = (this.files.get(query.suffix) ?? [])
       .filter(
         ({ path, base }) =>
-          (dir === '' || path.startsWith(`${dir}/`)) &&
+          (query.place === 'domainRoot'
+            ? path.slice(0, Math.max(path.lastIndexOf('/'), 0)) === dir
+            : dir === '' || path.startsWith(`${dir}/`)) &&
           (base === query.name || toCamel(base) === query.name),
       )
       .map(({ path }) => path)
@@ -51,8 +73,9 @@ export class CodeLookup implements CodeSearch {
 
   // Слой не из `layers` — промах, а не исключение: поставщик мог объявить
   // слой, которого проект ещё не завёл.
-  private dirOf(query: GraphDocsCodeQuery): string | undefined {
-    const { place, module, within } = query;
+  private dirOf(
+    query: GraphDocsCodeQuery | GraphDocsRootQuery,
+  ): string | undefined {
     const { layout } = this;
     if (layout === undefined) {
       if (query.optional !== true) {
@@ -62,6 +85,10 @@ export class CodeLookup implements CodeSearch {
       }
       return undefined;
     }
+    if (query.place === 'domainRoot') {
+      return CodeLookup.inDomainRoot(layout, query.within);
+    }
+    const { place, module, within } = query;
     if (
       typeof place === 'object' &&
       !layout.layerNames().includes(place.layer)

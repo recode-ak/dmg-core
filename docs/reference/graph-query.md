@@ -50,7 +50,7 @@ dmg-core impact <id> [<файл>] [--json]
 | `impact` | вид связи | `calls` — начало обращается к концу и зависит от него (входит в `who-calls`); `depends` — начало зависит от конца; `launches` — начало запускает конец; `launchedBy` — конец запускает начало |
 | `partOfParent` | вид узла | `true` — изменение узла затрагивает хозяина |
 
-Поле необязательно; значение вне перечня (поставщик новее ядра) читается как «нет поля». Вид с двумя версиями поставщика — по последней версии. Пометки в `graph.json` не пишутся; у домена — `touches`, `failsWith`, `checks` — `depends`, `calls` — `calls`, `emits` — `launches`, `subscribes` — `launchedBy`, `dependsOn` без пометки ([graph.md](./graph.md) §5). Свои виды — `docs/guides/graph-extension.md` шаг 2.
+Поле необязательно; значение вне перечня (поставщик новее ядра) читается как «нет поля». Вид с двумя версиями поставщика — по последней версии. Пометки в `graph.json` не пишутся; у домена — `touches`, `failsWith`, `checks` — `depends`, `calls` — `calls`, `emits` — `launches`, `subscribes` — `launchedBy`, `dependsOn` без пометки; у процессов — `performs`, `nests` — `depends`, `processStage` — `partOfParent` ([graph.md](./graph.md) §5). Свои виды — `docs/guides/graph-extension.md` шаг 2.
 
 ## 5. Ответ
 
@@ -66,10 +66,12 @@ $ dmg-core impact createTask src/testing/example/screen/screen.graph.ts
 Затронуто изменением example/todo/createTask — UC «Создать задачу»
 Код: не найден — нет `*.uc.ts` для «createTask» под src/platform/domain/todo; …
 
-Зависят от узла — 2
+Зависят от узла — 4
 Глубина 1
+  example/task-path/written — Этап процесса «Записывает задачу» · performs
   example-ui/tasks — Экран «Мои задачи» · uses
 Глубина 2
+  example/task-path — Процесс «Путь задачи» · хозяин узла example/task-path/written · Код: не найден
   example-ui — Приложение UI «Приложение UI» · хозяин узла example-ui/tasks
 
 Узел запускает — 1

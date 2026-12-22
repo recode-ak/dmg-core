@@ -1,10 +1,16 @@
 /**
  * Контракт модуля todo (D-45) — вход для остального кода: паспорт модуля,
- * Def UC, события, ошибки; Ar, Policy и правила — по нужде адаптеров и
+ * Def UC, события, ошибки, Def ER и Job этапов процессов; Ar, Policy и правила — по нужде адаптеров и
  * клиентского кода (D-69, D-104). DCS, ArDef и схемы entity (state) сюда не
  * входят: их видят только домен и прикладной слой модуля (`index.ts`).
  */
 
+/** Кто: процессы приложения. Зачем: операция стоит на этапе. */
+export { ReleaseRemovedUserTasksErDef } from './task/er/release-removed-user-tasks.er';
+/** Кто: процессы приложения. Зачем: операция стоит на этапе. */
+export { ArchiveDoneTasksJobDef } from './task/job/archive-done-tasks.job';
+/** Кто: процессы приложения. Зачем: операция стоит на этапе. */
+export { ReleaseInactiveAssigneesJobDef } from './task/job/release-inactive-assignees.job';
 /**
  * Кто: клиентский код экранов и адаптеры. Зачем: `TaskAr.readonly(строка
  * выхода listTasks)` — вопросы агрегата (`isOwnedBy`, `isOpen`) без запроса

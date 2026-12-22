@@ -2,6 +2,7 @@ import type { AnyAggregateDef } from '../../domain/aggregate/aggregate-def';
 import type { AnyAppDef } from '../../domain/contracts/app-def';
 import type { AnyModuleDef } from '../../domain/contracts/module-def';
 import type { AnyEventDef } from '../../domain/events/event-def';
+import type { AnyProcessDef } from '../../domain/process/process-def.types';
 import type { AnyDomainRule } from '../../domain/rules/domain-rule-def';
 import { CoreErrors } from '../../kernel/errors/core-errors';
 import type { AnyErrorDef } from '../../kernel/errors/error-def';
@@ -37,6 +38,14 @@ export class DomainIds {
   /** UC, ER и Job — дети модуля: с агрегатом операцию связывает ребро. */
   operation(def: AnyOperationDef): string {
     return this.inModule(def);
+  }
+
+  process(def: AnyProcessDef): string {
+    return `${this.root}/${def.name}`;
+  }
+
+  processStage(def: AnyProcessDef, stage: string): string {
+    return `${this.process(def)}/${stage}`;
   }
 
   event(def: AnyEventDef): string {
