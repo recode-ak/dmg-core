@@ -101,7 +101,10 @@ export class ProcessDef<
             description: stage.description,
             who: stage.who.map((actor) => ({
               name: actor,
-              label: this.actors[actor] ?? actor,
+              // `toString` — тоже имя участника: метод прототипа не подпись.
+              label: Object.hasOwn(this.actors, actor)
+                ? (this.actors[actor] ?? actor)
+                : actor,
             })),
             outside: stage.outside,
             operations: stage.operations.map((op) => op.name),

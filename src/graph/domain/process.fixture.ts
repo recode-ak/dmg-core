@@ -68,6 +68,7 @@ export const BUILDABLE: readonly [string, () => ReturnType<typeof appOf>][] = [
   ],
   ['без цели', single({ a: stage({ next: [{ when: 'w' }] }) })],
   ['участника нет в actors', single({ a: stage({ who: ['zz'] }) })],
+  ['участник `toString`', single({ a: stage({ who: ['toString'] }) })],
   [
     'вложенный не в составе',
     () => {

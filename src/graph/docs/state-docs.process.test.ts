@@ -64,6 +64,12 @@ describe('StateDocs: страница процесса', () => {
     );
   });
 
+  test('таблица страниц: свойства из `owns` не печатаются', () => {
+    const index = page(render({ def: ExampleAppDef }), 'index.md');
+    const row = rowWith(index, 'task-path/index.md');
+    expect(row).not.toContain('stages');
+  });
+
   test.each(BUILDABLE)('%s — дерево собирается', (_name, app) => {
     expect(() => new StateDocs({ def: app() }).files()).not.toThrow();
   });

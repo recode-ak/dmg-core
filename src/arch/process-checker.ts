@@ -5,6 +5,7 @@ import type {
   ProcessStage,
   ProcessTarget,
 } from '../domain/process/process-def';
+import { isKebab } from '../gen/naming';
 import { DefIndex } from '../graph/def-index';
 import { GraphId } from '../graph/graph-id';
 import { SourceScan } from './source-scan';
@@ -136,13 +137,14 @@ export class ProcessChecker {
   }
 
   /**
-   * Имена станут сегментами `id` графа; с цифры — ключ-число встал бы первым и
+   * Имя процесса — kebab: оно же имя файла, по нему находится «Код:». Имена
+   * этапов и исходов станут сегментами `id` графа; с цифры — ключ-число встал бы первым и
    * молча сменил начало.
    */
   private checkSegments(p: AnyProcessDef): Violation[] {
     const out: Violation[] = [];
-    if (!GraphId.isSegment(p.name)) {
-      out.push(this.violation(p, 'имя — не сегмент id графа'));
+    if (!isKebab(p.name)) {
+      out.push(this.violation(p, 'имя — не kebab-case'));
     }
     const names = [
       ...Object.keys(p.stages).map((name) => [name, 'этап'] as const),
@@ -346,7 +348,7 @@ export class ProcessChecker {
     const names = new Set(this.app.processes.map((p) => p.name));
 
     const missing = this.app.processes
-      .filter((p) => GraphId.isSegment(p.name))
+      .filter((p) => isKebab(p.name))
       .filter((p) => !found.includes(`${p.name}${SUFFIX}`))
       .map((p) =>
         this.violation(p, `нет файла ${p.name}${SUFFIX} в корне слоя домена`),

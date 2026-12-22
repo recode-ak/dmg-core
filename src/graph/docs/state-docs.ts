@@ -191,7 +191,14 @@ export class StateDocs {
         const rows = nodes.filter((child) => !this.layout.isPage(child));
         return [
           md.heading(this.text.kindLabel(kind)),
-          ...(pages.length > 0 ? ['', ...this.text.pages(pages, links)] : []),
+          ...(pages.length > 0
+            ? [
+                '',
+                ...this.text.pages(pages, links, (page) =>
+                  this.layout.owned(page),
+                ),
+              ]
+            : []),
           ...(rows.length > 0
             ? [
                 '',

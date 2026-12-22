@@ -28,7 +28,7 @@ covers:
 
 `gen` процесса нет: файл пишется руками по образцу.
 
-- `ProcessDef.define`: `name`, `label`, `description`, `actors` (ключ → слово; общий словарь продукта — обычная константа), `outcomes`, `stages`. Начало — первый этап, порядок этапов — порядок ключей.
+- `ProcessDef.define`: `name`, `label`, `description`, `actors` (ключ → слово; общий словарь продукта — обычная константа), `outcomes`, `stages`. `name` — kebab-case, как имя файла. Начало — первый этап, порядок этапов — порядок ключей.
 - Этап: `label`, `description`, `who`, `next` и одно из: `operations` (Def UC, ER, Job), `nested`, оба вместе, `outside: true` (делается вне программы).
 - Переход: `{ when, to }` на этап или `{ when, outcome }` на исход. Повтор этапа — `to` на себя, возврат — `to` на более ранний.
 - `nested: { process, outcomes }` — куда идти после **каждого** исхода вложенного. Свой же этап значит «этап продолжается».

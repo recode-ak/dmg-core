@@ -93,13 +93,12 @@ describe('ArchChecker — процессы', () => {
     expect(check([processOf()])).toEqual([]);
   });
 
-  it('2: имена — не сегменты id графа и начинающиеся с цифры', () => {
+  it('2: имя процесса — kebab; этапы и исходы — сегменты id не с цифры', () => {
     const named = (name: string) => processOf({ name });
-    expect(check([named('a/b'), named('этап'), named('my process')])).toEqual([
-      'MAN-17: процесс a/b: имя — не сегмент id графа',
-      'MAN-17: процесс этап: имя — не сегмент id графа',
-      'MAN-17: процесс my process: имя — не сегмент id графа',
-    ]);
+    const bad = ['a/b', 'этап', 'my process', 'taskPath', 'a.b', 'a_b'];
+    expect(check(bad.map(named))).toEqual(
+      bad.map((name) => `MAN-17: процесс ${name}: имя — не kebab-case`),
+    );
     const inside = processOf({
       outcomes: { 'ok ok': 'Готово', '1': 'Раз' },
       stages: {
@@ -485,12 +484,12 @@ describe('ArchChecker — процессы', () => {
       expect(report([processOf()], [`${root}/path.process.ts`])).toEqual([]);
     });
 
-    it('процесс без файла; несегментное имя файла не требует', () => {
+    it('процесс без файла; некебабное имя файла не требует', () => {
       expect(report([processOf()], [])).toEqual([
         'MAN-17: процесс path: нет файла path.process.ts в корне слоя домена',
       ]);
-      expect(report([processOf({ name: 'a/b' })], [])).toEqual([
-        'MAN-17: процесс a/b: имя — не сегмент id графа',
+      expect(report([processOf({ name: 'taskPath' })], [])).toEqual([
+        'MAN-17: процесс taskPath: имя — не kebab-case',
       ]);
     });
 
