@@ -129,7 +129,7 @@ export class PhaseHandover {
           'DOC-16',
           tasks.path,
           phase.line,
-          `фаза Ф${n} сдана, сдачи нет: допиши раздел «Сдача» в бриф фазы или строку «Сдача Ф${n}» в журнал — ${HOW_TO_ADD}`,
+          `фаза Ф${n} сдана, сдачи нет: допиши раздел «Сдача» в бриф фазы ${work.dir}/briefs/${key}-<фаза>.md или строку «Сдача Ф${n}» в журнал ${work.dir}/journal.md — ${HOW_TO_ADD}`,
         );
       }
       for (const handover of all) items(into, n, handover);
