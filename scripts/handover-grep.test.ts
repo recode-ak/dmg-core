@@ -83,6 +83,24 @@ describe('grepCommands: команды раздела', () => {
     ).toEqual([]);
   });
 
+  it('последняя строка раздела без перевода строки читается', () => {
+    expect(grepCommands('`git grep x`').commands).toEqual(['git grep x']);
+  });
+
+  it('с двумя переносами строки — не команда', () => {
+    expect(commands('`git grep -n', 'x', 'y`')).toEqual([]);
+  });
+
+  it('одиночная кавычка в соседнем абзаце не сбивает пары', () => {
+    expect(commands('знак ` один', '', '`git grep x`')).toEqual(['git grep x']);
+  });
+
+  it('кавычка после ограды не парится с кавычкой до неё', () => {
+    expect(commands('знак ` один', '```', '```', '`git grep x`')).toEqual([
+      'git grep x',
+    ]);
+  });
+
   it('одиночная кавычка в соседнем пункте не сбивает пары', () => {
     expect(commands('- знак ` один', '- `git grep x`')).toEqual(['git grep x']);
   });
@@ -117,6 +135,10 @@ describe('grepArgv: разбор как в sh', () => {
     });
   });
 
+  it('табуляция разделяет, пробел в конце слова не добавляет', () => {
+    expect(grepArgv('a\tb ')).toEqual({ argv: ['a', 'b'] });
+  });
+
   it.each([
     'x | grep y',
     'x; rm -rf y',
@@ -137,6 +159,8 @@ describe('grepArgv: разбор как в sh', () => {
     '"$x"',
     '"$1"',
     '"$("',
+    '"a{b"',
+    '"a(b"',
     `"\${x}"`,
     "'a",
     '"a',
@@ -256,6 +280,7 @@ describe('grepHandover: сверка мест', () => {
     'аdocs/x.md:1,3',
     'x.md:1,3',
     'node/docs/x.md:1,3',
+    '.../docs/x.md:1,3',
     'docs/x.md 1,3',
   ])('форма места не принята: %s', (line) => {
     expect(check(repo(TWO), '`git grep ключ`', line).errors).toHaveLength(1);
@@ -298,6 +323,12 @@ describe('grepHandover: сверка мест', () => {
     expect(check(root, "`git grep ключ -- ':!docs' '*.none'`").errors).toEqual(
       [],
     );
+  });
+
+  it('существующий путь после `--` проходит', () => {
+    expect(
+      check(repo(TWO), '`git grep ключ -- docs`', '- docs/x.md:1,3').errors,
+    ).toEqual([]);
   });
 
   it('ошибка git — отказ с stderr и командой', () => {
@@ -369,9 +400,9 @@ describe('grepHandover: вызов git', () => {
 
   it('«ничего не найдено» — только код 1; null и иной код — отказ', () => {
     expect(run(fake({ code: 1 }).git, '`git grep x`').errors).toEqual([]);
-    expect(run(fake({ code: null }).git, '`git grep x`').errors).toHaveLength(
-      1,
-    );
+    expect(run(fake({ code: null }).git, '`git grep x`').errors).toEqual([
+      expect.stringContaining('прерван: дольше 10 с или вывод больше 16 МБ'),
+    ]);
     expect(
       run(fake({ code: 128, err: 'fatal: плохо' }).git, '`git grep x`').errors,
     ).toEqual([expect.stringContaining('fatal: плохо')]);

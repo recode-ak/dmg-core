@@ -147,6 +147,20 @@ describe('docs:impact --check: сверка', () => {
     expect(out.stdout).toContain('; команд git grep: 0, мест: 0');
   });
 
+  it('команды — только из последней «Сдачи»', () => {
+    const lines = all.map((path) => `- \`${path}\` — обновлён.`);
+    const text = [
+      '## Сдача',
+      GREP,
+      '## Сдача добавки',
+      ...lines,
+      '- `bun run e2e` — зелёный.',
+    ].join('\n');
+    const out = run('--check', file(`${text}\n`), '--base', 'HEAD');
+    expect(out.code).toBe(0);
+    expect(out.stdout).toContain('; команд git grep: 0, мест: 0');
+  });
+
   it('та же сдача со строкой e2e — код 0', () => {
     const lines = all.map((path) => `- \`${path}\` — обновлён.`);
     lines.push('- `bun run e2e` — e2e: ok, код 0.');
