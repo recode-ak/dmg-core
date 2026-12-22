@@ -4,7 +4,7 @@ import type { MarkdownDoc } from '../docs/markdown-doc';
 import type { LaunchCatalog } from './launch-catalog';
 import type { LaunchProject } from './launch-plan.types';
 
-/** По чему сверяется готовность продукта к первой работе */
+/** По чему сверяется готовность продукта к работе */
 export type LaunchReadinessInput = {
   readonly catalog: LaunchCatalog;
   readonly project: LaunchProject;

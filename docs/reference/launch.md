@@ -3,7 +3,7 @@ covers:
   - src/cli/launch/**
   - src/cli/launch-command.ts
   - src/gen/launch-provider.types.ts
-verified: e31fd0a
+verified: 64e695d
 ---
 
 # Каркас контура: `launch`

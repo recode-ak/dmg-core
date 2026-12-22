@@ -1,6 +1,6 @@
 {
   "name": "dmg-core",
-  "version": "0.27.1",
+  "version": "0.27.2",
   "description": "Фреймворк DMG (Domain Manifest Graph): манифесты, агрегаты, use-case, события, фасады и проверка архитектуры.",
   "license": "MIT",
   "author": "Nur",
@@ -46,6 +46,7 @@
     "lint": "biome check .",
     "format": "biome check . --write",
     "tslint": "tsc --noEmit",
+    "prepare": "[ -e .git ] && [ -d .githooks ] && git config core.hooksPath .githooks || true",
     "check": "bun run --parallel --no-exit-on-error lint tslint test docs:check docs:covers",
     "docs:check": "bun src/cli/main.ts docs --check",
     "docs:covers": "bun run scripts/covers-check.ts",
