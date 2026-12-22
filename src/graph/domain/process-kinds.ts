@@ -1,7 +1,7 @@
 import * as v from 'valibot';
 import type { GraphKinds } from '../kind-registry.types';
 
-/** Имя поставщика процессов (D-156): есть в графе приложения, только если `def.processes` не пуст. */
+/** Имя поставщика процессов (D-168): есть в графе приложения, только если `def.processes` не пуст. */
 export const PROCESS_PROVIDER = 'dmg-core-process';
 
 const named = v.strictObject({ name: v.string(), label: v.string() });

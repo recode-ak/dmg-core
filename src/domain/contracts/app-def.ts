@@ -12,7 +12,7 @@ export type { AnyAppDef, AppSpec, NormalizedApp } from './app-def.types';
 export class AppDef<const S extends AppSpec = AppSpec> extends Def<S['name']> {
   readonly dmg = 'app';
   readonly modules: S['modules'];
-  /** Процессы приложения (D-156); не заданы — пустой список. */
+  /** Процессы приложения (D-168); не заданы — пустой список. */
   readonly processes: readonly AnyProcessDef[];
   /** Метка масштаба (D-93); не задана — `undefined`. */
   readonly scale: string | undefined;

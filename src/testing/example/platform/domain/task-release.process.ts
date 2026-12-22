@@ -8,7 +8,7 @@ import { RemoveUserUcDef } from './users/contract';
 
 /**
  * Что происходит с задачами ушедшего: вложенный процесс пути задачи. Начало —
- * первый этап (D-156).
+ * первый этап (D-168).
  */
 export const TaskReleaseProcessDef = ProcessDef.define({
   name: 'task-release',

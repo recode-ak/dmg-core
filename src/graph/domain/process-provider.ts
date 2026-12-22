@@ -14,7 +14,7 @@ import { ProcessDocs } from './process-docs';
 import { PROCESS_KINDS, PROCESS_PROVIDER } from './process-kinds';
 
 /**
- * Поставщик процессов (D-156): узлы процессов и этапов, рёбра «выполняет» и
+ * Поставщик процессов (D-168): узлы процессов и этапов, рёбра «выполняет» и
  * «вкладывает». Свойства — из `normalize()`, ссылки на операции и вложенный
  * процесс — из самого Def. Смысл процесса не проверяет.
  * @see src/graph/domain/process-provider.test.ts

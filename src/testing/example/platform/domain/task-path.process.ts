@@ -11,7 +11,7 @@ import {
 
 /**
  * Путь задачи: верхний процесс учебного приложения. Начало — первый этап
- * (D-156).
+ * (D-168).
  */
 export const TaskPathProcessDef = ProcessDef.define({
   name: 'task-path',

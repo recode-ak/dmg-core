@@ -39,7 +39,7 @@ function targetOf(target: ProcessTarget): ProcessTarget {
 
 /**
  * Процесс — путь людей, манифест в своём файле; `label` — название пути
- * (D-156). Этапы — в порядке ключей, начало — первый. Проверок в `define`
+ * (D-168). Этапы — в порядке ключей, начало — первый. Проверок в `define`
  * нет, как у `AppDef`: нарушения ищет `arch:check`.
  */
 export class ProcessDef<

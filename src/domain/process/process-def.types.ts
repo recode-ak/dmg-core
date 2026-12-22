@@ -10,7 +10,7 @@ export type ProcessTarget<
   | { readonly to: St; readonly outcome?: never }
   | { readonly outcome: O; readonly to?: never };
 
-/** Переход из этапа: при каком условии и куда (D-156). */
+/** Переход из этапа: при каком условии и куда (D-168). */
 export type ProcessTransition<
   St extends string = string,
   O extends string = string,
@@ -63,7 +63,7 @@ export type StageSpec<
   );
 
 /**
- * Спека процесса (D-156): участники, исходы и этапы. `Nest` — по ключу этапа
+ * Спека процесса (D-168): участники, исходы и этапы. `Nest` — по ключу этапа
  * исходы его вложенного процесса.
  */
 export type ProcessSpec<
