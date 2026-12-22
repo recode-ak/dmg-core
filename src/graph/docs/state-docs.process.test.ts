@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import * as v from 'valibot';
 import { ExampleAppDef } from '../../testing/example/platform/domain/example.app';
 import {
   appOf,
@@ -6,6 +7,7 @@ import {
   brokenProcess,
   stage,
 } from '../domain/process.fixture';
+import type { GraphProvider } from '../graph-provider';
 import { CodePaths } from './code-paths';
 import { blockOf, defaultLayout, page, render, rowWith } from './docs.test-kit';
 import { StateDocs } from './state-docs';
@@ -92,6 +94,31 @@ describe('StateDocs: страница процесса', () => {
     const index = page(render({ def: ExampleAppDef }), 'index.md');
     const row = rowWith(index, 'task-path/index.md');
     expect(row).not.toContain('stages');
+  });
+
+  test('таблица страниц: вид `process` чужого поставщика пишет и `owns`', () => {
+    const own = { label: 'Своё', description: 'Проба.' };
+    const foreign: GraphProvider = {
+      name: 'foreign',
+      version: '1.0.0',
+      kinds: () => ({
+        nodes: [
+          { kind: 'flowRoot', ...own },
+          { kind: 'process', ...own, props: v.record(v.string(), v.unknown()) },
+        ],
+        edges: [],
+      }),
+      contribute: () => ({
+        nodes: [
+          { kind: 'flowRoot', id: 'flow', ...own },
+          { kind: 'process', id: 'flow/sale', ...own, props: { step: 'счёт' } },
+        ],
+        edges: [],
+      }),
+      docs: () => [{ kind: 'process', owns: ['step'], section: () => [] }],
+    };
+    const files = render({ def: appOf([]), providers: [foreign] });
+    expect(rowWith(page(files, 'index.md'), 'sale/index.md')).toContain('счёт');
   });
 
   test.each(BUILDABLE)('%s — дерево собирается', (_name, app) => {
