@@ -458,7 +458,7 @@ describe('TestWorld — uuid человека от продукта (personUuid)
       personUuid,
     });
     late.ivan = { uuid: testUuid(3) };
-    expect(() => world.person('ivan')).toThrow('«ivan»');
+    expect(() => world.person('ivan')).toThrow('«ivan» не было в persons при create()');
   });
 
   test('поле раньше persons в литерале — тип данных выводится', async () => {

@@ -137,7 +137,7 @@ export class TestWorld<A, P = never, U extends Identified = Identified> {
     }
     const uuid = this.uuids === undefined ? testUuid(key) : this.uuids.get(key);
     if (uuid === undefined) {
-      throw new Error(`TestWorld: человека «${key}» не было в persons`);
+      throw new Error(`TestWorld: человека «${key}» не было в persons при create()`);
     }
     return { key, uuid, data: persons[key] as P };
   }
