@@ -174,4 +174,4 @@
 
 Прежние пробы выпуска после перестановки шагов не повторялись.
 
-**Гейт.** `bun run check` — 4321 pass, 0 fail, `docs --check` без нарушений.
+**Гейт.** `bun run check` — 4321 pass, 0 fail, `docs --check` без нарушений. `bun run e2e` на `371ad65` — `e2e: ok`. `bun run docs:impact` по путям правки — пусто.
