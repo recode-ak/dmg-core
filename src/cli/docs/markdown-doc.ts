@@ -18,6 +18,7 @@ const FENCE_RE = /^\s*((?:(?:[-*+]|\d{1,9}[.)])\s+)*)(`{3,}|~{3,})(.*?)\s*$/;
 const HEADING_RE = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 /** Вставка кода в строке: содержимое между парными бэктиками */
 const CODE_SPAN_RE = /(`+)([^`\n]+?)\1/g;
+const ANCHOR_TAG_RE = /<a id="([^"]+)"><\/a>/g;
 /**
  * Вставка кода в бэктиках или ссылка `[текст](href)`; срабатывает то, что
  * левее. Вставка поглощает ссылку внутри себя, а код в тексте ссылки
@@ -75,7 +76,10 @@ export class MarkdownDoc {
     );
   }
 
-  /** Якоря заголовков вне кода по правилам GitHub; повтор — `-1`, `-2` */
+  /**
+   * Якоря вне кода: заголовков по правилам GitHub (повтор — `-1`, `-2`) и
+   * пустых тегов `<a id="…"></a>` — ими держится якорь ушедшего раздела
+   */
   anchors(): ReadonlySet<string> {
     if (this.anchorSet) return this.anchorSet;
     const anchors = new Set<string>();
@@ -89,6 +93,10 @@ export class MarkdownDoc {
       const count = seen.get(slug) ?? 0;
       seen.set(slug, count + 1);
       anchors.add(count === 0 ? slug : `${slug}-${count}`);
+    }
+    for (const { text } of this.textLines()) {
+      const prose = text.replace(CODE_SPAN_RE, '');
+      for (const [, id = ''] of prose.matchAll(ANCHOR_TAG_RE)) anchors.add(id);
     }
     this.anchorSet = anchors;
     return anchors;
@@ -116,7 +124,7 @@ export class MarkdownDoc {
   }
 
   /**
-   * Якорь ведёт на заголовок. Пустой — не якорь, живой; %-кодировка
+   * Якорь ведёт на заголовок или тег `<a id>`. Пустой — не якорь, живой; %-кодировка
    * декодируется, не декодируется — берётся как есть.
    */
   hasAnchor(anchor: string): boolean {
