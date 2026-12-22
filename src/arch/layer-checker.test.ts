@@ -1521,6 +1521,28 @@ describe('LayerMap: каталог по шаблону без модуля (ARC-
     expect(inPackages([new LayerProvider('toy', [logic])])).toEqual([]);
   });
 
+  it('processes/: объявленный слой в нём или он сам — каталог не сверяется', () => {
+    write('packages/processes/main.ts');
+    write('packages/processes/package.json');
+    const layout = {
+      ...dirs(),
+      domain: join(root, 'packages', '{m}', 'domain'),
+      backend: join(root, 'packages', '{m}', 'src'),
+    };
+    expect(
+      check({ layout, runners: [join(root, 'packages', 'processes')] }),
+    ).toEqual([]);
+
+    write('packages/processes/logic/x.ts');
+    const logic = views({ name: 'logic', perModule: ['processes'] });
+    expect(
+      check(
+        { layout, layers: { logic: [join(root, 'packages', '{m}', 'logic')] } },
+        [new LayerProvider('toy', [logic])],
+      ),
+    ).toEqual([]);
+  });
+
   it('скрытый каталог и node_modules на месте {m} — не нарушение', () => {
     cleanTree();
     write('domain/.cache/x.ts');

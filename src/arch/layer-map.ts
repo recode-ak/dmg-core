@@ -307,9 +307,11 @@ export class LayerMap {
     if (layout === undefined) return [];
     const root = this.rootOf(layout.domain);
     const home = join(root, PROCESSES_DIR);
+    // Объявлен слой в самом `processes/` — каталог его, как у `strays`.
+    if (this.places.some((p) => this.scan.inside(p.dir, home))) return [];
     const at = `${this.path(home)}/`;
     const actors = this.path(join(root, '<имя>.actors.ts'));
-    return this.foreignIn(home, true).map(
+    return this.foreignIn(home).map(
       (what) =>
         new Violation(
           'ARC-13',
@@ -318,27 +320,19 @@ export class LayerMap {
     );
   }
 
-  /**
-   * Постороннее в `processes/`. Каталог слоя поставщика, чей модуль называется
-   * `processes`, объявлен и проверяется как слой — он и путь к нему проходятся.
-   */
-  private foreignIn(dir: string, top: boolean): string[] {
+  /** Постороннее в `processes/`: подпапки и файлы, кроме процессов с тестами. */
+  private foreignIn(dir: string): string[] {
     if (!existsSync(dir)) return [];
     const entries = readdirSync(dir, { withFileTypes: true })
       .filter((e) => !e.name.startsWith('.') && e.name !== 'node_modules')
       .sort((a, b) => (a.name < b.name ? -1 : 1));
     const files = new Set(entries.map((e) => e.name));
     return entries.flatMap((entry) => {
-      const path = join(dir, entry.name);
-      if (!entry.isDirectory()) {
-        const source = entry.name.replace(PROCESS_TEST, '.ts');
-        const own = top && PROCESS_FILE.test(source) && files.has(source);
-        return own ? [] : [`файл ${this.path(path)}`];
-      }
-      if (this.places.some((p) => p.dir === path)) return [];
-      return this.places.some((p) => this.scan.inside(p.dir, path))
-        ? this.foreignIn(path, false)
-        : [`подпапка ${this.path(path)}`];
+      const path = this.path(join(dir, entry.name));
+      if (entry.isDirectory()) return [`подпапка ${path}`];
+      const source = entry.name.replace(PROCESS_TEST, '.ts');
+      const own = PROCESS_FILE.test(source) && files.has(source);
+      return own ? [] : [`файл ${path}`];
     });
   }
 
