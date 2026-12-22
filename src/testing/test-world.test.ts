@@ -335,6 +335,163 @@ describe('TestWorld — люди', () => {
   });
 });
 
+describe('TestWorld — uuid человека от продукта (personUuid)', () => {
+  const OLGA = testUuid(1);
+  const ALIYA = testUuid(2);
+  const persons = { olga: { uuid: OLGA }, aliya: { uuid: ALIYA } };
+  const personUuid = (_key: string, person: { uuid: string }) => person.uuid;
+  const caller = async (_app: unknown, uuid: string) =>
+    new UserCaller({ uuid });
+
+  test('person и as отдают uuid продукта; функция получает ключ и данные', async () => {
+    const seen: unknown[] = [];
+    const world = await TestWorld.create({
+      app: plain,
+      persons,
+      personUuid: (key, person) => {
+        seen.push([key, person]);
+        return person.uuid;
+      },
+      caller,
+    });
+    expect(world.person('olga')).toEqual({
+      key: 'olga',
+      uuid: OLGA,
+      data: persons.olga,
+    });
+    expect((await world.as('aliya')).subject()?.uuid).toBe(ALIYA);
+    expect(seen).toEqual([
+      ['olga', persons.olga],
+      ['aliya', persons.aliya],
+    ]);
+  });
+
+  test('person() с uuid продукта доступен в seed', async () => {
+    let seeded = '';
+    await TestWorld.create({
+      app: plain,
+      persons,
+      personUuid,
+      seed: async (w) => {
+        seeded = w.person('olga').uuid;
+      },
+    });
+    expect(seeded).toBe(OLGA);
+  });
+
+  test.each([undefined, '', 'olga', 42])(
+    'вернула %p — исключение create() с ключом, сборки нет',
+    async (value) => {
+      let built = false;
+      await expect(
+        TestWorld.create({
+          app: () => {
+            built = true;
+          },
+          persons,
+          personUuid: () => value as string,
+        }),
+      ).rejects.toThrow('«olga»');
+      expect(built).toBe(false);
+    },
+  );
+
+  test('один uuid у двух людей — исключение с обоими ключами', async () => {
+    await expect(
+      TestWorld.create({ app: plain, persons, personUuid: () => OLGA }),
+    ).rejects.toThrow(/«olga».*«aliya»/);
+  });
+
+  test('функция бросила — её ошибка из create(), сборки нет', async () => {
+    const error = new Error('нет uuid');
+    let built = false;
+    await expect(
+      TestWorld.create({
+        app: () => {
+          built = true;
+        },
+        persons,
+        personUuid: () => {
+          throw error;
+        },
+      }),
+    ).rejects.toBe(error);
+    expect(built).toBe(false);
+  });
+
+  test('без persons функция не зовётся; person() бросает по ключу', async () => {
+    let calls = 0;
+    const world = await TestWorld.create({
+      app: plain,
+      personUuid: () => {
+        calls++;
+        return OLGA;
+      },
+    });
+    expect(() => world.person('olga')).toThrow('olga');
+    expect(calls).toBe(0);
+  });
+
+  test('непостоянная функция — один uuid на мир', async () => {
+    const world = await TestWorld.create({
+      app: plain,
+      persons,
+      personUuid: () => crypto.randomUUID(),
+      caller,
+    });
+    const { uuid } = world.person('olga');
+    expect(world.person('olga').uuid).toBe(uuid);
+    expect((await world.as('olga')).subject()?.uuid).toBe(uuid);
+  });
+
+  test('ключ вне persons и ключ из прототипа — исключение', async () => {
+    const world = await TestWorld.create({ app: plain, persons, personUuid });
+    expect(() => world.person('ivan')).toThrow('ivan');
+    expect(() => world.person('toString')).toThrow('toString');
+  });
+
+  test('поле раньше persons в литерале — тип данных выводится', async () => {
+    const world = await TestWorld.create({
+      app: plain,
+      personUuid: (_key, person) => person.uuid,
+      persons,
+    });
+    expectTypeOf(world.person('olga').data).toEqualTypeOf<{ uuid: string }>();
+    expect(world.person('olga').uuid).toBe(OLGA);
+  });
+
+  test('мир с данными людей присваивается миру с неизвестными данными', async () => {
+    const world = await TestWorld.create({ app: plain, persons, personUuid });
+    const wide: TestWorld<{ ports: WorldPorts }, unknown> = world;
+    expect(wide.person('olga').uuid).toBe(OLGA);
+  });
+
+  test('неверное объявление — ошибка tsc', () => {
+    const optional: Record<string, { uuid?: string }> = {};
+    const misuse = () => [
+      TestWorld.create({
+        app: plain,
+        persons,
+        // @ts-expect-error — опечатка в имени поля спеки
+        personUid: personUuid,
+      }),
+      TestWorld.create({
+        app: plain,
+        persons,
+        // @ts-expect-error — опечатка в поле данных
+        personUuid: (_key, person) => person.uid,
+      }),
+      TestWorld.create({
+        app: plain,
+        persons: optional,
+        // @ts-expect-error — uuid в данных необязателен
+        personUuid: (_key, person) => person.uuid,
+      }),
+    ];
+    expect(misuse).toBeFunction();
+  });
+});
+
 describe('TestWorld.rows — снимки сева', () => {
   test('верные снимки — разобранными по схеме Def', async () => {
     const world = await TestWorld.create({ app: plain });
