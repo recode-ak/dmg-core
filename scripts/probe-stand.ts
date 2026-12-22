@@ -340,6 +340,10 @@ async function main(options: Options): Promise<boolean> {
         control,
       ),
     );
+    if (!passed && !broken && !options.withUser)
+      console.log(
+        'Файла инструкций проекта нет в контексте — повторите с --with-user.',
+      );
     if (!passed) return false;
 
     for (let from = 0; from < options.runs; from += PARALLEL) {
