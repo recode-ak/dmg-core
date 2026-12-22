@@ -22,6 +22,21 @@ export function changedLines(diff: string): number[] {
   return lines;
 }
 
+/**
+ * Разбирается ли файл целиком (`Bun.Transpiler.scan`); путь на «x» — `tsx`,
+ * иначе `ts`. Не ловит неверный RegExp и `return` вне функции (D-162).
+ */
+export function parses(file: string, text: string): boolean {
+  try {
+    new Bun.Transpiler({ loader: file.endsWith('x') ? 'tsx' : 'ts' }).scan(
+      text,
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Замена: что ищем, на что меняем; ищется вне строковых литералов */
 type Swap = {
   readonly find: RegExp;

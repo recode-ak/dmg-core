@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { changedLines, mutantsOf, relatedTests } from './mutants';
+import { changedLines, mutantsOf, parses, relatedTests } from './mutants';
 
 describe('changedLines', () => {
   test('строки добавленных хунков `git diff -U0` по номерам нового файла', () => {
@@ -21,6 +21,25 @@ describe('changedLines', () => {
 
   test('нет хунков — пусто', () => {
     expect(changedLines('')).toEqual([]);
+  });
+});
+
+describe('parses', () => {
+  test('синтаксис файла целиком: ошибка и `break` вне цикла — нет; shebang и ошибка типов — да', () => {
+    expect(parses('a.ts', 'const a = ;')).toBe(false);
+    expect(parses('a.ts', 'function f() {\n  break;\n}\n')).toBe(false);
+    expect(parses('a.ts', '#!/usr/bin/env bun\nexport const a = 1;\n')).toBe(
+      true,
+    );
+    expect(parses('a.ts', "export const a: number = 'x';\n")).toBe(true);
+  });
+
+  test('загрузчик по расширению: `.tsx` — JSX, `.ts` — стрелка с дженериком', () => {
+    const generic = 'export const f = <T>(x: T) => x;\n';
+    expect(parses('a.ts', generic)).toBe(true);
+    expect(parses('a.tsx', generic)).toBe(false);
+    expect(parses('a.tsx', 'export const v = <div>x</div>;\n')).toBe(true);
+    expect(parses('a.ts', 'export const v = <div>x</div>;\n')).toBe(false);
   });
 });
 

@@ -69,7 +69,7 @@ function setup(over: Partial<MutateRunner> = {}) {
     },
     test: (_dir, files) => {
       seen.push(`${files.join(',')}:${line()}`);
-      return line() !== 'return a > 0;';
+      return line() !== 'return a > 0;' ? 'зелёные' : 'красные';
     },
     typecheck: () => true,
     imports: () => [],
@@ -141,7 +141,7 @@ describe('MutateCommand', () => {
     const { command } = setup({
       test: (_dir, files) => {
         runs.push([...files]);
-        return false;
+        return 'красные';
       },
     });
     const done = await command.run(['--strict']);
@@ -155,9 +155,11 @@ describe('MutateCommand', () => {
   });
 
   test('выживший без --strict — ok; файлы аргументами — от cwd, вместо диффа имён', async () => {
-    expect((await setup({ test: () => true }).command.run([])).ok).toBe(true);
+    expect((await setup({ test: () => 'зелёные' }).command.run([])).ok).toBe(
+      true,
+    );
     const { root, command } = setup({
-      test: () => true,
+      test: () => 'зелёные',
       git: (args) =>
         args.includes('--name-only')
           ? ok('')
@@ -263,7 +265,7 @@ describe('MutateCommand', () => {
       cleanup: () => {},
       test: (dir, files) => {
         runs.push(`${dir}:${files.join(',')}`);
-        return true;
+        return 'зелёные';
       },
       typecheck: () => true,
       imports: () => [],
@@ -302,7 +304,7 @@ describe('MutateCommand', () => {
   });
 
   test('выживший — строкой таблицы, `|` экранирован; --strict — не ok', async () => {
-    const { root, command } = setup({ test: () => true });
+    const { root, command } = setup({ test: () => 'зелёные' });
     writeFileSync(join(root, 'x.ts'), SOURCE.replace('a >= 0', 'a >= 0 || b'));
     const done = await command.run(['--strict']);
     expect(done.ok).toBe(false);
@@ -313,7 +315,7 @@ describe('MutateCommand', () => {
 
   test('выживший, который не собирается, — отсеян типами', async () => {
     const { command } = setup({
-      test: () => true,
+      test: () => 'зелёные',
       typecheck: (dir) =>
         readFileSync(join(dir, 'x.ts'), 'utf8').includes('a >= 0'),
     });
@@ -327,7 +329,7 @@ describe('MutateCommand', () => {
   test('выживший собирается — выжил; tsc без мутаций — один раз, мутант после него — тот же', async () => {
     const files: string[] = [];
     const { command } = setup({
-      test: () => true,
+      test: () => 'зелёные',
       typecheck: (dir) => {
         const text = readFileSync(join(dir, 'x.ts'), 'utf8');
         files.push(text);
@@ -342,7 +344,10 @@ describe('MutateCommand', () => {
   });
 
   test('tsc красный до мутаций — отсева нет, выживший остаётся выжившим', async () => {
-    const { command } = setup({ test: () => true, typecheck: () => false });
+    const { command } = setup({
+      test: () => 'зелёные',
+      typecheck: () => false,
+    });
     const done = await command.run(['--strict']);
     expect(done.ok).toBe(false);
     expect(done.out).toContain(
@@ -351,7 +356,10 @@ describe('MutateCommand', () => {
   });
 
   test('нет tsc — проверка типов не шла, выживший остаётся выжившим', async () => {
-    const { command } = setup({ test: () => true, typecheck: () => undefined });
+    const { command } = setup({
+      test: () => 'зелёные',
+      typecheck: () => undefined,
+    });
     const done = await command.run([]);
     expect(done.out).toContain(
       'Мутантов — 1: убито 0, выжило 1, отсеяно типами 0; 0.0 с.',
@@ -404,7 +412,7 @@ describe('MutateCommand', () => {
         file === join(root, 'y.test.ts') ? [join(root, 'x.ts')] : [],
       test: (_dir, files) => {
         runs.push([...files]);
-        return false;
+        return 'красные';
       },
     });
     const done = await command.run(['--base', 'main']);
@@ -433,7 +441,7 @@ describe('MutateCommand', () => {
       cleanup: () => {},
       test: (_dir, files) => {
         seen.push(files.join(','));
-        return true;
+        return 'зелёные';
       },
       typecheck: () => true,
       imports: (file) =>
@@ -467,7 +475,9 @@ describe('MutateCommand', () => {
       test: (_dir, files) => {
         const text = readFileSync(join(root, 'x.ts'), 'utf8').split('\n')[1];
         seen.push(`${files.join(',')}:${text?.trim()}`);
-        return !files.includes('y.test.ts') && text?.trim() !== 'return a > 0;';
+        return !files.includes('y.test.ts') && text?.trim() !== 'return a > 0;'
+          ? 'зелёные'
+          : 'красные';
       },
     });
     const done = await command.run(['--base', 'main']);
@@ -506,7 +516,7 @@ describe('MutateCommand', () => {
   });
 
   test('--report: файл заводится с шапкой, строка дописывается каждым прогоном', async () => {
-    const { root, command } = setup({ test: () => true });
+    const { root, command } = setup({ test: () => 'зелёные' });
     await command.run(['--report', 'work/mutations.md']);
     await command.run(['--report', 'work/mutations.md']);
     const text = readFileSync(join(root, 'work/mutations.md'), 'utf8');
@@ -535,7 +545,7 @@ describe('MutateCommand', () => {
     readFileSync(join(root, 'work/m.md'), 'utf8').trimEnd().split('\n');
 
   test('--report: заметка под таблицей — строка встаёт после последней строки, заметка ниже', async () => {
-    const { root, command } = setup({ test: () => true });
+    const { root, command } = setup({ test: () => 'зелёные' });
     const old =
       '| 2026-12-14 | 0000000 | main | 3 | 3 | 0 | 0 | 0 | 0 | 1.0 | 0.23.1 |';
     report(root, ...HEAD, old, '', 'Шум: выживший — равносилен.');
@@ -550,7 +560,7 @@ describe('MutateCommand', () => {
   });
 
   test('--report: строки перемежаются заметками (форма dmg-ui) — после последней строки', async () => {
-    const { root, command } = setup({ test: () => true });
+    const { root, command } = setup({ test: () => 'зелёные' });
     const a =
       '| 2026-12-13 | 1111111 | main | 1 | 1 | 0 | 0 | 0 | 0 | 1.0 | 0.23.1 |';
     const b =
@@ -569,7 +579,7 @@ describe('MutateCommand', () => {
   });
 
   test('--report: последняя строка с `\\|` в ячейке — строка узнаётся по дате', async () => {
-    const { root, command } = setup({ test: () => true });
+    const { root, command } = setup({ test: () => 'зелёные' });
     const piped =
       '| 2026-12-14 | 2222222 | main | 2 | 1 | 1 | 0 | 0 | 1: `a \\|\\| b` | 1.0 | 0.23.1 |';
     report(root, ...HEAD, piped, '', 'заметка');
@@ -578,14 +588,14 @@ describe('MutateCommand', () => {
   });
 
   test('--report: шапка без строк — строка сразу после разделителя', async () => {
-    const { root, command } = setup({ test: () => true });
+    const { root, command } = setup({ test: () => 'зелёные' });
     report(root, ...HEAD, '', 'Отчёт пуст.');
     await command.run(['--report', 'work/m.md']);
     expect(read(root)).toEqual([...HEAD, ROW, '', 'Отчёт пуст.']);
   });
 
   test('--report: файл без шапки и строк — шапка и строка в конец, в выводе предупреждение', async () => {
-    const { root, command } = setup({ test: () => true });
+    const { root, command } = setup({ test: () => 'зелёные' });
     report(root, '# Чужой файл', '', 'текст');
     const out = (await command.run(['--report', 'work/m.md'])).out;
     expect(read(root)).toEqual([
@@ -600,7 +610,7 @@ describe('MutateCommand', () => {
   });
 
   test('--report: чужая таблица выше шапки отчёта — строка после разделителя отчёта', async () => {
-    const { root, command } = setup({ test: () => true });
+    const { root, command } = setup({ test: () => 'зелёные' });
     const other = ['| a | b |', '|---|---|', '| 1 | 2 |', ''];
     report(root, ...other, ...HEAD, '', 'Отчёт пуст.');
     await command.run(['--report', 'work/m.md']);
@@ -608,7 +618,7 @@ describe('MutateCommand', () => {
   });
 
   test('--report: новый файл — без предупреждения о шапке', async () => {
-    const { command } = setup({ test: () => true });
+    const { command } = setup({ test: () => 'зелёные' });
     const out = (await command.run(['--report', 'work/new.md'])).out;
     expect(out).not.toContain('Шапки отчёта не было — добавлена в конец.');
   });
@@ -642,7 +652,7 @@ describe('MutateCommand', () => {
 
   test('«Пробелы»: «|» в имени файла — экранирован', async () => {
     const { root, command } = setup({
-      test: () => false,
+      test: () => 'красные',
       git: (args) =>
         ok(
           args[0] === 'rev-parse'
@@ -663,14 +673,14 @@ describe('MutateCommand', () => {
   });
 
   test('«Пробелы»: тесты красные до мутаций — назван с причиной', async () => {
-    const { root, command } = setup({ test: () => false });
+    const { root, command } = setup({ test: () => 'красные' });
     await command.run(['--report', 'work/m.md']);
     expect(gaps(root)).toBe('пропущено: x.ts — тесты красные до мутаций');
   });
 
   test('«Пробелы»: пропущенный файл без мутантов в изменённых строках — ячейка пуста', async () => {
     const { root, command } = setup({
-      test: () => false,
+      test: () => 'красные',
       git: (args) =>
         ok(
           args[0] === 'rev-parse'
@@ -689,7 +699,7 @@ describe('MutateCommand', () => {
 
   test('«Пробелы»: два пропущенных — через «; », в порядке файлов', async () => {
     const { root, command } = setup({
-      test: () => false,
+      test: () => 'красные',
       git: (args) =>
         ok(
           args[0] === 'rev-parse'
@@ -714,7 +724,7 @@ describe('MutateCommand', () => {
     const { root, command } = setup({
       imports: (file) =>
         file.endsWith('z.test.ts') ? [join(root, 'x.ts')] : [],
-      test: () => false,
+      test: () => 'красные',
       git: (args) =>
         ok(
           args[0] === 'rev-parse'
@@ -735,7 +745,7 @@ describe('MutateCommand', () => {
   });
 
   test('--report: пустой файл отчёта — полная шапка, без предупреждения', async () => {
-    const { root, command } = setup({ test: () => true });
+    const { root, command } = setup({ test: () => 'зелёные' });
     report(root, '');
     const out = (await command.run(['--report', 'work/m.md'])).out;
     expect(readFileSync(join(root, 'work/m.md'), 'utf8')).toStartWith(
@@ -748,7 +758,8 @@ describe('MutateCommand', () => {
     const { root, command } = setup({
       imports: (file) =>
         file.endsWith('z.test.ts') ? [join(root, 'x.ts')] : [],
-      test: (_dir, files) => !files.some((f) => f.endsWith('z.test.ts')),
+      test: (_dir, files) =>
+        files.some((f) => f.endsWith('z.test.ts')) ? 'красные' : 'зелёные',
       git: (args) =>
         ok(
           args[0] === 'rev-parse'
@@ -766,6 +777,201 @@ describe('MutateCommand', () => {
     const out = (await command.run(['--report', 'work/m.md'])).out;
     expect(out?.join('\n')).toContain('только по имени');
     expect(gaps(root)).toBe('');
+  });
+
+  /** `x.ts` из строк; дифф — названные строки, тесты — `x.test.ts` */
+  const project = (
+    lines: string[],
+    changed: number[],
+    over: Partial<MutateRunner> = {},
+  ) => {
+    const stand = setup({
+      git: (args) =>
+        ok(
+          args[0] === 'rev-parse'
+            ? args[1] === '--show-toplevel'
+              ? stand.root
+              : 'abc1234'
+            : args.includes('--cached') || args.includes('--name-only')
+              ? 'x.ts\nx.test.ts\n'
+              : changed.map((n) => `@@ -${n} +${n} @@`).join('\n'),
+        ),
+      ...over,
+    });
+    writeFileSync(join(stand.root, 'x.ts'), lines.join('\n'));
+    return stand;
+  };
+  const summary = (out: readonly string[] | undefined) =>
+    out?.find((l) => l.startsWith('Мутантов'));
+  /** Снятая обёртка даёт `-a ** b` — синтаксическую ошибку; мутант один */
+  const DANGLING = [
+    'export function f(a: number, b: number) {',
+    '  return -g(a ** b);',
+    '}',
+    '',
+  ];
+
+  test('неразбираемый мутант — «не разобран»: тесты не идут, не убит, файл цел', async () => {
+    let runs = 0;
+    const { root, command } = project(DANGLING, [2], {
+      test: () => {
+        runs += 1;
+        return 'зелёные';
+      },
+    });
+    const done = await command.run(['--strict']);
+    expect(runs).toBe(1);
+    expect(done.ok).toBe(true);
+    expect(summary(done.out)).toBe(
+      'Мутантов — 1: убито 0, выжило 0, отсеяно типами 0, не разобрано 1; 0.0 с.',
+    );
+    expect(readFileSync(join(root, 'x.ts'), 'utf8')).toBe(DANGLING.join('\n'));
+  });
+
+  test('исходник сам не разбирается — проверка выключена, мутанты гоняются', async () => {
+    let runs = 0;
+    const { command } = project(
+      ['export function f(a: number) {', '  return a >= 0;', '}', 'break;'],
+      [2],
+      {
+        test: () => {
+          runs += 1;
+          return runs === 1 ? 'зелёные' : 'красные';
+        },
+      },
+    );
+    expect(summary((await command.run([])).out)).toBe(
+      'Мутантов — 1: убито 1, выжило 0, отсеяно типами 0; 0.0 с.',
+    );
+    expect(runs).toBe(2);
+  });
+
+  const TWO = [
+    'export function f(a: number, b: number) {',
+    '  const x = a >= 0;',
+    '  return a <= b;',
+    '}',
+    '',
+  ];
+
+  test('таймаут — не убит и не выжил: tsc не идёт, строка с местом, следующий мутант гоняется', async () => {
+    let runs = 0;
+    let checks = 0;
+    const { command } = project(TWO, [2, 3], {
+      test: () =>
+        (['зелёные', 'таймаут', 'красные'] as const)[runs++] ?? 'красные',
+      typecheck: () => {
+        checks += 1;
+        return true;
+      },
+    });
+    const done = await command.run(['--strict', '--report', 'work/m.md']);
+    expect(runs).toBe(3);
+    expect(checks).toBe(0);
+    expect(done.ok).toBe(true);
+    expect(summary(done.out)).toBe(
+      'Мутантов — 2: убито 1, выжило 0, отсеяно типами 0, таймаут 1; 0.0 с.',
+    );
+    expect(done.out).toContain(
+      '- x.ts:2 — >= → >: снят таймаутом — не убит и не выжил',
+    );
+    expect(done.out?.join('\n')).not.toContain('| Место');
+  });
+
+  test('--strict с таймаутом и выжившим — не ok; строка таймаута — до таблицы выживших', async () => {
+    let runs = 0;
+    const { command } = project(TWO, [2, 3], {
+      test: () => (runs++ === 1 ? 'таймаут' : 'зелёные'),
+    });
+    const done = await command.run(['--strict']);
+    expect(done.ok).toBe(false);
+    const out = done.out ?? [];
+    const timeout = out.findIndex((l) => l.includes('снят таймаутом'));
+    expect(timeout).toBeGreaterThan(-1);
+    expect(timeout).toBeLessThan(out.findIndex((l) => l.startsWith('| Место')));
+  });
+
+  test('«Пробелы»: пропуск, таймауты, не разобрано — по порядку; `|` экранирован', async () => {
+    let runs = 0;
+    const stand = setup({
+      test: () => (runs++ === 0 ? 'зелёные' : 'таймаут'),
+      git: (args) =>
+        ok(
+          args[0] === 'rev-parse'
+            ? args[1] === '--show-toplevel'
+              ? stand.root
+              : 'abc1234'
+            : args.includes('--cached')
+              ? 'a|b.ts\na|b.test.ts\ny.ts\n'
+              : args.includes('--name-only')
+                ? 'a|b.ts\ny.ts\n'
+                : '@@ -2 +2 @@\n@@ -4 +4 @@\n',
+        ),
+    });
+    writeFileSync(
+      join(stand.root, 'a|b.ts'),
+      [
+        'export function f(a: number, b: number) {',
+        '  const x = a >= 0;',
+        '  const y = 1;',
+        '  return -g(a ** b);',
+        '}',
+      ].join('\n'),
+    );
+    writeFileSync(join(stand.root, 'y.ts'), SOURCE);
+    await stand.command.run(['--report', 'work/m.md']);
+    const row = read(stand.root).find((l) => l.startsWith('| 2026-12-15'));
+    expect(row).toContain(
+      '| 2 | 0 | 0 | 0 |  | пропущено: y.ts — нет тестов; таймаут: a\\|b.ts:2; не разобрано: 1 |',
+    );
+  });
+
+  test('«Пробелы»: два таймаута — через «, »; только неразобранные — числом', async () => {
+    let runs = 0;
+    const { root, command } = project(TWO, [2, 3], {
+      test: () => (runs++ === 0 ? 'зелёные' : 'таймаут'),
+    });
+    await command.run(['--report', 'work/m.md']);
+    expect(gaps(root)).toBe('таймаут: x.ts:2, x.ts:3');
+    const other = project(DANGLING, [2]);
+    await other.command.run(['--report', 'work/m.md']);
+    expect(gaps(other.root)).toBe('не разобрано: 1');
+  });
+
+  test('таймаут до мутаций — файл пропущен как с красными тестами', async () => {
+    const { command } = setup({ test: () => 'таймаут' });
+    const done = await command.run([]);
+    expect(done.out).toContain(
+      '- x.ts — тесты красные до мутаций: файл пропущен',
+    );
+    expect(summary(done.out)).toBe(
+      'Мутантов — 0: убито 0, выжило 0, отсеяно типами 0; 0.0 с.',
+    );
+  });
+
+  test('таймаут до мутаций только у тестов по графу — файл идёт с тестами по имени', async () => {
+    const { root, command } = setup({
+      imports: (file) =>
+        file.endsWith('z.test.ts') ? [join(root, 'x.ts')] : [],
+      test: (_dir, files) =>
+        files.some((f) => f.endsWith('z.test.ts')) ? 'таймаут' : 'зелёные',
+      git: (args) =>
+        ok(
+          args[0] === 'rev-parse'
+            ? args[1] === '--show-toplevel'
+              ? root
+              : 'abc1234'
+            : args.includes('--cached')
+              ? 'x.ts\nx.test.ts\nz.test.ts\n'
+              : args.includes('--name-only')
+                ? 'x.ts\n'
+                : '@@ -2 +2 @@\n',
+        ),
+    });
+    writeFileSync(join(root, 'z.test.ts'), "import './x';\n");
+    const out = (await command.run([])).out;
+    expect(out?.join('\n')).toContain('только по имени');
+    expect(summary(out)).toContain('Мутантов — 1');
   });
 
   test('строка отчёта названа; обработчики сигналов сняты после прогона', async () => {
@@ -795,7 +1001,7 @@ describe('MutateCommand', () => {
       test: () => {
         calls += 1;
         if (calls > 1) throw new Error('сбой запуска');
-        return true;
+        return 'зелёные';
       },
     });
     await expect(command.run([])).rejects.toThrow('сбой запуска');
@@ -912,20 +1118,56 @@ describe('ProcessRunner', () => {
     writeFileSync(join(root, 'ok.test.ts'), body(true));
     writeFileSync(join(root, 'bad.test.ts'), body(false));
     const runner = new ProcessRunner(root, dir());
-    expect(await runner.test(root, ['ok.test.ts'])).toBe(true);
-    expect(await runner.test(root, ['bad.test.ts'])).toBe(false);
+    expect(await runner.test(root, ['ok.test.ts'])).toBe('зелёные');
+    expect(await runner.test(root, ['bad.test.ts'])).toBe('красные');
     // --bail: после упавшего файла следующий не идёт.
     writeFileSync(
       join(root, 'mark.test.ts'),
       "import { test } from 'bun:test';\nimport { writeFileSync } from 'node:fs';\ntest('m', () => writeFileSync('mark', ''));\n",
     );
     expect(await runner.test(root, ['bad.test.ts', 'mark.test.ts'])).toBe(
-      false,
+      'красные',
     );
     expect(existsSync(join(root, 'mark'))).toBe(false);
     expect(runner.git(['--version'])).toMatchObject({ code: 0 });
     expect(runner.git(['--version']).out).toStartWith('git version');
     expect(runner.git(['no-such-command']).code).not.toBe(0);
+  }, 30_000);
+
+  test('предел прогона: синхронный цикл — «таймаут», и со своим обработчиком SIGTERM; упавший и убивший себя — «красные»', async () => {
+    const root = dir();
+    const file = (name: string, body: string) =>
+      writeFileSync(
+        join(root, name),
+        `import { expect, test } from 'bun:test';\ntest('t', () => {\n${body}\n});\n`,
+      );
+    file('loop.test.ts', 'for (;;) {}');
+    file('deaf.test.ts', "process.on('SIGTERM', () => {});\nfor (;;) {}");
+    file('red.test.ts', 'expect(1).toBe(2);');
+    file('self.test.ts', "process.kill(process.pid, 'SIGTERM');\nfor (;;) {}");
+    const short = new ProcessRunner(root, dir(), 1_000);
+    expect(await short.test(root, ['loop.test.ts'])).toBe('таймаут');
+    expect(await short.test(root, ['deaf.test.ts'])).toBe('таймаут');
+    const long = new ProcessRunner(root, dir(), 20_000);
+    expect(await long.test(root, ['red.test.ts'])).toBe('красные');
+    expect(await long.test(root, ['self.test.ts'])).toBe('красные');
+  }, 60_000);
+
+  test('после обычного выхода таймер предела снят — процесс не ждёт его', () => {
+    const root = dir();
+    writeFileSync(
+      join(root, 'ok.test.ts'),
+      "import { test } from 'bun:test';\ntest('t', () => {});\n",
+    );
+    const script = `import { ProcessRunner } from ${JSON.stringify(join(import.meta.dir, 'mutate-command.ts'))};
+await new ProcessRunner(process.cwd(), process.cwd(), 60_000).test(process.cwd(), ['ok.test.ts']);`;
+    writeFileSync(join(root, 'run.ts'), script);
+    const proc = Bun.spawnSync(['bun', 'run.ts'], {
+      cwd: root,
+      stdin: 'ignore',
+      timeout: 20_000,
+    });
+    expect(proc.exitCode).toBe(0);
   }, 30_000);
 
   test('импорты файла: относительный и `#…` — реальные пути; shebang не мешает; пакет без файла — мимо', () => {
