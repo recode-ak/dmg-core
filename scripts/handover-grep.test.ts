@@ -77,6 +77,19 @@ describe('grepCommands: команды раздела', () => {
     ]);
   });
 
+  it('ограда с отступом 4+ (вложенный пункт), два пробела, `$ ` в inline', () => {
+    expect(
+      commands(
+        '- пункт',
+        '  - вложенный',
+        '      ```sh',
+        '      git grep a',
+        '      ```',
+        '`git  grep b` и `$ git grep c`',
+      ),
+    ).toEqual(['git grep a', 'git  grep b', 'git grep c']);
+  });
+
   it('голое `git grep`, `git grep …`, `git grep ...` — не команда', () => {
     expect(
       commands('`git grep`, `git grep …`, `git grep ...`, `git grepper x`'),
@@ -135,6 +148,10 @@ describe('grepArgv: разбор как в sh', () => {
     });
   });
 
+  it('`(` и `{` в двойных кавычках sh читает буквально', () => {
+    expect(grepArgv('"a{b" "a(b"')).toEqual({ argv: ['a{b', 'a(b'] });
+  });
+
   it('табуляция разделяет, пробел в конце слова не добавляет', () => {
     expect(grepArgv('a\tb ')).toEqual({ argv: ['a', 'b'] });
   });
@@ -159,8 +176,6 @@ describe('grepArgv: разбор как в sh', () => {
     '"$x"',
     '"$1"',
     '"$("',
-    '"a{b"',
-    '"a(b"',
     `"\${x}"`,
     "'a",
     '"a',
@@ -329,6 +344,32 @@ describe('grepHandover: сверка мест', () => {
     expect(
       check(repo(TWO), '`git grep ключ -- docs`', '- docs/x.md:1,3').errors,
     ).toEqual([]);
+  });
+
+  it('два пробела после git — команда повторяется', () => {
+    const { errors } = check(repo(TWO), '`git  grep ключ`');
+    expect(errors).toEqual([expect.stringContaining('docs/x.md:1,3')]);
+  });
+
+  it.each([
+    ['непарная кавычка раньше в пункте', '- знак ` и `git grep -n ключ`'],
+    ['inline через два переноса', '`git grep -n\nключ\nдальше`'],
+    ['флаг без кавычек кода', "git grep 'ключ'"],
+    ['кавычка без кода', 'git grep "ключ"'],
+    ['не с начала строки ограды', '```\ncd x && git grep -n ключ\n```'],
+  ])('похожее на команду, но не команда — отказ: %s', (_name, text) => {
+    expect(check(repo(TWO), text).errors).toEqual([
+      expect.stringContaining('команда не распознана'),
+    ]);
+  });
+
+  it.each([
+    'проверено: git grep по понятию',
+    'git grep … и git grep ...',
+    "```\ndocs/x.md:1:git grep -n 'x'\nмой лист.md:3:git grep -w x\n```",
+    '`git grep` -n — флаг номера строки',
+  ])('проза и строки вывода — не отказ: %s', (text) => {
+    expect(check(repo(TWO), text).errors).toEqual([]);
   });
 
   it('ошибка git — отказ с stderr и командой', () => {

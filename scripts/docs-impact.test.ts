@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readCovers } from './covers-check';
@@ -172,4 +178,49 @@ describe('docs:impact --check: сверка', () => {
     );
     expect(out.code).toBe(0);
   });
+});
+
+describe('docs:impact --check: файл сдачи внутри репозитория', () => {
+  /** Копия пакета без документов во временном репозитории */
+  function copy(): string {
+    const root = mkdtempSync(join(tmpdir(), 'docs-impact-repo-'));
+    dirs.push(root);
+    const from = join(import.meta.dir, '..');
+    for (const name of ['scripts', 'src', 'package.json', 'tsconfig.json']) {
+      cpSync(join(from, name), join(root, name), { recursive: true });
+    }
+    symlinkSync(join(from, 'node_modules'), join(root, 'node_modules'));
+    for (const args of [
+      ['init', '-q'],
+      ['add', '-A', '--', 'scripts', 'src', 'package.json', 'tsconfig.json'],
+      ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 't'],
+    ]) {
+      Bun.spawnSync(['git', ...args], { cwd: root });
+    }
+    return root;
+  }
+
+  it('слово из самой сдачи — своё место не требуется, код 0', () => {
+    const root = copy();
+    // Слово собрано из частей: в копии лежит и этот тест.
+    const word = ['только', 'вСдаче'].join('');
+    writeFileSync(
+      join(root, 'brief.md'),
+      `## Сдача\n\n- \`git grep -n ${word}\`\n`,
+    );
+    const proc = Bun.spawnSync(
+      [
+        'bun',
+        join(root, 'scripts/docs-impact.ts'),
+        '--check',
+        'brief.md',
+        '--base',
+        'HEAD',
+      ],
+      { cwd: root },
+    );
+    expect(proc.stderr.toString()).toBe('');
+    expect(proc.stdout.toString()).toContain('команд git grep: 1, мест: 0');
+    expect(proc.exitCode).toBe(0);
+  }, 30_000);
 });

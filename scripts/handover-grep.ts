@@ -6,7 +6,7 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { spawnSync } from 'bun';
-import { closesFence, FENCE_RE, type GitRun } from './covers-check';
+import { closesFence, type GitRun } from './covers-check';
 
 const TIMEOUT_MS = 10_000;
 const MAX_BUFFER = 16 * 1024 * 1024;
@@ -28,7 +28,15 @@ export function gitIn(root: string): GitRun {
   };
 }
 
-const COMMAND_RE = /^git grep (.*)$/s;
+const COMMAND_RE = /^git\s+grep\s+(.*)$/s;
+/** Приглашение оболочки перед командой */
+const PROMPT_RE = /^\$\s+/;
+/** Ограда с любым отступом: во вложенном пункте он 4 и больше */
+const FENCE_RE = /^\s*(`{3,}|~{3,})/;
+/** Похоже на команду: за `git grep` — флаг или кавычка */
+const STRAY_RE = /git\s+grep\s+[-'"]/;
+/** Строка вывода `путь:12:текст` */
+const OUTPUT_RE = /^\s*[^`'":]+:\d+:.*$/gm;
 /** Голое `git grep …` — упоминание, не команда */
 const MENTION_RE = /^(?:…|\.\.\.)?$/;
 
@@ -47,7 +55,10 @@ const CODE_RE = /(?<!`)(`+)(?!`)([\s\S]*?)(?<!`)\1(?!`)/g;
 function inlineCommands(block: string, commands: string[]): string {
   return block.replace(CODE_RE, (span, _ticks, body: string) => {
     if (body.split('\n').length > 2) return span;
-    const text = body.replace(/\n[ \t]*/g, ' ').trim();
+    const text = body
+      .replace(/\n[ \t]*/g, ' ')
+      .trim()
+      .replace(PROMPT_RE, '');
     if (!isCommand(text)) return span;
     commands.push(text);
     return ' ';
@@ -77,7 +88,7 @@ export function grepCommands(section: string): {
     const mark = FENCE_RE.exec(line)?.[1];
     if (fence !== undefined) {
       if (closesFence(fence, mark, line)) fence = undefined;
-      const text = line.trim().replace(/^\$ /, '');
+      const text = line.trim().replace(PROMPT_RE, '');
       if (isCommand(text)) commands.push(text);
       else rest.push(line);
       continue;
@@ -119,12 +130,7 @@ export function grepArgv(
       else if (char === '\\' && ESCAPED_IN_DOUBLE.has(next)) {
         word += next;
         i++;
-      } else if (
-        char === '`' ||
-        (char === '$' && EXPANSION_RE.test(next)) ||
-        char === '{' ||
-        char === '('
-      ) {
+      } else if (char === '`' || (char === '$' && EXPANSION_RE.test(next))) {
         return { error: `«${char}» в двойных кавычках — бери одинарные` };
       } else word += char;
     } else if (char === ' ' || char === '\t') {
@@ -216,7 +222,7 @@ function search(
   root: string,
   git: GitRun,
 ): { matches: Match[] } | { error: string } {
-  const words = grepArgv(command.slice('git grep '.length));
+  const words = grepArgv(COMMAND_RE.exec(command)?.[1] ?? '');
   if ('error' in words) return words;
   const checked = grepArgs(words.argv);
   if ('error' in checked) return checked;
@@ -305,6 +311,13 @@ export function grepHandover(input: {
       if (path.startsWith('work/') || resolve(root, path) === own) continue;
       found.set(path, (found.get(path) ?? new Set()).add(line));
     }
+  }
+  const stray = STRAY_RE.exec(rest.replace(OUTPUT_RE, ''));
+  if (stray) {
+    const line = stray.input.slice(stray.index).split('\n')[0] ?? '';
+    errors.push(
+      `команда не распознана: ${line} — команда — inline-код (не более одного переноса строки) или строка ограды с началом «git grep »; проверь непарную обратную кавычку рядом`,
+    );
   }
   let places = 0;
   for (const [path, lines] of found) {
