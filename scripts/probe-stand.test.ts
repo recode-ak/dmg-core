@@ -16,6 +16,8 @@ import {
   parseCli,
   prepareStand,
   replacePackage,
+  succeeded,
+  wordsInStand,
 } from './probe-stand';
 
 // Образец записан вызовом haiku; оставлены только поля, которые читает разбор
@@ -82,6 +84,20 @@ describe('analyzeTrace: след пробы', () => {
     expect(run([INIT]).outcome).toBe('error');
     const failed = RESULT.replace('"is_error":false', '"is_error":true');
     expect(run([INIT, failed]).outcome).toBe('error');
+  });
+});
+
+describe('succeeded: стенд удаляется и код 0', () => {
+  const report = (outcome: 'opened' | 'not-opened' | 'timeout' | 'error') => ({
+    outcome,
+    calls: [],
+    answer: '',
+  });
+
+  it('открыт и не открыт — успех; снятый и ошибка — нет', () => {
+    expect(succeeded([report('opened'), report('not-opened')])).toBeTrue();
+    expect(succeeded([report('opened'), report('timeout')])).toBeFalse();
+    expect(succeeded([report('error')])).toBeFalse();
   });
 });
 
@@ -158,6 +174,30 @@ describe('стенд из временных каталогов', () => {
     expect(existsSync(join(stand, '.dmg/graph.json'))).toBeTrue();
   });
 
+  it('коммит уборки не выдаёт пробу ни сообщением, ни автором', () => {
+    const repo = temp();
+    git(repo, 'init', '-qb', 'main');
+    commit(repo, 'work/w/reviews/r.md');
+    const stand = temp();
+    prepareStand(repo, 'main', stand);
+
+    const last = git(stand, 'log', '-1', '--format=%s|%an|%ae|%cn|%ce');
+    expect(git(stand, 'rev-list', '--count', 'HEAD')).toBe('2');
+    expect(last).not.toMatch(/probe|stand|проб|стенд|отчёт/i);
+  });
+
+  it('wordsInStand: файлы под work/, где слова пробы уже есть', () => {
+    const repo = temp();
+    git(repo, 'init', '-qb', 'main');
+    // put пишет в файл его путь — он и служит словами
+    commit(repo, 'work/w/-есть ли что.md', 'docs/-есть ли что.md');
+
+    expect(wordsInStand(repo, '-есть ли что')).toEqual([
+      'work/w/-есть ли что.md',
+    ]);
+    expect(wordsInStand(repo, 'нет таких слов')).toEqual([]);
+  });
+
   it('--pack: копия пакета вместо ссылки, оригинал ссылки не тронут', () => {
     const [pack, installed, stand] = [temp(), temp(), temp()];
     const manifest = (version: string) =>
@@ -197,5 +237,13 @@ describe('claudeArgs: запуск claude -p', () => {
     const list = args('--with-user');
     expect(list).not.toContain('--settings');
     expect(list).not.toContain('--setting-sources');
+  });
+
+  it('защита: без вопросов о правах, названные инструменты, без MCP', () => {
+    for (const list of [args(), args('--with-user')]) {
+      expect(list[list.indexOf('--permission-mode') + 1]).toBe('dontAsk');
+      expect(list[list.indexOf('--tools') + 1]).toBe('Read');
+      expect(list).toContain('--strict-mcp-config');
+    }
   });
 });

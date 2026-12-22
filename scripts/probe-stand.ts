@@ -201,8 +201,9 @@ export function prepareStand(repo: string, branch: string, stand: string) {
   if (reports.length) {
     git('rm', '-rq', '--', ...reports);
     git(
-      ...['-c', 'user.name=probe', '-c', 'user.email=probe@localhost'],
-      ...['-c', 'commit.gpgsign=false', 'commit', '-qm', 'probe: без отчётов'],
+      // сессия видит git log: ни сообщение, ни автор не называют пробу
+      ...['-c', 'user.name=dev', '-c', 'user.email=dev@localhost'],
+      ...['-c', 'commit.gpgsign=false', 'commit', '-qm', 'chore: уборка'],
     );
   }
   git('remote', 'remove', 'origin');
@@ -213,6 +214,21 @@ export function prepareStand(repo: string, branch: string, stand: string) {
     copyFileSync(join(repo, graph), join(stand, graph));
   }
 }
+
+/** Файлы под `work/`, где слова пробы уже есть: сессия может взять ответ оттуда */
+export function wordsInStand(stand: string, words: string): string[] {
+  const res = Bun.spawnSync(
+    ['git', 'grep', '-zlF', '-e', words, '--', 'work'],
+    { cwd: stand, env: cleanEnv(), stdin: 'ignore' },
+  );
+  // код 1 — совпадений нет
+  if (res.exitCode > 1) throw new Error(res.stderr.toString().trim());
+  return res.stdout.toString().split('\0').filter(Boolean);
+}
+
+/** Успех — стенд удаляется; после ошибки и снятия по времени он нужен для разбора */
+export const succeeded = (reports: Report[]): boolean =>
+  reports.every(({ outcome }) => outcome !== 'error' && outcome !== 'timeout');
 
 const packageName = (dir: string): string =>
   JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name;
@@ -336,6 +352,14 @@ async function main(options: Options): Promise<boolean> {
   try {
     prepareStand(options.repo, options.branch, stand);
     if (options.pack) replacePackage(options.pack, stand);
+    const found = wordsInStand(stand, options.words);
+    if (found.length)
+      console.log(
+        [
+          'ВНИМАНИЕ: слова пробы уже есть в стенде, ответ можно взять оттуда:',
+          ...found.map((path) => `- ${path}`),
+        ].join('\n'),
+      );
 
     const control = await probe(
       options,
@@ -386,7 +410,7 @@ async function main(options: Options): Promise<boolean> {
         );
       reports.push(...done);
     }
-    ok = reports.every((report) => report.outcome !== 'error');
+    ok = succeeded(reports);
     return ok;
   } finally {
     const spent = reports.reduce((sum, report) => sum + (report.cost ?? 0), 0);
