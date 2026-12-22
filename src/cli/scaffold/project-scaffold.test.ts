@@ -269,6 +269,14 @@ describe('ProjectScaffold single: прочие конфиги', () => {
     expect([...dirs]).toEqual(['.dmg']);
   });
 
+  it('main.test.ts: тест запускает процесс — у каждого свой предел времени', () => {
+    const src = file('src/runners/cli/main.test.ts');
+    const tests = src.match(/^it\(/gm) ?? [];
+
+    expect(tests.length).toBeGreaterThan(0);
+    expect(src.match(/^\}, 30_000\);$/gm)).toHaveLength(tests.length);
+  });
+
   it('arch-check.ts — каталоги слоёв из GenLayout.dirs(), проект и раннер', () => {
     const src = file('scripts/arch-check.ts');
 
