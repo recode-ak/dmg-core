@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readlinkSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -186,6 +187,47 @@ describe('стенд из временных каталогов', () => {
     expect(last).not.toMatch(/probe|stand|проб|стенд|отчёт/i);
   });
 
+  it('.env* в стенд не попадают, даже закоммиченные', () => {
+    const repo = temp();
+    git(repo, 'init', '-qb', 'main');
+    commit(
+      repo,
+      ...['.env', 'app/.env.development', '.env.example', 'app/env.ts'],
+      ...['.env.d/secret', 'app/.envs/prod', 'other/.ENV'],
+    );
+    const stand = temp();
+    prepareStand(repo, 'main', stand);
+
+    expect(existsSync(join(stand, '.env'))).toBeFalse();
+    expect(existsSync(join(stand, 'app/.env.development'))).toBeFalse();
+    expect(existsSync(join(stand, '.env.example'))).toBeFalse();
+    expect(existsSync(join(stand, '.env.d/secret'))).toBeFalse();
+    expect(existsSync(join(stand, 'app/.envs/prod'))).toBeFalse();
+    expect(existsSync(join(stand, 'other/.ENV'))).toBeFalse();
+    expect(existsSync(join(stand, 'app/env.ts'))).toBeTrue();
+    expect(git(stand, 'status', '--porcelain', '-uno')).toBe('');
+  });
+
+  it('ссылка за пределы стенда убрана, и graph.json по ссылке не копируется', () => {
+    const [repo, outside, stand] = [temp(), temp(), temp()];
+    writeFileSync(join(outside, '.env'), 'SECRET=1');
+    git(repo, 'init', '-qb', 'main');
+    mkdirSync(join(repo, '.dmg'));
+    symlinkSync(join(outside, '.env'), join(repo, 'settings'));
+    symlinkSync('app/env.ts', join(repo, 'inner'));
+    // цель появится после bun install: ссылка внутрь стенда остаётся
+    symlinkSync('node_modules/p/skills', join(repo, 'skills'));
+    commit(repo, 'app/env.ts');
+    symlinkSync(join(outside, '.env'), join(repo, '.dmg/graph.json'));
+    prepareStand(repo, 'main', stand);
+
+    expect(existsSync(join(stand, 'settings'))).toBeFalse();
+    expect(existsSync(join(stand, 'inner'))).toBeTrue();
+    expect(readlinkSync(join(stand, 'skills'))).toBe('node_modules/p/skills');
+    expect(existsSync(join(stand, '.dmg/graph.json'))).toBeFalse();
+    expect(git(stand, 'status', '--porcelain', '-uno')).toBe('');
+  });
+
   it('wordsInStand: файлы под work/, где слова пробы уже есть', () => {
     const repo = temp();
     git(repo, 'init', '-qb', 'main');
@@ -214,6 +256,23 @@ describe('стенд из временных каталогов', () => {
       readFileSync(join(dir, 'package.json'), 'utf8');
     expect(JSON.parse(read(target)).version).toBe('2.0.0');
     expect(read(installed)).toBe(manifest('1.0.0'));
+  });
+
+  it('--pack: .env* пакета в стенд не попадают', () => {
+    const [pack, stand] = [temp(), temp()];
+    writeFileSync(
+      join(pack, 'package.json'),
+      JSON.stringify({ name: 'dmg-core', version: '2.0.0' }),
+    );
+    mkdirSync(join(pack, 'src/.envs'), { recursive: true });
+    for (const file of ['.env', 'src/.env', 'src/.envs/prod', 'src/a.ts'])
+      writeFileSync(join(pack, file), 'x');
+    replacePackage(pack, stand);
+
+    const target = join(stand, 'node_modules/dmg-core');
+    expect(existsSync(join(target, 'src/a.ts'))).toBeTrue();
+    for (const file of ['.env', 'src/.env', 'src/.envs/prod'])
+      expect(existsSync(join(target, file))).toBeFalse();
   });
 });
 

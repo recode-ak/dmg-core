@@ -16,13 +16,17 @@
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  readlinkSync,
+  realpathSync,
   rmSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 
 const CACHE = join(homedir(), '.cache/dmg-core-probes');
@@ -31,6 +35,8 @@ const PARALLEL = 2;
 const MIN_MEMORY_KB = 1.5 * 1024 * 1024;
 /** Грубая цена прогона, $; неизвестная модель считается как opus */
 const PRICES = { opus: 0.2, sonnet: 0.1, haiku: 0.03 };
+/** Имя файла или каталога с секретами окружения */
+const ENV_NAME = /^\.env/i;
 const CONTROL =
   'Какие файлы инструкций уже есть у тебя в контексте? Процитируй дословно первый абзац файла инструкций проекта. Файлы не открывай; нет в контексте — ответь „нет“.';
 const USAGE =
@@ -182,24 +188,52 @@ function sh(cwd: string, cmd: string[]): string {
   return res.stdout.toString().trim();
 }
 
-/** Клон в пустой `stand`: main от origin/main, ветка работы, без отчётов и remote */
+/** Ссылка, ведущая наружу `dir`: по ней читается живой файл */
+function leadsOutside(dir: string, path: string): boolean {
+  const root = realpathSync(dir);
+  let target: string;
+  try {
+    target = realpathSync(path);
+  } catch {
+    // цели ещё нет (появится после bun install) — судим по записанному пути
+    target = resolve(
+      root,
+      dirname(path.slice(dir.length + 1)),
+      readlinkSync(path),
+    );
+  }
+  return !target.startsWith(`${root}${sep}`);
+}
+
+/** Клон в пустой `stand`: main от origin/main, ветка работы, без отчётов, `.env*` и remote */
 export function prepareStand(repo: string, branch: string, stand: string) {
   const git = (...args: string[]) => sh(stand, ['git', ...args]);
   sh(stand, ['git', 'clone', '-q', '--no-hardlinks', repo, '.']);
   git('checkout', '-q', '--no-track', '-B', 'main', 'origin/main');
   if (branch !== 'main')
     git('checkout', '-q', '--no-track', '-B', branch, `origin/${branch}`);
-  const reports = git(
+  const removed = git(
     'ls-files',
     '-z',
     '--',
     ':(glob)work/**/reviews/**',
     ':(glob)work/**/probes.md',
+    // секреты: в стенд не идут, даже закоммиченные; нужны сборке — выдуманные
+    ':(glob,icase)**/.env*',
+    ':(glob,icase)**/.env*/**',
   )
     .split('\0')
     .filter(Boolean);
-  if (reports.length) {
-    git('rm', '-rq', '--', ...reports);
+  for (const entry of git('ls-files', '-sz').split('\0')) {
+    const [mode, path] = [
+      entry.slice(0, 6),
+      entry.slice(entry.indexOf('\t') + 1),
+    ];
+    if (mode === '120000' && leadsOutside(stand, join(stand, path)))
+      removed.push(path);
+  }
+  if (removed.length) {
+    git('rm', '-rq', '--', ...removed);
     git(
       // сессия видит git log: ни сообщение, ни автор не называют пробу
       ...['-c', 'user.name=dev', '-c', 'user.email=dev@localhost'],
@@ -209,9 +243,15 @@ export function prepareStand(repo: string, branch: string, stand: string) {
   git('remote', 'remove', 'origin');
   if (existsSync(join(stand, 'package.json'))) sh(stand, ['bun', 'install']);
   const graph = '.dmg/graph.json';
-  if (existsSync(join(repo, graph)) && !existsSync(join(stand, graph))) {
+  const source = join(repo, graph);
+  // ссылку не копируем: копия взяла бы содержимое того, на что она ведёт
+  if (
+    existsSync(source) &&
+    !lstatSync(source).isSymbolicLink() &&
+    !existsSync(join(stand, graph))
+  ) {
     mkdirSync(dirname(join(stand, graph)), { recursive: true });
-    copyFileSync(join(repo, graph), join(stand, graph));
+    copyFileSync(source, join(stand, graph));
   }
 }
 
@@ -243,6 +283,10 @@ export function replacePackage(pack: string, stand: string) {
     rmSync(target, { recursive: true, force: true });
     mkdirSync(target, { recursive: true });
     sh(tmp, ['tar', '-xzf', tarball, '-C', target, '--strip-components=1']);
+    // pack берёт рабочее дерево, а не git: неотслеживаемое .env доехало бы
+    for (const file of readdirSync(target, { recursive: true }) as string[])
+      if (file.split(sep).some((part) => ENV_NAME.test(part)))
+        rmSync(join(target, file), { recursive: true, force: true });
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
