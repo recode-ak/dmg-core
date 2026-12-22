@@ -3,6 +3,7 @@ import type { StateOf } from '../domain/aggregate/aggregate.types';
 import type { AnyAggregateDef } from '../domain/aggregate/aggregate-def.types';
 import type { PersonCaller } from '../kernel/caller/caller';
 import type { Identified } from '../kernel/caller/caller.types';
+import { F } from '../kernel/fields/fields';
 import type { Timestamp } from '../kernel/time/timestamp';
 import { testParts } from './app-context';
 import { AwaitingBus } from './awaiting-bus';
@@ -36,6 +37,36 @@ const UNIT_MS: Readonly<Record<string, number>> = {
 const TIME = /^T(?:([+-])(\d+)([smhd]))?$/;
 
 /**
+ * uuid всех `persons` от `personUuid`, по ключу. Без функции — `undefined`:
+ * uuid человека — `testUuid(key)`.
+ */
+function productUuids<P>(spec: {
+  readonly persons?: Readonly<Record<string, P>>;
+  personUuid?(key: string, data: P): string;
+}): ReadonlyMap<string, string> | undefined {
+  if (spec.personUuid === undefined) return undefined;
+  const uuids = new Map<string, string>();
+  const owners = new Map<string, string>();
+  for (const [key, data] of Object.entries(spec.persons ?? {})) {
+    const uuid = spec.personUuid(key, data);
+    if (!v.is(F.uuid('человека'), uuid)) {
+      throw new Error(
+        `TestWorld: personUuid человека «${key}» вернул не uuid: ${JSON.stringify(uuid)}`,
+      );
+    }
+    const owner = owners.get(uuid);
+    if (owner !== undefined) {
+      throw new Error(
+        `TestWorld: один uuid ${uuid} у людей «${owner}» и «${key}»`,
+      );
+    }
+    owners.set(uuid, key);
+    uuids.set(key, uuid);
+  }
+  return uuids;
+}
+
+/**
  * Мир тестов сценария над сборкой продукта (D-136): порты из частей
  * `testAppContext` (часы с `setNow`, `MemoryLogger`) и шина `AwaitingBus`;
  * `settled()` ждёт, пока реакции и ожидающие слоя осели, — без пауз. Люди —
@@ -63,6 +94,7 @@ export class TestWorld<A, P = never, U extends Identified = Identified> {
     readonly app: A,
     private readonly spec: WorldSpec<A, P, U, TestWorld<A, P>>,
     private readonly at: Timestamp,
+    private readonly uuids: ReadonlyMap<string, string> | undefined,
     ports: WorldPorts,
     parts: ReturnType<typeof testParts>,
   ) {
@@ -76,6 +108,8 @@ export class TestWorld<A, P = never, U extends Identified = Identified> {
   static async create<A, P = never, U extends Identified = Identified>(
     spec: WorldSpec<A, P, U, TestWorld<A, P>>,
   ): Promise<TestWorld<A, P, U>> {
+    // До сборки: неверный uuid — отказ при создании, а не посреди сценария
+    const uuids = productUuids(spec);
     const parts = testParts(spec.at);
     const ports: WorldPorts = {
       bus: new AwaitingBus(),
@@ -86,6 +120,7 @@ export class TestWorld<A, P = never, U extends Identified = Identified> {
       spec.app(ports),
       spec,
       parts.clock(),
+      uuids,
       ports,
       parts,
     );
@@ -100,7 +135,13 @@ export class TestWorld<A, P = never, U extends Identified = Identified> {
     if (!Object.hasOwn(persons, key)) {
       throw new Error(`TestWorld: человека «${key}» нет в persons`);
     }
-    return { key, uuid: testUuid(key), data: persons[key] as P };
+    const uuid = this.uuids === undefined ? testUuid(key) : this.uuids.get(key);
+    if (uuid === undefined) {
+      throw new Error(
+        `TestWorld: человека «${key}» не было в persons при create()`,
+      );
+    }
+    return { key, uuid, data: persons[key] as P };
   }
 
   /** `Caller` человека резолвером продукта; без `caller` — исключение. */

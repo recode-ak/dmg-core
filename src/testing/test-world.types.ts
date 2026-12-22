@@ -15,7 +15,10 @@ export type WorldPorts = {
   readonly clock: Clock;
 };
 
-/** Человек мира: uuid — `testUuid(key)`, `data` — данные продукта как есть. */
+/**
+ * Человек мира: uuid — `personUuid` спецификации или `testUuid(key)`, `data` —
+ * данные продукта как есть.
+ */
 export type WorldPerson<P> = {
   readonly key: string;
   readonly uuid: string;
@@ -46,6 +49,12 @@ export type WorldSpec<A, P, U extends Identified, W> = {
   readonly start?: (app: A) => (() => void) | (() => Promise<void>);
   /** Данные людей продукта по ключу; ядро их не читает. */
   readonly persons?: Readonly<Record<string, P>>;
+  /**
+   * uuid человека, где его держит продукт; нет — `testUuid(key)`. Зовётся для
+   * всех `persons` один раз, до `app`; не uuid или повтор — исключение.
+   * Сигнатура метода: стрелочное поле сделало бы мир инвариантным по `P`.
+   */
+  personUuid?(key: string, data: P): string;
   /** Резолвер продукта: `Caller` по uuid человека; роли — по засеянным данным. */
   readonly caller?: (app: A, uuid: string) => Promise<PersonCaller<U>>;
 };

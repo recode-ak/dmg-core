@@ -3,6 +3,7 @@ import type { AnyModuleDef } from '#core/domain/contracts/module-def';
 import type { Timestamp } from '#core/kernel/time/timestamp';
 import { Trace } from '#core/kernel/trace/trace';
 import type { Clock, Logger } from '../context';
+import type { Lock } from '../uow/lock';
 import type { JobRunRepo } from './job-run-repo';
 import type { JobSchedulePlanner } from './job-schedule-planner';
 import type { JobRunApi } from './job-scheduler';
@@ -21,9 +22,14 @@ export type ScheduledJobRunnerDeps = {
   /** Часы приложения: раннер читает только их (D-34). */
   readonly clock: Clock;
   readonly logger: Logger;
+  /** Очередь прогонов, общая для заданий одного планировщика (D-164). */
+  readonly queue: Lock;
   /** Задержка первого прогона после старта (мс), по умолчанию 3 минуты. */
   readonly startDelayMs?: number;
 };
+
+/** Прогон дольше этого держит очередь заметно: предупреждение в лог (D-164). */
+export const LONG_RUN_WARN_MS = 10 * 60_000;
 
 /** Наибольшая задержка таймера: дольше — срабатывает сразу. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -33,8 +39,9 @@ const SOURCE = 'job-runner';
 
 /**
  * D-71: владеет жизнью одного задания — читает историю, считает следующий
- * запуск, прогоняет через `runJob`, ждёт записи `lastRunAt` и армит следующий.
- * `stop()` ждёт идущий прогон с записью истории (D-149).
+ * запуск, прогоняет через `runJob` в общей очереди `queue` (D-164), ждёт записи
+ * `lastRunAt` и армит следующий. `stop()` ждёт идущий прогон с записью истории
+ * (D-149); стоящий в очереди не начинается.
  * @see docs/guides/job.md
  */
 export class ScheduledJobRunner {
@@ -47,7 +54,7 @@ export class ScheduledJobRunner {
   private started = false;
   /** Чтение истории и первый взвод текущего запуска. */
   private planning: Promise<void> | undefined;
-  /** Последний прогон с записью истории (идущий или завершённый). */
+  /** Последний прогон с записью истории (в очереди, идущий или завершённый). */
   private running: Promise<void> | undefined;
 
   constructor(deps: ScheduledJobRunnerDeps) {
@@ -67,8 +74,9 @@ export class ScheduledJobRunner {
   }
 
   /**
-   * Останавливает задание: снимает таймер, новых прогонов нет; разрешается
-   * после идущего прогона и записи его истории. Повтор — без ошибки.
+   * Останавливает задание: снимает таймер, новых прогонов нет — и стоящий в
+   * очереди не начнётся; разрешается после идущего прогона и записи его
+   * истории. Повтор — без ошибки.
    */
   async stop(): Promise<void> {
     this.started = false;
@@ -135,13 +143,48 @@ export class ScheduledJobRunner {
     }
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      // Таймер снимает `stop()`, взвод — только после прогона: здесь прогон
-      // один; завершённый остаётся разрешённым обещанием — `stop()` не ждёт.
-      this.running = this.runOnce(epoch).catch(this.failed);
+      // Таймер снимает `stop()`, взвод — только после прогона: у задания в
+      // очереди не больше одного места; завершённый остаётся разрешённым
+      // обещанием — `stop()` не ждёт.
+      this.running = this.deps.queue
+        .run(() => this.runOnce(epoch))
+        .catch(this.failed);
     }, delayMs);
   }
 
+  /** Прогон, дождавшийся очереди: после `stop()` не начинается. */
   private async runOnce(epoch: number): Promise<void> {
+    if (!this.live(epoch)) {
+      this.log('info', `Прогон job '${this.job.name}' не начат: остановка`);
+      return;
+    }
+    const longRun = setTimeout(this.onLongRun, LONG_RUN_WARN_MS);
+    try {
+      await this.runAndRecord();
+    } finally {
+      clearTimeout(longRun);
+    }
+    if (this.live(epoch)) {
+      const next = this.deps.planner.nextRunAfter(
+        this.job.schedule,
+        this.deps.clock(),
+      );
+      this.arm(Math.max(0, next - this.deps.clock()), epoch);
+    }
+  }
+
+  /**
+   * Что происходит, когда прогон перешёл порог: очередь ждёт его, в лог —
+   * предупреждение (D-164).
+   */
+  private readonly onLongRun = (): void => {
+    this.log(
+      'warn',
+      `Прогон job '${this.job.name}' идёт дольше ${LONG_RUN_WARN_MS / 60_000} мин: остальные задания ждут`,
+    );
+  };
+
+  private async runAndRecord(): Promise<void> {
     try {
       const res = await this.deps.api.runJob(
         this.deps.module,
@@ -158,13 +201,6 @@ export class ScheduledJobRunner {
     } catch (err) {
       this.warn('История прогонов не пишется', String(err));
     }
-    if (this.live(epoch)) {
-      const next = this.deps.planner.nextRunAfter(
-        this.job.schedule,
-        this.deps.clock(),
-      );
-      this.arm(Math.max(0, next - this.deps.clock()), epoch);
-    }
   }
 
   /**
@@ -175,16 +211,17 @@ export class ScheduledJobRunner {
     this.warn('Сбой планирования', String(err));
   };
 
+  private warn(what: string, detail: string): void {
+    this.log('warn', `${what} job '${this.job.name}': ${detail}`);
+  }
+
   /**
-   * Предупреждение раннера; сбой самого лога глотается — писать его некуда,
+   * Запись раннера в лог; сбой самого лога глотается — писать его некуда,
    * а задание должно жить: запись истории и перевзвод идут дальше.
    */
-  private warn(what: string, detail: string): void {
+  private log(level: 'info' | 'warn', message: string): void {
     try {
-      this.deps.logger.warn(
-        SOURCE,
-        `${what} job '${this.job.name}': ${detail}`,
-      );
+      this.deps.logger[level](SOURCE, message);
     } catch {
       // лог недоступен
     }

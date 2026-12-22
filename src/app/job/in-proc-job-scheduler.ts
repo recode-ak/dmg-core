@@ -1,6 +1,7 @@
 import type { AnyJobDef } from '#core/domain/contracts/job-def';
 import type { AnyModuleDef } from '#core/domain/contracts/module-def';
 import type { Clock, Logger } from '../context';
+import { Lock } from '../uow/lock';
 import { type JobRunRepo, MemoryJobRunRepo } from './job-run-repo';
 import { JobSchedulePlanner } from './job-schedule-planner';
 import type { JobRunApi, JobScheduler } from './job-scheduler';
@@ -27,6 +28,7 @@ const SOURCE = 'job-scheduler';
 /**
  * Планировщик заданий в текущем процессе (D-71): на каждое задание из `jobs`
  * модулей — свой `ScheduledJobRunner`; история прогонов — по имени задания.
+ * Прогоны одного планировщика идут по одному (D-164).
  * @see docs/guides/job.md
  */
 export class InProcJobScheduler implements JobScheduler {
@@ -37,6 +39,8 @@ export class InProcJobScheduler implements JobScheduler {
   private readonly store: JobRunRepo;
   private readonly startDelayMs: number | undefined;
 
+  /** Одна на все задания: прогоны по одному (D-164). */
+  private readonly queue = new Lock();
   private runners: ScheduledJobRunner[] = [];
   private started = false;
   /** Остановка, которая ещё не разрешилась: `start()` до неё — ошибка. */
@@ -83,6 +87,7 @@ export class InProcJobScheduler implements JobScheduler {
         store: this.store,
         clock: this.clock,
         logger: this.logger,
+        queue: this.queue,
         startDelayMs: this.startDelayMs,
       });
       runner.start();
@@ -91,9 +96,9 @@ export class InProcJobScheduler implements JobScheduler {
   }
 
   /**
-   * Останавливает все задания: новых прогонов нет; разрешается после идущих
-   * прогонов и записи их истории (D-149). Повтор до разрешения — то же
-   * обещание.
+   * Останавливает все задания: новых прогонов нет, стоящие в очереди не
+   * начинаются; разрешается после идущего прогона и записи его истории
+   * (D-149). Повтор до разрешения — то же обещание.
    */
   stop(): Promise<void> {
     if (this.stopping !== undefined) return this.stopping;
