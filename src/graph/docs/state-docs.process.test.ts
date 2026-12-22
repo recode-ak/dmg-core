@@ -42,6 +42,30 @@ const flowOf = (def: ReturnType<typeof appOf>, name = 'probe'): string => {
 const lineOf = (flow: string, start: string): string | undefined =>
   flow.split('\n').find((line) => line.trim().startsWith(start));
 
+describe('StateDocs: вход с процессами', () => {
+  const intro = `${StateDocs.BOUNDARY}\n\n${StateDocs.PROCESS_FIRST}\n\n`;
+
+  test('строка о процессе во вступлении, «Процесс» — первая таблица приложения', () => {
+    const index = page(render({ def: ExampleAppDef }), 'index.md');
+    expect(index).toContain(intro);
+    const tables = index.split('\n').filter((line) => /^### /.test(line));
+    expect(tables).toEqual([
+      '### Состав',
+      '### Процесс',
+      '### Модуль',
+      '### Каталоги',
+    ]);
+  });
+
+  test('без процессов — вход прежний: за границей сразу приложение', () => {
+    const index = page(render({ def: appOf([]) }), 'index.md');
+    expect(index).toContain(
+      `${StateDocs.BOUNDARY}\n\n<a id="example"></a>\n## Приложение\n`,
+    );
+    expect(index).not.toContain('Процесс');
+  });
+});
+
 describe('StateDocs: страница процесса', () => {
   test('«Ход» учебного пути — дословно; «Свойства» пусты, операции — в «Связях»', () => {
     const text = page(render({ def: ExampleAppDef }), PAGE);

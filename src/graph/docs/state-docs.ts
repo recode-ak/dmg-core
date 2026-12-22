@@ -32,6 +32,10 @@ export class StateDocs {
   static readonly BOUNDARY =
     'Карта графа: что есть и кто с кем связан. Логики внутри узлов (ветвления, порядок проверок), значений (сроки, лимиты), текстов интерфейса, вызовов вне графа (скрипты) и тестов здесь нет — они в коде, путь — строка «Код:».';
 
+  /** Вход приложения с процессами: вопрос о пути человека отвечается процессом, а не модулями. */
+  static readonly PROCESS_FIRST =
+    'Что происходит с человеком по шагам и чем это кончается — начинай с раздела «Процесс»: ход и исходы на странице процесса.';
+
   private readonly graph: Graph;
   private readonly layout: DocsLayout;
   private readonly text: NodeText;
@@ -97,6 +101,9 @@ export class StateDocs {
         new MarkdownText().heading('Состояние приложения'),
         '',
         StateDocs.BOUNDARY,
+        ...(this.graph.nodes().some((node) => node.kind === 'process')
+          ? ['', StateDocs.PROCESS_FIRST]
+          : []),
       ],
       ...this.graph
         .roots()
@@ -174,7 +181,7 @@ export class StateDocs {
     return [md.heading('Состав'), '', '| Вид | Узлов |', '|---|---|', ...rows];
   }
 
-  /** Узлы, которые выводит страница: таблица на вид, в порядке видов. */
+  /** Узлы, которые выводит страница: таблица на вид, в порядке видов; процессы — первыми. */
   private hosted(
     node: GraphNode,
     links: DocsLinks,
@@ -185,7 +192,11 @@ export class StateDocs {
       byKind.set(child.kind, [...(byKind.get(child.kind) ?? []), child]);
     }
     return [...byKind.entries()]
-      .sort(([a], [b]) => this.layout.compareKinds(a, b))
+      .sort(
+        ([a], [b]) =>
+          Number(b === 'process') - Number(a === 'process') ||
+          this.layout.compareKinds(a, b),
+      )
       .map(([kind, nodes]) => {
         const pages = nodes.filter((child) => this.layout.isPage(child));
         const rows = nodes.filter((child) => !this.layout.isPage(child));
