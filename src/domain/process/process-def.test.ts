@@ -165,6 +165,45 @@ describe('ProcessDef', () => {
     expect(Inner.normalize().stages[0]!.nested).toEqual([]);
   });
 
+  it('normalize() собирает переходы и цели по полям, а не как написал автор', () => {
+    const extra = { to: 'a', when: 'назад', by: 'x' } as const;
+    const target = { to: 'a', by: 'x' } as const;
+    const def = ProcessDef.define({
+      ...base,
+      stages: {
+        a: {
+          ...stage,
+          nested: {
+            process: Inner,
+            outcomes: {
+              full: { outcome: 'done', to: undefined },
+              dropped: target,
+            },
+          },
+          next: [{ outcome: 'done', to: undefined, when: 'да' }, extra],
+        },
+      },
+    });
+    const form = def.normalize().stages[0]!;
+    const outcomes = form.nested[0]!.outcomes;
+    expect(form.next).toStrictEqual([
+      { when: 'да', outcome: 'done' },
+      { when: 'назад', to: 'a' },
+    ]);
+    expect(form.next.map((t) => Object.keys(t))).toEqual([
+      ['when', 'outcome'],
+      ['when', 'to'],
+    ]);
+    expect(outcomes).toStrictEqual([
+      { name: 'full', outcome: 'done' },
+      { name: 'dropped', to: 'a' },
+    ]);
+    expect(outcomes.map((t) => Object.keys(t))).toEqual([
+      ['name', 'outcome'],
+      ['name', 'to'],
+    ]);
+  });
+
   it('законное компилируется: повтор себя, один nested, outside, AnyProcessDef', () => {
     const def: AnyProcessDef = ProcessDef.define({
       ...base,
@@ -252,6 +291,11 @@ describe('ProcessDef', () => {
         },
       },
     });
+  });
+
+  it('типы: конструктор закрыт — new обошёл бы типы define', () => {
+    // @ts-expect-error конструктор protected
+    new ProcessDef({ ...base, stages: { a: ok } });
   });
 
   it('типы: неизвестное поле у процесса и этапа', () => {

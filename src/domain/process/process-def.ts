@@ -4,6 +4,7 @@ import type {
   NormalizedStage,
   ProcessSpec,
   ProcessStage,
+  ProcessTarget,
 } from './process-def.types';
 
 export type {
@@ -25,6 +26,16 @@ type AnyProcessSpec<N extends string, O extends string> = ProcessSpec<
   O,
   Record<string, string>
 >;
+
+/**
+ * Цель по полям: в форму не должны попасть лишние ключи автора, их порядок и
+ * ключ со значением `undefined` — читатель различает цель по наличию ключа.
+ */
+function targetOf(target: ProcessTarget): ProcessTarget {
+  return target.to === undefined
+    ? { outcome: target.outcome }
+    : { to: target.to };
+}
 
 /**
  * Процесс — путь людей, манифест в своём файле; `label` — название пути
@@ -94,12 +105,12 @@ export class ProcessDef<
             })),
             outside: stage.outside,
             operations: stage.operations.map((op) => op.name),
-            next: stage.next,
+            next: stage.next.map((t) => ({ when: t.when, ...targetOf(t) })),
             nested: nested.map(({ process: inner, outcomes }) => ({
               process: inner.name,
               outcomes: Object.entries(outcomes).map(([outcome, target]) => ({
                 name: outcome,
-                ...target,
+                ...targetOf(target),
               })),
             })),
           };
