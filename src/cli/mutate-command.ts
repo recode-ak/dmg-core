@@ -151,7 +151,7 @@ export class ProcessRunner implements MutateRunner {
   }
 
   stop(): void {
-    this.current?.kill();
+    this.current?.kill('SIGKILL');
   }
 
   imports(file: string): readonly string[] {

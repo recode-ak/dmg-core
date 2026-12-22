@@ -1153,6 +1153,20 @@ describe('ProcessRunner', () => {
     expect(await long.test(root, ['self.test.ts'])).toBe('красные');
   }, 60_000);
 
+  test('stop снимает и синхронный цикл со своим обработчиком SIGTERM', async () => {
+    const root = dir();
+    writeFileSync(
+      join(root, 'deaf.test.ts'),
+      "import { writeFileSync } from 'node:fs';\nimport { test } from 'bun:test';\ntest('t', () => {\nprocess.on('SIGTERM', () => {});\nwriteFileSync('started', '');\nfor (;;) {}\n});\n",
+    );
+    const runner = new ProcessRunner(root, dir(), 10_000);
+    const run = runner.test(root, ['deaf.test.ts']);
+    while (!existsSync(join(root, 'started'))) await Bun.sleep(20);
+    runner.stop();
+    // Не снятый `stop` прогон дожил бы до предела — «таймаут».
+    expect(await run).toBe('красные');
+  }, 30_000);
+
   test('после обычного выхода таймер предела снят — процесс не ждёт его', () => {
     const root = dir();
     writeFileSync(
