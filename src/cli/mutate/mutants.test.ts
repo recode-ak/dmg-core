@@ -516,6 +516,13 @@ describe('операторы DISC-94', () => {
     expect(texts('  const a = ok ? /* да */ `x` : b;')).toEqual([
       "  const a = ok ? /* да */ '' : b;",
     ]);
+    expect(texts('  /*/ ok ? `x` */ f();')).toEqual([]);
+    expect(texts('  f(/**/ ok ? `x` : y);')).toEqual([
+      "  f(/**/ ok ? '' : y);",
+    ]);
+    expect(texts('  const a = n**2 > 1 ? `x` : y;')).toEqual([
+      "  const a = n**2 > 1 ? '' : y;",
+    ]);
   });
 
   test('не ветка тернарного: поле объекта, `case`, тип, `?.`, `??`, вне тернарного, внутри строки, пустой', () => {
