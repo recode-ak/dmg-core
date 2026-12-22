@@ -20,6 +20,8 @@ const MODULE = '{m}';
 const SEGMENT = /^[^/\\{}]+$/;
 /** Вход слоя — имя файла без расширения и каталога. */
 const FILE_NAME = /^[^/\\.]+$/;
+const PROCESS_FILE = /^[^.]+\.process\.ts$/;
+const PROCESS_TEST = /\.test\.ts$/;
 
 /**
  * Каталоги слоёв приложения и слои поставщиков (D-107, D-111): чей файл и
@@ -31,7 +33,7 @@ const FILE_NAME = /^[^/\\.]+$/;
 export class LayerMap {
   /** `ArchApp.project`, разрешённый в абсолютный путь: с ним сверяются каталоги и цели. */
   readonly project: string;
-  /** Нарушения ARC-13: слой поставщика без каталога, каталог без слоя, каталог по шаблону без модуля. */
+  /** Нарушения ARC-13: слой поставщика без каталога, каталог без слоя, каталог по шаблону без модуля, постороннее в `processes/`. */
   readonly issues: readonly Violation[];
   private readonly layers = new Map<string, SourceLayer>();
   /** Владелец слоя поставщика по имени слоя. */
@@ -54,7 +56,7 @@ export class LayerMap {
     this.places = this.locate(index.modules).sort(
       (a, b) => b.dir.length - a.dir.length,
     );
-    this.issues = [...this.undeclared(), ...this.strays()];
+    this.issues = [...this.undeclared(), ...this.strays(), ...this.processes()];
   }
 
   /** Каталог слоя, которому принадлежит путь, или `undefined` — вне слоёв. */
@@ -259,8 +261,8 @@ export class LayerMap {
    * Каталог по шаблону без модуля (D-111): подкаталог корня шаблона на месте
    * `{m}`, в котором и которым не лежит ни один каталог слоя. Шаблоны с общим
    * корнем — одна строка на каталог; скрытые и `node_modules` не берутся.
-   * `processes/` корня домена — не модуль ни одного слоя (D-168): его файлы
-   * принадлежат корню слоя домена.
+   * `processes/` корня домена — не модуль ни одного слоя (D-168): его
+   * содержимое сверяет `processes`.
    */
   private strays(): Violation[] {
     const roots = new Map<string, LayerTemplate[]>();
@@ -293,6 +295,51 @@ export class LayerMap {
         ];
       }),
     );
+  }
+
+  /**
+   * `processes/` — часть корня слоя домена, а у корня права шире модульных:
+   * в нём только `<имя>.process.ts` и их тесты (D-168), иначе незаведённый
+   * код получил бы эти права без проверки. Скрытые и `node_modules` не берутся.
+   */
+  private processes(): Violation[] {
+    const { layout } = this.app;
+    if (layout === undefined) return [];
+    const root = this.rootOf(layout.domain);
+    const home = join(root, PROCESSES_DIR);
+    const at = `${this.path(home)}/`;
+    const actors = this.path(join(root, '<имя>.actors.ts'));
+    return this.foreignIn(home, true).map(
+      (what) =>
+        new Violation(
+          'ARC-13',
+          `${what}: в ${at} — только <имя>.process.ts и их тесты; модуль — на свой уровень, общий словарь — ${actors}`,
+        ),
+    );
+  }
+
+  /**
+   * Постороннее в `processes/`. Каталог слоя поставщика, чей модуль называется
+   * `processes`, объявлен и проверяется как слой — он и путь к нему проходятся.
+   */
+  private foreignIn(dir: string, top: boolean): string[] {
+    if (!existsSync(dir)) return [];
+    const entries = readdirSync(dir, { withFileTypes: true })
+      .filter((e) => !e.name.startsWith('.') && e.name !== 'node_modules')
+      .sort((a, b) => (a.name < b.name ? -1 : 1));
+    const files = new Set(entries.map((e) => e.name));
+    return entries.flatMap((entry) => {
+      const path = join(dir, entry.name);
+      if (!entry.isDirectory()) {
+        const source = entry.name.replace(PROCESS_TEST, '.ts');
+        const own = top && PROCESS_FILE.test(source) && files.has(source);
+        return own ? [] : [`файл ${this.path(path)}`];
+      }
+      if (this.places.some((p) => p.dir === path)) return [];
+      return this.places.some((p) => this.scan.inside(p.dir, path))
+        ? this.foreignIn(path, false)
+        : [`подпапка ${this.path(path)}`];
+    });
   }
 
   /** Шаблоны с `{m}`: домена, `backend`, затем слоёв поставщиков по объявлению. */

@@ -270,6 +270,12 @@ describe('CodePaths.of: место «корень домена»', () => {
     ]);
   });
 
+  test('тип: вне модулей читается только processes/', () => {
+    // @ts-expect-error — другой подпапки `docs gen` не сканирует
+    const other: GraphDocsRootQuery = { ...PATH_PROCESS, within: 'other' };
+    expect(other.place).toBe('domainRoot');
+  });
+
   test('optional — не промах', () => {
     const lookup = lookupOf([]);
     expect(lookup.find({ ...PATH_PROCESS, optional: true })).toEqual([]);

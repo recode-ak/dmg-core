@@ -38,8 +38,8 @@ export type GraphDocsCodeQuery = {
 /** Файл `<база>.<suffix>.ts` прямо в подпапке корня слоя домена, вне модулей. */
 export type GraphDocsRootQuery = {
   readonly place: 'domainRoot';
-  /** Подпапка корня слоя домена: `processes`. */
-  readonly within: string;
+  /** Подпапка корня слоя домена; вне модулей `docs gen` читает только её. */
+  readonly within: 'processes';
   readonly name: string;
   readonly suffix: string;
   readonly optional?: boolean;

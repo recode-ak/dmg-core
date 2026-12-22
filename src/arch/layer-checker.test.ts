@@ -1460,31 +1460,65 @@ describe('LayerMap: каталог по шаблону без модуля (ARC-
     ]);
   });
 
-  it('processes/ корня домена — не модуль; у чужого корня — ARC-13', () => {
+  const only = (at: string, what: string) =>
+    `ARC-13: ${what}: в ${at}/processes/ — только <имя>.process.ts и их тесты; модуль — на свой уровень, общий словарь — ${at}/<имя>.actors.ts`;
+  const inPackages = (providers: readonly GraphProvider[] = []) =>
+    check(
+      {
+        layout: {
+          ...dirs(),
+          domain: join(root, 'packages', '{m}', 'domain'),
+          backend: join(root, 'packages', '{m}', 'src'),
+        },
+        layers:
+          providers.length === 0
+            ? {}
+            : { logic: [join(root, 'packages', '{m}', 'logic')] },
+      },
+      providers,
+    );
+
+  it('processes/: файлы процессов и их тесты — не нарушение; скрытое и node_modules не читаются', () => {
     cleanTree();
-    write('domain/processes/x.ts');
+    write('domain/processes/path.process.ts');
+    write('domain/processes/path.process.test.ts');
+    write('domain/processes/.gitkeep');
+    write('domain/processes/node_modules/dep/index.ts');
+    expect(check()).toEqual([]);
+  });
+
+  it('processes/: незаведённый модуль, помощник, подпапка и чужой тест — ARC-13', () => {
+    cleanTree();
+    // Модуля нет в AppDef: права корня домена ему не достаются молча.
+    write('domain/processes/ghost.module.ts', '../beta/contract');
+    write('domain/processes/helper.ts');
+    write('domain/processes/lost.process.test.ts');
+    write('domain/processes/sub/path.process.ts');
     write('backend/processes/x.ts');
+    const file = (name: string) =>
+      only('domain', `файл domain/processes/${name}`);
     expect(check()).toEqual([
       'ARC-13: каталог backend/processes по шаблону слоя backend — processes не модуль слоя',
+      file('ghost.module.ts'),
+      file('helper.ts'),
+      file('lost.process.test.ts'),
+      only('domain', 'подпапка domain/processes/sub'),
     ]);
   });
 
-  it('processes/ в общем корне шаблонов — не модуль ни одного слоя', () => {
-    write('packages/processes/x.ts');
-    const logic = views({ name: 'logic', perModule: ['a'] });
-    expect(
-      check(
-        {
-          layout: {
-            ...dirs(),
-            domain: join(root, 'packages', '{m}', 'domain'),
-            backend: join(root, 'packages', '{m}', 'backend'),
-          },
-          layers: { logic: [join(root, 'packages', '{m}', 'logic')] },
-        },
-        [new LayerProvider('toy', [logic])],
-      ),
-    ).toEqual([]);
+  it('processes/ в общем корне шаблонов: подпапки domain и src — ARC-13', () => {
+    write('packages/processes/domain/x.ts');
+    write('packages/processes/src/x.ts');
+    expect(inPackages()).toEqual([
+      only('packages', 'подпапка packages/processes/domain'),
+      only('packages', 'подпапка packages/processes/src'),
+    ]);
+  });
+
+  it('processes/: каталог объявленного слоя поставщика со своим модулем — не нарушение', () => {
+    write('packages/processes/logic/x.process.ts');
+    const logic = views({ name: 'logic', perModule: ['processes'] });
+    expect(inPackages([new LayerProvider('toy', [logic])])).toEqual([]);
   });
 
   it('скрытый каталог и node_modules на месте {m} — не нарушение', () => {

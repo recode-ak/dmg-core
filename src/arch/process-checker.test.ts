@@ -520,10 +520,17 @@ describe('ArchChecker — процессы', () => {
       expect(report([processOf()], files, [bare('a')]).sort()).toEqual(
         [
           misplaced(`${root}/path.process.ts`),
-          misplaced(`${home}/sub/path.process.ts`),
           misplaced(`${inside}/path.process.ts`),
+          // Подпапка processes/ — нарушение раскладки, а не второй раз MAN-17.
+          `ARC-13: подпапка ${home}/sub: в ${home}/ — только <имя>.process.ts и их тесты; модуль — на свой уровень, общий словарь — ${root}/<имя>.actors.ts`,
         ].sort(),
       );
+    });
+
+    it('processes/ проверяется и при пустом списке процессов', () => {
+      expect(report([], [`${home}/helper.ts`])).toEqual([
+        `ARC-13: файл ${home}/helper.ts: в ${home}/ — только <имя>.process.ts и их тесты; модуль — на свой уровень, общий словарь — ${root}/<имя>.actors.ts`,
+      ]);
     });
   });
 

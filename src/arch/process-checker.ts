@@ -332,9 +332,9 @@ export class ProcessChecker {
 
   /**
    * Процесс ↔ файл `<имя>.process.ts` прямо в `processes/` корня слоя домена
-   * (каталога шаблона до сегмента с `{m}`). Не на месте — файл в корне, в
-   * подпапке `processes/` и под шаблоном домена; прочее под корнем — чужие
-   * слои (`packages/{m}/domain`: реализации рядом) и не сверяется.
+   * (каталога шаблона до сегмента с `{m}`). Не на месте — файл в корне и под
+   * шаблоном домена; прочее под корнем — чужие слои (`packages/{m}/domain`:
+   * реализации рядом) и не сверяется. Подпапки `processes/` — дело `LayerMap`.
    */
   private checkFiles(): Violation[] {
     if (this.files === undefined) return [];
@@ -360,15 +360,13 @@ export class ProcessChecker {
     const extra = found.flatMap((file) => {
       const fault = (message: string) =>
         new Violation('MAN-17', `файл ${path(file)}: ${message}`);
-      const name = file.startsWith(home) ? file.slice(home.length) : undefined;
-      if (name !== undefined && !name.includes('/')) {
-        return names.has(name.slice(0, -SUFFIX.length))
+      if (file.startsWith(home)) {
+        const name = file.slice(home.length);
+        return name.includes('/') || names.has(name.slice(0, -SUFFIX.length))
           ? []
           : [fault('процесса с таким именем нет в AppDef.processes')];
       }
-      const misplaced =
-        !file.includes('/') || name !== undefined || inModule.match(file);
-      return misplaced
+      return !file.includes('/') || inModule.match(file)
         ? [fault(`процесс лежит прямо в ${path(PROCESSES_DIR)}/, без подпапок`)]
         : [];
     });
