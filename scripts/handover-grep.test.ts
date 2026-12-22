@@ -449,3 +449,11 @@ describe('grepHandover: вызов git', () => {
     ).toEqual([expect.stringContaining('fatal: плохо')]);
   });
 });
+
+describe('grepCommands: ограда тильдами', () => {
+  it('команда в ограде `~~~` — тоже команда', () => {
+    expect(grepCommands(md('~~~', 'git grep a', '~~~')).commands).toEqual([
+      'git grep a',
+    ]);
+  });
+});
