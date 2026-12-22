@@ -1,6 +1,6 @@
 import { AppDef } from '#core/domain/contracts/app-def';
-import { TaskPathProcessDef } from './task-path.process';
-import { TaskReleaseProcessDef } from './task-release.process';
+import { TaskPathProcessDef } from './processes/task-path.process';
+import { TaskReleaseProcessDef } from './processes/task-release.process';
 import { TodoModuleDef } from './todo/contract';
 import { UsersModuleDef } from './users/contract';
 

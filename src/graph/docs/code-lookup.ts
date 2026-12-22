@@ -38,6 +38,12 @@ export class CodeLookup implements CodeSearch {
     return (wild < 0 ? segments : segments.slice(0, wild)).join('/');
   }
 
+  /** Подпапка корня слоя домена; корень — сам репозиторий — без `/`. */
+  static inDomainRoot(layout: CodeLayout, within: string): string {
+    const root = CodeLookup.domainRoot(layout);
+    return CodeLookup.normalize(root === '' ? within : `${root}/${within}`);
+  }
+
   find(query: GraphDocsCodeQuery | GraphDocsRootQuery): readonly string[] {
     const dir = this.dirOf(query);
     if (dir === undefined) return [];
@@ -79,7 +85,9 @@ export class CodeLookup implements CodeSearch {
       }
       return undefined;
     }
-    if (query.place === 'domainRoot') return CodeLookup.domainRoot(layout);
+    if (query.place === 'domainRoot') {
+      return CodeLookup.inDomainRoot(layout, query.within);
+    }
     const { place, module, within } = query;
     if (
       typeof place === 'object' &&

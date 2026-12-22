@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { PROCESSES_DIR } from '../../domain/process/processes-dir';
 import type { GraphDocsContext, GraphDocsKind } from '../docs/graph-docs.types';
 import { MarkdownText } from '../docs/markdown-text';
 import type { GraphNode } from '../graph.types';
@@ -33,6 +34,7 @@ export class ProcessDocs {
         code: (node, lookup) =>
           lookup.find({
             place: 'domainRoot',
+            within: PROCESSES_DIR,
             name: node.id.slice(node.id.lastIndexOf('/') + 1),
             suffix: 'process',
           }),

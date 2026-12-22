@@ -1,13 +1,13 @@
 import { ProcessDef } from '#core/domain/process/process-def';
-import { ExampleActors } from './example.actors';
-import { TaskReleaseProcessDef } from './task-release.process';
+import { ExampleActors } from '../example.actors';
 import {
   ArchiveDoneTasksJobDef,
   AssignTaskUcDef,
   CompleteTasksUcDef,
   CompleteTaskUcDef,
   CreateTaskUcDef,
-} from './todo/contract';
+} from '../todo/contract';
+import { TaskReleaseProcessDef } from './task-release.process';
 
 /**
  * Путь задачи: верхний процесс учебного приложения. Начало — первый этап

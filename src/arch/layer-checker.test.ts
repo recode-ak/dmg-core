@@ -701,6 +701,14 @@ describe('LayerChecker: каталоги слоёв', () => {
     ]);
   });
 
+  it('модуль processes в индексе — отказ: каталог занят файлами процессов', () => {
+    expect(
+      refusal(() => check({}, [], [bareModule('processes'), AlphaModuleDef])),
+    ).toBe(
+      'модуль processes: каталог processes/ слоя домена занят файлами процессов — имя зарезервировано (D-168)',
+    );
+  });
+
   it('модуль app в индексе — отказ: каталог совпадает с backend/app', () => {
     expect(
       refusal(() => check({}, [], [bareModule('app'), AlphaModuleDef])),
@@ -1450,6 +1458,33 @@ describe('LayerMap: каталог по шаблону без модуля (ARC-
     ).toEqual([
       'ARC-13: каталог front/ghost по шаблону слоёв logic, chat — ghost не модуль этих слоёв',
     ]);
+  });
+
+  it('processes/ корня домена — не модуль; у чужого корня — ARC-13', () => {
+    cleanTree();
+    write('domain/processes/x.ts');
+    write('backend/processes/x.ts');
+    expect(check()).toEqual([
+      'ARC-13: каталог backend/processes по шаблону слоя backend — processes не модуль слоя',
+    ]);
+  });
+
+  it('processes/ в общем корне шаблонов — не модуль ни одного слоя', () => {
+    write('packages/processes/x.ts');
+    const logic = views({ name: 'logic', perModule: ['a'] });
+    expect(
+      check(
+        {
+          layout: {
+            ...dirs(),
+            domain: join(root, 'packages', '{m}', 'domain'),
+            backend: join(root, 'packages', '{m}', 'backend'),
+          },
+          layers: { logic: [join(root, 'packages', '{m}', 'logic')] },
+        },
+        [new LayerProvider('toy', [logic])],
+      ),
+    ).toEqual([]);
   });
 
   it('скрытый каталог и node_modules на месте {m} — не нарушение', () => {

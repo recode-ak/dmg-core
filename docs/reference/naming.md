@@ -70,7 +70,9 @@ verified: d2cb20e
   shared/                  поля и VO модуля поверх F.*
 <kernel>/                  поля и VO приложения, общие для модулей: kernel приложения (`gen.kernel`, D-106)
 <domain>/<имя>.app.ts      AppDef приложения (D-93): `<Имя>AppDef`, полный состав модулей; путь — поле `gen.appDef`
-<domain>/<имя>.process.ts  процесс (D-168): `<Имя>ProcessDef`, `<имя>` = `name`; только в корне слоя домена
+<domain>/<имя>.actors.ts   общий словарь участников процессов (D-168)
+<domain>/processes/<имя>.process.ts
+                           процесс (D-168): `<Имя>ProcessDef`, `<имя>` = `name`; только здесь, без подпапок; имя модуля `processes` занято
 ```
 
 Подпути экспорта пакета домена: `<domain>/<m>/contract` — для другого кода; `<domain>/<m>/testing` — для тестового кода других (TST-07); `<domain>/<m>` — для своего пакета реализации. Подпути state нет: схемы entity наружу не выходят, форма данных — из контракта (D-45). Вход модуля, который проверяет ARC-04, задаёт `ArchApp` (`entry: 'contract'`), вход фикстур — `testing` (по умолчанию `'testing'`).
@@ -105,7 +107,7 @@ infra/<aggregate>.json-repo.ts
 | Классы, типы | PascalCase + сокращение | `TaskAr`, `TaskReleaseDcs` |
 | Def | `<Имя><Вид>Def` | `TaskArDef`, `CompleteTaskUcDef` |
 | `AppDef` приложения | файл `<домен>/<имя>.app.ts`, константа `<Имя>AppDef`; имя — имя пакета проекта без scope | `school.app.ts`, `SchoolAppDef` |
-| Процесс | файл `<домен>/<имя>.process.ts`, константа `<Имя>ProcessDef`; `name` — kebab, как имя файла; имена этапов и исходов — сегменты `id` графа, не с цифры (MAN-17); общий словарь участников — `<имя>.actors.ts` | `task-path.process.ts`, `TaskPathProcessDef` |
+| Процесс | файл `<домен>/processes/<имя>.process.ts`, константа `<Имя>ProcessDef`; `name` — kebab, как имя файла; имена этапов и исходов — сегменты `id` графа, не с цифры (MAN-17); общий словарь участников — `<имя>.actors.ts` | `task-path.process.ts`, `TaskPathProcessDef` |
 | Группы | `<Агрегат>Events`, `<Агрегат>Errors`, `<Агрегат>Rules` | `TaskEvents.completed` |
 | События (FQN) | `module.aggregate.event`, событие — прошедшее время | `todo.task.completed` |
 | Коды ошибок | UPPER_SNAKE с префиксом сущности, уникальны в приложении | `TASK_ALREADY_DONE` |

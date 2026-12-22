@@ -1,6 +1,7 @@
 /** Проверка ввода до построения плана; ошибки — на русском. */
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { PROCESSES_DIR } from '../domain/process/processes-dir';
 import { type GenArgs, GenError } from './cli';
 import { isKebab, kindNames, type NamedKind } from './naming';
 
@@ -39,6 +40,11 @@ export function validate(args: GenArgs): void {
     if (args.module === RESERVED_MODULE) {
       throw new GenError(
         `Имя модуля «${RESERVED_MODULE}» зарезервировано: backend/app — общее реализаций (D-106)`,
+      );
+    }
+    if (args.module === PROCESSES_DIR) {
+      throw new GenError(
+        `Имя модуля «${PROCESSES_DIR}» зарезервировано: ${PROCESSES_DIR}/ слоя домена — файлы процессов (D-168)`,
       );
     }
     // Коллизия — паспорт, а не каталог: в каталоге могут лежать red-тесты

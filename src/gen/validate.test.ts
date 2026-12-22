@@ -54,6 +54,14 @@ test('module: имя app зарезервировано — отказ, и с --
   expect(message(['module', 'app', '--adopt'])).toBe(reserved);
 });
 
+test('module: имя processes зарезервировано — отказ, и с --adopt', () => {
+  const reserved =
+    'Имя модуля «processes» зарезервировано: processes/ слоя домена — файлы процессов (D-168)';
+
+  expect(message(['module', 'processes'])).toBe(reserved);
+  expect(message(['module', 'processes', '--adopt'])).toBe(reserved);
+});
+
 test('module: модуль не должен существовать', () => {
   validate(args(['module', 'stream']));
   touch('stream/stream.module.ts');

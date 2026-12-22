@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import type { AnyModuleDef } from '../domain/contracts/module-def';
+import { PROCESSES_DIR } from '../domain/process/processes-dir';
 import type { DefIndex } from '../graph/def-index';
 import type { GraphProvider } from '../graph/graph-provider';
 import type {
@@ -237,6 +238,11 @@ export class LayerMap {
         'модуль app: каталог реализации совпадает с общим реализаций backend/app — имя зарезервировано (D-106)',
       );
     }
+    if (modules.some((m) => m.name === PROCESSES_DIR)) {
+      throw new Error(
+        `модуль ${PROCESSES_DIR}: каталог ${PROCESSES_DIR}/ слоя домена занят файлами процессов — имя зарезервировано (D-168)`,
+      );
+    }
     const domain = this.template('ArchApp.layout.domain', layout.domain);
     const backend = this.template('ArchApp.layout.backend', layout.backend);
     this.add(places, 'kernel', layout.kernel);
@@ -253,15 +259,20 @@ export class LayerMap {
    * Каталог по шаблону без модуля (D-111): подкаталог корня шаблона на месте
    * `{m}`, в котором и которым не лежит ни один каталог слоя. Шаблоны с общим
    * корнем — одна строка на каталог; скрытые и `node_modules` не берутся.
+   * `processes/` корня домена — не модуль ни одного слоя (D-168): его файлы
+   * принадлежат корню слоя домена.
    */
   private strays(): Violation[] {
     const roots = new Map<string, LayerTemplate[]>();
     for (const t of this.templates()) {
       roots.set(t.root, [...(roots.get(t.root) ?? []), t]);
     }
+    const { layout } = this.app;
+    const processes = layout && join(this.rootOf(layout.domain), PROCESSES_DIR);
     return [...roots].flatMap(([root, templates]) =>
       this.subdirs(root).flatMap((name) => {
         const dir = join(root, name);
+        if (dir === processes) return [];
         const names = [
           ...new Set(
             templates.filter((t) => t.segment.test(name)).map((t) => t.layer),

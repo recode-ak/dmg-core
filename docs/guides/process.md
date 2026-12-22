@@ -7,7 +7,7 @@ covers:
 
 # Process — гайд
 
-**Назначение:** как описать путь людей через модули — манифест `ProcessDef` в файле `<domain>/<имя>.process.ts`, рядом с `AppDef`.
+**Назначение:** как описать путь людей через модули — манифест `ProcessDef` в файле `<domain>/processes/<имя>.process.ts`.
 
 ---
 
@@ -30,7 +30,7 @@ covers:
 
 ## 2. Форма
 
-`gen` процесса нет: файл пишется руками. Пример целиком — `<корень домена>/support.process.ts`; операции берутся из `contract.ts` модуля:
+`gen` процесса нет: файл пишется руками. Пример целиком — `<корень домена>/processes/support.process.ts`; операции берутся из `contract.ts` модуля:
 
 ```ts
 import { ProcessDef } from 'dmg-core';
@@ -86,13 +86,13 @@ export const SupportProcessDef = ProcessDef.define({
 
 Два процесса учебного приложения — ветвление и вложенность. Внутри пакета они импортируют `#core/…`; в продукте импорт — из `dmg-core`. Участники — общая константа в [example.actors.ts](../../src/testing/example/platform/domain/example.actors.ts).
 
-- [task-path.process.ts](../../src/testing/example/platform/domain/task-path.process.ts): ветвление, повтор этапа, этап вне программы, вложенный процесс с продолжениями.
-- [task-release.process.ts](../../src/testing/example/platform/domain/task-release.process.ts): реакция и Job на этапе, два исхода из одного этапа.
+- [task-path.process.ts](../../src/testing/example/platform/domain/processes/task-path.process.ts): ветвление, повтор этапа, этап вне программы, вложенный процесс с продолжениями.
+- [task-release.process.ts](../../src/testing/example/platform/domain/processes/task-release.process.ts): реакция и Job на этапе, два исхода из одного этапа.
 - [example.app.ts](../../src/testing/example/platform/domain/example.app.ts): `processes`.
 
 ## 4. Чеклист правил
 
-- MAN-17 — пути, имена, ссылки, вложенные, файл `<имя>.process.ts` ↔ строка `processes`.
+- MAN-17 — пути, имена, ссылки, вложенные, файл `processes/<имя>.process.ts` ↔ строка `processes`.
 - MAN-16, MAN-01 — имя не занято модулем или процессом; тексты не пустые (`TODO` — предупреждение).
 - ARC-04 — операция этапа взята из `contract.ts` модуля, в том числе реакция и Job; модуль процесс не импортирует.
 

@@ -1,3 +1,4 @@
+import { PROCESSES_DIR } from '../../domain/process/processes-dir';
 import { CodeLookup } from '../../graph/docs/code-lookup';
 import { CodePaths } from '../../graph/docs/code-paths';
 import type { CodeLayout } from '../../graph/docs/code-paths.types';
@@ -5,7 +6,8 @@ import { DirScan } from '../dir-scan';
 
 /**
  * Чтение файлов кода проекта для `docs gen`: файлы `.ts` на любой глубине под
- * каталогами domain, backend и слоёв всех модулей и прямо в корне слоя домена; каталоги `node_modules`
+ * каталогами domain, backend и слоёв всех модулей и прямо в `processes/` корня
+ * слоя домена; каталоги `node_modules`
  * пропускаются, нет каталога — пусто. Индекс строит `CodePaths.of`.
  * @see src/cli/docs/code-scan.test.ts
  */
@@ -35,10 +37,10 @@ export class CodeScan {
         if (!full.split('/').includes('node_modules')) found.push(full);
       }
     }
-    // Корень слоя домена — без обхода вглубь: там файлы вне модулей.
-    const root = CodeLookup.domainRoot(layout);
-    for (const path of await scan.paths(root, '*.ts')) {
-      found.push(root === '' ? path : `${root}/${path}`);
+    // Файлы процессов — прямо в processes/ корня слоя домена, вне модулей.
+    const processes = CodeLookup.inDomainRoot(layout, PROCESSES_DIR);
+    for (const path of await scan.paths(processes, '*.ts')) {
+      found.push(`${processes}/${path}`);
     }
     return CodePaths.of(layout, found);
   }
