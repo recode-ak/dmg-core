@@ -41,9 +41,12 @@ const GUARD = /^\s*if\s*\(.*\)\s*(?:return|throw|continue|break)\b[^{]*;\s*$/;
 
 type Span = { readonly from: number; readonly to: number };
 
-/** Строка — поле-разворот по пути с точкой: `...spec.ids,` */
+/**
+ * Строка — поле-разворот по пути с точкой: `...spec.ids,`. Запятая
+ * обязательна: без неё это начало цепочки, и снятие не разбирается.
+ */
 const FIELD_SPREAD =
-  /^\s*\.\.\.[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)+\s*,?\s*(?:\/\/.*)?$/;
+  /^\s*\.\.\.[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*)+\s*,\s*(?:\/\/.*)?$/;
 
 /** Мутанты операторов ревью для строки кода */
 export function reviewMutants(line: string): Mutant[] {
@@ -53,7 +56,7 @@ export function reviewMutants(line: string): Mutant[] {
     ...finallies(line, code),
     ...operands(line, code),
     ...findLasts(line, code),
-    ...branches(line),
+    ...branches(line, code),
     ...(FIELD_SPREAD.test(line)
       ? [{ text: '', change: 'поле-разворот снято' }]
       : []),
@@ -187,10 +190,12 @@ type Level =
  * Ветка тернарного — непустой шаблонный литерал → `''`, и вложенный в `${}`.
  * `:` — тернарный, когда на его уровне скобок ждёт `?` или строка с него
  * начата: поле объекта, `case` и тип так не выглядят. Строка с `extends` —
- * условный тип, не мутирует.
+ * условный тип, не мутирует; блочный комментарий пропускается, RegExp не виден
+ * (DISC-102).
  */
-function branches(line: string): Mutant[] {
-  if (/\bextends\b[^?]*\?/.test(line)) return [];
+function branches(line: string, code: boolean[]): Mutant[] {
+  const conditional = line.matchAll(/\bextends\b(?=[^?]*?)/g);
+  if ([...conditional].some((m) => code[m.index])) return [];
   const out: Mutant[] = [];
   const stack: Level[] = [{ template: false, pending: 0 }];
   // последний значащий символ — `?` или `:` тернарного
@@ -217,6 +222,11 @@ function branches(line: string): Mutant[] {
     }
     if (/\s/.test(c)) continue;
     if (c === '/' && next === '/') break;
+    if (c === '/' && next === '*') {
+      const end = line.indexOf('*/', i + 2);
+      i = end < 0 ? line.length : end + 1;
+      continue;
+    }
     const branch = ternary;
     ternary = false;
     if (c === "'" || c === '"') {

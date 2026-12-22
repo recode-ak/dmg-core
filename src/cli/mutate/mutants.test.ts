@@ -429,13 +429,13 @@ describe('операторы DISC-94', () => {
     expect(by('  run(); // xs.findLast(f)', '.findLast')).toEqual([]);
   });
 
-  test('корпус: строка поле-разворота снята; запятая не обязательна, хвостовой комментарий не мешает', () => {
+  test('корпус: строка поле-разворота с запятой снята; хвостовой комментарий не мешает', () => {
     expect(mutantsOf('      ...spec.ids,')).toContainEqual({
       text: '',
       change: 'поле-разворот снято',
     });
     for (const line of [
-      '  ...this.base.items',
+      '  ...this.base.items,',
       '  ...spec?.ids,',
       '  ...spec.ids, // свои',
     ]) {
@@ -443,7 +443,7 @@ describe('операторы DISC-94', () => {
     }
   });
 
-  test('не поле-разворот: имя без точки, `new`, вызов, разворот внутри строки, параметр', () => {
+  test('не поле-разворот: имя без точки, `new`, вызов, разворот внутри строки, параметр, без запятой', () => {
     for (const line of [
       '      ...extra,',
       '      ...new Set(x),',
@@ -454,6 +454,10 @@ describe('операторы DISC-94', () => {
       '      ...a.b, c,',
       '      ...args: string[]',
       '      // ...a.b,',
+      // без запятой — начало цепочки: `.projectFiles(…)` строкой ниже
+      '    ...this.scan',
+      '  ...this.base.items',
+      '  ...a.b // свои',
     ]) {
       expect(by(line, 'поле-разворот')).toEqual([]);
     }
@@ -500,6 +504,18 @@ describe('операторы DISC-94', () => {
     ]);
     expect(texts('  const o = { id: a?.b, key: `k` };')).toEqual([]);
     expect(texts('  const o = { id: a ?? b, key: `k` };')).toEqual([]);
+  });
+
+  test('`extends` в тексте шаблона — не условный тип; блочный комментарий — не код', () => {
+    const texts = (line: string) => by(line, 'ветка').map(({ text }) => text);
+    expect(texts('  const a = ok ? `extends ${x?.y}` : b;')).toEqual([
+      "  const a = ok ? '' : b;",
+    ]);
+    expect(texts('  /* ok ? `x` : y */ f();')).toEqual([]);
+    expect(texts('  f(); /* ok ? `x`')).toEqual([]);
+    expect(texts('  const a = ok ? /* да */ `x` : b;')).toEqual([
+      "  const a = ok ? /* да */ '' : b;",
+    ]);
   });
 
   test('не ветка тернарного: поле объекта, `case`, тип, `?.`, `??`, вне тернарного, внутри строки, пустой', () => {
