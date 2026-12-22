@@ -489,7 +489,7 @@ describe('операторы DISC-94', () => {
 
   test('разбор строки: `$` и `{` порознь, деление, экранирование в кавычках, `?.` и `??` не открывают тернарный', () => {
     const texts = (line: string) => by(line, 'ветка').map(({ text }) => text);
-    expect(texts('  const a = ok ? `$5, a{b}` : c;')).toEqual([
+    expect(texts('  const a = ok ? `$5, a{` : c;')).toEqual([
       "  const a = ok ? '' : c;",
     ]);
     expect(texts('  const a = n/2 > 1 ? `y` : z;')).toEqual([
