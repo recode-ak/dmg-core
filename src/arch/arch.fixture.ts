@@ -10,6 +10,11 @@ import { ModuleDef } from '../domain/contracts/module-def';
 import { UseCaseDef } from '../domain/contracts/use-case-def';
 import { EventDef } from '../domain/events/event-def';
 import { allowAll } from '../domain/policy/rule';
+import {
+  type AnyProcessDef,
+  ProcessDef,
+  type ProcessStage,
+} from '../domain/process/process-def';
 import type { Graph } from '../graph/graph';
 import type { GraphNodeInput } from '../graph/graph.types';
 import type { GraphContribution, GraphProvider } from '../graph/graph-provider';
@@ -252,3 +257,41 @@ export class LayerProvider implements GraphProvider {
     return this.sourceLayers;
   }
 }
+
+/** Этап процесса для проверок: по умолчанию вне программы и сразу к исходу `ok`. */
+export const processStage = (
+  over: Partial<ProcessStage> = {},
+): ProcessStage => ({
+  label: 'Этап',
+  description: 'Что происходит на этапе.',
+  who: ['u'],
+  operations: [],
+  outside: true,
+  next: [{ when: 'готово', outcome: 'ok' }],
+  ...over,
+});
+
+/**
+ * Процесс, собранный в обход проверок типов (широкий тип `ProcessStage`):
+ * поля заменяются поверх годного Def.
+ */
+export const processOf = (
+  over: Partial<
+    Pick<
+      AnyProcessDef,
+      'name' | 'label' | 'description' | 'actors' | 'outcomes' | 'stages'
+    >
+  > = {},
+): AnyProcessDef =>
+  Object.assign(
+    ProcessDef.define({
+      name: 'path',
+      label: 'Путь',
+      description: 'Путь для проверки.',
+      actors: { u: 'Пользователь' },
+      outcomes: { ok: 'Готово' },
+      stages: {},
+    }),
+    { stages: { a: processStage() } },
+    over,
+  );

@@ -30,6 +30,9 @@ const item = (id: string, label: string) => ({
 /** Набор путей фикстуры: учебный домен, «магазин», «дополнение», каталоги. */
 const EXPECTED_PATHS = [
   'index.md',
+  // процессы учебного приложения
+  'example/task-path/index.md',
+  'example/task-release/index.md',
   // учебный домен: модули (L1), агрегаты и UC — страницы
   'example/todo/index.md',
   'example/todo/events.md',

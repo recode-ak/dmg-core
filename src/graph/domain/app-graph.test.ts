@@ -15,6 +15,7 @@ describe('AppGraph', () => {
     expect(json.app).toEqual({ name: 'example', version: '1.2.3' });
     expect(json.providers.map((p) => [p.name, p.version])).toEqual([
       ['dmg-core', manifest.version],
+      ['dmg-core-process', manifest.version],
     ]);
   });
 
@@ -38,7 +39,10 @@ describe('AppGraph', () => {
 
   it('build без providers — в графе один поставщик, dmg-core', () => {
     const graph = new AppGraph({ def: ExampleAppDef }).build();
-    expect(graph.providers.map((p) => p.name)).toEqual(['dmg-core']);
+    expect(graph.providers.map((p) => p.name)).toEqual([
+      'dmg-core',
+      'dmg-core-process',
+    ]);
   });
 
   it('дополнительный поставщик из GraphApp.providers попадает в граф', () => {
@@ -46,7 +50,11 @@ describe('AppGraph', () => {
       def: ExampleAppDef,
       providers: [toyProvider()],
     }).build();
-    expect(graph.providers.map((p) => p.name)).toEqual(['dmg-core', 'toy']);
+    expect(graph.providers.map((p) => p.name)).toEqual([
+      'dmg-core',
+      'dmg-core-process',
+      'toy',
+    ]);
     expect(graph.node('example')?.provider).toBe('dmg-core');
     expect(graph.node('shop')?.provider).toBe('toy');
   });

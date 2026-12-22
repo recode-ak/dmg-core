@@ -1,3 +1,4 @@
+import { PROCESS_PROVIDER } from '../domain/process-kinds';
 import type { Graph } from '../graph';
 import type { GraphNode } from '../graph.types';
 import { GraphId } from '../graph-id';
@@ -76,10 +77,21 @@ export class DocsLayout {
     return this.catalogOf(node)?.pathOf(DocsCatalog.unitOf(node.id));
   }
 
-  /** Ключи свойств, которые раздел поставщика вывел сам; не страница — пусто. */
+  /** Ключи `owns` вида узла; у корня и узла каталога не действуют — пусто. */
   owned(node: GraphNode): readonly string[] {
-    if (!this.isPage(node)) return [];
+    if (this.isRoot(node) || this.catalogOf(node) !== undefined) return [];
     return this.declared.get(node.kind)?.owns ?? [];
+  }
+
+  /**
+   * Что пропускает таблица страниц хозяина. Она пишет все свойства, и `owns`
+   * тоже; исключение — процесс: `stages` повторил бы «Ход».
+   */
+  omittedInTable(node: GraphNode): readonly string[] {
+    const isProcess =
+      node.kind === 'process' &&
+      this.graph.providers.some((p) => p.name === PROCESS_PROVIDER);
+    return isProcess ? this.owned(node) : [];
   }
 
   /** Узел со своим файлом: не корень, не строка, не строка каталога. */

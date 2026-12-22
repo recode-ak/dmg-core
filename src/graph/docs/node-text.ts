@@ -87,7 +87,9 @@ export class NodeText {
         MarkdownText.row([
           `${links.anchor(node)}${node.label} \`${node.id}\``,
           this.description(node),
-          new PropsText(node.props).inline(options.fieldNotes),
+          new PropsText(node.props, options.omit?.(node)).inline(
+            options.fieldNotes,
+          ),
           links.edgeCell(node),
           ...(withCode ? [NodeText.paths(code[i] ?? [])] : []),
         ]),
@@ -96,7 +98,11 @@ export class NodeText {
   }
 
   /** Таблица страничных узлов: ссылка на страницу, описание, скалярные свойства. */
-  pages(nodes: readonly GraphNode[], links: DocsLinks): string[] {
+  pages(
+    nodes: readonly GraphNode[],
+    links: DocsLinks,
+    omit?: NodeRowOptions['omit'],
+  ): string[] {
     return [
       '| Узел | Описание | Свойства |',
       '|---|---|---|',
@@ -104,7 +110,7 @@ export class NodeText {
         MarkdownText.row([
           `${links.link(node.id)} ${NodeText.segment(node)}`,
           this.description(node),
-          new PropsText(node.props).scalars(),
+          new PropsText(node.props, omit?.(node)).scalars(),
         ]),
       ),
     ];

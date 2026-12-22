@@ -43,6 +43,11 @@ export class SourceScan {
       .sort();
   }
 
+  /** Файлы процессов `*.process.ts` под каталогом, как `projectFiles`. */
+  processFiles(root: string): string[] {
+    return this.projectFiles(root).filter((f) => f.endsWith('.process.ts'));
+  }
+
   /**
    * Все импорты файла в порядке записи (D-108): неразрешимый пакет — с
    * `target: undefined`, а не пропущен. Относительный путь разрешается без

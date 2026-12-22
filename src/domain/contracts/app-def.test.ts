@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'bun:test';
 import { Def } from '../../index';
+import { ProcessDef } from '../process/process-def';
 import { AppDef } from './app-def';
 import { TodoModuleDef, UserArDef } from './contracts.fixture';
 import { ModuleDef } from './module-def';
@@ -87,5 +88,31 @@ describe('AppDef', () => {
     });
     expect(shown.visible).toBe(true);
     expect(shown.normalize()).toMatchObject({ visible: true });
+  });
+
+  it('без processes: пустой список, ключа в форме нет', () => {
+    expect(School.processes).toEqual([]);
+    expect('processes' in School.normalize()).toBe(false);
+  });
+
+  it('processes ссылками, в форме — имена последним ключом', () => {
+    const Path = ProcessDef.define({
+      name: 'path',
+      ...texts,
+      actors: { owner: 'Владелец' },
+      outcomes: { done: 'Готово' },
+      stages: { a: { ...texts, who: ['owner'], outside: true } },
+    });
+    const app = AppDef.define({
+      name: 'withPath',
+      ...texts,
+      modules: [Users],
+      processes: [Path],
+    });
+    expect(app.processes).toHaveLength(1);
+    expect(app.processes[0]).toBe(Path);
+    const form = app.normalize();
+    expect(Object.keys(form).at(-1)).toBe('processes');
+    expect(form.processes).toEqual(['path']);
   });
 });
