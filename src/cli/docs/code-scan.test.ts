@@ -107,24 +107,31 @@ describe('CodeScan: чтение дерева по раскладке', () => {
     }
   });
 
-  test('файл корня домена в индексе; `packages/x/y.ts` вне домена — нет', async () => {
-    const root = 'src/platform/domain/task-path.process.ts';
-    await write(root, 'src/platform/other.process.ts');
+  test('файл processes/ в индексе; `packages/x/y.ts` вне домена — нет', async () => {
+    const root = 'src/platform/domain/processes/task-path.process.ts';
+    await write(root, 'src/platform/domain/other.process.ts');
     const lookup = (
       await new CodeScan(temp().path).read(defaultLayout())
     ).lookup();
-    const query = { place: 'domainRoot', suffix: 'process' } as const;
+    const query = {
+      place: 'domainRoot',
+      within: 'processes',
+      suffix: 'process',
+    } as const;
     expect(lookup.find({ ...query, name: 'taskPath' })).toEqual([root]);
     expect(lookup.find({ ...query, name: 'other' })).toEqual([]);
 
-    await write('packages/task-path.process.ts', 'packages/x/y.process.ts');
+    await write(
+      'packages/processes/task-path.process.ts',
+      'packages/x/y.process.ts',
+    );
     const layout = new GenLayout(
       { domain: 'packages/{m}/domain', backend: 'packages/{m}/src' },
       '.',
     );
     const inPackages = (await new CodeScan(temp().path).read(layout)).lookup();
     expect(inPackages.find({ ...query, name: 'taskPath' })).toEqual([
-      'packages/task-path.process.ts',
+      'packages/processes/task-path.process.ts',
     ]);
     expect(inPackages.find({ ...query, name: 'y' })).toEqual([]);
   });

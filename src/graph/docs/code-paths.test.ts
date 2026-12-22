@@ -220,12 +220,13 @@ describe('CodePaths.empty', () => {
 describe('CodePaths.of: место «корень домена»', () => {
   const PATH_PROCESS: GraphDocsRootQuery = {
     place: 'domainRoot',
+    within: 'processes',
     name: 'taskPath',
     suffix: 'process',
   };
-  const ROOT = 'src/platform/domain/task-path.process.ts';
+  const ROOT = 'src/platform/domain/processes/task-path.process.ts';
 
-  test('файл прямо в корне; kebab; каталог до `{m}`', () => {
+  test('файл прямо в processes/; kebab; каталог до `{m}`', () => {
     const lookup = lookupOf([ROOT]);
     expect(lookup.find(PATH_PROCESS)).toEqual([ROOT]);
     expect(lookup.find({ ...PATH_PROCESS, name: 'task-path' })).toEqual([ROOT]);
@@ -237,14 +238,14 @@ describe('CodePaths.of: место «корень домена»', () => {
       { domain: 'packages/{m}/domain', backend: 'packages/{m}/src' },
       '.',
     );
-    const file = 'packages/task-path.process.ts';
+    const file = 'packages/processes/task-path.process.ts';
     const lookup = CodePaths.of(layout, [file]).lookup();
     expect(lookup.find(PATH_PROCESS)).toEqual([file]);
   });
 
   test.each([
-    ['./src/d/{m}/', 'src/d/task-path.process.ts'],
-    ['{m}/domain', 'task-path.process.ts'],
+    ['./src/d/{m}/', 'src/d/processes/task-path.process.ts'],
+    ['{m}/domain', 'processes/task-path.process.ts'],
   ])('каталог домена `%s` — файл `%s`', (dir, file) => {
     const layout = {
       domainDir: (module: string) => dir.replace('{m}', module),
@@ -257,15 +258,22 @@ describe('CodePaths.of: место «корень домена»', () => {
     ]);
   });
 
-  test('глубже корня — промах', () => {
+  test('корень, модуль и подпапка processes/ — промах', () => {
     const lookup = lookupOf([
+      'src/platform/domain/task-path.process.ts',
       'src/platform/domain/todo/task-path.process.ts',
-      'src/platform/task-path.process.ts',
+      'src/platform/domain/processes/sub/task-path.process.ts',
     ]);
     expect(lookup.find(PATH_PROCESS)).toEqual([]);
     expect(lookup.misses()).toEqual([
-      'нет `*.process.ts` для «taskPath» под src/platform/domain',
+      'нет `*.process.ts` для «taskPath» под src/platform/domain/processes',
     ]);
+  });
+
+  test('тип: вне модулей читается только processes/', () => {
+    // @ts-expect-error — другой подпапки `docs gen` не сканирует
+    const other: GraphDocsRootQuery = { ...PATH_PROCESS, within: 'other' };
+    expect(other.place).toBe('domainRoot');
   });
 
   test('optional — не промах', () => {

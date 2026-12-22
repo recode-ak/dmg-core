@@ -5,6 +5,7 @@ import type {
   ProcessStage,
   ProcessTarget,
 } from '../domain/process/process-def';
+import { PROCESSES_DIR } from '../domain/process/processes-dir';
 import { isKebab } from '../gen/naming';
 import { DefIndex } from '../graph/def-index';
 import { GraphId } from '../graph/graph-id';
@@ -330,8 +331,10 @@ export class ProcessChecker {
   }
 
   /**
-   * Процесс ↔ файл `<имя>.process.ts` в корне слоя домена — каталоге шаблона
-   * до сегмента с `{m}`; внутри модуля процессу не место.
+   * Процесс ↔ файл `<имя>.process.ts` прямо в `processes/` корня слоя домена
+   * (каталога шаблона до сегмента с `{m}`). Не на месте — файл в корне и под
+   * шаблоном домена; прочее под корнем — чужие слои (`packages/{m}/domain`:
+   * реализации рядом) и не сверяется. Подпапки `processes/` — дело `LayerMap`.
    */
   private checkFiles(): Violation[] {
     if (this.files === undefined) return [];
@@ -345,25 +348,27 @@ export class ProcessChecker {
     const { project } = this.files;
     const path = (file: string) =>
       relative(project, join(root, file)).split(sep).join('/');
+    const home = `${PROCESSES_DIR}/`;
     const names = new Set(this.app.processes.map((p) => p.name));
 
     const missing = this.app.processes
       .filter((p) => isKebab(p.name))
-      .filter((p) => !found.includes(`${p.name}${SUFFIX}`))
+      .filter((p) => !found.includes(`${home}${p.name}${SUFFIX}`))
       .map((p) =>
-        this.violation(p, `нет файла ${p.name}${SUFFIX} в корне слоя домена`),
+        this.violation(p, `нет файла ${path(`${home}${p.name}${SUFFIX}`)}`),
       );
     const extra = found.flatMap((file) => {
       const fault = (message: string) =>
         new Violation('MAN-17', `файл ${path(file)}: ${message}`);
-      if (file.includes('/')) {
-        return inModule.match(file)
-          ? [fault('процесс лежит в корне слоя домена')]
-          : [];
+      if (file.startsWith(home)) {
+        const name = file.slice(home.length);
+        return name.includes('/') || names.has(name.slice(0, -SUFFIX.length))
+          ? []
+          : [fault('процесса с таким именем нет в AppDef.processes')];
       }
-      return names.has(file.slice(0, -SUFFIX.length))
-        ? []
-        : [fault('процесса с таким именем нет в AppDef.processes')];
+      return !file.includes('/') || inModule.match(file)
+        ? [fault(`процесс лежит прямо в ${path(PROCESSES_DIR)}/, без подпапок`)]
+        : [];
     });
     return [...missing, ...extra];
   }

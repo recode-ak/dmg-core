@@ -480,13 +480,15 @@ describe('ArchChecker — процессы', () => {
       }).report();
     };
 
+    const home = `${root}/processes`;
+
     it('пара процесс — файл', () => {
-      expect(report([processOf()], [`${root}/path.process.ts`])).toEqual([]);
+      expect(report([processOf()], [`${home}/path.process.ts`])).toEqual([]);
     });
 
     it('процесс без файла; некебабное имя файла не требует', () => {
       expect(report([processOf()], [])).toEqual([
-        'MAN-17: процесс path: нет файла path.process.ts в корне слоя домена',
+        `MAN-17: процесс path: нет файла ${home}/path.process.ts`,
       ]);
       expect(report([processOf({ name: 'taskPath' })], [])).toEqual([
         'MAN-17: процесс taskPath: имя — не kebab-case',
@@ -494,25 +496,40 @@ describe('ArchChecker — процессы', () => {
     });
 
     it('файл без процесса', () => {
-      expect(report([], [`${root}/old.process.ts`])).toEqual([
-        `MAN-17: файл ${root}/old.process.ts: процесса с таким именем нет в AppDef.processes`,
+      expect(report([], [`${home}/old.process.ts`])).toEqual([
+        `MAN-17: файл ${home}/old.process.ts: процесса с таким именем нет в AppDef.processes`,
       ]);
     });
 
-    it('файл внутри модуля; тест и чужой слой — не процессы', () => {
+    it('файл вне processes/: корень, подпапка, модуль; тест и чужой слой — не процессы', () => {
       const files = [
         `${inside}/a.module.ts`,
         `${backend}/a.module.ts`,
+        `${home}/path.process.ts`,
+        `${home}/path.process.test.ts`,
         `${root}/path.process.ts`,
-        `${root}/path.process.test.ts`,
+        `${home}/sub/path.process.ts`,
         `${inside}/path.process.ts`,
         `${inside}/path.process.test.ts`,
         // У `domain/{m}` реализации лежат вне корня домена.
         ...(root === 'packages' ? [`${backend}/x.process.ts`] : []),
         `${root}/node_modules/dep/dep.process.ts`,
       ];
-      expect(report([processOf()], files, [bare('a')])).toEqual([
-        `MAN-17: файл ${inside}/path.process.ts: процесс лежит в корне слоя домена`,
+      const misplaced = (file: string) =>
+        `MAN-17: файл ${file}: процесс лежит прямо в ${home}/, без подпапок`;
+      expect(report([processOf()], files, [bare('a')]).sort()).toEqual(
+        [
+          misplaced(`${root}/path.process.ts`),
+          misplaced(`${inside}/path.process.ts`),
+          // Подпапка processes/ — нарушение раскладки, а не второй раз MAN-17.
+          `ARC-13: подпапка ${home}/sub: в ${home}/ — только <имя>.process.ts и их тесты; модуль — на свой уровень, общий словарь — ${root}/<имя>.actors.ts`,
+        ].sort(),
+      );
+    });
+
+    it('processes/ проверяется и при пустом списке процессов', () => {
+      expect(report([], [`${home}/helper.ts`])).toEqual([
+        `ARC-13: файл ${home}/helper.ts: в ${home}/ — только <имя>.process.ts и их тесты; модуль — на свой уровень, общий словарь — ${root}/<имя>.actors.ts`,
       ]);
     });
   });
@@ -527,13 +544,12 @@ describe('ArchChecker — процессы', () => {
     expect(checker.check()).toEqual([]);
   });
 
-  it('16: модуль не импортирует процесс из корня слоя — ARC-04', () => {
-    const dir = project({
-      'domain/x.process.ts': [],
-      'domain/a/a.module.ts': ['../x.process'],
-      'backend/a/a.module.ts': [],
-    });
-    const lines = ArchChecker.of({
+  const imports = (
+    files: Readonly<Record<string, string[]>>,
+    entry?: string,
+  ): string[] => {
+    const dir = project(files);
+    return ArchChecker.of({
       def: appDef([processOf({ name: 'x' })], [bare('a')]),
       project: dir,
       layout: {
@@ -544,11 +560,40 @@ describe('ArchChecker — процессы', () => {
       },
       runners: [],
       graphEntry: join(dir, 'app.graph.ts'),
+      ...(entry === undefined ? {} : { entry }),
     }).report();
+  };
+
+  it('16: модуль не импортирует процесс из processes/ — ARC-04', () => {
+    const lines = imports({
+      'domain/processes/x.process.ts': [],
+      'domain/a/a.module.ts': ['../processes/x.process'],
+      'backend/a/a.module.ts': [],
+    });
     expect(lines).toHaveLength(1);
     expect(lines[0]).toStartWith('ARC-04: ');
     expect(lines[0]).toEndWith(
-      'импортирует корень слоя domain — соседние модули видны только через их index.ts и по dependsOn: ../x.process',
+      'импортирует корень слоя domain — соседние модули видны только через их index.ts и по dependsOn: ../processes/x.process',
     );
+  });
+
+  it('17: процесс видит контракты модулей и участников, остальное модуля — нет', () => {
+    const lines = imports(
+      {
+        'domain/x.actors.ts': [],
+        'domain/processes/x.process.ts': [
+          '../x.actors',
+          '../a/contract',
+          '../a/a.module',
+        ],
+        'domain/a/contract.ts': [],
+        'domain/a/a.module.ts': [],
+        'backend/a/a.module.ts': [],
+      },
+      'contract',
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toStartWith('ARC-04: domain/processes/x.process.ts');
+    expect(lines[0]).toContain('../a/a.module');
   });
 });

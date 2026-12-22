@@ -1,10 +1,10 @@
 import { ProcessDef } from '#core/domain/process/process-def';
-import { ExampleActors } from './example.actors';
+import { ExampleActors } from '../example.actors';
 import {
   ReleaseInactiveAssigneesJobDef,
   ReleaseRemovedUserTasksErDef,
-} from './todo/contract';
-import { RemoveUserUcDef } from './users/contract';
+} from '../todo/contract';
+import { RemoveUserUcDef } from '../users/contract';
 
 /**
  * Что происходит с задачами ушедшего: вложенный процесс пути задачи. Начало —

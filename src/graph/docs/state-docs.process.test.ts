@@ -182,8 +182,8 @@ describe('StateDocs: страница процесса', () => {
     );
   });
 
-  test('«Код:» процесса — файл корня домена; файл в модуле — промах', () => {
-    const file = 'src/platform/domain/task-path.process.ts';
+  test('«Код:» процесса — файл processes/; файл в модуле — промах', () => {
+    const file = 'src/platform/domain/processes/task-path.process.ts';
     const found = new StateDocs(
       { def: ExampleAppDef },
       CodePaths.of(defaultLayout(), [file]),

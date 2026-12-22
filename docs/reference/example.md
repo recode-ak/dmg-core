@@ -23,7 +23,7 @@ verified: 64e695d
 | домен модуля | `platform/domain/<m>/` |
 | реализация модуля | `backend/<m>/` |
 | `AppDef` | `platform/domain/example.app.ts` |
-| процессы приложения (`ProcessDef`) | `platform/domain/task-path.process.ts` (верхний), `task-release.process.ts` (вложенный) |
+| процессы приложения (`ProcessDef`) | `platform/domain/processes/task-path.process.ts` (верхний), `task-release.process.ts` (вложенный) |
 | участники процессов | `platform/domain/example.actors.ts` |
 | вход графа (`dmg-core graph`), `{ def }` | `example.graph.ts` |
 | `ArchApp` (`{ ...ExampleGraph, layout, … }`) | `example.arch.ts` |
