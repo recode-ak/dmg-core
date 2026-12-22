@@ -450,6 +450,17 @@ describe('TestWorld — uuid человека от продукта (personUuid)
     expect(() => world.person('toString')).toThrow('toString');
   });
 
+  test('человек, дописанный в persons после create(), — исключение, а не testUuid', async () => {
+    const late: Record<string, { uuid: string }> = { ...persons };
+    const world = await TestWorld.create({
+      app: plain,
+      persons: late,
+      personUuid,
+    });
+    late.ivan = { uuid: testUuid(3) };
+    expect(() => world.person('ivan')).toThrow('«ivan»');
+  });
+
   test('поле раньше persons в литерале — тип данных выводится', async () => {
     const world = await TestWorld.create({
       app: plain,
