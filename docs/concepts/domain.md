@@ -4,7 +4,7 @@ covers:
   - src/kernel/def/**
   - src/kernel/result/**
   - src/testing/example/platform/domain/todo/**
-verified: 81babab
+verified: 5849fde
 ---
 
 # Домен — приложение без инфраструктуры
