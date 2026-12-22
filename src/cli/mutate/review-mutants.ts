@@ -203,7 +203,6 @@ function branches(line: string): Mutant[] {
       if (c === '\\') i++;
       else if (c === '$' && next === '{') {
         stack.push({ template: false, pending: 0 });
-        ternary = false;
         i++;
       } else if (c === '`') {
         stack.pop();
@@ -234,8 +233,7 @@ function branches(line: string): Mutant[] {
     } else if (c === '?') {
       // `??`, `?.` и необязательное `x?:` — не тернарный
       const optional = /^\?\s*:/.exec(line.slice(i));
-      if (next === '?') i++;
-      else if (next === '.' && !/\d/.test(line[i + 2] ?? '')) i++;
+      if (next === '?' || next === '.') i++;
       else if (optional !== null) i += optional[0].length - 1;
       else {
         level.pending++;
