@@ -197,6 +197,7 @@ export class StateDocs {
                 '',
                 ...this.text.rows(rows, links, {
                   codes: (row) => this.codes.resolve(row).paths,
+                  omit: (row) => this.layout.owned(row),
                 }),
               ]
             : []),

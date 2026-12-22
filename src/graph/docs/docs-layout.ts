@@ -76,9 +76,9 @@ export class DocsLayout {
     return this.catalogOf(node)?.pathOf(DocsCatalog.unitOf(node.id));
   }
 
-  /** Ключи свойств, которые раздел поставщика вывел сам; не страница — пусто. */
+  /** Ключи `owns` вида узла; у корня и узла каталога не действуют — пусто. */
   owned(node: GraphNode): readonly string[] {
-    if (!this.isPage(node)) return [];
+    if (this.isRoot(node) || this.catalogOf(node) !== undefined) return [];
     return this.declared.get(node.kind)?.owns ?? [];
   }
 

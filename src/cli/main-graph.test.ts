@@ -68,7 +68,7 @@ describe('dmg-core graph', () => {
     const doc = readJson(out);
     expect(doc.format).toBe(1);
     expect(doc.app).toEqual({ name: 'example', version: '1.2.3' });
-    expect(doc.providers).toHaveLength(1);
+    expect(doc.providers).toHaveLength(2);
     expect(doc.providers[0]).toMatchObject({
       name: 'dmg-core',
       version: pkg.version,

@@ -88,7 +88,7 @@ function summary(stdout: string): string {
  */
 function exampleCode(): Record<string, string> {
   const files: Record<string, string> = {};
-  const kinds = /\.(module|ar|uc|er|job)\.ts$/;
+  const kinds = /\.(module|ar|uc|er|job|process)\.ts$/;
   for (const { from, to } of [
     { from: 'platform/domain', to: 'src/platform/domain' },
     { from: 'backend', to: 'src/backend' },
@@ -332,8 +332,8 @@ describe('dmg-core docs gen: пути к коду узлов', () => {
     expect(out[0]).toBe(
       `docs gen: ${DIR} — файлов ${files.size}, записано ${files.size}, удалено 0`,
     );
-    expect(out[1]).toBe(`${MISSES_HEAD}17 из 17`);
-    expect(out).toHaveLength(2 + 17);
+    expect(out[1]).toBe(`${MISSES_HEAD}19 из 19`);
+    expect(out).toHaveLength(2 + 19);
     const line = out.find((l) => l.startsWith('  example/todo/createTask — '));
     expect(line).toContain(NO_DOMAIN);
     expect(line).toContain(NO_BACKEND);
@@ -357,8 +357,8 @@ describe('dmg-core docs gen: пути к коду узлов', () => {
     expect(check.stderr).toBe('');
     const out = lines(check.stdout);
     expect(out[0]).toMatch(/^docs gen --check: расхождений нет/);
-    expect(out[1]).toBe(`${MISSES_HEAD}17 из 17`);
-    expect(out).toHaveLength(2 + 17);
+    expect(out[1]).toBe(`${MISSES_HEAD}19 из 19`);
+    expect(out).toHaveLength(2 + 19);
   });
 
   test('повтор с файлами кода: дерево побайтно то же, записано 0', async () => {

@@ -22,6 +22,7 @@ export type {
   GraphDocsKind,
   GraphDocsLayout,
   GraphDocsPlace,
+  GraphDocsRootQuery,
 } from './docs/graph-docs.types';
 export { NodeCodeResolver } from './docs/node-code-resolver';
 export type { NodeCode } from './docs/node-code-resolver.types';
@@ -31,6 +32,8 @@ export { DomainIds } from './domain/domain-ids';
 export { DOMAIN_KINDS, DOMAIN_PROVIDER } from './domain/domain-kinds';
 export { DomainProvider } from './domain/domain-provider';
 export type { GraphApp } from './domain/graph-app.types';
+export { PROCESS_KINDS, PROCESS_PROVIDER } from './domain/process-kinds';
+export { ProcessProvider } from './domain/process-provider';
 export { Graph } from './graph';
 export type {
   GraphAppInfo,

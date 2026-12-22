@@ -1,8 +1,13 @@
 import { describe, expect, test } from 'bun:test';
+import { GenLayout } from '../../gen/layout';
 import type { LayerPlace } from '../../gen/project-config.types';
 import { CodePaths } from './code-paths';
 import { defaultLayout, TODO_CODE } from './docs.test-kit';
-import type { GraphDocsCodeQuery } from './graph-docs.types';
+import type {
+  GraphDocsCode,
+  GraphDocsCodeQuery,
+  GraphDocsRootQuery,
+} from './graph-docs.types';
 
 const UC_DOMAIN: GraphDocsCodeQuery = {
   place: 'domain',
@@ -209,5 +214,70 @@ describe('CodePaths.empty', () => {
     const lookup = CodePaths.empty().lookup();
     expect(lookup.find(UC_DOMAIN)).toEqual([]);
     expect(lookup.find({ ...UC_DOMAIN, place: { layer: 'any' } })).toEqual([]);
+  });
+});
+
+describe('CodePaths.of: место «корень домена»', () => {
+  const PATH_PROCESS: GraphDocsRootQuery = {
+    place: 'domainRoot',
+    name: 'taskPath',
+    suffix: 'process',
+  };
+  const ROOT = 'src/platform/domain/task-path.process.ts';
+
+  test('файл прямо в корне; kebab; каталог до `{m}`', () => {
+    const lookup = lookupOf([ROOT]);
+    expect(lookup.find(PATH_PROCESS)).toEqual([ROOT]);
+    expect(lookup.find({ ...PATH_PROCESS, name: 'task-path' })).toEqual([ROOT]);
+    expect(lookup.misses()).toEqual([]);
+  });
+
+  test('раскладка `packages/{m}/domain` — корень `packages`', () => {
+    const layout = new GenLayout(
+      { domain: 'packages/{m}/domain', backend: 'packages/{m}/src' },
+      '.',
+    );
+    const file = 'packages/task-path.process.ts';
+    const lookup = CodePaths.of(layout, [file]).lookup();
+    expect(lookup.find(PATH_PROCESS)).toEqual([file]);
+  });
+
+  test('глубже корня — промах', () => {
+    const lookup = lookupOf([
+      'src/platform/domain/todo/task-path.process.ts',
+      'src/platform/task-path.process.ts',
+    ]);
+    expect(lookup.find(PATH_PROCESS)).toEqual([]);
+    expect(lookup.misses()).toEqual([
+      'нет `*.process.ts` для «taskPath» под src/platform/domain',
+    ]);
+  });
+
+  test('optional — не промах', () => {
+    const lookup = lookupOf([]);
+    expect(lookup.find({ ...PATH_PROCESS, optional: true })).toEqual([]);
+    expect(lookup.misses()).toEqual([]);
+  });
+
+  test('без раскладки — промах', () => {
+    const lookup = CodePaths.empty().lookup();
+    expect(lookup.find(PATH_PROCESS)).toEqual([]);
+    expect(lookup.misses()).toHaveLength(1);
+  });
+
+  test('тип: прежняя реализация `find(query: GraphDocsCodeQuery)` компилируется', () => {
+    class Recording implements GraphDocsCode {
+      readonly layers: string[] = [];
+
+      find(query: GraphDocsCodeQuery): readonly string[] {
+        if (query.place !== 'domain' && query.place !== 'backend') {
+          this.layers.push(query.place.layer);
+        }
+        return [];
+      }
+    }
+    const recording = new Recording();
+    recording.find({ ...UC_DOMAIN, place: { layer: 'store' } });
+    expect(recording.layers).toEqual(['store']);
   });
 });

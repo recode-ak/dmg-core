@@ -87,6 +87,24 @@ describe('StateDocs: owns — свойства, которые раздел вы
     expect(text).toContain('### `fields`');
   });
 
+  test('у строки owned-ключ пропущен, прочие свойства на месте', () => {
+    const rowOf = (owns?: readonly string[]) =>
+      lineWith(
+        page(
+          shopFilesWith({
+            docs: [{ kind: 'order', layout: 'row', ...(owns ? { owns } : {}) }],
+          }),
+          'shop/food/index.md',
+        ),
+        '`shop/food/combo`',
+      );
+    expect(rowOf()).toContain('title: Завтрак на двоих');
+    expect(rowOf()).toContain('fields: {');
+    const owned = rowOf(['title']);
+    expect(owned).not.toContain('title: Завтрак на двоих');
+    expect(owned).toContain('fields: {');
+  });
+
   test('без owns то же свойство выводится (регресс)', () => {
     const text = combo([{ kind: 'order', section: () => ['Раздел заказа'] }]);
     expect(text).toContain('### `rules`');
@@ -161,11 +179,6 @@ describe('StateDocs: проверка объявлений docs()', () => {
       'owns без section',
       raw([{ kind: 'order', owns: ['rules'] }]),
       /owns.*order|order.*owns/s,
-    ],
-    [
-      'owns у строчного вида',
-      raw([{ kind: 'tag', layout: 'row', owns: ['weight'] }]),
-      /owns.*tag|tag.*owns/s,
     ],
     [
       'owns не массив',

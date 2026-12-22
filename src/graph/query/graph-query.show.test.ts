@@ -57,9 +57,10 @@ describe('GraphQuery.show: учебное приложение', () => {
   it('входящая связь экрана: вид uses, у экрана — хозяин example-ui', () => {
     const { incoming } = example('example/todo/createTask');
     expect(incoming.map((group) => group.edge)).toEqual([
+      { kind: 'performs', label: 'Выполняет' },
       { kind: 'uses', label: 'Вызывает UC' },
     ]);
-    expect(incoming[0]?.ends[0]?.node).toEqual({
+    expect(incoming[1]?.ends[0]?.node).toEqual({
       id: 'example-ui/tasks',
       kind: 'screen',
       kindLabel: 'Экран',

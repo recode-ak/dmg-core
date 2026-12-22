@@ -168,6 +168,7 @@ describe('экран: граф', () => {
     const json = first.toJSON();
     expect(json.providers.map((p) => p.name)).toEqual([
       'dmg-core',
+      'dmg-core-process',
       'example-screen',
     ]);
   });

@@ -5,18 +5,15 @@ import { DirScan } from '../dir-scan';
 
 /**
  * Чтение файлов кода проекта для `docs gen`: файлы `.ts` на любой глубине под
- * каталогами domain, backend и слоёв всех модулей; каталоги `node_modules`
+ * каталогами domain, backend и слоёв всех модулей и прямо в корне слоя домена; каталоги `node_modules`
  * пропускаются, нет каталога — пусто. Индекс строит `CodePaths.of`.
  * @see src/cli/docs/code-scan.test.ts
  */
 export class CodeScan {
-  /** Подстановка `{m}`: каталоги всех модулей сразу. */
-  private static readonly ANY_MODULE = '*';
-
   constructor(private readonly root: string) {}
 
   async read(layout: CodeLayout): Promise<CodePaths> {
-    const any = CodeScan.ANY_MODULE;
+    const any = CodeLookup.ANY_MODULE;
     const dirs = [
       layout.domainDir(any),
       layout.backendDir(any),
@@ -37,6 +34,11 @@ export class CodeScan {
         );
         if (!full.split('/').includes('node_modules')) found.push(full);
       }
+    }
+    // Корень слоя домена — без обхода вглубь: там файлы вне модулей.
+    const root = CodeLookup.domainRoot(layout);
+    for (const path of await scan.paths(root, '*.ts')) {
+      found.push(root === '' ? path : `${root}/${path}`);
     }
     return CodePaths.of(layout, found);
   }

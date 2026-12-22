@@ -87,7 +87,9 @@ export class NodeText {
         MarkdownText.row([
           `${links.anchor(node)}${node.label} \`${node.id}\``,
           this.description(node),
-          new PropsText(node.props).inline(options.fieldNotes),
+          new PropsText(node.props, options.omit?.(node)).inline(
+            options.fieldNotes,
+          ),
           links.edgeCell(node),
           ...(withCode ? [NodeText.paths(code[i] ?? [])] : []),
         ]),

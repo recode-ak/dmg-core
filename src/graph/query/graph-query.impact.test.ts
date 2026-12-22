@@ -68,6 +68,89 @@ describe('GraphQuery.impact: значения пометки', () => {
         through: 'example/users/getUser',
         edge: { kind: 'calls', label: 'Вызывает UC' },
       },
+      {
+        node: {
+          id: 'example/task-path/assigned',
+          kind: 'processStage',
+          kindLabel: 'Этап процесса',
+          label: 'Назначает исполнителя',
+          parent: {
+            id: 'example/task-path',
+            kind: 'process',
+            kindLabel: 'Процесс',
+            label: 'Путь задачи',
+          },
+        },
+        depth: 2,
+        through: 'example/todo/assignTask',
+        edge: { kind: 'performs', label: 'Выполняет' },
+      },
+      {
+        node: {
+          id: 'example/task-release/release',
+          kind: 'processStage',
+          kindLabel: 'Этап процесса',
+          label: 'Программа освобождает задачи',
+          parent: {
+            id: 'example/task-release',
+            kind: 'process',
+            kindLabel: 'Процесс',
+            label: 'Исполнитель ушёл',
+          },
+        },
+        depth: 2,
+        through: 'example/todo/releaseInactiveAssignees',
+        edge: { kind: 'performs', label: 'Выполняет' },
+      },
+      {
+        node: {
+          id: 'example/task-path',
+          kind: 'process',
+          kindLabel: 'Процесс',
+          label: 'Путь задачи',
+          parent: {
+            id: 'example',
+            kind: 'app',
+            kindLabel: 'Приложение',
+            label: 'Учебное приложение',
+          },
+        },
+        depth: 3,
+        through: 'example/task-path/assigned',
+      },
+      {
+        node: {
+          id: 'example/task-release',
+          kind: 'process',
+          kindLabel: 'Процесс',
+          label: 'Исполнитель ушёл',
+          parent: {
+            id: 'example',
+            kind: 'app',
+            kindLabel: 'Приложение',
+            label: 'Учебное приложение',
+          },
+        },
+        depth: 3,
+        through: 'example/task-release/release',
+      },
+      {
+        node: {
+          id: 'example/task-path/work',
+          kind: 'processStage',
+          kindLabel: 'Этап процесса',
+          label: 'Задача в работе',
+          parent: {
+            id: 'example/task-path',
+            kind: 'process',
+            kindLabel: 'Процесс',
+            label: 'Путь задачи',
+          },
+        },
+        depth: 4,
+        through: 'example/task-release',
+        edge: { kind: 'nests', label: 'Вкладывает процесс' },
+      },
     ]);
     expect(result.launches).toEqual([]);
   });
@@ -75,7 +158,9 @@ describe('GraphQuery.impact: значения пометки', () => {
   it('launches: UC запускает событие; экран, слушающий его, не дублируется из «зависят»', () => {
     const { dependents, launches } = example('example/todo/createTask');
     expect(table(dependents)).toEqual([
+      [1, 'example/task-path/written', 'example/todo/createTask', 'performs'],
       [1, 'example-ui/tasks', 'example/todo/createTask', 'uses'],
+      [2, 'example/task-path', 'example/task-path/written', '-'],
       [2, 'example-ui', 'example-ui/tasks', '-'],
     ]);
     expect(table(launches)).toEqual([
@@ -127,7 +212,7 @@ describe('GraphQuery.impact: значения пометки', () => {
 describe('GraphQuery.impact: глубина, предшественник, порядок', () => {
   it('агрегат: одиннадцать UC/ER/Job на глубине 1, экран на 2 через createTask, а не listTasks', () => {
     const { dependents } = example('example/todo/task');
-    expect(dependents).toHaveLength(13);
+    expect(dependents).toHaveLength(20);
     expect(table(dependents.slice(0, 11))).toEqual(
       [
         'archiveDoneTasks',
@@ -149,7 +234,24 @@ describe('GraphQuery.impact: глубина, предшественник, по�
       ]),
     );
     expect(table(dependents.slice(11))).toEqual([
+      [2, 'example/task-path/assigned', 'example/todo/assignTask', 'performs'],
+      [
+        2,
+        'example/task-path/cleanup',
+        'example/todo/archiveDoneTasks',
+        'performs',
+      ],
+      [2, 'example/task-path/work', 'example/todo/completeTask', 'performs'],
+      [2, 'example/task-path/written', 'example/todo/createTask', 'performs'],
+      [
+        2,
+        'example/task-release/release',
+        'example/todo/releaseInactiveAssignees',
+        'performs',
+      ],
       [2, 'example-ui/tasks', 'example/todo/createTask', 'uses'],
+      [3, 'example/task-path', 'example/task-path/assigned', '-'],
+      [3, 'example/task-release', 'example/task-release/release', '-'],
       [3, 'example-ui', 'example-ui/tasks', '-'],
     ]);
   });

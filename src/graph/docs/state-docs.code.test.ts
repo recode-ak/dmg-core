@@ -21,8 +21,10 @@ const STORE = { store: { dir: 'src/shop/{m}' } } as const;
 const TASK_DESCRIPTION = 'Добавляет открытую задачу в список вызывающего.';
 const CREATE_TASK = 'example/todo/createTask.md';
 
-/** Все узлы учебного домена, у которых домен объявляет `code`, по кодовым единицам. */
+/** Все узлы учебного приложения, у которых объявлен `code`, по кодовым единицам. */
 const DOMAIN_IDS = [
+  'example/task-path',
+  'example/task-release',
   'example/todo',
   'example/todo/archiveDoneTasks',
   'example/todo/assignTask',
