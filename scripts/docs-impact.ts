@@ -9,24 +9,28 @@
  * и «обновлён» или «не затронут»; путь CLI, каркаса или поставки (`e2eMissing`)
  * — ещё строку `bun run e2e` с итогом (DISC-83, D-160);
  * пропуск — список и код 1, неверный вызов — код 2 (В2, D-152).
+ *
+ * Команды `git grep …` последней «Сдачи» сверка повторяет без оболочки и
+ * требует каждое найденное место `путь:строка`, кроме `work/` и файла сдачи
+ * (D-161, разбор и белый список — `handover-grep.ts`).
  */
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { spawnSync } from 'bun';
+import { join, resolve } from 'node:path';
 import {
   checkArgs,
   e2eMissing,
-  type GitRun,
   handoverSections,
   impactOf,
+  lastHandover,
   phasePaths,
   readCovers,
   unnamedImpact,
 } from './covers-check';
+import { gitIn, grepHandover } from './handover-grep';
 
 const ROOT = join(import.meta.dir, '..');
 const USAGE =
-  'использование: bun run docs:impact --check <файл сдачи> --base <ref> (пути — от корня пакета)';
+  'использование: bun run docs:impact --check <файл сдачи> --base <ref> (пути — от корня пакета; команды git grep последней «Сдачи» повторяются)';
 
 /** Отказ вызова: сообщение и код 2 */
 function refuse(message: string): never {
@@ -35,14 +39,7 @@ function refuse(message: string): never {
 }
 
 /** git в корне пакета */
-const git: GitRun = (args) => {
-  const proc = spawnSync(['git', ...args], { cwd: ROOT });
-  return {
-    ok: proc.success,
-    out: proc.stdout.toString(),
-    err: proc.stderr.toString(),
-  };
-};
+const git = gitIn(ROOT);
 
 function check(args: readonly string[]): void {
   const call = checkArgs(args);
@@ -71,8 +68,19 @@ function check(args: readonly string[]): void {
       `error: фаза правит ${e2e} — в сдаче нет строки «bun run e2e» с итогом (зелёный, красный, код <n>, «не запущено: <причина>»); порядок: коммит фазы → bun run e2e → строка в сдаче`,
     );
   }
-  if (missing.length > 0 || e2e !== undefined) process.exit(1);
-  console.log(`docs:impact: названы все — ${impacted.length}`);
+  const grep = grepHandover({
+    section: lastHandover(text) ?? '',
+    root: ROOT,
+    file: resolve(file),
+    git,
+  });
+  for (const error of grep.errors) console.error(`error: ${error}`);
+  if (missing.length > 0 || e2e !== undefined || grep.errors.length > 0) {
+    process.exit(1);
+  }
+  console.log(
+    `docs:impact: названы все — ${impacted.length}; команд git grep: ${grep.commands}, мест: ${grep.places}`,
+  );
 }
 
 const args = process.argv.slice(2);

@@ -145,14 +145,14 @@ export function impactOf(
 }
 
 const HEADING_RE = /^(#{1,6})\s+(.*)$/;
-const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/;
+export const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/;
 /** Пометка документа в сдаче: «обновлён», «не затронут» (словоформы); «не обновлён» — нет */
 const VERDICT_RE = /(?<!\p{L})(?<!не\s)(?:обновл[её]н|не затронут)/iu;
 /** Перед путём от корня — только `./` или `../` (ссылка markdown) */
 const RELATIVE_RE = /(?:^|[^\w./-])(?:\.{1,2}\/)+$/;
 
 /** Строка `line` с оградой `mark` закрывает открытую `fence`: тот же знак, не короче, ничего больше */
-function closesFence(
+export function closesFence(
   fence: string,
   mark: string | undefined,
   line: string,
@@ -171,7 +171,19 @@ function closesFence(
  * читается); разделов нет — undefined (В2, D-152).
  */
 export function handoverSections(text: string): string | undefined {
-  const sections: string[] = [];
+  const sections = handoverList(text);
+  return sections.length === 0
+    ? undefined
+    : sections.flat().join('\n').trimEnd();
+}
+
+/** Последний раздел «Сдача»: в нём — итоговые места правки (D-161) */
+export function lastHandover(text: string): string | undefined {
+  return handoverList(text).at(-1)?.join('\n').trimEnd();
+}
+
+function handoverList(text: string): string[][] {
+  const sections: string[][] = [];
   let level: number | undefined;
   let fence: string | undefined;
   for (const line of text.split(/\r?\n/)) {
@@ -179,7 +191,7 @@ export function handoverSections(text: string): string | undefined {
     if (mark && fence === undefined) fence = mark;
     else if (fence !== undefined && closesFence(fence, mark, line)) {
       fence = undefined;
-      if (level !== undefined) sections.push(line);
+      if (level !== undefined) sections.at(-1)?.push(line);
       continue;
     }
     const heading = fence === undefined ? HEADING_RE.exec(line) : null;
@@ -188,11 +200,12 @@ export function handoverSections(text: string): string | undefined {
       if (level !== undefined && depth <= level) level = undefined;
       if (level === undefined && (heading[2] ?? '').includes('Сдача')) {
         level = depth;
+        sections.push([]);
       }
     }
-    if (level !== undefined) sections.push(line);
+    if (level !== undefined) sections.at(-1)?.push(line);
   }
-  return sections.length === 0 ? undefined : sections.join('\n').trimEnd();
+  return sections;
 }
 
 /**
@@ -268,9 +281,10 @@ function namesPath(line: string, path: string): boolean {
   return false;
 }
 
-/** Вызов git с аргументами: успех, stdout, stderr */
+/** Вызов git с аргументами: успех, код выхода (`null` — прерван), stdout, stderr */
 export type GitRun = (args: readonly string[]) => {
   ok: boolean;
+  code: number | null;
   out: string;
   err: string;
 };

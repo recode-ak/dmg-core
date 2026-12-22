@@ -121,6 +121,32 @@ describe('docs:impact --check: сверка', () => {
     expect(out.stderr).not.toContain('— не назван в сдаче');
   });
 
+  const full = (...extra: string[]) =>
+    file(
+      `## Сдача\n\n${[...all.map((path) => `- \`${path}\` — обновлён.`), '- `bun run e2e` — зелёный.', ...extra].join('\n')}\n`,
+    );
+  const GREP = "- `git grep -n '^const E2E_DIRS' -- scripts`";
+
+  it('команда git grep: место не названо — код 1 и готовая строка', () => {
+    const out = run('--check', full(GREP), '--base', 'HEAD');
+    expect(out.code).toBe(1);
+    expect(out.stderr).toMatch(/scripts\/covers-check\.ts:\d+/);
+  });
+
+  it('место названо — код 0 и счётчик', () => {
+    const line = run('--check', full(GREP), '--base', 'HEAD').stderr.match(
+      /scripts\/covers-check\.ts:\d+/,
+    )?.[0];
+    const out = run('--check', full(GREP, `- ${line}`), '--base', 'HEAD');
+    expect(out.code).toBe(0);
+    expect(out.stdout).toContain('; команд git grep: 1, мест: 1');
+  });
+
+  it('без команд — код 0, нули видны', () => {
+    const out = run('--check', full(), '--base', 'HEAD');
+    expect(out.stdout).toContain('; команд git grep: 0, мест: 0');
+  });
+
   it('та же сдача со строкой e2e — код 0', () => {
     const lines = all.map((path) => `- \`${path}\` — обновлён.`);
     lines.push('- `bun run e2e` — e2e: ok, код 0.');

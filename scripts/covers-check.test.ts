@@ -11,6 +11,7 @@ import {
   handoverSections,
   impactOf,
   lastCodeChangeAt,
+  lastHandover,
   phasePaths,
   unnamedImpact,
 } from './covers-check';
@@ -329,6 +330,27 @@ describe('handoverSections: разделы «Сдача» брифа', () => {
   });
 });
 
+describe('lastHandover: последний раздел «Сдача»', () => {
+  it('две «Сдачи» — только последняя; глубже — внутри неё', () => {
+    const text = md(
+      '## Сдача',
+      'а',
+      '## Сдача добавки',
+      'б',
+      '### Сдача ниже',
+      'в',
+      '## Хвосты',
+    );
+    expect(lastHandover(text)).toBe(
+      md('## Сдача добавки', 'б', '### Сдача ниже', 'в').trimEnd(),
+    );
+  });
+
+  it('нет раздела — undefined', () => {
+    expect(lastHandover(md('# Бриф'))).toBe(undefined);
+  });
+});
+
 describe('e2eMissing: строка «bun run e2e» с итогом в сдаче', () => {
   const cli = ['src/cli/main.ts'];
   const handover = (...lines: string[]) => md('# Бриф', '## Сдача', ...lines);
@@ -531,6 +553,7 @@ describe('phasePaths: пути фазы против базы', () => {
       const answer = answers[args[0] ?? ''] ?? {};
       return {
         ok: answer.ok ?? true,
+        code: answer.ok === false ? 1 : 0,
         out: answer.out ?? '',
         err: answer.err ?? '',
       };
