@@ -19,7 +19,7 @@ const LEGACY = {
 };
 
 const ENTRY =
-  'Лист входа: node_modules/dmg-core/docs/product/entry.md — впиши строку маршрута первым абзацем файла инструкций агентов проекта; её форма — в разделе «Файл инструкций проекта» листа';
+  'Лист входа: node_modules/dmg-core/docs/product/entry.md — впиши строку маршрута первым абзацем файла инструкций агентов проекта; её форма — в разделе «Файл инструкций проекта» листа запуска проекта node_modules/dmg-core/docs/product/processes/launch.md';
 const REMOVED_ROLES =
   '.dmg/config.json: секция roles снята (D-129) — удали её; шаги подъёма — D-129 в node_modules/dmg-core/docs/decisions.md';
 

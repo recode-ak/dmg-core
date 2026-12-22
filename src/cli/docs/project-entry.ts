@@ -6,6 +6,8 @@ import { PackagePaths } from './package-paths';
 const CORE = 'node_modules/dmg-core/';
 /** Лист входа от корня пакета ядра */
 const ENTRY = 'docs/product/entry.md';
+/** Лист с формой строки маршрута от корня пакета ядра */
+const FORM = 'docs/product/processes/launch.md';
 
 /**
  * Вход проекта (DOC-13): файл инструкций `AGENTS.md` называет лист входа
@@ -26,13 +28,14 @@ export class ProjectEntry {
     const { agents, core, exists } = this.input;
     if (!agents) return;
     const entry = core ? ENTRY : `${CORE}${ENTRY}`;
+    const form = core ? FORM : `${CORE}${FORM}`;
     const line = this.namedAt(entry);
     if (line === undefined) {
       into.add(
         'DOC-13',
         ProjectEntry.file,
         undefined,
-        `вход проекта не ведёт на лист входа: впиши строку маршрута на ${entry} — её форма в разделе «Файл инструкций проекта» листа`,
+        `вход проекта не ведёт на лист входа: впиши строку маршрута на ${entry} — её форма в разделе «Файл инструкций проекта» листа запуска проекта ${form}`,
       );
     } else if (core && !exists(entry)) {
       into.add(

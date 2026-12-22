@@ -345,7 +345,7 @@ describe('ProjectInit: заготовки work/', () => {
 
 describe('ProjectInit: AGENTS.md', () => {
   const EXISTS =
-    'Есть: AGENTS.md — не тронут; впиши первым абзацем строку маршрута на лист входа node_modules/dmg-core/docs/product/entry.md — её форма в разделе «Файл инструкций проекта» листа';
+    'Есть: AGENTS.md — не тронут; впиши первым абзацем строку маршрута на лист входа node_modules/dmg-core/docs/product/entry.md — её форма в разделе «Файл инструкций проекта» листа запуска проекта node_modules/dmg-core/docs/product/processes/launch.md';
 
   it('есть файл проекта — не конфликт: байт-в-байт, строка «Есть», остальной каркас записан', async () => {
     await put('AGENTS.md', '# Правила проекта\n');
