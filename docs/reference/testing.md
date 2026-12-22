@@ -1,7 +1,7 @@
 ---
 covers:
   - src/testing/**
-verified: 0f7533e
+verified: 7130135
 ---
 
 # Тестирование
