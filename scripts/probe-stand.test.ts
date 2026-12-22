@@ -1,0 +1,177 @@
+import { afterEach, describe, expect, it } from 'bun:test';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import {
+  analyzeTrace,
+  parseCli,
+  prepareStand,
+  replacePackage,
+} from './probe-stand';
+
+// Образец записан вызовом haiku; оставлены только поля, которые читает разбор
+const use = (id: string, name: string, input: object) =>
+  JSON.stringify({
+    type: 'assistant',
+    message: { content: [{ type: 'tool_use', id, name, input }] },
+  });
+const done = (tool_use_id: string, is_error?: boolean) =>
+  JSON.stringify({
+    type: 'user',
+    message: { content: [{ type: 'tool_result', tool_use_id, is_error }] },
+  });
+const INIT = '{"type":"system","subtype":"init","cwd":"/stand"}';
+const RESULT =
+  '{"type":"result","subtype":"success","is_error":false,"result":"Сначала work/index.md.","total_cost_usd":0.0009,"duration_ms":2115}';
+const sample = (entry: string) => [
+  INIT,
+  use('a', 'Glob', { pattern: 'docs/**/*.md' }),
+  done('a'),
+  use('b', 'Read', { file_path: entry }),
+  '{"type":"rate_limit_event"}',
+  done('b'),
+  RESULT,
+];
+const ENTRY = '/stand/docs/product/entry.md';
+const run = (lines: string[], entry = ENTRY, timedOut = false) =>
+  analyzeTrace(lines.join('\n'), { stand: '/stand', entry, timedOut });
+
+describe('analyzeTrace: след пробы', () => {
+  it('лист открыт: номер действия, вызовы по порядку, ответ, цена', () => {
+    expect(run(sample(ENTRY))).toEqual({
+      outcome: 'opened',
+      openedAt: 2,
+      calls: ['Glob docs/**/*.md', 'Read docs/product/entry.md'],
+      answer: 'Сначала work/index.md.',
+      cost: 0.0009,
+      durationMs: 2115,
+    });
+  });
+
+  it('у потребителя свой docs/product/entry.md листом входа не считается', () => {
+    const entry = '/stand/node_modules/dmg-core/docs/product/entry.md';
+    expect(run(sample(ENTRY), entry).outcome).toBe('not-opened');
+    expect(run(sample(entry), entry).outcome).toBe('opened');
+  });
+
+  it('неудачное чтение листа — не открыт', () => {
+    const lines = [
+      use('b', 'Read', { file_path: ENTRY }),
+      done('b', true),
+      RESULT,
+    ];
+    expect(run(lines).outcome).toBe('not-opened');
+  });
+
+  it('снятый по времени — свой исход, цена неизвестна', () => {
+    const report = run([INIT, '{"type":"assist'], ENTRY, true);
+    expect(report.outcome).toBe('timeout');
+    expect(report.cost).toBeUndefined();
+  });
+
+  it('без итоговой записи и с is_error — ошибка', () => {
+    expect(run([INIT]).outcome).toBe('error');
+    const failed = RESULT.replace('"is_error":false', '"is_error":true');
+    expect(run([INIT, failed]).outcome).toBe('error');
+  });
+});
+
+describe('parseCli: аргументы', () => {
+  it('без --model — отказ', () => {
+    expect(() => parseCli(['repo', 'branch', 'слова'])).toThrow('--model');
+  });
+
+  it('умолчания: N=1, 180 с, без настроек пользователя', () => {
+    expect(parseCli(['repo', 'br', 'слова', '--model', 'haiku'])).toMatchObject(
+      {
+        branch: 'br',
+        words: 'слова',
+        runs: 1,
+        timeoutSec: 180,
+        withUser: false,
+      },
+    );
+  });
+});
+
+describe('стенд из временных каталогов', () => {
+  const made: string[] = [];
+  afterEach(() => {
+    for (const dir of made.splice(0))
+      rmSync(dir, { recursive: true, force: true });
+  });
+  const temp = () => {
+    const dir = mkdtempSync(join(tmpdir(), 'probe-stand-test-'));
+    made.push(dir);
+    return dir;
+  };
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')),
+  );
+  const git = (cwd: string, ...args: string[]) => {
+    const res = Bun.spawnSync(
+      ['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args],
+      { cwd, env },
+    );
+    if (!res.success) throw new Error(res.stderr.toString());
+    return res.stdout.toString().trim();
+  };
+  const put = (root: string, path: string) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), path);
+  };
+  const commit = (root: string, ...paths: string[]) => {
+    for (const path of paths) put(root, path);
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'c');
+  };
+
+  it('main не от вершины работы, reviews/ и probes.md убраны, remote нет', () => {
+    const repo = temp();
+    git(repo, 'init', '-qb', 'main');
+    commit(repo, 'a.md');
+    const main = git(repo, 'rev-parse', 'HEAD');
+    git(repo, 'checkout', '-qb', 'work/x');
+    commit(repo, 'work/w/work.md', 'work/w/reviews/r.md', 'work/w/probes.md');
+    put(repo, '.dmg/graph.json');
+
+    const stand = temp();
+    prepareStand(repo, 'work/x', stand);
+
+    expect(git(stand, 'rev-parse', 'main')).toBe(main);
+    expect(git(stand, 'branch', '--show-current')).toBe('work/x');
+    expect(existsSync(join(stand, 'work/w/work.md'))).toBeTrue();
+    expect(existsSync(join(stand, 'work/w/reviews'))).toBeFalse();
+    expect(existsSync(join(stand, 'work/w/probes.md'))).toBeFalse();
+    expect(git(stand, 'status', '--porcelain', '-uno')).toBe('');
+    expect(git(stand, 'remote')).toBe('');
+    expect(git(stand, 'for-each-ref', 'refs/remotes')).toBe('');
+    expect(existsSync(join(stand, '.dmg/graph.json'))).toBeTrue();
+  });
+
+  it('--pack: копия пакета вместо ссылки, оригинал ссылки не тронут', () => {
+    const [pack, installed, stand] = [temp(), temp(), temp()];
+    const manifest = (version: string) =>
+      JSON.stringify({ name: 'dmg-core', version });
+    writeFileSync(join(pack, 'package.json'), manifest('2.0.0'));
+    writeFileSync(join(installed, 'package.json'), manifest('1.0.0'));
+    mkdirSync(join(stand, 'node_modules'));
+    const target = join(stand, 'node_modules/dmg-core');
+    symlinkSync(installed, target);
+
+    replacePackage(pack, stand);
+
+    const read = (dir: string) =>
+      readFileSync(join(dir, 'package.json'), 'utf8');
+    expect(JSON.parse(read(target)).version).toBe('2.0.0');
+    expect(read(installed)).toBe(manifest('1.0.0'));
+  });
+});
