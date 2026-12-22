@@ -181,6 +181,13 @@ describe('anchors', () => {
     expect([...anchors]).toEqual(['живой']);
   });
 
+  test('пустой тег `<a id="…"></a>` вне кода — якорь, в коде — нет', () => {
+    const anchors = doc(
+      'До <a id="старый-якорь"></a>[ссылка](x.md).\n`<a id="вставка"></a>`\n```md\n<a id="блок"></a>\n```\n',
+    ).anchors();
+    expect([...anchors]).toEqual(['старый-якорь']);
+  });
+
   test('нет заголовков — пустое множество', () => {
     expect(doc('просто текст\n').anchors().size).toBe(0);
   });
