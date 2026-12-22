@@ -8,10 +8,11 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
   analyzeTrace,
+  claudeArgs,
   parseCli,
   prepareStand,
   replacePackage,
@@ -173,5 +174,28 @@ describe('стенд из временных каталогов', () => {
       readFileSync(join(dir, 'package.json'), 'utf8');
     expect(JSON.parse(read(target)).version).toBe('2.0.0');
     expect(read(installed)).toBe(manifest('1.0.0'));
+  });
+});
+
+describe('claudeArgs: запуск claude -p', () => {
+  const args = (...flags: string[]) =>
+    claudeArgs(
+      parseCli(['repo', 'br', 'слова', '--model', 'haiku', ...flags]),
+      'слова',
+      'Read',
+    );
+
+  it('по умолчанию ~/.claude/CLAUDE.md исключён и как файл предка', () => {
+    const list = args();
+    expect(list[list.indexOf('--setting-sources') + 1]).toBe('project,local');
+    expect(JSON.parse(String(list[list.indexOf('--settings') + 1]))).toEqual({
+      claudeMdExcludes: [join(homedir(), '.claude/CLAUDE.md')],
+    });
+  });
+
+  it('--with-user: ни исключения, ни сужения источников', () => {
+    const list = args('--with-user');
+    expect(list).not.toContain('--settings');
+    expect(list).not.toContain('--setting-sources');
   });
 });

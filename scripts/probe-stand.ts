@@ -232,6 +232,30 @@ export function replacePackage(pack: string, stand: string) {
   }
 }
 
+/**
+ * Без `--with-user`: стенд лежит под домашним каталогом, и `~/.claude/CLAUDE.md`
+ * читается ещё как файл предка — а при нём `AGENTS.md` проекта не читается.
+ */
+export function claudeArgs(
+  { model, withUser }: Options,
+  words: string,
+  tools: string,
+): string[] {
+  const exclude = { claudeMdExcludes: [join(homedir(), '.claude/CLAUDE.md')] };
+  return [
+    ...['claude', '-p', words, '--output-format', 'stream-json', '--verbose'],
+    ...['--model', model, '--tools', tools, '--strict-mcp-config'],
+    ...['--no-session-persistence', '--max-budget-usd', '1'],
+    ...['--permission-mode', 'dontAsk'],
+    ...(withUser
+      ? []
+      : [
+          ...['--setting-sources', 'project,local'],
+          ...['--settings', JSON.stringify(exclude)],
+        ]),
+  ];
+}
+
 async function probe(
   options: Options,
   stand: string,
@@ -239,22 +263,13 @@ async function probe(
   tools: string,
   log: string,
 ): Promise<Report> {
-  const proc = Bun.spawn(
-    [
-      ...['claude', '-p', words, '--output-format', 'stream-json', '--verbose'],
-      ...['--model', options.model, '--tools', tools, '--strict-mcp-config'],
-      ...['--no-session-persistence', '--max-budget-usd', '1'],
-      ...['--permission-mode', 'dontAsk'],
-      ...(options.withUser ? [] : ['--setting-sources', 'project,local']),
-    ],
-    {
-      cwd: stand,
-      env: cleanEnv(),
-      stdin: 'ignore',
-      stdout: Bun.file(log),
-      stderr: Bun.file(`${log}.stderr`),
-    },
-  );
+  const proc = Bun.spawn(claudeArgs(options, words, tools), {
+    cwd: stand,
+    env: cleanEnv(),
+    stdin: 'ignore',
+    stdout: Bun.file(log),
+    stderr: Bun.file(`${log}.stderr`),
+  });
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
