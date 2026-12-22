@@ -87,6 +87,13 @@ describe('StateDocs: owns — свойства, которые раздел вы
     expect(text).toContain('### `fields`');
   });
 
+  test('таблица страниц хозяина owned-ключ не пропускает', () => {
+    const files = shopFilesWith({ docs: [order(['title'])] });
+    expect(lineWith(page(files, 'shop/food/index.md'), '(combo.md)')).toContain(
+      'title: Завтрак на двоих',
+    );
+  });
+
   test('у строки owned-ключ пропущен, прочие свойства на месте', () => {
     const rowOf = (owns?: readonly string[]) =>
       lineWith(

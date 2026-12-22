@@ -61,6 +61,7 @@
 - `docs/concepts/manifests.md` — обновлён.
 - `docs/guides/process.md` — обновлён (новый).
 - `docs/reference/graph.md` — обновлён.
+- `docs/reference/state.md` — обновлён: `owns` и таблица страниц (правка по ревью работы).
 - `docs/concepts/layers.md` — не затронут: слои и направления импортов не менялись, в `src` только комментарии.
 - `docs/guides/agent-context.md` — не затронут: рецепт прежний, лист входа 9620 знаков — в пределе.
 - `docs/guides/layer-code.md` — не затронут: в `src` только комментарии.

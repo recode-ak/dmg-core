@@ -195,7 +195,7 @@ export class StateDocs {
             ? [
                 '',
                 ...this.text.pages(pages, links, (page) =>
-                  this.layout.owned(page),
+                  this.layout.omittedInTable(page),
                 ),
               ]
             : []),
