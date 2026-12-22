@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { changedLines, mutantsOf, parses, relatedTests } from './mutants';
+import { reviewMutants } from './review-mutants';
 
 describe('changedLines', () => {
   test('строки добавленных хунков `git diff -U0` по номерам нового файла', () => {
@@ -397,6 +398,127 @@ describe('mutantsOf — операторы ревью (D-160)', () => {
     expect(by('    if (x) { return; }', 'охранная')).toEqual([]);
   });
 });
+
+// biome-ignore-start lint/suspicious/noTemplateCurlyInString: тексты исходников
+// Дословные строки корпуса DISC-94 (ручные мутанты ревью dmg-ui, Т43)
+describe('операторы DISC-94', () => {
+  const by = (line: string, kind: string) =>
+    reviewMutants(line).filter(({ change }) => change.startsWith(kind));
+
+  test('корпус: `findLast` → `find`', () => {
+    expect(mutantsOf('    const line = this.lines().findLast(')).toContainEqual(
+      {
+        text: '    const line = this.lines().find(',
+        change: '.findLast → .find',
+      },
+    );
+  });
+
+  test('`findLastIndex` → `findIndex`, каждый вызов отдельно; в строке и комментарии — нет', () => {
+    expect(by('  a?.findLastIndex(f) + b.findLast(g);', '.findLast')).toEqual([
+      {
+        text: '  a?.findIndex(f) + b.findLast(g);',
+        change: '.findLastIndex → .findIndex',
+      },
+      {
+        text: '  a?.findLastIndex(f) + b.find(g);',
+        change: '.findLast → .find',
+      },
+    ]);
+    expect(by("  const a = '.findLast(';", '.findLast')).toEqual([]);
+    expect(by('  run(); // xs.findLast(f)', '.findLast')).toEqual([]);
+  });
+
+  test('корпус: строка поле-разворота снята; запятая не обязательна, хвостовой комментарий не мешает', () => {
+    expect(mutantsOf('      ...spec.ids,')).toContainEqual({
+      text: '',
+      change: 'поле-разворот снято',
+    });
+    for (const line of [
+      '  ...this.base.items',
+      '  ...spec?.ids,',
+      '  ...spec.ids, // свои',
+    ]) {
+      expect(by(line, 'поле-разворот')).toHaveLength(1);
+    }
+  });
+
+  test('не поле-разворот: имя без точки, `new`, вызов, разворот внутри строки, параметр', () => {
+    for (const line of [
+      '      ...extra,',
+      '      ...new Set(x),',
+      '      ...f(x),',
+      '      ...a.f(x),',
+      '      { ...a.b, c },',
+      '      x, ...a.b,',
+      '      ...a.b, c,',
+      '      ...args: string[]',
+      '      // ...a.b,',
+    ]) {
+      expect(by(line, 'поле-разворот')).toEqual([]);
+    }
+  });
+
+  test('корпус: вложенная ветка тернарного — шаблон → пустая строка', () => {
+    const line =
+      "        const where = `${this.who(chat_id)}${message_thread_id === undefined ? '' : `, тема ${message_thread_id}`}`;";
+    expect(mutantsOf(line)).toContainEqual({
+      text: "        const where = `${this.who(chat_id)}${message_thread_id === undefined ? '' : ''}`;",
+      change: "ветка тернарного → ''",
+    });
+  });
+
+  test('ветки тернарного: обе, на своих строках, после объекта в ветке', () => {
+    const texts = (line: string) => by(line, 'ветка').map(({ text }) => text);
+    expect(texts('  const a = ok ? `x ${n}` : `y`;')).toEqual([
+      "  const a = ok ? '' : `y`;",
+      "  const a = ok ? `x ${n}` : '';",
+    ]);
+    expect(texts('      ? `да ${n}`')).toEqual(["      ? ''"]);
+    expect(texts('      : `нет`,')).toEqual(["      : '',"]);
+    expect(texts('  f(ok ? { a: 1 } : `y`);')).toEqual([
+      "  f(ok ? { a: 1 } : '');",
+    ]);
+    expect(texts("  const a = ok ? '`' : `\\` ${x}`;")).toEqual([
+      "  const a = ok ? '`' : '';",
+    ]);
+    expect(texts('  const a = x?.y ?? (ok ? `y` : z);')).toEqual([
+      "  const a = x?.y ?? (ok ? '' : z);",
+    ]);
+  });
+
+  test('не ветка тернарного: поле объекта, `case`, тип, `?.`, `??`, вне тернарного, внутри строки, пустой', () => {
+    for (const line of [
+      '      key: `a ${b}`,',
+      '  return { a: 1, key: `b` };',
+      '  return ok ? { key: `b` } : none;',
+      "  case 'a': return `x`;",
+      '  const a: `u-${string}` = id;',
+      '  of(a?: `u-${string}`): void;',
+      '  type A<T> = T extends string ? `a` : `b`;',
+      '  const a = x?.[`k`];',
+      '  const a = x ?? `нет`;',
+      '  x ??= `нет`;',
+      '  const a = `x ${n}`;',
+      '  const a = "ok ? `x` : y";',
+      '  run(); // ok ? `x` : y',
+      '  const a = ok ? `` : b;',
+      '  `;',
+    ]) {
+      expect(by(line, 'ветка')).toEqual([]);
+    }
+  });
+
+  test('повтор текста с прежним `→ пустая строка` — один мутант', () => {
+    const texts = mutantsOf('  const a = ok ? `x` : b;').map(
+      ({ text }) => text,
+    );
+    expect(texts.filter((t) => t === "  const a = ok ? '' : b;")).toHaveLength(
+      1,
+    );
+  });
+});
+// biome-ignore-end lint/suspicious/noTemplateCurlyInString: тексты исходников
 
 describe('relatedTests', () => {
   test('тест с тем же именем — первым, за ним тесты-разрезы рядом', () => {
