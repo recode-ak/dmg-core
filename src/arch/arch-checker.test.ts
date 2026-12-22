@@ -147,6 +147,7 @@ describe('ArchChecker', () => {
         label: '',
         description: 'Учебное приложение.',
         modules: [TodoModuleDef, UsersModuleDef],
+        processes: ExampleAppDef.processes,
       }),
     };
     expect(
@@ -164,6 +165,7 @@ describe('ArchChecker', () => {
         label: 'Пример',
         description: 'Учебное приложение.',
         modules: [TodoModuleDef],
+        processes: ExampleAppDef.processes,
       }),
     };
     expect(
