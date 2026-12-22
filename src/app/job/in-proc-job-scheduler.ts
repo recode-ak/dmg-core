@@ -98,8 +98,7 @@ export class InProcJobScheduler implements JobScheduler {
   /**
    * Останавливает все задания: новых прогонов нет, стоящие в очереди не
    * начинаются; разрешается после идущего прогона и записи его истории
-   * (D-149). Повтор до разрешения — то же
-   * обещание.
+   * (D-149). Повтор до разрешения — то же обещание.
    */
   stop(): Promise<void> {
     if (this.stopping !== undefined) return this.stopping;

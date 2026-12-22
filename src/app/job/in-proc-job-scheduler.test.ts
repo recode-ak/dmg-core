@@ -160,13 +160,16 @@ class GatedApi implements JobRunApi {
   peak = 0;
   private open = false;
 
+  /** `instant` — задания, чей прогон кончается сразу. */
+  constructor(private readonly instant: readonly string[] = []) {}
+
   readonly runJob: JobRunApi['runJob'] = async (_module, job) => {
     this.started.push(job.name);
     this.running.add(job.name);
     this.peak = Math.max(this.peak, this.running.size);
     const gate = new Gate();
     this.gates.set(job.name, gate);
-    if (this.open) gate.end();
+    if (this.open || this.instant.includes(job.name)) gate.end();
     try {
       return await gate.promise;
     } finally {
@@ -430,17 +433,20 @@ describe('InProcJobScheduler — прогоны по одному', () => {
 
   test('интервал короче чужого прогона: после него — один прогон, не пачка', async () => {
     const { scheduler, api } = await overdue([['a', 'b']], {
-      schedules: { b: { kind: 'interval', intervalMs: 5 } },
+      gated: new GatedApi(['b']),
+      schedules: { b: { kind: 'interval', intervalMs: 100 } },
     });
 
     scheduler.start();
     await waitFor(() => api.starts('a') === 1);
-    await settle();
+    // Несколько сроков `b` проходят, пока идёт `a`
+    await sleep(450);
     expect(api.starts('b')).toBe(0);
 
     api.gate('a').end();
-    await waitFor(() => api.starts('b') === 1);
-    await settle();
+    await waitFor(() => api.starts('b') >= 1);
+    // Окно короче интервала `b`: копившиеся места прошли бы здесь
+    await sleep(40);
     expect(api.starts('b')).toBe(1);
   });
 
@@ -457,7 +463,7 @@ describe('InProcJobScheduler — прогоны по одному', () => {
     await waitFor(() => first.api.starts('b') === 1);
   });
 
-  test('своя очередь продукта над runJob не блокирует: прогоны кончаются, stop() разрешается', async () => {
+  test('своя очередь продукта над runJob не блокирует: stop() с ждущим прогоном разрешается, после start() он идёт', async () => {
     const gated = new GatedApi();
     const queue = new Lock();
     const api: JobRunApi = {
@@ -470,27 +476,30 @@ describe('InProcJobScheduler — прогоны по одному', () => {
 
     scheduler.start();
     await waitFor(() => gated.starts('a') === 1);
+    await settle();
+    const stopping = scheduler.stop();
     gated.gate('a').end();
+    await stopping;
+    expect(gated.starts('b')).toBe(0);
+
+    scheduler.start();
     await waitFor(() => gated.starts('b') === 1);
     gated.gate('b').end();
-    await settle();
     await scheduler.stop();
-
     expect(await store.getLastRunAt('b')).toBeGreaterThan(past);
   });
 
-  test('прогон дольше 10 мин — один warn с именем, следующий ждёт; stop() предупреждение не снимает', async () => {
+  test('прогон дольше 10 мин — один warn с именем, следующий всё ещё ждёт', async () => {
     const { scheduler, api, warns } = await overdue([['a', 'b']]);
     const timers = captureLongRunTimers();
 
     scheduler.start();
     await waitFor(() => api.starts('a') === 1);
     await settle();
-    const stopping = scheduler.stop();
     expect(timers.armed.length).toBe(1);
-    expect(timers.cleared.has(timers.armed[0]?.handle)).toBe(false);
 
     timers.armed[0]?.fire();
+    await settle();
     expect(warns()).toEqual([
       expect.objectContaining({
         source: 'job-runner',
@@ -498,6 +507,23 @@ describe('InProcJobScheduler — прогоны по одному', () => {
       }),
     ]);
     expect(api.starts('b')).toBe(0);
+
+    api.gate('a').end();
+    await waitFor(() => api.starts('b') === 1);
+  });
+
+  test('stop() не снимает предупреждение идущего прогона', async () => {
+    const { scheduler, api, warns } = await overdue([['a']]);
+    const timers = captureLongRunTimers();
+
+    scheduler.start();
+    await waitFor(() => api.starts('a') === 1);
+    const stopping = scheduler.stop();
+    expect(timers.armed.length).toBe(1);
+    expect(timers.cleared.has(timers.armed[0]?.handle)).toBe(false);
+
+    timers.armed[0]?.fire();
+    expect(warns().length).toBe(1);
 
     api.gate('a').end();
     await stopping;
