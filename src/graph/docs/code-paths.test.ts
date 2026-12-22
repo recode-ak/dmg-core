@@ -242,6 +242,21 @@ describe('CodePaths.of: место «корень домена»', () => {
     expect(lookup.find(PATH_PROCESS)).toEqual([file]);
   });
 
+  test.each([
+    ['./src/d/{m}/', 'src/d/task-path.process.ts'],
+    ['{m}/domain', 'task-path.process.ts'],
+  ])('каталог домена `%s` — файл `%s`', (dir, file) => {
+    const layout = {
+      domainDir: (module: string) => dir.replace('{m}', module),
+      backendDir: () => 'src/backend',
+      layerDir: () => 'src/layer',
+      layerNames: () => [],
+    };
+    expect(CodePaths.of(layout, [file]).lookup().find(PATH_PROCESS)).toEqual([
+      file,
+    ]);
+  });
+
   test('глубже корня — промах', () => {
     const lookup = lookupOf([
       'src/platform/domain/todo/task-path.process.ts',

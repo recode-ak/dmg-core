@@ -163,18 +163,38 @@ find(query: GraphDocsCodeQuery | GraphDocsRootQuery): readonly string[];
 
 ## Сдача
 
-**Статус:**
+**Статус:** готово; случаи 1–16 зелёные, коммит фазы `d1bdbd6`, тесты по выжившим мутантам — вторым коммитом.
 
 **Отступления:**
+- `src/cli/main-docs-gen.test.ts`: кроме ожиданий поправлен вход `exampleCode()` — в выборку файлов добавлен суффикс `process`.
+- `docs/reference/graph-query.md` вне перечня «Документы»: пример `impact createTask` устарел, добавлены пометки `performs`, `nests`, `processStage`.
+- После мутаций дописаны тесты (`code-paths`, `state-docs.section`, `state-docs.process`); код не менялся.
 
 **Проверки** (красный до кода, `cmp`, гейт, e2e — строкой `bun run e2e` с итогом):
+- Красный до кода: 22 падения (случаи 1, 2, 4–6, 8–15) и ошибка tsc на `GraphDocsRootQuery`; 3, 7 и 16 были зелёными. 3 краснеет при безусловном поставщике (2 падения), 16 — при `domainRoot` в `GraphDocsPlace` (TS2339).
+- Старые тесты: поправлен 21 названный в брифе.
+- Без процессов (`processes: []`, код `e0451c6` против фазы): `cmp graph.json` и `diff -r docs/state` — без различий.
+- Учебное приложение: два прогона `graph.json` и `docs/state` совпали; узлов с «Кодом» 19, «Без пути» 0.
+- Гейт `bun run check` — зелёный.
+- `bun run e2e` на `d1bdbd6` — `e2e: ok`.
 
-**Места правки:**
+**Места правки:** новые `src/graph/domain/{process-kinds,process-provider,process-docs,process.fixture}.ts`; `app-graph.ts`, `domain-ids.ts`, `src/graph/index.ts`; `src/graph/docs/{graph-docs.types,code-lookup,docs-declarations,docs-layout,node-text,node-text.types,state-docs}.ts`; `src/cli/docs/code-scan.ts`; тесты рядом.
 
 **docs:impact:**
+- `docs/reference/graph.md` — обновлён.
+- `docs/reference/state.md` — обновлён.
+- `docs/reference/graph-query.md` — обновлён.
+- `docs/guides/graph-extension.md` — обновлён.
+- `docs/concepts/manifests.md` — не затронут этой фазой, потому что строку о процессах в манифестах правит Ф3.
+- `docs/guides/layer-code.md` — не затронут, потому что порядок кода слоя не менялся.
+- `docs/guides/layer-review.md` — не затронут, потому что порядок ревью слоя не менялся.
+- `docs/reference/docs-format.md` — не затронут, потому что форматы документов не менялись: в `code-scan` только перечень читаемых файлов.
+- `docs/reference/testing.md` — не затронут, потому что в `src/testing` изменено только ожидание теста.
 
-**Мутации:**
+**Мутации:** `mutations-f2.md`, против `e0451c6`. После дописанных тестов по делу не выжило. Остаток — шум: `process.fixture.ts` (названия случаев и значения фикстуры); `owns` у `who`, `next`, `nested` (объекты в строку свойств не попадают и так); ветка «этапа нет в графе» (поставщик таких графов не строит); `owned()` у вида каталога (его строки `owns` не спрашивают); `dir === ''` в `code-lookup.ts:49` (прежнее условие на тронутой строке). Мутанты `docs-layout.ts` убиваются только с `--tests state-docs.section.test.ts`.
 
 **Пробелы и сомнения:**
+- В таблице страниц `index.md` у процесса в «Свойствах» стоит `stages: …`: `pages()` берёт скаляры и `owns` не смотрит. Бриф этого не требует — на решение.
+- Ссылка на неопределённую операцию (цикл импортов) уронит `normalize` с `TypeError`, а не `GraphError`, — как у поставщика домена.
 
-**Хвосты:**
+**Хвосты:** D-168 (Ф4) — `domainRoot`, `owns` у строки.

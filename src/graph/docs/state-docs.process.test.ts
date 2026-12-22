@@ -55,6 +55,13 @@ describe('StateDocs: страница процесса', () => {
     expect(row).not.toContain('operations');
     expect(row).not.toContain('who');
     expect(row).toContain('Выполняет');
+    expect(rowWith(text, 'example/task-path/agreed')).not.toContain('outside');
+    expect(text).toContain('\n## Ход\n');
+    expect(
+      page(render({ def: ExampleAppDef }), 'example/task-release/index.md'),
+    ).toContain(
+      '\nИсходы: **Задача вернулась владельцу**, **Владелец ушёл**\n',
+    );
   });
 
   test.each(BUILDABLE)('%s — дерево собирается', (_name, app) => {

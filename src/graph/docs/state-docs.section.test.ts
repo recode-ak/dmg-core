@@ -105,6 +105,22 @@ describe('StateDocs: owns — свойства, которые раздел вы
     expect(owned).toContain('fields: {');
   });
 
+  test('у корня `owns` не действует', () => {
+    const files = shopFilesWith({
+      docs: [{ kind: 'tag', layout: 'row', owns: ['note'] }],
+      extraNodes: [
+        {
+          kind: 'tag',
+          id: 'solo',
+          label: 'Одна',
+          description: 'Корень со свойством.',
+          props: { note: 'на месте' },
+        },
+      ],
+    });
+    expect(page(files, 'index.md')).toContain('- `note`: на месте');
+  });
+
   test('без owns то же свойство выводится (регресс)', () => {
     const text = combo([{ kind: 'order', section: () => ['Раздел заказа'] }]);
     expect(text).toContain('### `rules`');
