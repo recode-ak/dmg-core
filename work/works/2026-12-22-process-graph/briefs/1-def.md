@@ -144,4 +144,42 @@ JSDoc ссылается на D-156: D-168 ещё нет. По строке см
 
 ## Сдача
 
-Пишут исполнители: статус; `**Отступления:**`; проверки; места правки; крайние случаи и лишние тесты; мутации; `**Пробелы:**`; сомнения; хвосты.
+**Статус:** готово к коммиту; коммит и мутации — за ведущим.
+
+**Отступления:**
+
+- Контракт типов и формы — без отступлений, `any` и ослабленных случаев нет.
+- Сверх трёх справочников — по полфразы о ER и Job в контракте todo: `docs/concepts/reading-a-module.md`, `docs/guides/module.md` (перечни экспортов иначе неполны).
+- В `todo/contract.ts` дополнена и шапка файла (перечень того, что отдаёт контракт).
+
+**Проверки:**
+
+- Красный до кода: `bun test src/domain` — `Cannot find module './process-def'` и `'../process/process-def'`. Случай 15 — временный `x.process.name` в `normalize()`: 1 fail, код возвращён.
+- Случаи Т: все директивы `@ts-expect-error` временно сняты — каждая из 25 даёт ошибку на задуманной строке (TS1117, TS7022, TS2448 — там же).
+- Граф `ExampleAppDef` до и после — `cmp` совпал. `ArchChecker.of(ExampleArch).check()` — `[]`.
+- `flock ~/.cache/heavy-run.lock bun run check` — код 0, тесты: 4341 pass 0 fail . Осиротевших `bun test` нет.
+- e2e не запускался (бриф: CLI, каркас и `files` не меняются).
+
+**Места правки:** `src/domain/process/{process-def.ts,process-def.types.ts,process-def.test.ts}`; `src/domain/contracts/app-def{.ts,.types.ts,.test.ts}`; `src/index.ts`; `src/testing/example/platform/domain/` — `example.actors.ts`, `task-path.process.ts`, `task-release.process.ts`, `example.app.ts`, `todo/contract.ts`, `todo/index.ts`.
+
+**docs:impact:**
+
+- `docs/reference/manifests.md` — обновлён (без `covers`, назван брифом).
+- `docs/reference/example.md` — обновлён (назван брифом).
+- `docs/reference/testing.md` — обновлён.
+- `docs/concepts/reading-a-module.md` — обновлён.
+- `docs/concepts/copy-or-share.md` — не затронут, потому что копирование и общий код модуля todo не менялись.
+- `docs/concepts/domain.md` — не затронут в этой фазе: строки `ProcessDef` и процессов у `AppDef` отложены в Ф4.
+- `docs/concepts/manifests.md` — не затронут, потому что принцип «декларация, затем код» и граф те же; процессы в графе — Ф2–Ф4.
+- `docs/guides/layer-code.md` — не затронут в этой фазе: гайд процессов — Ф4.
+- `docs/guides/layer-review.md` — не затронут в этой фазе: проверки процессов — Ф3, листы — Ф4.
+
+**Крайние случаи и лишние тесты:** случаи 1–17 брифа, сверх них тестов нет.
+
+**Мутации:** не прогонялись — после коммита `dmg-core mutate --base <коммит до фазы>`, отчёт в `mutations.md`.
+
+**Пробелы:** нет.
+
+**Сомнения:** нет.
+
+**Хвосты:** `docs/concepts/domain.md` — `ProcessDef` в таблице объектов (Ф4).

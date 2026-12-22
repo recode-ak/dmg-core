@@ -23,6 +23,8 @@ verified: 64e695d
 | домен модуля | `platform/domain/<m>/` |
 | реализация модуля | `backend/<m>/` |
 | `AppDef` | `platform/domain/example.app.ts` |
+| процессы приложения (`ProcessDef`) | `platform/domain/task-path.process.ts` (верхний), `task-release.process.ts` (вложенный) |
+| участники процессов | `platform/domain/example.actors.ts` |
 | вход графа (`dmg-core graph`), `{ def }` | `example.graph.ts` |
 | `ArchApp` (`{ ...ExampleGraph, layout, … }`) | `example.arch.ts` |
 | вход `dmg-core/testing/example` | `index.ts` |
@@ -38,7 +40,7 @@ verified: 64e695d
 
 ## 2. Вход для внешних пакетов
 
-`dmg-core/testing/example` — учебное приложение для тестов пакетов-потребителей: `ExampleApp`, `ExampleAppDef`, типы `ExampleAppEnv`, `ExampleAppPorts`, `ExampleUser` (внутри примера — `App`, `AppEnv`, `AppPorts`, `AppUser` по правилу 3 «Принципа» [naming.md](./naming.md): на входе пример встречается с приложением потребителя), контракты модулей todo и users (D-101). Контракт todo отдаёт и `TaskAr`, `TaskPolicy`, `TaskRules`, `OPEN_TASKS_LIMIT` (D-104). Стабилен только этот вход: глубокие пути `dmg-core/testing/example/*` — нет. Исходники читаются как образец, зависеть от них нельзя. Остальные подпути пакета — `README.md`, «Подпути».
+`dmg-core/testing/example` — учебное приложение для тестов пакетов-потребителей: `ExampleApp`, `ExampleAppDef`, типы `ExampleAppEnv`, `ExampleAppPorts`, `ExampleUser` (внутри примера — `App`, `AppEnv`, `AppPorts`, `AppUser` по правилу 3 «Принципа» [naming.md](./naming.md): на входе пример встречается с приложением потребителя), контракты модулей todo и users (D-101). Контракт todo отдаёт и `TaskAr`, `TaskPolicy`, `TaskRules`, `OPEN_TASKS_LIMIT` (D-104), и Def ER и Job, стоящих на этапах процессов: `ReleaseRemovedUserTasksErDef`, `ArchiveDoneTasksJobDef`, `ReleaseInactiveAssigneesJobDef`. Стабилен только этот вход: глубокие пути `dmg-core/testing/example/*` — нет. Исходники читаются как образец, зависеть от них нельзя. Остальные подпути пакета — `README.md`, «Подпути».
 
 ## 3. Фикстура поставщика `example-provider`
 

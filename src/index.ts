@@ -98,6 +98,11 @@ export {
   type RuleTexts,
 } from './domain/policy/rule';
 export {
+  type AnyProcessDef,
+  ProcessDef,
+  type ProcessSpec,
+} from './domain/process/process-def';
+export {
   type AnyDomainRule,
   type DomainRuleContextOf,
   DomainRuleDef,

@@ -8,7 +8,8 @@
 
 | DSL | Где | Что декларирует |
 |---|---|---|
-| `AppDef.define` | domain | доменное приложение (D-93): `name`, `label`, `description`, `visible?`, `modules` — полный состав (ссылки на `ModuleDef`, в форме — имена), `scale?` — метка масштаба (слово словаря проекта); размещения, раскладки и версии нет |
+| `AppDef.define` | domain | доменное приложение (D-93): `name`, `label`, `description`, `visible?`, `modules` — полный состав (ссылки на `ModuleDef`, в форме — имена), `processes?` — процессы приложения (ссылки на `ProcessDef`, в форме — имена; нет их — нет и ключа), `scale?` — метка масштаба (слово словаря проекта); размещения, раскладки и версии нет |
+| `ProcessDef.define` | domain | процесс — путь людей через модули: `name`, `label`, `description`, `visible?`, `actors`, `outcomes`, `stages` (по порядку, начало — первый). Этап: `label`, `description`, `who`, `next?` (`when` и ровно одно из `to`, `outcome`) и одно из: `operations` (Def UC, ER, Job; можно с `nested`), `nested` (вложенный процесс и продолжение каждого его исхода), `outside: true` |
 | `ModuleDef.define` | domain | `name`, `label`, `description`, `dependsOn`, состав (агрегаты, UC, ER, Job); `external: true` — модуль вне приложения (ещё не переведённый код, другой сервис): только контракт (события, Def UC без реализации), события публикует внешняя сторона |
 | `AggregateDef.define` | domain | схема entity, статусы и переходы (`from`, `to`, `rejects` — отказ для каждого статуса вне `from`; `idempotent` — повтор из `to` без изменений), группы событий и ошибок; класс `Aggregate` — база для Ar |
 | `EventDef.define` | domain | группа событий агрегата (словарь `EventDef`): FQN-префикс `module.aggregate`, на событие — `label`, `description`, схема payload |
