@@ -39,7 +39,7 @@ const PATH = /^\/api\/([^/]+)$/;
  * Вход верит вызывающему: раннер обязан задать `hostname: '127.0.0.1'` — без
  * него `Bun.serve` слушает все адреса. Адрес и `Origin` вход не проверяет.
  * Принимает команды `POST /api/<module>`; открыты только операции договоров
- * `modules`.
+ * `modules`; внутренний Def вместо договора открыл бы все — отказ сборки.
  * @see docs/reference/transport.md
  */
 export class CommandEndpoint {
@@ -47,7 +47,14 @@ export class CommandEndpoint {
     private readonly api: EndpointApi,
     private readonly modules: readonly AnyModuleDef[],
     private readonly logger: Logger,
-  ) {}
+  ) {
+    const inner = modules.find((def) => !def.external);
+    if (inner !== undefined) {
+      throw new Error(
+        `CommandEndpoint: модуль ${inner.name} — не внешний контракт: нужен external: true`,
+      );
+    }
+  }
 
   readonly handle = async (request: Request): Promise<Response> => {
     const module = PATH.exec(new URL(request.url).pathname)?.[1];

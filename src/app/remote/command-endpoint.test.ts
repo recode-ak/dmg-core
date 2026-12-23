@@ -6,7 +6,11 @@ import { ok } from '#core/kernel/result/result';
 import { testAppContext } from '#core/testing/app-context';
 import type { ApiApp } from '../api-app/api-app';
 import { CommandEndpoint, type EndpointApi } from './command-endpoint';
-import { NotebookRemoteDef, NoteErrors } from './notebook.test-kit';
+import {
+  NotebookModuleDef,
+  NotebookRemoteDef,
+  NoteErrors,
+} from './notebook.test-kit';
 
 const HEADERS = {
   'dmg-caller': { kind: 'user', user: { uuid: 'u', roles: ['ADMIN'] } },
@@ -255,6 +259,22 @@ describe('CommandEndpoint', () => {
       error: { code: 'SERVER_INTERNAL', kind: 'internal' },
     });
     expect(logs.map((l) => l.level)).toEqual(['error']);
+  });
+
+  test('внутренний Def вместо договора — отказ сборки', () => {
+    const { app } = testAppContext();
+    const api: EndpointApi = { dispatchByName: async () => ok(1) };
+
+    expect(
+      () =>
+        new CommandEndpoint(
+          api,
+          [NotebookRemoteDef, NotebookModuleDef],
+          app.logger,
+        ),
+    ).toThrow(
+      'CommandEndpoint: модуль notebook — не внешний контракт: нужен external: true',
+    );
   });
 
   test('приложение с субъектом богаче uuid не подходит по типу', () => {

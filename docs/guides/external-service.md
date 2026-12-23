@@ -35,7 +35,7 @@ covers:
 
 - Два Def из общего `parts` (`as const`): `ModuleDef.define(parts)` — для сборки сервиса и `arch:check`; `ModuleDef.define({ ...parts, external: true })` — договор, его отдаёт пакет. Готовый Def не разворачивай: теряются типы.
 - Реализацию типизируй по внутреннему Def: договор к нему присваивается, обратно — нет.
-- В договоре нет `calls`, `dependsOn`, ER и Job — иначе у потребителя MAN-06, MAN-15. Пакет договора — схемы, Def и ошибки, без реализаций.
+- В договоре нет `calls`, `dependsOn`, ER и Job — иначе у потребителя MAN-06, MAN-15. Пакет договора — схемы, Def и ошибки, без реализаций. `dmg-core` и `valibot` у него — в `peerDependencies` (`dmg-core` — `>=0.30.0`): своя, более старая копия ядра не знает `SERVICE_UNAVAILABLE`, и сбой сервиса придёт как `SERVER_INTERNAL`.
 - Вход: `Bun.serve({ hostname: '127.0.0.1', port, fetch: new CommandEndpoint(api, [StockModuleDef], logger).handle })`; `StockModuleDef` здесь — договор, `api` — `ApiApp` сервиса. Открыты только операции перечисленных договоров.
 - Страница в браузере на той же машине дойти может (DNS rebinding): нужна защита — раннер оборачивает `handle`.
 - Вызывающий — только `{ uuid }` (субъект сборки сервиса — он же); `uuid` — непроверенная строка: в путь файла не ставить.
