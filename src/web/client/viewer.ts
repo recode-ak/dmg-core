@@ -1,7 +1,8 @@
 import { audiences } from '../graph/audiences';
 import type { WebGraph } from '../graph/web-graph';
-import { addressOf, readAddress } from '../lenses/address';
+import { addressOf, placeOf } from '../lenses/address';
 import type { Lens, View } from '../lenses/lens.types';
+import { EMPTY } from '../lenses/lens-kit';
 import {
   defaultSubject,
   type LensLink,
@@ -34,6 +35,8 @@ export class Viewer {
   private readonly subjects = new Map<string, string>();
   private lens: Lens;
   private id = '';
+  /** Предмет из адреса, которого в графе нет. */
+  private missing: string | undefined;
   private dev = false;
   private picked: string | undefined;
   private expanded = new Set<string>();
@@ -100,14 +103,14 @@ export class Viewer {
   /** Показывает то, что в адресе страницы; идёт показ — он кончается. */
   open(): void {
     if (this.show.isOn) this.closeShow();
-    const { lens: name, subject: id } = readAddress(location.hash);
-    const lens = this.lenses.find((l) => l.id === name) ?? this.lenses[0];
-    if (!lens) return;
+    const place = placeOf(this.g, this.lenses, location.hash);
+    if (!place) return;
+    const { lens, subject: id, missing } = place;
     const origin = id && this.stage.has(id) ? id : this.picked;
-    const known = id !== undefined && this.g.node(id) ? id : undefined;
     this.lens = lens;
-    this.id = lens.subjects ? (known ?? defaultSubject(this.g, lens)) : '';
-    if (this.id) this.subjects.set(lens.id, this.id);
+    this.id = id;
+    this.missing = missing;
+    if (id) this.subjects.set(lens.id, id);
     this.picked = undefined;
     this.expanded = new Set();
     this.render(origin);
@@ -198,7 +201,7 @@ export class Viewer {
   private render(origin?: string): void {
     const { g, dev, expanded, stage, lens } = this;
     const ctx = { g, measure: stage.measure, dev, expanded };
-    this.view = lens.build(ctx, this.id);
+    this.view = this.missing ? nothing(this.missing) : lens.build(ctx, this.id);
     this.drawQuestion(this.view);
     const top = innerWidth > 1800 ? 70 : 60;
     stage.leave({ left: 0, right: 0, top, bottom: 44 });
@@ -266,15 +269,46 @@ export class Viewer {
       'subject',
     );
     subject.title = 'Выбрать другое';
+    const held = find('.ask').contains(document.activeElement);
     const show = button('Показать', () => this.startShow(), 'start');
     show.title = 'Рассказ по шагам: дальше — →, назад — ←, выйти — Esc';
     find('.ask').replaceChildren(
       h('span', {}, lens.question),
       ...(lens.subjects ? [subject] : []),
-      show,
+      ...(this.missing ? [] : [show]),
       ...(scene.waves
         ? [button('Проиграть ещё раз', () => stage.replay(), 'replay')]
         : []),
     );
+    if (held && lens.subjects) subject.focus();
   }
+}
+
+/** Ответ на адрес с чужим предметом: ничего другого вместо него не показываем. */
+function nothing(id: string): View {
+  return {
+    scene: {
+      ...EMPTY.scene,
+      nodes: [
+        {
+          key: 'missing',
+          x: 0,
+          y: 0,
+          w: 270,
+          h: 46,
+          shape: 'chip',
+          role: 'plain',
+          title: 'Такого в этом графе нет',
+          loose: true,
+        },
+      ],
+    },
+    brief: {
+      lead: `«${id}» — такого в этом графе нет. Нажми «выбрать» сверху и найди нужное.`,
+      sections: [],
+      caveats: [
+        'Возможно, ссылка сделана по другой версии приложения или предмет переименован.',
+      ],
+    },
+  };
 }

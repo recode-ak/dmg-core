@@ -20,7 +20,7 @@ export interface Link {
   readonly from: string;
   readonly to: string;
   readonly role: LinkRole;
-  /** Бывает не всегда: общий экран, просмотр вместо изменения, одно из нескольких событий, событие с другой причиной. */
+  /** Бывает не всегда: общий экран, просмотр вместо изменения, одно из нескольких событий, событие задания или с другой причиной. */
   readonly soft?: boolean;
 }
 
@@ -81,7 +81,8 @@ export function consequences(g: WebGraph, id: string): Link[] {
             from: id,
             to: to.id,
             role: 'emits',
-            soft: all.length > 1,
+            // Задание сообщает, только если нашло, что искало.
+            soft: all.length > 1 || node.kind === 'job',
           }),
         ),
         ...g

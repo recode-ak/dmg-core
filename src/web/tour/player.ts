@@ -12,6 +12,12 @@ export interface PlayerEvents {
 
 export type Move = 'forward' | 'back' | 'stop';
 
+/** Откуда пришли: рассказ и шаг, к которым вернёт «назад». */
+interface Place {
+  readonly tour: Tour;
+  readonly at: number;
+}
+
 /** Нажатая клавиша — то, что о ней нужно показу. */
 export interface Press {
   readonly key: string;
@@ -41,12 +47,31 @@ export class Player {
   tour: Tour | undefined;
   at = 0;
   isAuto = false;
+  private readonly trail: Place[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly events: PlayerEvents) {}
 
   start(tour: Tour): void {
+    this.trail.length = 0;
     this.tour = tour;
+    this.go(0);
+  }
+
+  get isLast(): boolean {
+    return this.at === (this.tour?.steps.length ?? 0) - 1;
+  }
+
+  get canBack(): boolean {
+    return this.at > 0 || this.trail.length > 0;
+  }
+
+  /** Следующий рассказ: только по выбору, сам показ в него не уходит. */
+  follow(): void {
+    const { tour, at } = this;
+    if (!tour?.next) return;
+    this.trail.push({ tour, at });
+    this.tour = this.events.tour(tour.next.lens, tour.next.subject);
     this.go(0);
   }
 
@@ -61,7 +86,7 @@ export class Player {
 
   move(move: Move): void {
     if (move === 'forward') this.forward();
-    else if (move === 'back') this.go(this.at - 1);
+    else if (move === 'back') this.back();
     else this.stop();
   }
 
@@ -78,6 +103,7 @@ export class Player {
     clearTimeout(this.timer);
     this.isAuto = false;
     this.tour = undefined;
+    this.trail.length = 0;
   }
 
   private get step(): TourStep | undefined {
@@ -90,14 +116,17 @@ export class Player {
     if (step) this.events.stop(step);
   }
 
-  /** Вперёд; за последним шагом — следующий рассказ, если он назван. */
+  /** Вперёд; на последнем шаге показ стоит: куда дальше — выбирает человек. */
   private forward(): void {
-    const { tour, at } = this;
-    if (!tour) return;
-    if (at < tour.steps.length - 1) this.go(at + 1);
-    else if (tour.next) {
-      this.start(this.events.tour(tour.next.lens, tour.next.subject));
-    } else if (this.isAuto) this.toggleAuto();
+    if (!this.isLast) this.go(this.at + 1);
+    else if (this.isAuto) this.toggleAuto();
+  }
+
+  /** Назад; с первого шага — в рассказ, из которого пришли. */
+  private back(): void {
+    const from = this.at === 0 ? this.trail.pop() : undefined;
+    if (from) this.tour = from.tour;
+    this.go(from?.at ?? this.at - 1);
   }
 
   private wait({ title, text }: TourStep): void {

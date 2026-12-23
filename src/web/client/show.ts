@@ -50,7 +50,6 @@ export class Show {
     const { player } = this;
     const { tour, at } = player;
     if (!tour) return;
-    const last = at === tour.steps.length - 1;
     const marks = tour.steps.map((s, i) => {
       const mark = button('', () => player.go(i), i <= at ? 'done' : undefined);
       mark.title = s.title;
@@ -59,21 +58,18 @@ export class Show {
     });
     const back = button('←', () => player.move('back'), 'step');
     back.title = 'Назад';
-    back.toggleAttribute('disabled', at === 0);
-    const next = button(
-      last && tour.next ? `${tour.next.text} →` : '→',
-      () => player.move('forward'),
-      'step next',
-    );
-    next.title = 'Дальше';
-    next.toggleAttribute('disabled', last && !tour.next);
+    back.toggleAttribute('disabled', !player.canBack);
+    const onward = player.isLast
+      ? this.fork(tour)
+      : [button('→', () => player.move('forward'), 'step next')];
     const auto = button(
       player.isAuto ? 'Остановить' : 'Листать само',
       () => player.toggleAuto(),
       'quiet',
     );
     const stop = button('Выйти · Esc', () => player.move('stop'), 'quiet');
-    const hands = [back, next, auto, stop];
+    const calm = player.isLast ? [] : [auto, stop];
+    const hands = [back, ...onward, ...calm];
     // Полоса рисуется заново — фокус клавиатуры остаётся на той же кнопке.
     const held = this.hands.findIndex((el) => el.matches(':focus-visible'));
     this.hands = hands;
@@ -89,11 +85,20 @@ export class Show {
       h(
         'div',
         { class: 'hands' },
-        h('div', {}, back, next),
-        h('div', {}, auto, stop),
+        h('div', {}, back, ...onward),
+        h('div', {}, ...calm),
       ),
     );
     hands[held]?.focus();
+  }
+
+  /** Конец рассказа: дальше — по выбору. */
+  private fork({ next }: Tour): HTMLElement[] {
+    const { player } = this;
+    const stop = button('Закончить', () => player.move('stop'), 'step');
+    return next
+      ? [button(`${next.text} →`, () => player.follow(), 'step next'), stop]
+      : [stop];
   }
 }
 

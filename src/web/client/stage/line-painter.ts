@@ -61,6 +61,20 @@ export class LinePainter {
     ctx.globalAlpha = 1;
   }
 
+  /** Просвет под стволом: видно, что он проходит над линиями, а не сходится с ними. */
+  bridge({ points = [] }: SceneEdge, alpha: number): void {
+    const { ctx, theme } = this.pen;
+    ctx.globalAlpha = Math.min(1, alpha * 1.4);
+    ctx.strokeStyle = theme.paper;
+    ctx.lineWidth = 8;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    // Дальше третьей точки ствол входит в полосу, а у неё свой фон.
+    for (const [x, y] of points.slice(0, 3)) ctx.lineTo(x, y);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
   edge(
     edge: SceneEdge,
     points: readonly Point[],

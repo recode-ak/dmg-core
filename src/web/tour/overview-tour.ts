@@ -1,13 +1,15 @@
-import { audiences } from '../graph/audiences';
-import { changers } from '../graph/changers';
+import { audiences, NO_AUDIENCE } from '../graph/audiences';
+import { type Changer, changers } from '../graph/changers';
+import { isCommand } from '../graph/kinds';
 import type { WebGraph } from '../graph/web-graph';
+import type { WebNode } from '../graph/web-graph.types';
 import { changesLens } from '../lenses/changes-lens';
 import { list } from '../lenses/lens-kit';
 import { defaultSubject, lensesFor } from '../lenses/lenses';
 import { recipientKey } from '../lenses/recipients-scene';
 import { count } from '../lenses/words';
-import { lightAround, lightOn } from './shots';
-import { join, lower } from './speech';
+import { lightAround } from './shots';
+import { addressees, lower } from './speech';
 import type { Tour, TourStep } from './tour.types';
 
 /** Обзор: из чего состоит, что меняют люди, что делает программа, кому пишет, какие пути. */
@@ -49,7 +51,13 @@ function partsSteps(g: WebGraph, app: string): TourStep[] {
     .map((m) => ({ node: m, stories: g.children(m.id, 'story') }))
     .filter((s) => s.stories.length > 0)
     .sort((a, b) => b.stories.length - a.stories.length);
-  const stories = sections.reduce((sum, s) => sum + s.stories.length, 0);
+  // Сценарий, не включённый в приложение, человеку недоступен.
+  const omitted = new Set(
+    g.doc.edges.filter((e) => e.kind === 'omits').map((e) => e.to),
+  );
+  const all = sections.flatMap((s) => s.stories);
+  const live = all.filter((s) => !omitted.has(s.id)).length;
+  const off = all.length - live;
   const kinds = count(
     g.ofKind('aggregate').length,
     'вид данных',
@@ -57,7 +65,12 @@ function partsSteps(g: WebGraph, app: string): TourStep[] {
     'видов данных',
   );
   const operations = count(
-    g.ofKind('useCase').length,
+    g
+      .ofKind('module')
+      .flatMap((m) => g.children(m.id))
+      .filter(
+        (n) => isCommand(n) || n.kind === 'job' || n.kind === 'eventReaction',
+      ).length,
     'операция',
     'операции',
     'операций',
@@ -69,7 +82,7 @@ function partsSteps(g: WebGraph, app: string): TourStep[] {
       title: app,
       text:
         sections.length > 0
-          ? `По краям — что может человек: ${count(sections.length, 'раздел', 'раздела', 'разделов')}, ${count(stories, 'сценарий', 'сценария', 'сценариев')}. В середине — что программа хранит: ${kinds}.`
+          ? `По краям — что может человек: ${count(sections.length, 'раздел', 'раздела', 'разделов')}, ${count(live, 'сценарий', 'сценария', 'сценариев')}${off > 0 ? ` (ещё ${off} в приложение не включены)` : ''}. В середине — что программа хранит: ${kinds}.`
           : `${count(g.ofKind('module').length, 'часть', 'части', 'частей')}, ${operations}. В середине — что программа хранит: ${kinds}.`,
     },
   ];
@@ -85,56 +98,42 @@ function partsSteps(g: WebGraph, app: string): TourStep[] {
   return steps;
 }
 
+/** Один шаг о данных, до которых ведёт больше всего способов. */
 function dataSteps(g: WebGraph): TourStep[] {
   const id = defaultSubject(g, changesLens);
   const node = g.node(id);
   if (!node) return [];
   const { people, program } = changers(g, id);
-  const steps: TourStep[] = [
+  const ways = (all: readonly Changer[]): WebNode[] =>
+    all
+      .filter((c) => c.mode !== 'scans')
+      .sort((a, b) => pressed(b) - pressed(a))
+      .map((c) => c.operation);
+  const say = (who: string, all: readonly WebNode[]): string =>
+    all.length > 0
+      ? `${who} — ${count(all.length, 'способ', 'способа', 'способов')}: ${list(all)}.`
+      : '';
+  return [
     {
-      lens: 'map',
-      subject: '',
-      title: `Чаще всего меняется «${node.label}»`,
-      text: `Сюда сходится больше всего действий: ${people.length + program.length}. Посмотрим, чьих.`,
-      shoot: (scene) => lightAround(scene, id),
-    },
-  ];
-  const half = (
-    side: -1 | 1,
-    title: string,
-    who: typeof people,
-    text: string,
-  ): void => {
-    if (who.length === 0) return;
-    steps.push({
       lens: 'changes',
       subject: id,
-      title,
-      text,
-      shoot: (scene) => {
-        const core = scene.nodes.find((n) => n.key === id)?.x ?? 0;
-        const mine = scene.nodes.filter((n) => Math.sign(n.x - core) === side);
-        return lightOn(scene, [id, ...mine.map((n) => n.key)]);
-      },
-    });
-  };
-  half(
-    -1,
-    `Люди меняют «${node.label}»`,
-    people,
-    `${count(people.length, 'способ', 'способа', 'способов')}: ${list(people.map((c) => c.operation))}.`,
-  );
-  half(
-    1,
-    'А это программа делает сама',
-    program,
-    `Без человека — ${count(program.length, 'способ', 'способа', 'способов')}: ${list(program.map((c) => c.operation))}.`,
-  );
-  return steps;
+      title: `Больше всего способов изменить — «${node.label}»`,
+      text:
+        [say('Люди', ways(people)), say('Программа сама', ways(program))]
+          .filter(Boolean)
+          .join(' ') || 'Что именно меняется, граф не говорит.',
+    },
+  ];
+}
+
+/** Действие с настоящей кнопкой понятнее залу — оно в примерах первым. */
+function pressed({ entries }: Changer): number {
+  return entries.filter((e) => e.via !== 'signal').length > 0 ? 1 : 0;
 }
 
 function messageSteps(g: WebGraph): TourStep[] {
-  const people = audiences(g);
+  const everyone = audiences(g);
+  const people = everyone.filter((a) => a.key !== NO_AUDIENCE);
   const top = people[0];
   const total = g.ofKind('notification').length;
   if (!top) return [];
@@ -143,17 +142,14 @@ function messageSteps(g: WebGraph): TourStep[] {
       lens: 'messages',
       subject: '',
       title: 'Кому программа пишет',
-      text: `${count(total, 'сообщение', 'сообщения', 'сообщений')}: ${join(people.slice(0, 5).map((a) => lower(a.label)))}. По бокам — что и когда приходит.`,
-      shoot: () => ({
-        frame: new Set(people.slice(0, 5).map((a) => recipientKey(a))),
-      }),
-    },
-    {
-      lens: 'messages',
-      subject: '',
-      title: `Больше всего — ${lower(top.label)}`,
-      text: `${count(top.notifications.length, 'сообщение', 'сообщения', 'сообщений')}: ${list(top.notifications)}.`,
-      shoot: (scene) => lightAround(scene, recipientKey(top)),
+      text: `${count(total, 'сообщение', 'сообщения', 'сообщений')}: ${addressees(people.map((a) => a.label))}. Больше всего — ${lower(top.label)}: ${list(top.notifications)}.`,
+      shoot: (scene) => {
+        const { lit, fresh } = lightAround(scene, recipientKey(top));
+        if (!lit || !fresh) return {};
+        // Имена всех получателей на свету, сообщения — у первого.
+        const nodes = new Set([...lit.nodes, ...everyone.map(recipientKey)]);
+        return { lit: { ...lit, nodes }, fresh };
+      },
     },
   ];
 }

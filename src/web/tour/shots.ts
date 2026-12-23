@@ -37,12 +37,20 @@ export function lightAround(scene: Scene, key: string): Shot {
   };
 }
 
-/** Как `lightAround`, но камера — на узле и на том, что отходит прямо от него. */
+/** Свет на этапе пути: откуда пришли основным ходом и куда отсюда можно попасть. */
 export function lightNear(scene: Scene, key: string): Shot {
-  const shot = lightAround(scene, key);
-  if (!shot.lit) return shot;
-  const next = scene.edges.filter((e) => e.from === key).map((e) => e.to);
-  return { ...shot, frame: new Set([key, ...next]) };
+  const chips = new Set(
+    scene.nodes.filter((n) => n.shape === 'chip').map((n) => n.key),
+  );
+  const out = scene.edges.filter((e) => e.from === key);
+  const own = new Set(out.map((e) => e.to).filter((to) => chips.has(to)));
+  const edges = scene.edges.filter(
+    (e) =>
+      e.from === key || own.has(e.from) || (e.to === key && !chips.has(e.from)),
+  );
+  const nodes = new Set([key, ...edges.flatMap((e) => [e.from, e.to])]);
+  const lines = new Set(edges.map((e) => e.key));
+  return { lit: { nodes, edges: lines }, fresh: lines, frame: nodes };
 }
 
 /** Свет на нескольких узлах со всем, что к ним ведёт; камера видит сцену целиком. */

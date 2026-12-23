@@ -26,6 +26,8 @@ const CLOSE = { scene: 1.45, shot: 1.7 };
 const WIDE = 0.9;
 /** Мельче этого текст первого кадра не бывает, px экрана. */
 const LEAST = 11;
+/** Но если для целого нужно чуть мельче — лучше целое. */
+const TIGHT = 9.9;
 /** Поле вокруг кадра показа, в единицах сцены: соседи видны краем. */
 const AIR = 44;
 /** Поля самого холста, px экрана: по бокам и сверху. */
@@ -47,7 +49,8 @@ export function fitted(want: Fitting): Camera | undefined {
       : (boundsOf(scene, shot?.frame) ?? boundsOf(scene));
   if (!box || size.w === 0) return undefined;
   const all = clamp(near(box), 0.3, shot ? CLOSE.shot : CLOSE.scene);
-  const k = whole ? all : Math.max(all, LEAST / finest(scene));
+  const text = finest(scene);
+  const k = whole || all * text >= TIGHT ? all : LEAST / text;
   const main = scene.nodes.find((n) => n.key === scene.focus);
   const at = (from: number, span: number, room: number, wish: number) => {
     const spare = Math.max(0, span - room / k) / 2;

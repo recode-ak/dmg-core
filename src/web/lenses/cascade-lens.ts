@@ -1,5 +1,11 @@
 import { type Audience, audiences } from '../graph/audiences';
 import { type Cascade, cascade, type Link } from '../graph/cascade';
+import {
+  type Change,
+  type Effects,
+  type Outcome,
+  outcomeOf,
+} from '../graph/effects';
 import { entries } from '../graph/entries';
 import { isCommand } from '../graph/kinds';
 import { placesOf } from '../graph/process-model';
@@ -32,18 +38,56 @@ import { count, lookOf } from './words';
 
 const LIMIT = 42;
 
+export interface DrawnCascade extends Cascade {
+  /** Сколько последствий нарисовано и сколько их всего. */
+  readonly drawn: number;
+  readonly total: number;
+}
+
 /** Каскад, который помещается на один рисунок. */
 export function drawnCascade(
   g: WebGraph,
   root: WebNode,
   dev: boolean,
-): Cascade {
+): DrawnCascade {
   // Продакту хватает кнопки с названием экрана; разработчику видны и сторис за ней.
   const back = dev || root.kind !== 'useCase' ? 2 : 1;
   let result = cascade(g, root.id, { back });
+  const total = aheadOf(result);
   for (let depth = 6; depth >= 3 && result.waves.size > LIMIT; depth--)
     result = cascade(g, root.id, { depth, back });
-  return result;
+  return { ...result, drawn: aheadOf(result), total };
+}
+
+function aheadOf({ waves }: Cascade): number {
+  return [...waves.values()].filter((wave) => wave > 0).length;
+}
+
+/** «Показано 39 последствий из 83»; показаны все — пусто. */
+export function partWords({ drawn, total }: DrawnCascade): string {
+  return drawn < total
+    ? `Показано начало: ${count(drawn, 'последствие', 'последствия', 'последствий')} из ${total}.`
+    : '';
+}
+
+/** Главные числа цепочки: одни и те же на панели и в показе. */
+export function totals({ data, events, messages, program }: Effects): {
+  readonly changed: string;
+  readonly maybe: string;
+  readonly events: string;
+  readonly messages: string;
+  readonly program: string;
+} {
+  const say = (n: number, one: string, few: string, many: string): string =>
+    n > 0 ? count(n, one, few, many) : '';
+  const kinds = ['вид данных', 'вида данных', 'видов данных'] as const;
+  return {
+    changed: say(data.filter((d) => d.sure).length, ...kinds),
+    maybe: say(data.filter((d) => !d.sure).length, ...kinds),
+    events: say(events.length, 'событие', 'события', 'событий'),
+    messages: say(messages.length, 'сообщение', 'сообщения', 'сообщений'),
+    program: say(program.length, 'действие', 'действия', 'действий'),
+  };
 }
 
 export const cascadeLens: Lens = {
@@ -96,6 +140,7 @@ export const cascadeLens: Lens = {
     if (!root) return EMPTY;
     const people = audiences(g);
     const result = drawnCascade(g, root, ctx.dev);
+    const outcome = outcomeOf(g, result);
     const waves = new Map(result.waves);
     const links: Link[] = [...result.links];
     if (root.kind === 'story' && links.length === 0)
@@ -219,15 +264,8 @@ export const cascadeLens: Lens = {
               h: upper.near - upper.far,
               title: 'Кому что может прийти',
               role: 'message' as const,
-              ...(links.some(
-                (l) =>
-                  l.role === 'notifies' &&
-                  links.some(
-                    (m) =>
-                      m !== l && m.role === 'notifies' && m.from === l.from,
-                  ),
-              )
-                ? { note: 'не обязательно всё сразу: условий граф не хранит' }
+              ...(links.some((l) => l.role === 'notifies') && top.length > 1
+                ? { note: 'бывает не всё сразу' }
                 : {}),
               kind: 'lane' as const,
             },
@@ -241,7 +279,9 @@ export const cascadeLens: Lens = {
               y: lower.near,
               h: lower.far - lower.near,
               foot: true,
-              title: 'Что изменится',
+              title: outcome.data.some((d) => d.sure)
+                ? 'Что изменится'
+                : 'Что может измениться',
               role: 'data' as const,
               kind: 'lane' as const,
             },
@@ -249,17 +289,20 @@ export const cascadeLens: Lens = {
         : []),
     ];
     const roleOf = new Map(nodes.map((n) => [n.key, n.role]));
+    const spots = new Map(mid.map((n) => [n.key, n]));
     const edges = links
       .filter((l) => roleOf.has(l.from) && roleOf.has(l.to))
       .map((l): SceneEdge => {
         const key = `${l.from}>${l.to}`;
         const points = lines.get(key) ?? via.get(key);
+        const back = points ? undefined : backPoints(spots, l);
         return {
           key,
           from: l.from,
           to: l.to,
           role: roleOf.get(upright.has(l.to) ? l.to : l.from) ?? 'plain',
-          style: lines.has(key) ? 'lane' : 'side',
+          style: lines.has(key) || back ? 'lane' : 'side',
+          ...(back ? { points: back } : {}),
           ...(points ? { points } : {}),
           arrow: true,
           ...(l.soft ? { soft: true } : {}),
@@ -268,10 +311,33 @@ export const cascadeLens: Lens = {
       });
     return {
       scene: { nodes, edges, bands, trace: 'path', waves: true, focus: id },
-      brief: cascadeBrief(ctx, root, waves, links, result, people),
+      brief: cascadeBrief(ctx, root, result, outcome, people),
     };
   },
 };
+
+/**
+ * Связь назад, к прошлой волне: входит в стороне от середины, чтобы не лечь
+ * на встречную, которая из неё выходит.
+ */
+function backPoints(
+  spots: ReadonlyMap<string, SceneNode>,
+  link: Link,
+): Point[] | undefined {
+  const from = spots.get(link.from);
+  const to = spots.get(link.to);
+  if (!from || !to || from.x - from.w / 2 <= to.x + to.w / 2) return undefined;
+  const down = to.y > from.y ? 1 : -1;
+  const start = from.x - from.w / 2;
+  const out = from.y + (down * from.h) / 4;
+  const into = to.y - (down * to.h) / 4;
+  return [
+    [start, out],
+    [start - 10, out],
+    [start - 10, into],
+    [to.x + to.w / 2 + 2, into],
+  ];
+}
 
 /** Стволы от колонок к рядам одной полосы. */
 function trunkLines(
@@ -300,93 +366,71 @@ function trunkLines(
 function cascadeBrief(
   ctx: LensContext,
   root: WebNode,
-  waves: ReadonlyMap<string, number>,
-  links: readonly Link[],
-  { truncated, otherCauses }: Cascade,
+  result: DrawnCascade,
+  outcome: Outcome,
   people: readonly Audience[],
 ): Brief {
   const { g } = ctx;
-  const ahead = [...waves]
-    .filter(([, w]) => w > 0)
-    .flatMap(([id]) => g.node(id) ?? []);
-  const soft = new Set(
-    links.filter((l) => l.soft && l.role === 'touches').map((l) => l.to),
-  );
-  const hard = new Set(
-    links.filter((l) => !l.soft && l.role === 'touches').map((l) => l.to),
-  );
-  const data = ahead.filter((n) => n.kind === 'aggregate');
-  const messages = ahead.filter((n) => n.kind === 'notification');
-  const auto = ahead.filter((n) =>
-    ['eventReaction', 'chatReaction'].includes(n.kind),
-  );
-  const events = [root, ...ahead].filter((n) => n.kind === 'event');
-  // «Сразу» — самим действием человека или корнем; «следом» — через отклик программы.
-  const direct = (n: WebNode): boolean =>
-    links.some(
-      (l) =>
-        l.to === n.id &&
-        l.role === 'touches' &&
-        (l.from === root.id ||
-          links.some(
-            (m) =>
-              m.to === l.from &&
-              m.role === 'invokes' &&
-              (waves.get(m.from) ?? -1) > 0,
-          )),
-    );
-  const crowd = events.find(
-    (e) =>
-      g.sources(e.id, 'notifiedBy').filter((n) => n.kind === 'notification')
-        .length > 1,
-  );
-  const back = root.kind === 'useCase' ? entries(g, root.id) : [];
-  const places =
-    root.kind === 'useCase' ||
-    root.kind === 'job' ||
-    root.kind === 'eventReaction'
-      ? placesOf(g, root.id)
-      : [];
-  const parts = [
-    data.length > 0
-      ? `изменится ${count(data.length, 'вид данных', 'вида данных', 'видов данных')}`
-      : '',
-    messages.length > 0
-      ? `может прийти ${count(messages.length, 'сообщение', 'сообщения', 'сообщений')}`
-      : '',
-    auto.length > 0
-      ? `программа откликнется ${count(auto.length, 'действием', 'действиями', 'действиями')}`
-      : '',
+  const { otherCauses, links } = result;
+  const { data, messages, program, answers, afterAnswer } = outcome;
+  const said = totals(outcome);
+  const lead = [
+    said.changed && `изменится ${said.changed}`,
+    said.maybe &&
+      `${said.changed ? 'может измениться ещё' : 'может измениться'} ${said.maybe}`,
+    said.messages && `может прийти ${said.messages}`,
+    said.program && `программа сама сделает ${said.program}`,
   ].filter(Boolean);
+  const back = root.kind === 'useCase' ? entries(g, root.id) : [];
+  const later = [
+    ...afterAnswer.data.map((d) => d.node),
+    ...afterAnswer.program,
+    ...afterAnswer.messages,
+  ];
+  const isLoose =
+    links.some((l) => l.soft) || messages.length > 1 || program.length > 0;
   return {
-    lead: `${parts.length > 0 ? `${parts.join(', ')}.`.replace(/^./, (c) => c.toUpperCase()) : 'Последствий в графе нет.'}${truncated ? ' Показано только начало: последствий слишком много для одного рисунка.' : ''}`,
+    lead: [
+      lead.length > 0
+        ? `${lead.join(', ')}.`.replace(/^./, (c) => c.toUpperCase())
+        : 'Последствий в графе нет.',
+      partWords(result),
+    ]
+      .filter(Boolean)
+      .join(' '),
     sections: [
       ...section(
         'Что изменится',
-        data.map((n) =>
-          item(
-            n,
-            soft.has(n.id) && !hard.has(n.id)
-              ? 'просматривается; меняется ли — граф не говорит'
-              : direct(n)
-                ? 'сразу'
-                : 'следом',
+        data.filter((d) => d.sure).map((d) => item(d.node, changeNote(d))),
+        'data',
+      ),
+      ...section(
+        'Что ещё может измениться',
+        data
+          .filter((d) => !d.sure)
+          .map((d) =>
+            item(d.node, 'программа это просматривает, может и изменить'),
           ),
-        ),
         'data',
       ),
       ...section(
         'Кому что может прийти',
         messages.map((n) => item(n, gist(n.description))),
         'message',
-        crowd
-          ? `По событию «${crowd.label}» описано несколько сообщений. Уйдут не обязательно все: условие граф не хранит, оно видно из описаний.`
-          : undefined,
       ),
       ...section(
         'Программа сделает сама',
-        auto.map((n) => item(n)),
+        program.map((n) => item(n)),
         'program',
+      ),
+      ...section(
+        'Человек может ответить кнопкой в сообщении',
+        answers.map((n) => item(n)),
+        'person',
+      ),
+      ...section(
+        'Что будет, только если он ответит',
+        later.map((n) => item(n, lookOf(g, n).word)),
       ),
       ...section(
         'Откуда это запускают',
@@ -402,7 +446,10 @@ function cascadeBrief(
       ),
       ...section(
         'Где это в пути людей',
-        places.map((p) => ({
+        (['useCase', 'job', 'eventReaction'].includes(root.kind)
+          ? placesOf(g, root.id)
+          : []
+        ).map((p) => ({
           key: p.stage.id,
           text: p.stage.label,
           note: p.process.label,
@@ -423,23 +470,36 @@ function cascadeBrief(
         .slice(0, 3)
         .map(
           ([event, others]) =>
-            `«${label(g, event)}» случается и по другой причине: ${list(others)}. Пунктир после события: отклик может относиться к ней.`,
+            `«${label(g, event)}» случается и по другой причине: ${list(others)}.`,
         ),
-      ...(links.some((l) => l.role === 'emits' && l.soft)
+      ...(isLoose
         ? [
-            'Пунктир к событию — бывает не всегда: у операции несколько исходов, и какой случится, граф не говорит.',
+            'Пунктир и «может» — бывает не всегда: условий граф не хранит, они — словами в описаниях.',
           ]
         : []),
-      ...(auto.length > 0
-        ? [
-            'Волны показывают, что из чего следует, а не время. Каждый отклик возможен: проверит ли программа ещё что-то, граф не говорит.',
-          ]
+      ...(program.length > 0
+        ? ['Волны показывают, что из чего следует, а не время.']
         : []),
-      ...(truncated
+      ...(result.truncated
         ? [
             'Продолжение — у каждой операции: нажми на неё и выбери «Что будет, если это сделать».',
           ]
         : []),
     ],
   };
+}
+
+/** «сразу: студент ушёл с учёбы» — что изменилось, известно по событию. */
+function changeNote({ now, news }: Change): string {
+  if (!now) return 'следом';
+  return news.length > 0 ? `сразу: ${newsWords(news)}` : 'сразу';
+}
+
+/** События данных словами; их несколько — случится одно из них или не все. */
+export function newsWords(news: readonly WebNode[]): string {
+  const said = news
+    .slice(0, 3)
+    .map((n) => n.label.charAt(0).toLowerCase() + n.label.slice(1));
+  if (news.length > 3) said.push('другое');
+  return said.join(', ').replace(/, (?=[^,]*$)/, ' или ');
 }

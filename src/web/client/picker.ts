@@ -23,6 +23,7 @@ export class Picker {
   private readonly options: HTMLElement;
   private readonly aliases: ReadonlyMap<string, string>;
   private question: Question | undefined;
+  private anchor: HTMLElement | undefined;
 
   constructor(
     private readonly el: HTMLElement,
@@ -53,6 +54,7 @@ export class Picker {
 
   open(question: Question, anchor: HTMLElement): void {
     this.question = question;
+    this.anchor = anchor;
     this.field.placeholder = question.placeholder;
     this.field.value = '';
     this.el.hidden = false;
@@ -65,7 +67,10 @@ export class Picker {
   }
 
   close(): void {
+    const held = this.el.contains(document.activeElement);
     this.el.hidden = true;
+    // Фокус возвращается туда, откуда окно открыли.
+    if (held) this.anchor?.focus();
   }
 
   private fill(): void {

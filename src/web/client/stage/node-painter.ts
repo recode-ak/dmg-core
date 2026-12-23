@@ -29,13 +29,13 @@ export class NodePainter {
     if (mood.alpha < 0.01) return;
     const { ctx, theme } = this.pen;
     ctx.globalAlpha = mood.alpha * (node.pale && !mood.dimmed ? 0.62 : 1);
-    this.body(node, now, mood.shade);
+    this.body(node, now, mood);
     if (node.ring) this.ring(node.ring, now);
     if (mood.picked || mood.hovered) this.frame(node, now, mood.picked);
     if (now.w / node.w > 0.55) {
       const role = theme.roles[node.role];
       if (node.main || isRound(node)) this.text(node, now, role.on, role.on);
-      else if (node.shape === 'end') {
+      else if (node.shape === 'end' && !mood.dimmed) {
         this.text(node, now, theme.paper, theme.paper);
       } else this.text(node, now, theme.ink, theme.soft);
     }
@@ -48,16 +48,18 @@ export class NodePainter {
     return node.shape === 'chip' ? 9 : 11;
   }
 
-  private fill(node: SceneNode): string {
+  private fill(node: SceneNode, dimmed: boolean): string {
     const { theme } = this.pen;
     const role = theme.roles[node.role];
     if (node.main || isRound(node)) return role.fill;
     if (node.shape === 'chip') return theme.box;
     if (node.shape === 'state') return role.tint;
-    return node.shape === 'end' ? theme.ink : theme.card;
+    // Погашенный исход — контур: тёмная заливка вполсилы смотрится пятном.
+    return node.shape === 'end' && !dimmed ? theme.ink : theme.card;
   }
 
-  private body(node: SceneNode, now: Frame, shade: number): void {
+  private body(node: SceneNode, now: Frame, mood: NodeMood): void {
+    const { shade, dimmed } = mood;
     const { ctx, theme } = this.pen;
     const { x, y, w, h } = now;
     ctx.beginPath();
@@ -67,13 +69,14 @@ export class NodePainter {
       ctx.shadowBlur = 7 * shade;
       ctx.shadowOffsetY = 2 * shade;
     }
-    ctx.fillStyle = this.fill(node);
+    ctx.fillStyle = this.fill(node, dimmed);
     ctx.fill();
     ctx.shadowColor = 'transparent';
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
     const state = node.shape === 'state';
-    if (!node.loose && node.shape !== 'chip' && !state) return;
+    const outlined = node.shape === 'chip' || (node.shape === 'end' && dimmed);
+    if (!node.loose && !outlined && !state) return;
     ctx.setLineDash(node.loose ? [4, 4] : []);
     ctx.strokeStyle = state ? theme.roles[node.role].line : theme.line;
     ctx.lineWidth = state ? 2 : 1.2;

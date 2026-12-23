@@ -1,7 +1,10 @@
 import type { Lens } from '../lenses/lens.types';
 import { button, h } from './dom';
 
-/** Вкладки: главные вопросы на виду, остальные — под «Ещё». */
+/** Взгляды для разработчика — своей группой в «Ещё». */
+const FOR_DEVELOPER: readonly string[] = ['modules', 'gaps', 'node'];
+
+/** Вкладки: главные вопросы на виду, остальные — под «Ещё» двумя группами. */
 export class Tabs {
   private readonly more = h('details', { class: 'more' });
   private readonly title = h('summary');
@@ -19,12 +22,20 @@ export class Tabs {
       });
       this.buttons.set(lens, tab);
     }
-    const at = (more: boolean): HTMLElement[] =>
-      [...this.buttons].flatMap(([l, b]) =>
-        (l.more ?? false) === more ? b : [],
+    const at = (fits: (l: Lens) => boolean): HTMLElement[] =>
+      [...this.buttons].flatMap(([l, b]) => (fits(l) ? b : []));
+    const group = (title: string, forDeveloper: boolean): HTMLElement[] => {
+      const tabs = at(
+        (l) => l.more === true && FOR_DEVELOPER.includes(l.id) === forDeveloper,
       );
-    this.more.append(this.title, h('div', {}, ...at(true)));
-    nav.append(...at(false), ...(at(true).length > 0 ? [this.more] : []));
+      return tabs.length > 0 ? [h('small', {}, title), ...tabs] : [];
+    };
+    const more = [
+      ...group('О продукте', false),
+      ...group('Разработчику', true),
+    ];
+    this.more.append(this.title, h('div', {}, ...more));
+    nav.append(...at((l) => !l.more), ...(more.length > 0 ? [this.more] : []));
     document.addEventListener('pointerdown', ({ target }) => {
       if (target instanceof Node && !this.more.contains(target)) this.close();
     });

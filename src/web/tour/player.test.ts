@@ -37,13 +37,25 @@ describe('ход показа', () => {
     jest.useRealTimers();
   });
 
-  test('вперёд — по шагам, потом следующий рассказ; у края стоит', () => {
+  test('вперёд — по шагам; в конце стоит, а не уводит в другой рассказ', () => {
     const { player, shown } = played();
     for (let i = 0; i < 4; i++) player.move('forward');
-    expect(shown).toEqual(['1', '2', '3']);
-    player.move('back');
-    expect(shown).toEqual(['1', '2', '3']);
+    expect(shown).toEqual(['1', '2']);
+    expect(player.isLast).toBe(true);
+    expect(player.tour).toBe(first);
+  });
+
+  test('следующий рассказ — по выбору; «назад» с его начала возвращает на конец прежнего', () => {
+    const { player, shown } = played();
+    player.move('forward');
+    player.follow();
     expect(player.tour).toBe(second);
+    expect(player.canBack).toBe(true);
+    player.move('back');
+    expect(shown).toEqual(['1', '2', '3', '2']);
+    expect(player.tour).toBe(first);
+    player.move('back');
+    expect(player.canBack).toBe(false);
   });
 
   test('назад — на шаг, до первого', () => {
@@ -72,7 +84,7 @@ describe('ход показа', () => {
     expect(shown).toEqual(['1']);
     player.toggleAuto();
     jest.advanceTimersByTime(60_000);
-    expect(shown).toEqual(['1', '2', '3']);
+    expect(shown).toEqual(['1', '2']);
     expect(player.isAuto).toBe(false);
   });
 

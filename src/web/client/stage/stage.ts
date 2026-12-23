@@ -14,7 +14,7 @@ import type { Theme } from '../theme';
 import { LinePainter } from './line-painter';
 import { NodePainter } from './node-painter';
 import { Pen } from './pen';
-import { type Hands, listenPointer, type Target } from './pointer';
+import { type Hands, listenKeys, listenPointer, type Target } from './pointer';
 
 export interface StageEvents {
   /** Щелчок по узлу, связи или рамке; по пустому месту — `undefined`. */
@@ -82,6 +82,7 @@ export class Stage implements Hands {
     this.nodes = new NodePainter(this.pen);
     this.lines = new LinePainter(this.pen);
     listenPointer(canvas, this);
+    listenKeys(canvas, this);
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
     this.watchRatio();
@@ -369,13 +370,20 @@ export class Stage implements Hands {
       this.lines.band(band, soft * this.bandLight(band));
     }
     const drawn = this.drawnEdges(soft, wave);
-    for (const d of drawn) {
+    const isTrunk = (d: Drawn): boolean => d.edge.style === 'lane';
+    const draw = (d: Drawn): void =>
       this.lines.edge(d.edge, d.points, d.alpha, d.lit);
-    }
+    for (const d of drawn) if (!isTrunk(d)) draw(d);
+    for (const d of drawn) if (isTrunk(d)) this.lines.bridge(d.edge, d.alpha);
+    for (const d of drawn) if (isTrunk(d)) draw(d);
     this.drawNodes();
     this.drawLabels(drawn);
     const running = this.drawComets(drawn, now, wave);
     if (moved < 1 || flying || running) this.wake();
+  }
+
+  get isDirected(): boolean {
+    return this.shot !== undefined;
   }
 
   private get pace(): number {

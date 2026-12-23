@@ -18,6 +18,16 @@ export function phrase(text: string, room = 170): string {
     : whole;
 }
 
+/** «студенту, ментору и ещё 6 адресатам». */
+export function addressees(names: readonly string[], limit = 4): string {
+  const shown = names.length > limit + 1 ? names.slice(0, limit) : names;
+  const rest = names.length - shown.length;
+  const words = shown.map(lower);
+  return rest > 0
+    ? `${words.join(', ')} и ещё ${count(rest, 'адресату', 'адресатам', 'адресатам')}`
+    : join(words);
+}
+
 /** «студент, ментор и программа». */
 export function join(words: readonly string[]): string {
   const last = words.at(-1);
@@ -38,11 +48,11 @@ export function arrivals(g: WebGraph, notes: readonly WebNode[]): string {
     notes.flatMap((n) => audienceOf(people, n.id).split(', ')),
   );
   names.delete(NO_AUDIENCE);
-  const who = [...names].slice(0, 4).map(lower);
+  const who = addressees([...names]);
   const first = notes[0];
   const what =
     notes.length === 1 && first
       ? `Может прийти сообщение «${first.label}»`
       : `Могут прийти ${count(notes.length, 'сообщение', 'сообщения', 'сообщений')}`;
-  return `${what}${who.length > 0 ? `: ${join(who)}` : ''}.`;
+  return `${what}${who ? `: ${who}` : ''}.`;
 }
