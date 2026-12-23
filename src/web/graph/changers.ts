@@ -1,0 +1,42 @@
+import { type Entry, entries } from './entries';
+import { isQuery } from './kinds';
+import { type TouchMode, touchMode } from './touch-mode';
+import type { WebGraph } from './web-graph';
+import type { WebNode } from './web-graph.types';
+
+export interface Changer {
+  readonly operation: WebNode;
+  readonly mode: TouchMode;
+  readonly entries: readonly Entry[];
+  /** Операции, которые вызывают эту. */
+  readonly calledBy: readonly WebNode[];
+}
+
+export interface Changers {
+  /** Человек: у операции есть кнопка либо её вправе вызвать человек. */
+  readonly people: readonly Changer[];
+  /** Без человека: реакции, задания, сигналы и операции, которые вызывает только программа. */
+  readonly program: readonly Changer[];
+}
+
+export function changers(g: WebGraph, aggregateId: string): Changers {
+  const all = g
+    .sources(aggregateId, 'touches')
+    .filter((op) => !isQuery(op))
+    .map(
+      (operation): Changer => ({
+        operation,
+        mode: touchMode(g, operation, aggregateId),
+        entries: entries(g, operation.id),
+        calledBy: g.sources(operation.id, 'calls'),
+      }),
+    );
+  const byPerson = (c: Changer): boolean =>
+    c.operation.kind === 'useCase' &&
+    (c.entries.some((e) => e.via !== 'signal') ||
+      (c.operation.props.callers ?? []).some((who) => who !== 'system'));
+  return {
+    people: all.filter(byPerson),
+    program: all.filter((c) => !byPerson(c)),
+  };
+}

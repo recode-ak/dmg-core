@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * CLI пакета: каркас проекта, генератор модулей, чтение лога операций, документ графа
- * приложения, проверка дерева документации, записи реестров по ID, дерево
+ * приложения и его страница, проверка дерева документации, записи реестров по ID, дерево
  * состояния из графа, запросы к графу, вызов UC по имени, каркас контура
  * продукта и проверка его готовности, мутации изменённых строк. Команды — `USAGE` ниже.
  */
@@ -16,12 +16,14 @@ import { OplogCommand } from './oplog-command';
 import { PackageSource } from './package-source';
 import { QueryCommand } from './query-command';
 import { ReleaseTreeCommand } from './release-tree-command';
+import { WebCommand } from './web-command';
 
 const USAGE = [
   'Использование: dmg-core init | gen <вид> <модуль>[.<агрегат>] [<имя>] [--write] [--dry-run] [--adopt]',
   '               dmg-core init --profile single|monorepo [--name <имя>] [--provider <пакет>]… [--dry-run]',
   '               dmg-core oplog <dir> [--request <id>] [--aggregate <uuid>] [--subject <id>] [--actor <id>] [--module <m>] [--op <o>] [--failed] [--since <d>] [--until <d>] [--json]',
   '               dmg-core graph [<файл>] [--out <путь>]',
+  '               dmg-core web [<файл>] [--from <graph.json>] [--out <путь>]',
   '               dmg-core show <id> [<файл>] [--json]',
   '               dmg-core who-calls <id> [<файл>] [--json]',
   '               dmg-core impact <id> [<файл>] [--json]',
@@ -53,7 +55,7 @@ if (command === 'oplog') {
   process.exit(done.ok ? 0 : 2);
 }
 
-// graph, docs, запросы, call и launch — тоже без пакета проекта: graph читает
+// graph, web, docs, запросы, call и launch — тоже без пакета проекта: graph и web читают
 // файл приложения и `package.json` корня, docs — дерево документации от входов
 // и реестры проекта, ядра (корень пакета самого CLI) и поставщиков, docs gen и
 // запросы — файл приложения (аргумент или `graph.app`) и `.dmg/config.json`,
@@ -68,19 +70,21 @@ const query = QueryCommand.NAMES.find((name) => name === command);
 const project =
   command === 'graph'
     ? new GraphCommand(process.cwd())
-    : command === 'docs'
-      ? new DocsCommand(process.cwd(), join(import.meta.dir, '../..'))
-      : command === 'call'
-        ? new CallCommand(process.cwd(), process.env)
-        : command === 'release-tree'
-          ? new ReleaseTreeCommand(process.cwd())
-          : command === 'mutate'
-            ? new MutateCommand(process.cwd(), await packageVersion())
-            : command === 'launch'
-              ? { run: launch }
-              : query !== undefined
-                ? new QueryCommand(process.cwd(), query)
-                : undefined;
+    : command === 'web'
+      ? new WebCommand(process.cwd())
+      : command === 'docs'
+        ? new DocsCommand(process.cwd(), join(import.meta.dir, '../..'))
+        : command === 'call'
+          ? new CallCommand(process.cwd(), process.env)
+          : command === 'release-tree'
+            ? new ReleaseTreeCommand(process.cwd())
+            : command === 'mutate'
+              ? new MutateCommand(process.cwd(), await packageVersion())
+              : command === 'launch'
+                ? { run: launch }
+                : query !== undefined
+                  ? new QueryCommand(process.cwd(), query)
+                  : undefined;
 if (project) {
   const done: DocsResult = await project.run(flags);
   for (const line of done.out ?? []) console.log(line);

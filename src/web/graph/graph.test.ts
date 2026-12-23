@@ -1,0 +1,172 @@
+import { describe, expect, test } from 'bun:test';
+import { library } from '../library.test-kit';
+import { audiences, NO_AUDIENCE } from './audiences';
+import { cascade } from './cascade';
+import { changers } from './changers';
+import { entries, operationsOfStory } from './entries';
+import { gaps } from './gaps';
+import { moduleLinks } from './module-links';
+import { neighbours } from './neighbours';
+import { placesOf, processModel } from './process-model';
+import { search } from './search';
+import { stateMachine } from './state-machine';
+
+const g = library();
+const BACK = 'lib/loan/giveBack';
+
+describe('кто вызывает операцию', () => {
+  const [screen, plug] = entries(g, BACK);
+
+  test('кнопка общего экрана ведёт к каждой сторис и помечена общей', () => {
+    expect(screen?.via).toBe('screen');
+    expect(screen?.stories.map((s) => [s.story.id, s.shared])).toEqual([
+      ['ui/first', true],
+      ['ui/second', true],
+    ]);
+  });
+
+  test('кнопка дела находит сторис через место на экране', () => {
+    expect(plug?.via).toBe('plug');
+    expect(plug?.stories.map((s) => [s.story.id, s.shared])).toEqual([
+      ['ui/third', false],
+    ]);
+    expect(operationsOfStory(g, 'ui/third').map((op) => op.id)).toEqual([BACK]);
+  });
+});
+
+describe('что будет, если', () => {
+  const { waves, links, truncated } = cascade(g, BACK);
+
+  test('волны идут через событие, реакцию и вызванную команду', () => {
+    expect(waves.get('lib/loan/loan/returned')).toBe(1);
+    expect(waves.get('lib/stock/putBack')).toBe(2);
+    expect(waves.get('ui/thanks')).toBe(2);
+    expect(waves.get('lib/stock/move')).toBe(3);
+    expect(waves.get('lib/stock/shelf')).toBe(4);
+    expect(truncated).toBe(false);
+  });
+
+  test('чтение последствием не считается', () => {
+    expect(waves.has('lib/loan/list')).toBe(false);
+  });
+
+  test('назад — кнопки и сторис', () => {
+    expect(waves.get('ui/shared/back')).toBe(-1);
+    expect(waves.get('ui/first')).toBe(-2);
+  });
+
+  test('обрезка по глубине видна', () => {
+    const short = cascade(g, BACK, { depth: 2 });
+    expect(short.truncated).toBe(true);
+    expect(short.waves.has('lib/stock/move')).toBe(false);
+  });
+
+  test('задание просматривает данные — связь мягкая, изменение не утверждается', () => {
+    expect(links.find((l) => l.to === 'lib/loan/loan')?.soft).toBe(false);
+    expect(cascade(g, 'lib/loan/watch').links[0]?.soft).toBe(true);
+  });
+});
+
+describe('кто меняет', () => {
+  test('люди и программа разделены, запрос не меняет', () => {
+    const { people, program } = changers(g, 'lib/loan/loan');
+    expect(people.map((c) => c.operation.id)).toEqual([
+      BACK,
+      'lib/loan/hidden',
+    ]);
+    expect(program.map((c) => [c.operation.id, c.mode])).toEqual([
+      ['lib/loan/watch', 'scans'],
+    ]);
+  });
+
+  test('команда, которую зовёт только реакция, — без человека', () => {
+    const { people, program } = changers(g, 'lib/stock/shelf');
+    expect(people).toEqual([]);
+    expect(program[0]?.calledBy.map((n) => n.id)).toEqual([
+      'lib/stock/putBack',
+    ]);
+  });
+});
+
+test('получатели читаются из описаний: перечисление, середина фразы, общий чат', () => {
+  const who = Object.fromEntries(
+    audiences(g).map((a) => [a.label, a.notifications.map((n) => n.id)]),
+  );
+  expect(who).toEqual({
+    Хранителю: ['ui/desk', 'ui/digest', 'ui/keeper'],
+    Читателю: ['ui/thanks', 'ui/desk'],
+    'В общий чат': ['ui/board'],
+  });
+  expect(who[NO_AUDIENCE]).toBeUndefined();
+});
+
+test('путь: порядок автора, исходы и переходы вложенного процесса', () => {
+  const model = processModel(g, 'lib/way');
+  expect(model?.stages.map((s) => s.label)).toEqual([
+    'Берёт книгу',
+    'Читает',
+    'Возвращает',
+  ]);
+  expect(
+    model?.transitions.map((t) => [t.when, t.to ?? t.outcome, t.nested?.id]),
+  ).toEqual([
+    ['взял', 'lib/way/read', undefined],
+    ['дочитал', 'lib/way/back', undefined],
+    ['Сказал', 'lib/way/back', 'lib/talk'],
+    ['вернул', 'done', undefined],
+    ['берёт ещё', 'lib/way/take', undefined],
+  ]);
+  expect(placesOf(g, BACK).map((p) => p.stage.label)).toEqual(['Возвращает']);
+});
+
+test('состояния: одинаковые концы — одна линия с двумя именами', () => {
+  const loan = g.node('lib/loan/loan');
+  const { statuses, moves } = loan
+    ? stateMachine(loan)
+    : { statuses: [], moves: [] };
+  expect(statuses.map((s) => s.label)).toEqual([
+    'На руках',
+    'Просрочена',
+    'Возвращена',
+  ]);
+  expect(moves.find((m) => m.from === 'late')?.names).toEqual([
+    'close',
+    'lose',
+  ]);
+});
+
+test('связи модулей: объявленные отдельно от настоящих', () => {
+  expect(
+    moduleLinks(g).map((l) => [
+      l.from,
+      l.to,
+      l.declared,
+      l.via.map((v) => v.kind),
+    ]),
+  ).toEqual([
+    ['lib/stock', 'lib/loan', false, ['subscribes', 'calls']],
+    ['lib/loan', 'lib/stock', true, []],
+  ]);
+});
+
+test('обрывы: событие без отклика, операция без кнопки', () => {
+  const found = Object.fromEntries(
+    gaps(g).map((x) => [x.key, x.nodes.map((n) => n.id)]),
+  );
+  expect(found.silent).toEqual(['lib/loan/loan/ignored']);
+  expect(found.unreachable).toEqual(['lib/loan/hidden']);
+});
+
+test('соседи показывают и внешние концы', () => {
+  const fails = neighbours(g, BACK).find((x) => x.kind === 'failsWith');
+  expect(fails?.nodes[0]).toMatchObject({
+    kind: 'external',
+    label: 'NOT_FOUND',
+  });
+});
+
+test('поиск: часть id, другое окончание слова, лишнее слово не находит', () => {
+  expect(search(g.nodes, 'giveB')[0]?.id).toBe(BACK);
+  expect(search(g.nodes, 'вернул книги').map((n) => n.id)).toContain(BACK);
+  expect(search(g.nodes, 'вернуть жираф')).toEqual([]);
+});

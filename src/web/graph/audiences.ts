@@ -1,0 +1,77 @@
+import type { WebGraph } from './web-graph';
+import type { WebNode } from './web-graph.types';
+
+export interface Audience {
+  readonly key: string;
+  readonly label: string;
+  readonly notifications: readonly WebNode[];
+}
+
+export const NO_AUDIENCE = 'Получатель не назван';
+const PLACE_AUDIENCE = 'В общий чат';
+const DATIVE = /^([А-ЯЁ][а-яё]{3,}?)(ому|ему|ам|ям|у|ю)$/;
+function wordStem(word: string): string {
+  return word.toLowerCase().replace(/(ому|ему|ам|ям|у|ю|е|и|ы|а|я|ь)$/, '');
+}
+
+/**
+ * Получателей граф хранит полем события, а не ролью, поэтому роль берётся из описания сообщения:
+ * «Читателю сообщают…» → «Читателю». Описание без такого слова разбирается по словам, найденным у соседей.
+ */
+export function audiences(g: WebGraph): Audience[] {
+  const notes = g.ofKind('notification');
+  const lead = (note: WebNode): string =>
+    note.description.split(/[\s,:—]+/)[0] ?? '';
+  const labels = new Map<string, Map<string, number>>();
+  for (const note of notes) {
+    const word = lead(note);
+    if (!DATIVE.test(word)) continue;
+    const stem = wordStem(word);
+    const forms = labels.get(stem) ?? new Map<string, number>();
+    forms.set(word, (forms.get(word) ?? 0) + 1);
+    labels.set(stem, forms);
+  }
+  const groups = new Map<string, WebNode[]>();
+  for (const note of notes) {
+    for (const key of audienceKeys(note, labels))
+      groups.set(key, [...(groups.get(key) ?? []), note]);
+  }
+  return [...groups]
+    .map(([key, notifications]): Audience => {
+      const forms = [...(labels.get(key) ?? new Map<string, number>())].sort(
+        (a, b) => b[1] - a[1],
+      );
+      return { key, label: forms[0]?.[0] ?? key, notifications };
+    })
+    .sort((a, b) => b.notifications.length - a.notifications.length);
+}
+
+function audienceKeys(
+  note: WebNode,
+  labels: ReadonlyMap<string, unknown>,
+): string[] {
+  if (note.props.recipients?.from === 'place') return [PLACE_AUDIENCE];
+  // До «сообщают» перечислены адресаты: «Читателю книги и хранителям зала сообщают…».
+  const clause = note.description.split(/сообща|напомина|пишут|приш/)[0] ?? '';
+  const words = clause.split(/[^А-Яа-яЁё]+/).filter(Boolean);
+  const first = words[0] ? wordStem(words[0]) : '';
+  const joined = words.flatMap((word, i) =>
+    i > 0 && /^(и|или)$/.test(words[i - 1] ?? '') && i <= 5
+      ? [wordStem(word)]
+      : [],
+  );
+  const direct = [first, ...joined].filter((stem) => labels.has(stem));
+  if (direct.length > 0) return [...new Set(direct)];
+  const any = note.description
+    .split(/[^А-Яа-яЁё]+/)
+    .map(wordStem)
+    .find((stem) => labels.has(stem));
+  return [any ?? NO_AUDIENCE];
+}
+
+export function audienceOf(all: readonly Audience[], noteId: string): string {
+  return all
+    .filter((a) => a.notifications.some((n) => n.id === noteId))
+    .map((a) => a.label)
+    .join(', ');
+}

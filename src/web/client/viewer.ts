@@ -1,0 +1,206 @@
+import { audiences } from '../graph/audiences';
+import type { WebGraph } from '../graph/web-graph';
+import type { Lens, View } from '../lenses/lens.types';
+import {
+  defaultSubject,
+  type LensLink,
+  lensesFor,
+  linksOf,
+} from '../lenses/lenses';
+import { button, find, h } from './dom';
+import { Panel } from './panel';
+import { Picker } from './picker';
+import { Stage } from './stage/stage';
+import { DARK, LIGHT } from './theme';
+
+/** Ключи сцены, за которыми стоит не узел графа. */
+const MORE = 'more:';
+const BOX = 'box:';
+
+/** Страница: адрес, вопрос, холст и панель — в одном состоянии. */
+export class Viewer {
+  readonly stage: Stage;
+  readonly lenses: readonly Lens[];
+  private readonly panel: Panel;
+  private readonly picker: Picker;
+  private readonly subjects = new Map<string, string>();
+  private lens: Lens;
+  private id = '';
+  private dev = false;
+  private picked: string | undefined;
+  private expanded = new Set<string>();
+  private view: View | undefined;
+
+  constructor(
+    private readonly g: WebGraph,
+    private readonly appName: string,
+    first: Lens,
+  ) {
+    this.lenses = lensesFor(g);
+    this.lens = first;
+    this.stage = new Stage(find<HTMLCanvasElement>('canvas'), {
+      select: (target) => {
+        if (target?.key.startsWith(MORE)) {
+          this.expanded.add(target.key.slice(MORE.length));
+          this.render();
+        } else this.pick(target?.key, target?.id);
+      },
+      open: (node) => {
+        const links = node.id ? this.linksFrom(node.id) : [];
+        const link =
+          this.lens.id === 'node'
+            ? links.find((l) => l.lens.id === 'node')
+            : links[0];
+        if (link) this.go(link.lens, link.id);
+      },
+    });
+    this.panel = new Panel(find('aside'), g, audiences(g), {
+      follow: (key) => this.follow(key),
+      point: (key) => this.stage.point(key),
+      back: () => this.pick(undefined),
+      go: (link) => this.go(link.lens, link.id),
+    });
+    this.picker = new Picker(find('.picker'), g);
+  }
+
+  /** Открывает взгляд: предмет — названный, последний у взгляда или лучший. */
+  go(lens: Lens, id?: string): void {
+    let subject = '';
+    if (lens.subjects) {
+      const named = id !== undefined && this.g.node(id) ? id : undefined;
+      subject =
+        named ??
+        this.subjects.get(lens.id) ??
+        this.carriedTo(lens) ??
+        defaultSubject(this.g, lens);
+    }
+    const hash = `#${lens.id}${subject ? `=${subject}` : ''}`;
+    if (location.hash === hash) this.open();
+    else location.hash = hash;
+  }
+
+  /** Показывает то, что в адресе страницы. */
+  open(): void {
+    const [name, id] = decodeURIComponent(location.hash.slice(1)).split('=');
+    const lens = this.lenses.find((l) => l.id === name) ?? this.lenses[0];
+    if (!lens) return;
+    const origin = id && this.stage.has(id) ? id : this.picked;
+    const known = id !== undefined && this.g.node(id) ? id : undefined;
+    this.lens = lens;
+    this.id = lens.subjects ? (known ?? defaultSubject(this.g, lens)) : '';
+    if (this.id) this.subjects.set(lens.id, this.id);
+    this.picked = undefined;
+    this.expanded = new Set();
+    this.render(origin);
+  }
+
+  search(): void {
+    const lens = this.lenses.find((l) => l.id === 'node');
+    if (lens) {
+      const words = 'Название, слово из описания или часть id';
+      this.choose(lens, find('.find'), words);
+    }
+  }
+
+  escape(): void {
+    if (this.picker.isOpen) this.picker.close();
+    else this.pick(undefined);
+  }
+
+  get isChoosing(): boolean {
+    return this.picker.isOpen;
+  }
+
+  setDev(dev: boolean): void {
+    this.dev = dev;
+    const { picked } = this;
+    this.render();
+    if (picked && this.stage.has(picked)) this.pick(picked);
+  }
+
+  setDark(dark: boolean): void {
+    this.stage.dress(dark ? DARK : LIGHT);
+  }
+
+  private render(origin?: string): void {
+    const { g, dev, expanded, stage, lens } = this;
+    const ctx = { g, measure: stage.measure, dev, expanded };
+    this.view = lens.build(ctx, this.id);
+    this.drawQuestion(this.view);
+    const top = innerWidth > 1800 ? 70 : 60;
+    stage.leave({ left: 0, right: 0, top, bottom: 44 });
+    stage.show(this.view.scene, origin);
+    for (const tab of document.querySelectorAll<HTMLElement>('nav button')) {
+      tab.toggleAttribute('aria-current', tab.dataset.lens === lens.id);
+    }
+    document.title = `${lens.tab} — ${this.appName}`;
+    this.panel.brief(this.view.brief);
+  }
+
+  private pick(key: string | undefined, id = key): void {
+    if (!this.view) return;
+    this.picked = key;
+    this.stage.pick(key);
+    const { brief } = this.view;
+    const node = id ? this.g.node(id) : undefined;
+    const detail = key ? this.lens.detail?.(this.g, key) : undefined;
+    const only = brief.sections.filter((s) => s.key && s.key === key);
+    if (detail) this.panel.brief(detail, true);
+    else if (only.length > 0) {
+      this.panel.brief({ ...brief, sections: only }, true);
+    } else if (node) {
+      const here = (l: LensLink) => l.lens === this.lens && l.id === this.id;
+      const links = this.linksFrom(node.id).filter((l) => !here(l));
+      this.panel.node(node, links, this.dev);
+    } else this.panel.brief(brief);
+  }
+
+  /** Строка панели: узел на рисунке — выделить, нет — открыть его лучший взгляд. */
+  private follow(key: string): void {
+    if (this.stage.has(key)) {
+      this.pick(key, key.startsWith(BOX) ? key.slice(BOX.length) : key);
+      return;
+    }
+    const link = this.linksFrom(key)[0];
+    if (link) this.go(link.lens, link.id);
+  }
+
+  private linksFrom(id: string): LensLink[] {
+    const node = this.g.node(id);
+    return node ? linksOf(this.g, this.lenses, node) : [];
+  }
+
+  /** Предмет прежнего взгляда, если новый умеет о нём рассказать. */
+  private carriedTo(lens: Lens): string | undefined {
+    const seen =
+      this.picked && this.g.node(this.picked) ? this.picked : this.id;
+    const has = lens
+      .subjects?.(this.g)
+      .some((group) => group.nodes.some((node) => node.id === seen));
+    return has ? seen : undefined;
+  }
+
+  private choose(lens: Lens, anchor: HTMLElement, placeholder: string): void {
+    const groups = lens.subjects?.(this.g) ?? [];
+    const choose = (id: string) => this.go(lens, id);
+    this.picker.open({ groups, placeholder, dev: this.dev, choose }, anchor);
+  }
+
+  private drawQuestion({ scene }: View): void {
+    const { lens, stage } = this;
+    const words = 'Начни писать, например слово с кнопки';
+    const subject = button(
+      this.g.node(this.id)?.label ?? 'выбрать',
+      () => this.choose(lens, subject, words),
+      'subject',
+    );
+    subject.title = 'Выбрать другое';
+    find('.ask').replaceChildren(
+      h('span', {}, lens.question),
+      ...(lens.subjects ? [subject] : []),
+      ...(scene.waves
+        ? [button('Проиграть ещё раз', () => stage.replay(), 'replay')]
+        : []),
+    );
+  }
+}
