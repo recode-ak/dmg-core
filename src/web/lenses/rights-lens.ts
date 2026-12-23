@@ -8,14 +8,13 @@ import {
 import type { WebGraph } from '../graph/web-graph';
 import { ringOrder, spread } from '../scene/layout';
 import type {
-  Band,
   Brief,
   BriefSection,
-  Point,
   SceneEdge,
   SceneNode,
 } from '../scene/scene.types';
 import { heightFor } from '../scene/text';
+import { FRAME_PAD, framed, type Placement } from './framed';
 import type { Lens, LensContext } from './lens.types';
 import { card, item, section } from './lens-kit';
 import { count } from './words';
@@ -24,10 +23,6 @@ import { count } from './words';
 const ROLE_W = 214;
 const GUTTER = 104;
 const CARD_W = 192;
-const ROW_GAP = 5;
-const PAD = 10;
-/** Просвет между столбцами карточек: в нём ствол, от которого идут ветки. */
-const STEM = 24;
 const BOX_GAP = 10;
 const ROLE_GAP = 14;
 
@@ -37,12 +32,6 @@ interface Block {
   readonly h: number;
   /** Ставит узлы: `side` — −1 слева от ролей, 1 справа; `y` — середина. */
   place(side: number, y: number): Placement;
-}
-
-interface Placement {
-  readonly nodes: SceneNode[];
-  readonly edges: SceneEdge[];
-  readonly bands: Band[];
 }
 
 const roleKey = (role: string): string => `role:${role}`;
@@ -230,81 +219,38 @@ function blockOf(ctx: LensContext, permission: Permission): Block {
       permission,
       h: first.h,
       place: (side, y) => ({
-        nodes: [{ ...first, x: side * (inner + PAD + CARD_W / 2), y }],
+        nodes: [{ ...first, x: side * (inner + FRAME_PAD + CARD_W / 2), y }],
         edges: [link(roles[0] ?? '', first.key)],
         bands: [],
       }),
     };
   }
   const title = terms(permission);
-  const chip = {
+  const chip: SceneNode = {
     key: termsKey(permission),
     x: 0,
     y: 0,
     w: Math.ceil(ctx.measure(title, 15)) + 20,
     h: 26,
-    shape: 'chip' as const,
-    role: 'person' as const,
+    shape: 'chip',
+    role: 'person',
     title,
   };
-  const columns = cards.length > 3 ? 2 : 1;
-  const rows: SceneNode[][] = [];
-  for (let i = 0; i < cards.length; i += columns)
-    rows.push(cards.slice(i, i + columns));
-  const heights = rows.map((row) => Math.max(...row.map((c) => c.h)));
-  const h =
-    PAD * 2 + chip.h + heights.reduce((sum, row) => sum + row + ROW_GAP, 4);
-  const w = 2 * PAD + STEM + columns * CARD_W;
+  const frame = framed({
+    key: `rule:${key}`,
+    chip,
+    cards,
+    columns: cards.length > 3 ? 2 : 1,
+    inner,
+    tone: () => 'person',
+  });
   return {
     permission,
-    h,
+    h: frame.h,
     place(side, y) {
-      const top = y - h / 2;
-      const at = (offset: number): number => side * (inner + offset);
-      const chipY = top + PAD + chip.h / 2;
-      // Ствол: у двух столбцов — между ними, у одного — со стороны ролей.
-      const stem = at(PAD + STEM / 2 + (columns - 1) * CARD_W);
-      const from: Point = [at(PAD + chip.w), chipY];
-      const nodes: SceneNode[] = [
-        { ...chip, x: at(PAD + chip.w / 2), y: chipY },
-      ];
-      const edges = roles.map((role) => link(role, chip.key));
-      let rowTop = top + PAD + chip.h + 4 + ROW_GAP;
-      rows.forEach((row, r) => {
-        const rowY = rowTop + (heights[r] ?? 0) / 2;
-        rowTop += (heights[r] ?? 0) + ROW_GAP;
-        row.forEach((c, i) => {
-          const near = columns === 2 && i === 0;
-          const offset = near
-            ? PAD + CARD_W / 2
-            : PAD + STEM + (columns - 0.5) * CARD_W;
-          const x = at(offset);
-          nodes.push({ ...c, x, y: rowY });
-          const edge = x + (near ? side : -side) * (CARD_W / 2);
-          const start: Point =
-            Math.abs(stem) > Math.abs(from[0]) ? from : [stem, chipY + 13];
-          edges.push({
-            key: `${chip.key}>${c.key}`,
-            from: chip.key,
-            to: c.key,
-            role: 'person',
-            style: 'lane',
-            points: [start, [stem, chipY], [stem, rowY], [edge, rowY]].filter(
-              ([, py], n) => n !== 1 || start[1] === py,
-            ) as Point[],
-            quiet: true,
-            width: 1.5,
-          });
-        });
-      });
-      const left = side < 0 ? -inner - w : inner;
-      return {
-        nodes,
-        edges,
-        bands: [
-          { key: `rule:${key}`, x: left, y: top, w, h, title: '', kind: 'box' },
-        ],
-      };
+      const placed = frame.place(side, y);
+      const roots = roles.map((role) => link(role, chip.key));
+      return { ...placed, edges: [...roots, ...placed.edges] };
     },
   };
 }
