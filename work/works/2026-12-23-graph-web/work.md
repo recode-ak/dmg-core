@@ -1,6 +1,6 @@
 # Понятный граф на web — в работе
 
-R-78, D-154, решение — D-171. **Стадия — готово к просмотру Нурболатом**, ветка `work/2026-12-23-graph-web`, не слита и не выпущена. Рамка сведения — [svod.md](svod.md), ход — [journal.md](journal.md) и [journal-views.md](journal-views.md).
+R-78, D-154, решение — D-171. **Стадия — готово к просмотру Нурболатом**, ветка `work/2026-12-23-graph-web`, не слита и не выпущена; гейт на `3a65f7b` — check 4989 тестов, e2e, `docs:covers --strict` зелёные. Проверки не автором: ревью кода, сверка чисел своим счётом разработчика, два продакта подряд — второй: «показывать завтра — да» после пяти правок, правки внесены. Рамка сведения — [svod.md](svod.md), ход — [journal.md](journal.md) и [journal-views.md](journal-views.md).
 
 **Что открыть** (`~/analysis/2026-12-24-graph-web/`): `itog.html` — сведённый; `variants/variant-1.html` и `variants/variant-2.html` — варианты как сданы. Собрать заново — `bun src/cli/main.ts web --from <graph.json> --out <файл>` из ветки.
 
