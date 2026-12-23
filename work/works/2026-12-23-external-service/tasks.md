@@ -44,8 +44,8 @@
 - [x] проба: копия polis из git, пакет — архивом `bun pm pack`, сервис — черновик `~/analysis/2026-12-23-external-service/users`; подключение — по гайду; «внешний модуль» виден в `show`, `impact`, `docs/state`
 - [x] проба: «Подъём» D-169 на копии polis без сервиса — `check` не хуже прежнего, `docs gen --check` зелёный
 - [x] проба: тесты и `tsc` `dmg-ui` на копии с новым пакетом
-- [ ] гейт, коммит, `bun run e2e`, `bun run docs:covers --strict`, `docs:impact --check`
-- [ ] сдача
+- [x] гейт, коммит, `bun run e2e`, `bun run docs:covers --strict`, `docs:impact --check`
+- [x] сдача
 - [ ] ревью работы целиком — Opus medium
 
 ## Закрытие
