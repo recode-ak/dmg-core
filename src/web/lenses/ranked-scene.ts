@@ -93,7 +93,7 @@ export function rankedScene(
     .filter((n) => linked.has(n.key))
     .map((n) => ({ ...n, ...at.get(n.key) }));
   return {
-    nodes: [...placed, ...below(alone, placed, options.gap), ...chips],
+    nodes: [...placed, ...below(alone, placed, options.gap / 2), ...chips],
     edges,
     bands: groups.flatMap(({ key, title, role }, i): Band[] => {
       const frame = frames[i];

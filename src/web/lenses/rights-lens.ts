@@ -20,8 +20,8 @@ import { card, item, section } from './lens-kit';
 import { count } from './words';
 
 /** Половина ширины столбца ролей и просвет до рамок, где идут линии. */
-const ROLE_W = 214;
-const GUTTER = 104;
+const ROLE_W = 226;
+const GUTTER = 98;
 const CARD_W = 192;
 const BOX_GAP = 10;
 const ROLE_GAP = 14;
@@ -56,11 +56,11 @@ export const rightsLens: Lens = {
         shape: 'card' as const,
         role: role === NO_RULE ? ('plain' as const) : ('person' as const),
         glyph: 'person' as const,
-        title: role,
-        sub: actionCount(ruledBy(all, role)),
+        // Счёт — в заголовке: второй строкой на первом кадре его не прочесть.
+        title: `${role}\u00a0·\u00a0${total(ruledBy(all, role))}`,
         main: true,
       };
-      return { ...base, h: heightFor(base, ctx.measure, 52) };
+      return { ...base, h: heightFor(base, ctx.measure, 42) };
     });
     const blocks = all.map((p) => blockOf(ctx, p));
     const placed = settle(people, blocks);
@@ -72,7 +72,7 @@ export const rightsLens: Lens = {
         trace: 'near',
       },
       brief: {
-        lead: `${count(roles.length, 'роль', 'роли', 'ролей')} в середине, по краям — что каждой разрешено. Нажми на роль, чтобы увидеть только её действия.`,
+        lead: `${count(roles.length, 'роль', 'роли', 'ролей')} в середине, по краям — что каждой разрешено, число — сколько действий. Нажми на роль, чтобы увидеть только её действия.`,
         sections: roles.flatMap((role) => roleSection(all, role)),
         caveats: CAVEATS,
       },
@@ -90,9 +90,12 @@ function ruledBy(all: readonly Permission[], role: string): Permission[] {
   return all.filter((p) => p.roles.includes(role));
 }
 
+function total(all: readonly Permission[]): number {
+  return all.reduce((sum, p) => sum + p.operations.length, 0);
+}
+
 function actionCount(all: readonly Permission[]): string {
-  const n = all.reduce((sum, p) => sum + p.operations.length, 0);
-  return count(n, 'действие', 'действия', 'действий');
+  return count(total(all), 'действие', 'действия', 'действий');
 }
 
 function roleSection(all: readonly Permission[], role: string): BriefSection[] {

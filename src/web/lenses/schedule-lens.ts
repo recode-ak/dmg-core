@@ -19,7 +19,7 @@ import { count, scheduleWords } from './words';
 const WHEN = { w: 156, x: 78 };
 const JOB = { w: 310, x: 357 };
 const MAY = { w: 310, x: 727 };
-const WHO = { w: 170, x: 1097 };
+const WHO = { w: 192, x: 1108 };
 const LANE = { left: -14, right: 896, pad: 9, gap: 8 };
 const ROW_GAP = 5;
 
@@ -56,7 +56,7 @@ export const scheduleLens: Lens = {
         trace: 'path',
       },
       brief: {
-        lead: `${count(jobs, 'проверка', 'проверки', 'проверок')} без участия человека. Слева направо: когда — что проверяет — что может случиться — кому придёт.`,
+        lead: `${count(jobs, 'проверка', 'проверки', 'проверок')} без участия человека. Слева направо: когда — что проверяет — что может случиться — кому придёт и сколько разных сообщений.`,
         sections: [
           ...all.flatMap((t) => whenSection(g, t)),
           ...endSections(g, outcomes),
@@ -84,16 +84,13 @@ function two(n: number | undefined): string {
   return String(n ?? 0).padStart(2, '0');
 }
 
-/** Когда: как часто и подробность — час или «при запуске». */
-function whenWords({ schedule, jobs }: Timetable): {
-  title: string;
-  sub?: string;
-} {
+/** Когда: как часто, а следом — час или «и при запуске». */
+function whenWords({ schedule, jobs }: Timetable): string {
   const words = jobs[0] ? scheduleWords(jobs[0].job) : '';
   const title = words.charAt(0).toUpperCase() + words.slice(1);
   if (schedule?.kind === 'dailyAt')
-    return { title, sub: `в ${two(schedule.hour)}:${two(schedule.minute)}` };
-  return schedule?.runAtStart ? { title, sub: 'и при запуске' } : { title };
+    return `${title} в\u00a0${two(schedule.hour)}:${two(schedule.minute)}`;
+  return schedule?.runAtStart ? `${title} и при запуске` : title;
 }
 
 interface Lane {
@@ -115,7 +112,7 @@ function laneOf(ctx: LensContext, t: Timetable, top: number): Lane {
     role: 'program' as const,
     glyph: 'clock' as const,
     main: true,
-    ...whenWords(t),
+    title: whenWords(t),
   };
   const when: SceneNode = { ...words, h: heightFor(words, ctx.measure, 36) };
   const edges: SceneEdge[] = [];
@@ -284,8 +281,7 @@ function endsOf(
       role:
         who.label === NO_AUDIENCE ? ('plain' as const) : ('message' as const),
       glyph: 'message' as const,
-      title: who.label,
-      sub: count(messages.length, 'сообщение', 'сообщения', 'сообщений'),
+      title: `${who.label}\u00a0·\u00a0${messages.length}`,
     })),
     ...(reactions.length > 0
       ? [
@@ -293,8 +289,7 @@ function endsOf(
             key: ITSELF,
             role: 'program' as const,
             glyph: 'bolt' as const,
-            title: 'Программа сама',
-            sub: count(reactions.length, 'отклик', 'отклика', 'откликов'),
+            title: `Программа сама\u00a0·\u00a0${reactions.length}`,
           },
         ]
       : []),
@@ -307,7 +302,7 @@ function endsOf(
       shape: 'card' as const,
       main: true,
     };
-    return { ...full, h: heightFor(full, ctx.measure, 50) };
+    return { ...full, h: heightFor(full, ctx.measure, 42) };
   });
   const mean = (key: string): number => {
     const ys = wanted.get(key) ?? [0];
@@ -346,15 +341,15 @@ function reactionsOf(outcomes: readonly Outcome[]): WebNode[] {
 }
 
 function whenSection(g: WebGraph, t: Timetable): BriefSection[] {
-  const { title, sub } = whenWords(t);
   const items = t.jobs.map(({ job }) => {
     const data = g.targets(job.id, 'touches').map((a) => `«${a.label}»`);
     const looks = data.length > 0 ? `Смотрит: ${data.join(', ')}. ` : '';
     return item(job, `${looks}${gist(job.description)}`);
   });
-  return section([title, sub].filter(Boolean).join(' '), items, 'program').map(
-    (s) => ({ ...s, key: whenKey(t) }),
-  );
+  return section(whenWords(t), items, 'program').map((s) => ({
+    ...s,
+    key: whenKey(t),
+  }));
 }
 
 function endSections(

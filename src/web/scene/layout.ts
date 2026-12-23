@@ -228,14 +228,14 @@ export function ringOrder(
 
 export type Measure = (text: string) => number;
 
-/** Перенос по словам; лишнее — многоточием. */
+/** Перенос по словам, неразрывный пробел держит; лишнее — многоточием. */
 export function wrap(
   text: string,
   width: number,
   maxLines: number,
   measure: Measure,
 ): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
+  const words = text.split(/[^\S\u00a0]+/).filter(Boolean);
   const lines: string[] = [];
   let line = '';
   for (const word of words) {

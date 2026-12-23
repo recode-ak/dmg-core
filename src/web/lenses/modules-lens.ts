@@ -75,7 +75,7 @@ export const modulesLens: Lens = {
         width: 1.4 + Math.min(5, Math.sqrt(l.via.length) * 1.1),
         ...(l.via.length === 0 ? { soft: true } : { label: how(g, l) }),
       })),
-      { flow: 'down', gap: 44, rankGap: 104 },
+      { flow: 'down', gap: 44, rankGap: 92 },
     );
     return {
       scene: { ...scene, trace: 'near' },
