@@ -114,6 +114,14 @@ describe('FieldPrint.note: отпечаток', () => {
     expect(now).toBeGreaterThan(1);
   });
 
+  test('вычисляемое умолчание элемента списка — тоже вне отпечатка', () => {
+    let now = 0;
+    const field = v.object({
+      marks: v.array(v.optional(F.int('Миг'), () => ++now)),
+    });
+    expect(note(field)).toBe(note(field));
+  });
+
   test('поле по имени default и required — обычные поля', () => {
     const named = (label: string) =>
       v.object({ default: F.string(label), required: F.int('Б') });
