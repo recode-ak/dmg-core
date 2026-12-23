@@ -29,10 +29,10 @@ export function search(
             ? 60
             : label.includes(word) || tail.includes(word)
               ? 40
-              : rest.includes(word)
-                ? 34
-                : label.includes(stem)
-                  ? 30
+              : label.includes(stem)
+                ? 36
+                : rest.includes(word)
+                  ? 34
                   : rest.includes(stem)
                     ? 26
                     : id.includes(word)

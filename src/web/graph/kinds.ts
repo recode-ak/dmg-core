@@ -65,11 +65,11 @@ export const EDGE = {
   chatOpens: 'chatOpens',
 } as const;
 
-const KNOWN: ReadonlySet<string> = new Set(Object.values(NODE));
+const KNOWN: ReadonlySet<string> = new Set(Object.values(EDGE));
 
-/** Вид чужого поставщика: что он значит, страница не знает. */
-export function isForeign(node: WebNode): boolean {
-  return !KNOWN.has(node.kind);
+/** Связь чужого поставщика: что она значит, страница не знает. */
+export function isForeignEdge(kind: string): boolean {
+  return !KNOWN.has(kind);
 }
 
 export function isQuery(node: WebNode): boolean {

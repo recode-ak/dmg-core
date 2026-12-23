@@ -51,6 +51,16 @@ test('задания собраны по времени: частые — пер
   ]);
 });
 
+test('порядок и группы — по часам зрителя', () => {
+  const names = timetable(g, 5 * 60).map((t) => t.jobs.map((j) => j.job.id));
+  expect(names).toEqual([
+    ['often'],
+    ['evening'],
+    ['morning', 'dawn'],
+    ['sometime'],
+  ]);
+});
+
 test('исход — событие или вызванная операция с её событиями; чтение не исход', () => {
   const read = timetable(g)
     .flatMap((t) => t.jobs)

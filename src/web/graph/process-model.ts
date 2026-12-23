@@ -77,6 +77,31 @@ export function processModel(
   };
 }
 
+/** Другой путь внутри этапа и те его исходы, после которых человек остаётся на этом же этапе. */
+export interface Stay {
+  readonly nested: WebNode;
+  readonly when: readonly string[];
+}
+
+/**
+ * Возвраты на свой этап по этапам: переход вложенного пути ведёт туда же, откуда вошли.
+ * В какой момент этапа это случается, граф не говорит.
+ */
+export function staysOf({
+  transitions,
+}: ProcessModel): ReadonlyMap<string, readonly Stay[]> {
+  const stays = new Map<string, (Stay & { when: string[] })[]>();
+  for (const { from, to, when, nested } of transitions) {
+    if (!nested || to !== from) continue;
+    const all = stays.get(from) ?? [];
+    stays.set(from, all);
+    const known = all.find((stay) => stay.nested.id === nested.id);
+    if (known) known.when.push(when);
+    else all.push({ nested, when: [when] });
+  }
+  return stays;
+}
+
 export interface StagePlace {
   readonly process: WebNode;
   readonly stage: WebNode;

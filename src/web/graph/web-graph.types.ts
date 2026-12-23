@@ -16,6 +16,19 @@ export interface PolicyProps {
   readonly rules?: readonly PolicyProps[];
 }
 
+/** Расписание задания; час, день недели и день месяца — по UTC, так его исполняет ядро. */
+export interface Schedule {
+  readonly kind?: string;
+  readonly intervalMs?: number;
+  readonly alignUtc?: boolean;
+  readonly runAtStart?: boolean;
+  readonly hour?: number;
+  readonly minute?: number;
+  /** 0 — воскресенье. */
+  readonly weekday?: number;
+  readonly day?: number;
+}
+
 /** Поля схемы: из неё странице нужны только имена и описания. */
 export interface SchemaFields {
   readonly properties?: Readonly<
@@ -34,13 +47,7 @@ export interface NodeProps {
   readonly callers?: readonly string[];
   readonly policy?: PolicyProps;
   // job
-  readonly schedule?: {
-    readonly kind?: string;
-    readonly intervalMs?: number;
-    readonly hour?: number;
-    readonly minute?: number;
-    readonly runAtStart?: boolean;
-  };
+  readonly schedule?: Schedule;
   // aggregate
   readonly statuses?: Readonly<Record<string, { readonly label?: string }>>;
   readonly transitions?: Readonly<

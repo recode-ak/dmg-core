@@ -1,3 +1,4 @@
+import { hasInterface, isUsed } from './entries';
 import { EDGE, isCommand, isQuery, NODE } from './kinds';
 import { uniqueBy } from './unique-by';
 import type { WebGraph } from './web-graph';
@@ -11,30 +12,21 @@ export interface Gap {
 }
 
 export function gaps(g: WebGraph): Gap[] {
-  const hasUi = g.ofKind(NODE.screen).length > 0;
-  const invoked = (op: WebNode): boolean =>
-    g.in(op.id, EDGE.invokes).length + g.in(op.id, EDGE.calls).length > 0;
+  const hasUi = hasInterface(g);
+  const unused = (node: WebNode): boolean => !isUsed(g, node.id);
   const all: Gap[] = [
     {
       key: 'silent',
       title: 'Случается, но никто не откликается',
       note: 'На событие нет ни реакции, ни сообщения. Возможно, оно нужно только для истории.',
-      nodes: g
-        .ofKind(NODE.event)
-        .filter(
-          (e) =>
-            g.in(e.id, EDGE.subscribes).length +
-              g.in(e.id, EDGE.notifiedBy).length +
-              g.in(e.id, EDGE.refreshedBy).length ===
-            0,
-        ),
+      nodes: g.ofKind(NODE.event).filter(unused),
     },
     {
       key: 'unreachable',
       title: 'Операция есть, а кнопки нет',
       note: 'Ни экран, ни сообщение, ни другая операция её не вызывают. Вызов может стоять в коде мимо графа.',
       nodes: hasUi
-        ? g.ofKind(NODE.useCase).filter((op) => isCommand(op) && !invoked(op))
+        ? g.ofKind(NODE.useCase).filter((op) => isCommand(op) && unused(op))
         : [],
     },
     {
@@ -42,16 +34,7 @@ export function gaps(g: WebGraph): Gap[] {
       title: 'Чтение, которым никто не пользуется',
       note: 'Запрос не читают ни экраны, ни сообщения, ни операции — по данным графа.',
       nodes: hasUi
-        ? g
-            .ofKind(NODE.useCase)
-            .filter(
-              (op) =>
-                isQuery(op) &&
-                !invoked(op) &&
-                g.in(op.id, EDGE.reads).length +
-                  g.in(op.id, EDGE.recipients).length ===
-                  0,
-            )
+        ? g.ofKind(NODE.useCase).filter((op) => isQuery(op) && unused(op))
         : [],
     },
     {

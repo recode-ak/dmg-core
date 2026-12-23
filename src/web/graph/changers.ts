@@ -1,5 +1,5 @@
-import { type Entry, entries } from './entries';
-import { EDGE, isQuery, NODE } from './kinds';
+import { byPerson, type Entry, entries } from './entries';
+import { EDGE, isQuery } from './kinds';
 import { type TouchMode, touchMode } from './touch-mode';
 import type { WebGraph } from './web-graph';
 import type { WebNode } from './web-graph.types';
@@ -17,6 +17,8 @@ export interface Changers {
   readonly people: readonly Changer[];
   /** Без человека: реакции, задания и операции, которые вызывает только программа. */
   readonly program: readonly Changer[];
+  /** Задания, которые данные просматривают: меняют ли, граф не говорит — в счёт меняющих не входят. */
+  readonly viewers: readonly Changer[];
 }
 
 export function changers(g: WebGraph, aggregateId: string): Changers {
@@ -31,12 +33,11 @@ export function changers(g: WebGraph, aggregateId: string): Changers {
         calledBy: g.sources(operation.id, EDGE.calls),
       }),
     );
-  const byPerson = (c: Changer): boolean =>
-    c.operation.kind === NODE.useCase &&
-    (c.entries.length > 0 ||
-      (c.operation.props.callers ?? []).some((who) => who !== 'system'));
+  const person = (c: Changer): boolean => byPerson(g, c.operation);
+  const views = (c: Changer): boolean => c.mode === 'scans';
   return {
-    people: all.filter(byPerson),
-    program: all.filter((c) => !byPerson(c)),
+    people: all.filter(person),
+    program: all.filter((c) => !person(c) && !views(c)),
+    viewers: all.filter(views),
   };
 }

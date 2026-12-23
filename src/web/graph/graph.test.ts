@@ -70,12 +70,13 @@ describe('что будет, если', () => {
 
 describe('кто меняет', () => {
   test('люди и программа разделены, запрос не меняет', () => {
-    const { people, program } = changers(g, 'lib/loan/loan');
+    const { people, program, viewers } = changers(g, 'lib/loan/loan');
     expect(people.map((c) => c.operation.id)).toEqual([
       BACK,
       'lib/loan/hidden',
     ]);
-    expect(program.map((c) => [c.operation.id, c.mode])).toEqual([
+    expect(program).toEqual([]);
+    expect(viewers.map((c) => [c.operation.id, c.mode])).toEqual([
       ['lib/loan/watch', 'scans'],
     ]);
   });
@@ -229,6 +230,22 @@ test('поиск: часть id, другое окончание слова, л�
   expect(search(g.nodes, 'giveB')[0]?.id).toBe(BACK);
   expect(search(g.nodes, 'вернул книги').map((n) => n.id)).toContain(BACK);
   expect(search(g.nodes, 'вернуть жираф')).toEqual([]);
+});
+
+test('поиск: название с другим окончанием выше совпадения в описании', () => {
+  const at = (id: string, label: string, description: string) => ({
+    id,
+    kind: 'useCase',
+    label,
+    description,
+    props: {},
+  });
+  const nodes = [
+    at('a', 'Сводка', 'Напоминает о заявках'),
+    at('b', 'Принять заявку', ''),
+  ];
+  const found = search(nodes, 'заявках', (n) => n.description);
+  expect(found[0]?.id).toBe('b');
 });
 
 test('состояния, между которыми ходят свободно, — одна группа; пара — нет', () => {

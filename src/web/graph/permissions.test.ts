@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { permissions } from './permissions';
+import { namedRoles, permissions } from './permissions';
 import { WebGraph } from './web-graph';
 import type { NodeProps, PolicyProps } from './web-graph.types';
 
@@ -43,6 +43,19 @@ test('без правила и без ограничений — разные о
   expect(
     read({ policy: { op: 'allowAll' }, callers: ['guest', 'user'] }),
   ).toEqual(['one: Любой, даже гость']);
+});
+
+test('роль операции называется, только если она в правиле есть', () => {
+  const op = (policy?: PolicyProps) => ({
+    id: 'op',
+    kind: 'useCase',
+    label: 'Операция',
+    description: '',
+    props: { type: 'command', callers: ['user'], ...(policy && { policy }) },
+  });
+  expect(namedRoles(op(any(leaf('А'), leaf('Б'))))).toEqual(['А', 'Б']);
+  expect(namedRoles(op({ op: 'allowAll' }))).toEqual([]);
+  expect(namedRoles(op())).toEqual([]);
 });
 
 test('чтение и операции программы в права людей не входят', () => {

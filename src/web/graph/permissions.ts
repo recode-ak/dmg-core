@@ -8,11 +8,15 @@ import type { PolicyProps, WebNode } from './web-graph.types';
  */
 export type RoleMode = 'one' | 'any' | 'all' | 'mixed';
 
-/** Действия с одним и тем же набором ролей. */
-export interface Permission {
-  readonly key: string;
+/** Кому разрешено: роли из правила допуска и как они сочетаются. */
+export interface Rule {
   readonly mode: RoleMode;
   readonly roles: readonly string[];
+}
+
+/** Действия с одним и тем же набором ролей. */
+export interface Permission extends Rule {
+  readonly key: string;
   readonly operations: readonly WebNode[];
 }
 
@@ -24,17 +28,30 @@ export const NO_RULE = 'Правило не названо';
 export function permissions(g: WebGraph): Permission[] {
   const groups = new Map<string, Permission & { operations: WebNode[] }>();
   for (const operation of g.ofKind(NODE.useCase).filter(isCommand)) {
-    const { callers = [], policy } = operation.props;
-    if (!callers.some((who) => who !== 'system')) continue;
-    const anyone = callers.includes('guest') ? EVEN_GUEST : ANYONE;
-    const roles = [...new Set(rolesOf(policy, anyone))];
-    const mode = roles.length > 1 ? modeOf(policy) : 'one';
+    const rule = ruleOf(operation);
+    if (!rule) continue;
+    const { mode, roles } = rule;
     const key = `${mode}:${[...roles].sort().join('|')}`;
     const known = groups.get(key);
     if (known) known.operations.push(operation);
     else groups.set(key, { key, mode, roles, operations: [operation] });
   }
   return [...groups.values()];
+}
+
+/** Правило допуска одной операции; человек её не вызывает — `undefined`. */
+export function ruleOf({ props }: WebNode): Rule | undefined {
+  const { callers = [], policy } = props;
+  if (!callers.some((who) => who !== 'system')) return undefined;
+  const anyone = callers.includes('guest') ? EVEN_GUEST : ANYONE;
+  const roles = [...new Set(rolesOf(policy, anyone))];
+  return { mode: roles.length > 1 ? modeOf(policy) : 'one', roles };
+}
+
+/** Роли, которые операция называет; правила нет или оно пускает любого — пусто. */
+export function namedRoles(operation: WebNode): readonly string[] {
+  const { roles = [] } = ruleOf(operation) ?? {};
+  return roles.filter((r) => ![ANYONE, EVEN_GUEST, NO_RULE].includes(r));
 }
 
 function rolesOf(policy: PolicyProps | undefined, anyone: string): string[] {
