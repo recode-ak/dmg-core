@@ -28,6 +28,20 @@ export class NodePainter {
   node({ node, now }: Live, mood: NodeMood): void {
     if (mood.alpha < 0.01) return;
     const { ctx, theme } = this.pen;
+    // Погашенный узел просвечивает, но линии сквозь него не видны: под ним бумага.
+    if (mood.dimmed && !isRound(node)) {
+      ctx.globalAlpha = now.a;
+      ctx.beginPath();
+      ctx.roundRect(
+        now.x - now.w / 2,
+        now.y - now.h / 2,
+        now.w,
+        now.h,
+        this.corner(node, now),
+      );
+      ctx.fillStyle = theme.paper;
+      ctx.fill();
+    }
     ctx.globalAlpha = mood.alpha * (node.pale && !mood.dimmed ? 0.62 : 1);
     this.body(node, now, mood);
     if (node.ring) this.ring(node.ring, now);

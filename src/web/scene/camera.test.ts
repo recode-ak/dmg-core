@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { boundsOf, type Fitting, fitted, zoomed } from './camera';
+import { boundsOf, type Fitting, fitted, held, zoomed } from './camera';
 import type { Camera } from './live.types';
 import type { Scene, SceneNode } from './scene.types';
 
@@ -128,5 +128,22 @@ describe('камера на сцене', () => {
     expect(onScreen(to, { x: 260, y: 220 })).toEqual({ x: 300, y: 200 });
     expect(zoomed(from, 100, { x: 0, y: 0 }).k).toBe(3);
     expect(zoomed(from, 0.001, { x: 0, y: 0 }).k).toBe(0.2);
+  });
+
+  test('как ни тащи, часть рисунка остаётся на экране; на месте камера не дёргается', () => {
+    const scene = sceneOf([node('a', 0, 0), node('b', 900, 700)]);
+    const { size, insets } = {
+      size: { w: 1000, h: 600 },
+      insets: { left: 0, right: 0, top: 60, bottom: 44 },
+    };
+    const here = { x: 100, y: 100, k: 1 };
+    expect(held(here, scene, { size, insets })).toEqual(here);
+    for (const far of [-9000, 9000]) {
+      const camera = held({ x: far, y: far, k: 1 }, scene, { size, insets });
+      const from = onScreen(camera, { x: -50, y: -20 });
+      const to = onScreen(camera, { x: 950, y: 720 });
+      expect(Math.min(to.x, size.w) - Math.max(from.x, 0)).toBeGreaterThan(99);
+      expect(Math.min(to.y, 556) - Math.max(from.y, 60)).toBeGreaterThan(99);
+    }
   });
 });

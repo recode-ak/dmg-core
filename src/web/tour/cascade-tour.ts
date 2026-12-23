@@ -1,11 +1,13 @@
-import { type Change, type Effects, outcomeOf } from '../graph/effects';
+import { type Change, outcomeOf } from '../graph/effects';
 import { type Entry, entries } from '../graph/entries';
 import { NODE } from '../graph/kinds';
 import { uniqueBy } from '../graph/unique-by';
 import type { WebGraph } from '../graph/web-graph';
 import type { WebNode } from '../graph/web-graph.types';
 import {
+  afterWords,
   drawnCascade,
+  effectWords,
   newsWords,
   partWords,
   totals,
@@ -13,7 +15,7 @@ import {
 import { list } from '../lenses/lens-kit';
 import { count, lookOf, scheduleWords } from '../lenses/words';
 import { lightOn } from './shots';
-import { arrivals, phrase } from './speech';
+import { arrivals, doer, phrase, upper } from './speech';
 import type { Tour, TourStep } from './tour.types';
 
 /**
@@ -77,13 +79,13 @@ export function cascadeTour(g: WebGraph, id: string): Tour | undefined {
     tell(
       'Случилось',
       [
-        isStory
-          ? `Возможны события: ${list(near)}.`
+        isStory || near.length > 1
+          ? `Возможны события: ${list(near, 4)}.`
           : links.some((l) => names.has(l.to) && l.soft)
             ? `Бывает не всегда: ${list(near)}.`
             : `Программа узнаёт о событии: ${list(near)}.`,
         heard
-          ? 'Дальше она действует сама.'
+          ? 'Дальше программа действует сама.'
           : drawn.truncated
             ? ''
             : 'Ничего другого за этим не следует.',
@@ -135,7 +137,15 @@ export function cascadeTour(g: WebGraph, id: string): Tour | undefined {
     lens: 'cascade',
     subject: id,
     title: 'Всё вместе',
-    text: [together(root, outcome), partWords(drawn)].filter(Boolean).join(' '),
+    text: [
+      effectWords(outcome).length > 0
+        ? `За «${root.label}» стоит: ${effectWords(outcome).join(', ')}.`
+        : 'Дальше ничего не следует.',
+      afterWords(outcome),
+      partWords(drawn),
+    ]
+      .filter(Boolean)
+      .join(' '),
   });
   return { title: `Что будет: ${root.label}`, steps };
 }
@@ -150,8 +160,11 @@ function changeWords(now: readonly Change[], root: WebNode): string {
   const isStory = root.kind === NODE.story;
   const sure = now.filter((d) => d.sure);
   const maybe = now.filter((d) => !d.sure).map((d) => d.node);
-  const named = sure.map(({ node, news }) =>
-    news.length > 0 ? `«${node.label}»: ${newsWords(news)}` : `«${node.label}»`,
+  // Событий несколько — какое случится, скажет следующий шаг.
+  const named = sure.map(({ node, news: [first, ...more] }) =>
+    first && more.length === 0
+      ? `«${node.label}»: ${newsWords(first)}`
+      : `«${node.label}»`,
   );
   const isTold =
     root.kind === NODE.useCase &&
@@ -187,22 +200,6 @@ function laterWords(next: readonly Change[]): string {
     .join(' ');
 }
 
-function together(root: WebNode, effects: Effects): string {
-  const { changed, maybe, events, messages, program } = totals(effects);
-  const data = changed
-    ? [changed, maybe && `ещё ${maybe} — возможно`]
-    : [maybe && `${maybe} — возможно`];
-  const all = [
-    ...data,
-    events,
-    program && `${program} программы`,
-    messages,
-  ].filter(Boolean);
-  return all.length > 0
-    ? `За «${root.label}» стоит: ${all.join(', ')}.${program || events ? ' Волны говорят, что из чего следует, а не сколько это длится.' : ''}`
-    : 'Дальше ничего не следует.';
-}
-
 /** С чего всё началось. */
 function opening(g: WebGraph, root: WebNode): [string, string] {
   if (root.kind === NODE.event)
@@ -217,18 +214,25 @@ function opening(g: WebGraph, root: WebNode): [string, string] {
   const found = entries(g, root.id);
   const pressed = found.filter((e) => e.via !== 'signal');
   const first = pressed[0];
-  const operation = `Это операция «${root.label}».`;
+  const who = whoDoes(root);
+  const action = `Действие — «${root.label}».`;
   if (first?.host)
-    return ['Нажали', `${whereWords(g, pressed, first)} ${operation}`];
+    return ['Нажали', `${whereWords(g, pressed, first, who)} ${action}`];
   if (found[0])
     return [
       'Человек сделал',
-      `Прямо в мессенджере, без кнопки: «${found[0].control.label}». ${operation}`,
+      `${who ? `${who} делает это прямо` : 'Прямо'} в мессенджере, без кнопки: «${found[0].control.label}». ${action}`,
     ];
   return [
     lookOf(g, root).role === 'program' ? 'Программа начала сама' : 'Сделали',
-    `«${root.label}». ${phrase(root.description, 120)}`.trim(),
+    `${who ? `${who} может: ` : ''}«${root.label}». ${phrase(root.description, 120)}`.trim(),
   ];
+}
+
+/** Подлежащее: «Сам студент», «Любой, кто вошёл,»; правило не называет никого — пусто. */
+function whoDoes(root: WebNode): string {
+  const who = upper(doer(root));
+  return who.includes(',') ? `${who},` : who;
 }
 
 /** Первая кнопка и сколько ещё мест: место — экран, дело или сообщение, а не кнопка. */
@@ -236,9 +240,13 @@ function whereWords(
   g: WebGraph,
   pressed: readonly Entry[],
   first: Entry,
+  who: string,
 ): string {
   const { host, control } = first;
-  if (!host) return `Кнопка «${control.label}».`;
+  const press = who
+    ? `${who} нажимает «${control.label}»`
+    : `Кнопка «${control.label}»`;
+  if (!host) return `${press}.`;
   const places = uniqueBy(pressed, (e) => e.host?.id ?? '').length;
   const more =
     places > 1
@@ -246,5 +254,5 @@ function whereWords(
       : pressed.length > 1
         ? `, там же ещё ${count(pressed.length - 1, 'кнопка', 'кнопки', 'кнопок')}`
         : '';
-  return `Кнопка «${control.label}», ${lookOf(g, host).word.toLowerCase()} «${host.label}»${more}.`;
+  return `${press}${who ? ' —' : ','} ${lookOf(g, host).word.toLowerCase()} «${host.label}»${more}.`;
 }

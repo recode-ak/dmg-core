@@ -3,6 +3,7 @@ import { type Cascade, cascade, type Link } from '../graph/cascade';
 import {
   type Change,
   type Effects,
+  isProgramAct,
   type Outcome,
   outcomeOf,
 } from '../graph/effects';
@@ -90,6 +91,26 @@ export function totals({ data, events, messages, program }: Effects): {
   };
 }
 
+/** Последствия частями: «3 вида данных», «ещё 1 — возможно», «8 действий программы». */
+export function effectWords(effects: Effects): string[] {
+  const { changed, maybe, events, messages, program } = totals(effects);
+  return [
+    changed,
+    maybe && (changed ? `ещё ${maybe} — возможно` : `${maybe} — возможно`),
+    events,
+    program && `${program} программы`,
+    messages,
+  ].filter(Boolean);
+}
+
+/** Что из нарисованного будет, только если человек ответит кнопкой в сообщении. */
+export function afterWords({ answers, afterAnswer }: Outcome): string {
+  const said = effectWords(afterAnswer);
+  return answers.length > 0 && said.length > 0
+    ? `Если человек ответит на сообщение, добавится: ${said.join(', ')}.`
+    : '';
+}
+
 /** С чего ещё начинается цепочка, кроме операций и сценариев. */
 const WATCHED: readonly string[] = [
   NODE.job,
@@ -162,20 +183,23 @@ export const cascadeLens: Lens = {
         links.push({ from: id, to: error.id, role: 'fails' });
       }
     }
+    // Длинная цепочка — карточками уже: иначе её край уходит с экрана ноутбука.
+    const slim = Math.max(...waves.values()) - Math.min(...waves.values()) > 5;
+    const wide = slim ? 152 : 160;
     const nodes = [...waves].flatMap(([key, wave]) => {
       const node = g.node(key);
-      return node
-        ? [
-            card(ctx, node, {
-              w: node.kind === NODE.event ? 146 : 160,
-              sub: result.otherCauses.has(key)
-                ? 'случается и по другой причине'
-                : hintOf(g, node, people),
-              main: key === id,
-              wave,
-            }),
-          ]
-        : [];
+      if (!node) return [];
+      const box = card(ctx, node, {
+        w: node.kind === NODE.event ? wide - 14 : wide,
+        sub: result.otherCauses.has(key)
+          ? 'случается и по другой причине'
+          : hintOf(g, node, people),
+        main: key === id,
+        wave,
+      });
+      // Цвет — кто делает здесь: вызванную операцию запускает программа.
+      const byProgram = wave > 0 && isProgramAct(result, node);
+      return [byProgram ? { ...box, role: 'program' as const } : box];
     });
     const laneOf = (n: SceneNode): 'top' | 'mid' | 'low' =>
       n.key === id || (n.wave ?? 0) < 0
@@ -209,7 +233,10 @@ export const cascadeLens: Lens = {
     const { at, columns, via } = passages(
       ranked,
       links.filter((l) => !upright.has(l.to) && !upright.has(l.from)),
-      { gapX: 40 + Math.max(0, crowd - 2) * TRUNK_STEP, gapY: 14 },
+      {
+        gapX: (slim ? 26 : 40) + Math.max(0, crowd - 2) * TRUNK_STEP,
+        gapY: 14,
+      },
     );
     put(mid, at);
     const xOf = (n: SceneNode): number => {
@@ -263,13 +290,13 @@ export const cascadeLens: Lens = {
       ...trunkLines(links, mid, columns, upper.rows, midTop, -1),
       ...trunkLines(links, mid, columns, lower.rows, midLow, 1),
     ]);
-    const wide = { x: span.left, w: span.right - span.left };
+    const across = { x: span.left, w: span.right - span.left };
     const bands: Band[] = [
       ...(top.length > 0
         ? [
             {
               key: 'lane:top',
-              ...wide,
+              ...across,
               y: upper.far,
               h: upper.near - upper.far,
               title: 'Кому что может прийти',
@@ -285,7 +312,7 @@ export const cascadeLens: Lens = {
         ? [
             {
               key: 'lane:low',
-              ...wide,
+              ...across,
               y: lower.near,
               h: lower.far - lower.near,
               foot: true,
@@ -391,6 +418,7 @@ function cascadeBrief(
     said.messages && `может прийти ${said.messages}`,
     said.program && `программа сама сделает ${said.program}`,
   ].filter(Boolean);
+  const answered = afterWords(outcome);
   const back = root.kind === NODE.useCase ? entries(g, root.id) : [];
   const later = [
     ...afterAnswer.data.map((d) => d.node),
@@ -403,7 +431,8 @@ function cascadeBrief(
     lead: [
       lead.length > 0
         ? `${lead.join(', ')}.`.replace(/^./, (c) => c.toUpperCase())
-        : 'Последствий в графе нет.',
+        : 'Дальше ничего не следует.',
+      answered,
       partWords(result),
     ]
       .filter(Boolean)
@@ -481,11 +510,8 @@ function cascadeBrief(
         ),
       ...(isLoose
         ? [
-            'Пунктир и «может» — бывает не всегда: условий граф не хранит, они — словами в описаниях.',
+            'Пунктир и «может» — бывает не всегда: при каких условиях, сказано в описаниях.',
           ]
-        : []),
-      ...(program.length > 0
-        ? ['Волны показывают, что из чего следует, а не время.']
         : []),
       ...(result.truncated
         ? [
@@ -499,14 +525,15 @@ function cascadeBrief(
 /** «сразу: студент ушёл с учёбы» — что изменилось, известно по событию. */
 function changeNote({ now, news }: Change): string {
   if (!now) return 'следом';
-  return news.length > 0 ? `сразу: ${newsWords(news)}` : 'сразу';
+  const [first] = news;
+  if (!first) return 'сразу';
+  // Событий несколько — какое случится, из графа не видно.
+  return news.length > 1
+    ? `сразу; возможны события: ${list(news)}`
+    : `сразу: ${newsWords(first)}`;
 }
 
-/** События данных словами; их несколько — случится одно из них или не все. */
-export function newsWords(news: readonly WebNode[]): string {
-  const said = news
-    .slice(0, 3)
-    .map((n) => n.label.charAt(0).toLowerCase() + n.label.slice(1));
-  if (news.length > 3) said.push('другое');
-  return said.join(', ').replace(/, (?=[^,]*$)/, ' или ');
+/** Событие данных словами: «студент ушёл с учёбы». */
+export function newsWords({ label }: WebNode): string {
+  return label.charAt(0).toLowerCase() + label.slice(1);
 }

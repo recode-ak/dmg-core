@@ -32,6 +32,8 @@ const TIGHT = 9.9;
 const AIR = 44;
 /** Поля самого холста, px экрана: по бокам и сверху. */
 const EDGE = { x: 24, y: 20 };
+/** Столько рисунка остаётся на экране, как его ни тащи, px экрана. */
+const HELD = 140;
 /** Подпись планеты под кругом. */
 const CAPTION = 36;
 
@@ -76,6 +78,32 @@ export function zoomed(
     k,
     x: at.x - ((at.x - camera.x) / camera.k) * k,
     y: at.y - ((at.y - camera.y) / camera.k) * k,
+  };
+}
+
+/** Камера, при которой край рисунка ещё виден: совсем с экрана он не уходит. */
+export function held(
+  camera: Camera,
+  scene: Scene,
+  { size, insets }: Pick<Fitting, 'size' | 'insets'>,
+): Camera {
+  const box = boundsOf(scene);
+  if (!box) return camera;
+  const { k } = camera;
+  const keep = (
+    at: number,
+    from: number,
+    span: number,
+    low: number,
+    high: number,
+  ): number => {
+    const seen = Math.min(HELD, span * k, (high - low) / 2);
+    return clamp(at, low + seen - (from + span) * k, high - seen - from * k);
+  };
+  return {
+    k,
+    x: keep(camera.x, box.x, box.w, insets.left, size.w - insets.right),
+    y: keep(camera.y, box.y, box.h, insets.top, size.h - insets.bottom),
   };
 }
 

@@ -9,7 +9,7 @@ export interface Audience {
 }
 
 export const NO_AUDIENCE = 'Получатель не назван';
-const PLACE_AUDIENCE = 'В общий чат';
+export const PLACE_AUDIENCE = 'В общий чат';
 const DATIVE = /^([А-ЯЁ][а-яё]{3,}?)(ому|ему|ам|ям|у|ю)$/;
 function wordStem(word: string): string {
   return word.toLowerCase().replace(/(ому|ему|ам|ям|у|ю|е|и|ы|а|я|ь)$/, '');
@@ -75,6 +75,14 @@ function audienceKeys(
     .map(wordStem)
     .find((stem) => labels.has(stem));
   return [any ?? NO_AUDIENCE];
+}
+
+/** Сообщения, у которых получателей несколько: они стоят у каждого. */
+export function sharedNotes(all: readonly Audience[]): WebNode[] {
+  const notes = [...new Set(all.flatMap((a) => a.notifications))];
+  return notes.filter(
+    (n) => all.filter((a) => a.notifications.includes(n)).length > 1,
+  );
 }
 
 export function audienceOf(all: readonly Audience[], noteId: string): string {

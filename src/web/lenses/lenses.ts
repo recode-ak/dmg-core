@@ -63,3 +63,16 @@ export function linksOf(
     return jump ? [{ ...jump, lens }] : [];
   });
 }
+
+/** Куда ведёт найденное: действие — в «Что будет, если…», остальное — в лучший взгляд; разработчика — ко всем связям. */
+export function foundLink(
+  g: WebGraph,
+  lenses: readonly Lens[],
+  node: WebNode,
+  dev: boolean,
+): LensLink | undefined {
+  const links = linksOf(g, lenses, node);
+  const all = links.find((l) => l.lens.id === 'node');
+  if (dev && all) return all;
+  return links.find((l) => l.lens.id === 'cascade') ?? links[0];
+}

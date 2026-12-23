@@ -1,9 +1,10 @@
 /** Фразы показа: собираются из подписей графа, поэтому подписи стоят в кавычках и не склоняются. */
 import { audienceOf, audiences, NO_AUDIENCE } from '../graph/audiences';
 import { namedRoles } from '../graph/permissions';
+import { uniqueBy } from '../graph/unique-by';
 import type { WebGraph } from '../graph/web-graph';
 import type { WebNode } from '../graph/web-graph.types';
-import { whoWords } from '../lenses/lens-kit';
+import { clipped, whoWords } from '../lenses/lens-kit';
 import { count } from '../lenses/words';
 
 /** Целые предложения, пока они помещаются. */
@@ -15,9 +16,7 @@ export function phrase(text: string, room = 170): string {
     said += part;
   }
   const whole = said.trim();
-  return whole.length > room * 1.5
-    ? `${whole.slice(0, room).trimEnd()}…`
-    : whole;
+  return whole.length > room * 1.5 ? `${clipped(whole, room)}.` : whole;
 }
 
 /** «студенту, ментору и ещё 6 адресатам». */
@@ -30,10 +29,38 @@ export function addressees(names: readonly string[], limit = 4): string {
     : join(words);
 }
 
-/** Роль, которой разрешено действие: «ментор потока или организатор»; правило её не называет — пусто. */
+/** Кому разрешено действие: «ментор потока или организатор», «любой, кто вошёл»; правило не говорит — пусто. */
 export function doer(operation: WebNode): string {
   const isLong = namedRoles(operation).length > 2;
   return whoWords(operation, isLong ? 1 : 2).replace(/ещё \d+$/, 'другие');
+}
+
+/** До стольких называем все: одно-два «ещё» вместо имён злят. */
+export const NAMED = 4;
+
+/** «Делают: «Записаться»; ментор потока — «Принять», «Отклонить»; ещё 3 действия»: сначала разные роли. */
+export function actsWords(acts: readonly WebNode[], intro = 'Делают'): string {
+  if (acts.length === 0) return '';
+  const order = [...new Set([...uniqueBy(acts, doer), ...acts])];
+  const shown = order.slice(0, order.length > NAMED ? NAMED - 1 : NAMED);
+  // Без роли — первыми: после чужой роли их приняли бы за её дела.
+  const roles = [...new Set(shown.map(doer))].sort(
+    (a, b) => Number(a !== '') - Number(b !== ''),
+  );
+  const parts = roles.map((who) => {
+    const names = shown
+      .filter((op) => doer(op) === who)
+      .map((op) => `«${op.label}»`);
+    return `${who && `${who} — `}${names.join(', ')}`;
+  });
+  const rest = order.length - shown.length;
+  if (rest > 0)
+    parts.push(`ещё ${count(rest, 'действие', 'действия', 'действий')}`);
+  return `${intro}: ${parts.join('; ')}.`;
+}
+
+export function upper(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** «студент, ментор и программа». */

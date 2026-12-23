@@ -2,16 +2,18 @@ import { audiences } from '../graph/audiences';
 import type { WebGraph } from '../graph/web-graph';
 import { addressOf, placeOf } from '../lenses/address';
 import { findPlaces, type Place } from '../lenses/find';
+import { legendOf } from '../lenses/legend';
 import type { Lens, View } from '../lenses/lens.types';
 import { EMPTY } from '../lenses/lens-kit';
 import {
   defaultSubject,
+  foundLink,
   type LensLink,
   lensesFor,
   linksOf,
 } from '../lenses/lenses';
 import type { Tour, TourStep } from '../tour/tour.types';
-import { tourOf } from '../tour/tours';
+import { hasTour, tourOf } from '../tour/tours';
 import { button, find, h } from './dom';
 import { Panel } from './panel';
 import { Picker, type Question } from './picker';
@@ -136,12 +138,28 @@ export class Viewer {
   search(): void {
     const lens = this.lenses.find((l) => l.id === 'node');
     if (lens) {
-      const words = 'Название, слово из описания или часть id';
+      const words = this.dev
+        ? 'Название, слово из описания или часть id'
+        : 'Название или слово из описания';
       this.choose(lens, find('.find'), words, {
         places: (query) => findPlaces(this.g, this.lenses, query),
         visit: (place) => this.visit(place),
+        choose: (id) => this.openFound(id),
       });
     }
+  }
+
+  /** Найденное: разработчику — все связи, остальным — взгляд, который о нём расскажет. */
+  private openFound(id: string): void {
+    const node = this.g.node(id);
+    if (!node) return;
+    const { lens, id: subject } = foundLink(
+      this.g,
+      this.lenses,
+      node,
+      this.dev,
+    ) ?? { lens: this.lens, id };
+    this.go(lens, subject);
   }
 
   /** Открывает место из поиска: взгляд и то, что в нём выделить. */
@@ -218,6 +236,7 @@ export class Viewer {
     const ctx = { g, measure: stage.measure, dev, expanded };
     this.view = this.missing ? nothing(this.missing) : lens.build(ctx, this.id);
     this.drawQuestion(this.view);
+    this.drawLegend(this.view);
     const top = innerWidth > 1800 ? 70 : 60;
     stage.leave({ left: 0, right: 0, top, bottom: 44 });
     stage.show(this.view.scene, origin);
@@ -273,12 +292,20 @@ export class Viewer {
     lens: Lens,
     anchor: HTMLElement,
     placeholder: string,
-    more: Pick<Question, 'places' | 'visit'> = {},
+    more: Partial<Pick<Question, 'places' | 'visit' | 'choose'>> = {},
   ): void {
     const groups = lens.subjects?.(this.g) ?? [];
     const choose = (id: string) => this.go(lens, id);
     const { dev } = this;
     this.picker.open({ groups, placeholder, dev, choose, ...more }, anchor);
+  }
+
+  private drawLegend(view: View): void {
+    const colours = legendOf(view);
+    find('.legend').hidden = colours.length === 0;
+    find('.legend').replaceChildren(
+      ...colours.map(([role, text]) => h('li', { role }, h('i'), text)),
+    );
   }
 
   private drawQuestion({ scene }: View): void {
@@ -296,7 +323,7 @@ export class Viewer {
     find('.ask').replaceChildren(
       h('span', {}, lens.question),
       ...(lens.subjects ? [subject] : []),
-      ...(this.missing ? [] : [show]),
+      ...(this.missing || !hasTour(lens.id) ? [] : [show]),
       ...(scene.waves
         ? [button('Проиграть ещё раз', () => stage.replay(), 'replay')]
         : []),

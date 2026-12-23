@@ -106,7 +106,9 @@ describe('слова показа — те же, что у взглядов', ()
       'Человек может: «join»; ведущий — «accept»; ведущий или модератор — «stop»; ещё 2 действия.',
     );
     const near = steps.find((s) => s.title === '1. way/run')?.text ?? '';
-    expect(near).toContain('Делают: «join»; ведущий — «accept»; ещё 3');
+    expect(near).toContain(
+      'Делают: «join»; ведущий — «accept»; ведущий или модератор — «stop»; ещё 2 действия',
+    );
     const close = club.node('close');
     expect(close && namedRoles(close)).toHaveLength(3);
   });

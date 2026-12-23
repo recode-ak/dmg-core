@@ -25,11 +25,12 @@ export interface Pull {
   y(ids: readonly string[]): number;
 }
 
-/** Круг и проход над его строкой. */
+/** Круг, проход над его строкой и плашка, в которой он стоит. */
 interface Seat {
   readonly node: SceneNode;
   readonly line: string;
   readonly lane: number;
+  readonly box: Band;
 }
 
 export interface MapCore {
@@ -63,7 +64,7 @@ export function mapCore(ctx: LensContext, height: number, pull: Pull): MapCore {
   for (const { row, lines } of sized) {
     let x = -row.reduce((sum, f) => sum + f.w + GAP, -GAP) / 2;
     for (const frame of row) {
-      bands.push({
+      const box: Band = {
         key: `data:${frame.node.id}`,
         id: frame.node.id,
         x,
@@ -73,7 +74,8 @@ export function mapCore(ctx: LensContext, height: number, pull: Pull): MapCore {
         title: frame.node.label,
         kind: 'box',
         role: 'data',
-      });
+      };
+      bands.push(box);
       let top = y + HEAD;
       frame.lines.forEach((circles, l) => {
         circles.forEach((circle, i) => {
@@ -83,7 +85,7 @@ export function mapCore(ctx: LensContext, height: number, pull: Pull): MapCore {
             y: top + LANE + RING + (lines[l]?.r ?? 0),
           };
           nodes.push(node);
-          seats.push({ node, line: `${y}/${l}`, lane: top });
+          seats.push({ node, line: `${y}/${l}`, lane: top, box });
         });
         top += lines[l]?.h ?? 0;
       });
@@ -94,7 +96,10 @@ export function mapCore(ctx: LensContext, height: number, pull: Pull): MapCore {
   return { nodes, bands, via: (id, side) => viaOf(seats, id, side) };
 }
 
-/** Ближний к краю круг берёт линию прямо, к дальнему она идёт проходом над строкой. */
+/**
+ * Ближний к краю круг берёт линию прямо, к дальнему она идёт проходом над
+ * строкой, а мимо чужих плашек — просветом между ними.
+ */
 function viaOf(
   seats: readonly Seat[],
   id: string,
@@ -102,18 +107,24 @@ function viaOf(
 ): readonly Point[] {
   const seat = seats.find((s) => s.node.key === id);
   if (!seat) return [];
-  const { node, line, lane } = seat;
+  const { node, line, lane, box } = seat;
   const edge = (side * CORE_W) / 2;
   const nearer = seats.filter(
     (s) => s.line === line && (s.node.x - node.x) * side > 0,
   );
-  if (nearer.length === 0) return [[edge, node.y]];
+  const own = nearer.filter((s) => s.box === box);
   // Дальние — выше: спуск ближнего их не пересекает.
-  const y = lane + LANE - TRACK * Math.min(nearer.length, 4);
-  return [
-    [edge, y],
-    [node.x + side * (node.w / 2 + RING + DROP), y],
-  ];
+  const y =
+    own.length === 0 ? node.y : lane + LANE - TRACK * Math.min(own.length, 4);
+  const drop: Point[] =
+    own.length === 0 ? [] : [[node.x + side * (node.w / 2 + RING + DROP), y]];
+  const isFirst = !seats.some(
+    (s) => s.box.y === box.y && (s.box.x - box.x) * side > 0,
+  );
+  if (isFirst) return [[edge, y], ...drop];
+  const roof = box.y - GAP / 2;
+  const door = side < 0 ? box.x - GAP / 2 : box.x + box.w + GAP / 2;
+  return [[edge, roof], [door, roof], [door, y], ...drop];
 }
 
 function framesOf(ctx: LensContext, pull: Pull): Frame[] {

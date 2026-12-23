@@ -1,7 +1,12 @@
-import { type Audience, audienceOf } from '../graph/audiences';
+import {
+  type Audience,
+  audienceOf,
+  NO_AUDIENCE,
+  PLACE_AUDIENCE,
+} from '../graph/audiences';
 import type { Entry } from '../graph/entries';
 import { NODE } from '../graph/kinds';
-import { namedRoles, ruleOf } from '../graph/permissions';
+import { NO_RULE, namedRoles, ruleOf } from '../graph/permissions';
 import type { WebGraph } from '../graph/web-graph';
 import type { WebNode } from '../graph/web-graph.types';
 import type { Placed } from '../scene/layout';
@@ -34,10 +39,26 @@ export function section(
     ? [{ title, items, ...(role ? { role } : {}), ...(hint ? { hint } : {}) }]
     : [];
 }
+/** Текст не длиннее `room`: обрывается на конце фразы, а не посреди неё. */
+export function clipped(text: string, room: number): string {
+  if (text.length <= room) return text;
+  const head = text.slice(0, room + 1);
+  const last = (end: RegExp): number | undefined =>
+    [...head.matchAll(end)].at(-1)?.index;
+  // Запятая перед «кто», «что», «который» фразу не кончает.
+  const end =
+    last(/[;:](?=\s)|\s\(/g) ??
+    last(/,(?=\s(?!кто|что|котор|чь|как|где|куда))/g) ??
+    head.lastIndexOf(' ');
+  // Скобка без пары хуже короткой фразы.
+  const said = head.slice(0, end > 0 ? end : room).trimEnd();
+  const open = said.lastIndexOf('(');
+  return open > said.lastIndexOf(')') ? said.slice(0, open).trimEnd() : said;
+}
 /** Начало описания — до первого двоеточия, точки с запятой или конца предложения. */
 export function gist(text: string): string {
   const head = text.replaceAll('`', '').split(/[:;](?=\s)|\.(?=\s|$)/)[0] ?? '';
-  return head.length > 150 ? `${head.slice(0, 147).trimEnd()}…` : head;
+  return clipped(head, 150);
 }
 /** «А», «Б» и ещё 3; один лишний называется, а не считается. */
 export function list(nodes: readonly WebNode[], limit = 3): string {
@@ -106,11 +127,14 @@ export function put(
   for (const node of nodes) Object.assign(node, at.get(node.key) ?? {});
 }
 
-/** Первые `limit` ролей: «ментор потока или организатор», «автор и модератор». */
+/** Первые `limit` ролей: «ментор потока или организатор», «автор и модератор», «любой, кто вошёл». */
 export function whoWords(operation: WebNode, limit = 2): string {
   const roles = namedRoles(operation).map(lowerFirst);
   const rule = ruleOf(operation);
-  if (roles.length === 0) return '';
+  if (roles.length === 0) {
+    const open = rule?.roles.find((r) => r !== NO_RULE);
+    return open ? lowerFirst(open) : '';
+  }
   const shown = roles.slice(0, limit);
   if (roles.length > limit) shown.push(`ещё ${roles.length - limit}`);
   // Правило смешанное: союз обещал бы то, чего в нём нет.
@@ -165,7 +189,7 @@ export function hintOf(
     case NODE.notificationAction:
       return `сообщение «${label(g, node.parent ?? '')}»`;
     case NODE.notification:
-      return `кому: ${audienceOf(people, node.id).toLowerCase()}`;
+      return toWhom(audienceOf(people, node.id));
     case NODE.chatSignal:
       return 'в мессенджере, без кнопки';
     case NODE.job:
@@ -175,8 +199,16 @@ export function hintOf(
   }
 }
 
+/** «кому: студенту», но «в общий чат». */
+function toWhom(who: string): string {
+  const words = who.toLowerCase();
+  return who === PLACE_AUDIENCE || who === NO_AUDIENCE
+    ? words
+    : `кому: ${words}`;
+}
+
 /** Ответ на `id`, которого в графе нет. */
 export const EMPTY: View = {
   scene: { nodes: [], edges: [], bands: [], trace: 'near' },
-  brief: { lead: 'Ничего такого в графе нет.', sections: [], caveats: [] },
+  brief: { lead: 'Ничего такого здесь нет.', sections: [], caveats: [] },
 };

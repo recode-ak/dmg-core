@@ -1,6 +1,6 @@
 import type { WebGraph } from '../graph/web-graph';
 import type { WebNode } from '../graph/web-graph.types';
-import type { Brief, Scene } from '../scene/scene.types';
+import type { Brief, Role, Scene } from '../scene/scene.types';
 import type { MeasureAt } from '../scene/text';
 
 export interface LensContext {
@@ -17,6 +17,8 @@ export interface LensContext {
 export interface View {
   readonly scene: Scene;
   readonly brief: Brief;
+  /** Что цвета значат на этом рисунке, если не то, что везде. */
+  readonly legend?: Partial<Record<Role, string>>;
 }
 
 export interface SubjectGroup {

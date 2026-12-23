@@ -8,16 +8,18 @@ import { heightFor } from '../scene/text';
 import type { LensContext } from './lens.types';
 import type { Turns } from './path-turns';
 
-const STAGE = 228;
+const STAGE = 216;
 /** От этапа до фишек поворотов. */
-const REACH = 34;
-const CHIP = 244;
+const REACH = 28;
+const CHIP = 208;
 const CHIP_GAP = 5;
 /** Просвет между строками этапов. */
 const GAP = 34;
 /** Шаг веток, которые идут вдоль пути. */
-const LANE = 14;
-const END = { w: 164, h: 54 };
+const LANE = 12;
+const END = { w: 150, h: 54 };
+/** Фишки этапа в стороне: их левый край и стебель слева от них, от середины карточки. */
+const HANG = { left: -STAGE / 2 + 20, stem: -STAGE / 2 + 7 };
 /** Подпись основного хода: левый край этапа и сколько ей места. */
 const TRACK = { x: -STAGE / 2 + 14, room: STAGE - 36, line: 16 };
 
@@ -142,6 +144,8 @@ export function pathScene(
 
   // Правый край: этапы в стороне и исходы — напротив тех, кто к ним ведёт.
   const middle = right + 18 + beyond.length * LANE + 26 + CHIP / 2;
+  /** Правый край фишек под этапом в стороне. */
+  const hung = middle + HANG.left + CHIP;
   const heightOf = (key: string): number | undefined => chips.get(key)?.node.y;
   const wanted = (from: readonly Exit[]): number => {
     const ys = from.flatMap((e) => heightOf(e.key) ?? []);
@@ -157,7 +161,7 @@ export function pathScene(
       cards.set(stage.id, card);
       let top = at - size / 2 + card.h + 6;
       for (const chip of mine) {
-        chip.node.x = middle;
+        chip.node.x = middle + HANG.left + chip.node.w / 2;
         chip.node.y = top + chip.node.h / 2;
         chips.set(chip.exit.key, chip);
         edges.push(branch(chip, 'lane', card));
@@ -195,7 +199,7 @@ export function pathScene(
     .sort((a, b) => a.want - b.want);
   spread(far, 18).forEach((at, i) => {
     const name = far[i]?.o.name;
-    if (name) placeEnd(name, middle + CHIP / 2 + 46 + END.w / 2, at);
+    if (name) placeEnd(name, hung + 46 + END.w / 2, at);
   });
 
   const roof = Math.min(
@@ -231,11 +235,11 @@ export function pathScene(
     const end = exit.outcome ? ends.get(exit.outcome) : undefined;
     if (end) {
       const line = flow(exit.key, end.key);
-      const out = isAside(exit.from) ? middle + CHIP / 2 : right;
+      const out = isAside(exit.from) ? hung : right;
       if (end.x > middle && !isAside(exit.from)) {
         // До дальнего исхода — поверх этапов в стороне, а не под ними.
         const rise = middle - CHIP / 2 - 13;
-        const drop = middle + CHIP / 2 + 20;
+        const drop = hung + 20;
         edges.push({
           ...line,
           style: 'lane',
@@ -353,8 +357,9 @@ function branch(
     ...(card
       ? {
           points: [
-            [card.x, card.y + card.h / 2],
-            [card.x, node.y - node.h / 2],
+            [card.x + HANG.stem, card.y + card.h / 2],
+            [card.x + HANG.stem, node.y],
+            [node.x - node.w / 2, node.y],
           ],
         }
       : {}),

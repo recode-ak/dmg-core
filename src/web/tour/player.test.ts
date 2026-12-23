@@ -37,11 +37,13 @@ describe('ход показа', () => {
     jest.useRealTimers();
   });
 
-  test('вперёд — по шагам; в конце стоит, а не уводит в другой рассказ', () => {
+  test('вперёд — по шагам, с последнего — в продолжение; без него стоит; «назад» возвращает', () => {
     const { player, shown } = played();
     for (let i = 0; i < 4; i++) player.move('forward');
-    expect(shown).toEqual(['1', '2']);
-    expect(player.isLast).toBe(true);
+    expect(shown).toEqual(['1', '2', '3']);
+    expect(player.tour).toBe(second);
+    player.move('back');
+    expect(shown.at(-1)).toBe('2');
     expect(player.tour).toBe(first);
   });
 

@@ -74,6 +74,7 @@ export const rightsLens: Lens = {
     const blocks = all.map((p) => blockOf(ctx, p));
     const placed = settle(people, blocks);
     return {
+      legend: { person: 'роль и то, что ей можно' },
       scene: {
         nodes: [...people, ...placed.flatMap((p) => p.nodes)],
         edges: placed.flatMap((p) => p.edges),
@@ -90,7 +91,7 @@ export const rightsLens: Lens = {
 };
 
 const CAVEATS = [
-  'Роль — подпись правила допуска из графа. Как программа узнаёт, что человек — именно он, видно только в коде.',
+  'Как программа узнаёт, что человек — именно он, на рисунке не видно.',
   'Здесь только действия, которые что-то меняют и доступны человеку. Права на просмотр не показаны.',
   'Правило разрешает действие, но не обещает: программа может отказать и по другой причине.',
 ];
@@ -164,13 +165,37 @@ function roleBrief(g: WebGraph, key: string): Brief | undefined {
   };
 }
 
+/** Роль в словах: что ей можно и что — только ей. */
+export interface RoleFacts {
+  readonly key: string;
+  readonly role: string;
+  readonly kind: 'role' | 'open' | 'unnamed';
+  readonly operations: readonly WebNode[];
+  readonly alone: readonly WebNode[];
+}
+
+/** Роли рисунка с их действиями. */
+export function roleFacts(g: WebGraph): RoleFacts[] {
+  const all = permissions(g);
+  return [...new Set(all.flatMap((p) => p.roles))].map((role) => {
+    const own = ruledBy(all, role);
+    return {
+      key: roleKey(role),
+      role,
+      kind: role === NO_RULE ? 'unnamed' : isOpen(role) ? 'open' : 'role',
+      operations: own.flatMap((p) => p.operations),
+      alone: own.filter((p) => p.mode === 'one').flatMap((p) => p.operations),
+    };
+  });
+}
+
 /** Делит ли роль свои действия с другими. */
 function sharing(
   role: string,
   own: readonly Permission[],
   alone: readonly Permission[],
 ): string {
-  if (role === NO_RULE) return 'Кому они разрешены, граф не говорит.';
+  if (role === NO_RULE) return 'Кому они разрешены, в правиле не названо.';
   if (isOpen(role)) return 'Особой роли для них не нужно.';
   if (alone.length === own.length) return 'Больше никому.';
   return alone.length === 0

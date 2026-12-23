@@ -26,6 +26,7 @@ const LANE = { left: -14, right: 896, pad: 9, gap: 8 };
 const ROW_GAP = 5;
 
 const whenKey = (t: Timetable): string => `when:${t.key}`;
+const laneKey = (t: Timetable): string => `lane:${t.key}`;
 const whoKey = (a: Audience): string => `who:${a.key}`;
 /** Отклики программы — тоже адресат: событие на них не кончается. */
 const ITSELF = 'who:program';
@@ -80,9 +81,7 @@ export const scheduleLens: Lens = {
               ]
             : []),
           ...(outcomes.some((o) => o.messages.length > 0)
-            ? [
-                'Кому придёт — прочитано из описания сообщения: отдельного поля для роли нет.',
-              ]
+            ? ['Получатель назван словами из описания сообщения.']
             : []),
           'Показан один шаг. Что программа сделает дальше — двойной щелчок по проверке или событию.',
         ],
@@ -90,6 +89,37 @@ export const scheduleLens: Lens = {
     };
   },
 };
+
+/** Полоса рисунка в словах. */
+export interface HourFacts {
+  readonly lane: string;
+  readonly when: string;
+  readonly jobs: readonly WebNode[];
+  readonly outcomes: readonly WebNode[];
+  /** Кому напишет: «Студенту», «Ментору». */
+  readonly people: readonly string[];
+  readonly reactions: readonly WebNode[];
+}
+
+/** Полосы рисунка по часам: что проверяет, что может случиться, кому придёт. */
+export function hourFacts(g: WebGraph, offset = viewerOffset()): HourFacts[] {
+  return timetable(g, offset).map((t) => {
+    const outcomes = t.jobs.flatMap((j) => j.outcomes);
+    return {
+      lane: laneKey(t),
+      when: whenWords(t, offset),
+      jobs: t.jobs.map((j) => j.job),
+      outcomes: uniqueBy(
+        outcomes.map((o) => o.node),
+        (n) => n.id,
+      ),
+      people: heard(g, outcomes)
+        .filter((p) => p.who.label !== NO_AUDIENCE)
+        .map((p) => p.who.label),
+      reactions: reactionsOf(outcomes),
+    };
+  });
+}
 
 function whenWords({ schedule }: Timetable, offset: number): string {
   const words = whenRuns(schedule, offset);
@@ -172,7 +202,7 @@ function laneOf(
     edges,
     outcomes,
     band: {
-      key: `lane:${t.key}`,
+      key: laneKey(t),
       x: LANE.left,
       y: top,
       w: LANE.right - LANE.left,

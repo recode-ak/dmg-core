@@ -66,7 +66,7 @@ export class Player {
     return this.at > 0 || this.trail.length > 0;
   }
 
-  /** Следующий рассказ: только по выбору, сам показ в него не уходит. */
+  /** Следующий рассказ; «назад» из него вернёт сюда же. */
   follow(): void {
     const { tour, at } = this;
     if (!tour?.next) return;
@@ -116,10 +116,11 @@ export class Player {
     if (step) this.events.stop(step);
   }
 
-  /** Вперёд; на последнем шаге показ стоит: куда дальше — выбирает человек. */
+  /** Вперёд; с последнего шага — в продолжение. Сам показ в него не уходит: останавливается. */
   private forward(): void {
     if (!this.isLast) this.go(this.at + 1);
     else if (this.isAuto) this.toggleAuto();
+    else this.follow();
   }
 
   /** Назад; с первого шага — в рассказ, из которого пришли. */

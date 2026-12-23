@@ -1,6 +1,6 @@
 import { entries } from '../graph/entries';
 import { EDGE, NODE } from '../graph/kinds';
-import { search } from '../graph/search';
+import { isNamed, search } from '../graph/search';
 import type { WebGraph } from '../graph/web-graph';
 import type { WebNode } from '../graph/web-graph.types';
 import type { Place } from '../lenses/find';
@@ -96,12 +96,16 @@ export class Picker {
     const nothing = h(
       'p',
       {},
-      'Ничего не нашлось. Попробуй другое слово или часть id.',
+      `Ничего не нашлось. Попробуй другое слово${this.question?.dev ? ' или часть id' : ''}.`,
     );
     const places = query ? (this.question?.places?.(query) ?? []) : [];
+    const exact = found.filter((node) => isNamed(node, query));
     const shown = [
+      ...exact.map((node) => this.option(node)),
       ...places.slice(0, PLACES).map((place) => this.visit(place)),
-      ...found.map((node) => this.option(node)),
+      ...found
+        .filter((node) => !exact.includes(node))
+        .map((node) => this.option(node)),
     ];
     this.options.replaceChildren(
       ...(!query ? listed : shown.length > 0 ? shown : [nothing]),

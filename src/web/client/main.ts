@@ -2,17 +2,8 @@ import { NODE } from '../graph/kinds';
 import { WebGraph } from '../graph/web-graph';
 import type { WebDocument } from '../graph/web-graph.types';
 import { mapLens } from '../lenses/map-lens';
-import type { Role } from '../scene/scene.types';
-import { button, find, h } from './dom';
+import { button, find } from './dom';
 import { Viewer } from './viewer';
-
-const LEGEND: readonly (readonly [Role, string])[] = [
-  ['person', 'делает человек'],
-  ['program', 'программа сама'],
-  ['event', 'событие'],
-  ['message', 'сообщение'],
-  ['data', 'данные'],
-];
 
 const graph: WebDocument = JSON.parse(find('#graph').textContent ?? '');
 const g = new WebGraph(graph);
@@ -21,9 +12,6 @@ const viewer = new Viewer(g, appName, mapLens);
 const { stage } = viewer;
 
 find('.app').textContent = appName;
-find('.legend').append(
-  ...LEGEND.map(([role, text]) => h('li', { role }, h('i'), text)),
-);
 find('.zoom').append(
   button('+', () => stage.zoom(1.25)),
   button('−', () => stage.zoom(0.8)),

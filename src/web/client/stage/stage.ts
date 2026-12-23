@@ -1,4 +1,4 @@
-import { fitted, zoomed } from '../../scene/camera';
+import { fitted, held, zoomed } from '../../scene/camera';
 import { clamp, ease, mix } from '../../scene/curves';
 import type { Camera, Frame, Insets, Live } from '../../scene/live.types';
 import { route } from '../../scene/route';
@@ -67,10 +67,10 @@ export class Stage implements Hands {
   private hovered: string | undefined;
   private picked: string | undefined;
   private pointed: string | undefined;
-  private insets: Insets = { left: 0, top: 0, right: 0, bottom: 0 };
+  insets: Insets = { left: 0, top: 0, right: 0, bottom: 0 };
   private readonly labels = new Map<string, Frame>();
   private frame = 0;
-  private size = { w: 0, h: 0 };
+  size = { w: 0, h: 0 };
   /** Точек экрана в единице CSS — та, под которую сделан холст. */
   private ratio = 0;
 
@@ -211,7 +211,8 @@ export class Stage implements Hands {
     this.aim = undefined;
     if (!live) {
       return (dx, dy) => {
-        this.camera = { ...camera, x: camera.x + dx, y: camera.y + dy };
+        const to = { ...camera, x: camera.x + dx, y: camera.y + dy };
+        this.camera = held(to, this.scene, this);
         this.wake();
       };
     }
@@ -236,11 +237,12 @@ export class Stage implements Hands {
 
   pan(dx: number, dy: number): void {
     const { x, y, k } = this.camera;
-    this.fly({ k, x: x + dx, y: y + dy }, false);
+    this.fly(held({ k, x: x + dx, y: y + dy }, this.scene, this), false);
   }
 
   zoomAt(factor: number, at: { x: number; y: number }, animate = false): void {
-    this.fly(zoomed(this.aim?.to ?? this.camera, factor, at), animate);
+    const to = zoomed(this.aim?.to ?? this.camera, factor, at);
+    this.fly(held(to, this.scene, this), animate);
   }
 
   private world(x: number, y: number): Point {
@@ -376,9 +378,10 @@ export class Stage implements Hands {
     for (const d of drawn) if (!isTrunk(d)) draw(d);
     for (const d of drawn) if (isTrunk(d)) this.lines.bridge(d.edge, d.alpha);
     for (const d of drawn) if (isTrunk(d)) draw(d);
+    // Огоньки — под карточками и подписями: поверх текста не бежит ничего.
+    const running = this.drawComets(drawn, now, wave);
     this.drawNodes();
     this.drawLabels(drawn);
-    const running = this.drawComets(drawn, now, wave);
     if (moved < 1 || flying || running) this.wake();
   }
 

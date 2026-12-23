@@ -16,7 +16,7 @@ import { count } from './words';
 export const pathLens: Lens = {
   id: 'path',
   tab: 'Путь',
-  question: 'Как проходит',
+  question: 'Как проходит:',
   subjects: (g) =>
     [
       { title: 'Пути людей', nodes: g.ofKind(NODE.process) },
@@ -42,6 +42,8 @@ export const pathLens: Lens = {
     const { stages, outcomes, process } = model;
     return {
       scene: pathScene(ctx, model, turns),
+      // Здесь цвет — у линий: людей и данных на рисунке нет.
+      legend: { person: 'основной ход', data: 'поворот' },
       brief: {
         lead: `${process.description} ${count(stages.length, 'этап', 'этапа', 'этапов')}, ${count(outcomes.length, 'исход', 'исхода', 'исходов')}. Вниз — основной ход, вправо — уход вперёд или конец, влево — возврат.`.trim(),
         sections: [
@@ -49,7 +51,7 @@ export const pathLens: Lens = {
           ...section('Другой путь внутри этапа', stayLines(model, turns)),
         ],
         caveats: [
-          'Условия переходов — словами автора. Как часто бывает каждый и какая кнопка к нему ведёт, граф не знает.',
+          'Условия переходов — словами автора. Как часто бывает каждый и какая кнопка к нему ведёт, на рисунке нет.',
           'Двойной щелчок по этапу — что на нём происходит: кто что делает и кому что придёт.',
         ],
       },

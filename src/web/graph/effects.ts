@@ -21,9 +21,9 @@ export interface Effects {
   readonly data: readonly Change[];
   readonly events: readonly WebNode[];
   readonly messages: readonly WebNode[];
-  /** Отклики программы на события. */
+  /** Что программа делает сама: отклики на события и операции, которые вызвала. */
   readonly program: readonly WebNode[];
-  /** Операции самой цепочки: их запускает корень, а не отклик. */
+  /** Операции, которые человек запускает кнопкой сценария. */
   readonly acts: readonly WebNode[];
   readonly keys: ReadonlySet<string>;
 }
@@ -59,10 +59,31 @@ export function outcomeOf(
     .filter((l) => l.role === 'invokes' && buttons.includes(l.from))
     .flatMap((l) => g.node(l.to) ?? []);
   return {
-    ...effects(g, ahead, new Set([...own].filter((id) => id !== root)), near),
+    ...effects(
+      g,
+      root,
+      ahead,
+      new Set([...own].filter((id) => id !== root)),
+      near,
+    ),
     answers: uniqueBy(answers, (n) => n.id),
-    afterAnswer: effects(g, ahead, rest, new Set()),
+    afterAnswer: effects(g, root, ahead, rest, new Set()),
   };
+}
+
+/** Операции, которые запускает человек, а не программа: к ним ведёт кнопка. */
+function pressedIn(links: readonly Link[]): ReadonlySet<string> {
+  return new Set(links.filter((l) => l.role === 'invokes').map((l) => l.to));
+}
+
+/** Делает ли это в цепочке программа: отклик либо вызванная операция. */
+export function isProgramAct(
+  { root, links }: Pick<Cascade, 'root' | 'links'>,
+  node: WebNode,
+): boolean {
+  if (node.kind === NODE.eventReaction || node.kind === NODE.chatReaction)
+    return true;
+  return isCommand(node) && node.id !== root && !pressedIn(links).has(node.id);
 }
 
 function isAnswer(g: WebGraph, link: Link): boolean {
@@ -84,19 +105,22 @@ function walk(
 
 function effects(
   g: WebGraph,
+  root: string,
   links: readonly Link[],
   keys: ReadonlySet<string>,
   near: ReadonlySet<string>,
 ): Effects {
   const nodes = [...keys].flatMap((id) => g.node(id) ?? []);
-  const of = (...kinds: string[]): WebNode[] =>
-    nodes.filter((n) => kinds.includes(n.kind));
+  const of = (kind: string): WebNode[] => nodes.filter((n) => n.kind === kind);
+  const own = nodes.filter((n) => isProgramAct({ root, links }, n));
   return {
     data: of('aggregate').map((node) => changeOf(g, links, keys, near, node)),
     events: of('event'),
     messages: of('notification'),
-    program: of('eventReaction', 'chatReaction'),
-    acts: nodes.filter((n) => isCommand(n) && near.has(n.id)),
+    program: own,
+    acts: nodes.filter(
+      (n) => isCommand(n) && near.has(n.id) && !own.includes(n),
+    ),
     keys,
   };
 }
