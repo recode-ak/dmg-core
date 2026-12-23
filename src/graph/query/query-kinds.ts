@@ -1,3 +1,4 @@
+import { ExternalModule } from '../external-module';
 import type { Graph } from '../graph';
 import type { GraphNode } from '../graph.types';
 import type { GraphEdgeImpact } from '../kind-registry.types';
@@ -22,7 +23,7 @@ export class QueryKinds {
   private readonly parts = new Set<string>();
   private readonly impacts = new Map<string, GraphEdgeImpact>();
 
-  constructor(graph: Graph) {
+  constructor(private readonly graph: Graph) {
     for (const provider of graph.providers) {
       for (const { kind, label, partOfParent } of provider.nodeKinds) {
         this.nodeLabels.set(kind, label);
@@ -55,6 +56,7 @@ export class QueryKinds {
       kind: node.kind,
       kindLabel: this.nodeLabel(node.kind),
       label: node.label,
+      ...(ExternalModule.holds(this.graph, node) ? { external: true } : {}),
     };
   }
 

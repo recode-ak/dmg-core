@@ -13,6 +13,7 @@ describe('CoreErrors', () => {
       ['VERSION_CONFLICT', 'conflict'],
       ['OPERATION_NOT_FOUND', 'not_found'],
       ['REQUEST_CONFLICT', 'conflict'],
+      ['SERVICE_UNAVAILABLE', 'internal'],
       ['SERVER_INTERNAL', 'internal'],
     ]);
   });

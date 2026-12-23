@@ -141,4 +141,62 @@ describe('FileChecker', () => {
       ).toEqual([]);
     });
   });
+
+  describe('внешний модуль с договором из пакета', () => {
+    const external = (): string[] => {
+      const beta = ModuleDef.define({ ...BetaModuleDef, external: true });
+      const alpha = ModuleDef.define({ ...AlphaModuleDef, dependsOn: [beta] });
+      return new FileChecker(DefIndex.from([alpha]), layout)
+        .check()
+        .map((v) => v.format());
+    };
+    const without = (): void => {
+      cleanTree();
+      for (const side of ['domain', 'app']) {
+        rmSync(join(root, side, 'beta'), { recursive: true });
+      }
+    };
+
+    it('каталога модуля нет', () => {
+      without();
+      expect(external()).toEqual([]);
+    });
+
+    it('в каталоге один contract.ts', () => {
+      without();
+      write('domain/beta/contract.ts');
+      expect(external()).toEqual([]);
+    });
+
+    it('свой модуль без каталога — не «из пакета»: ARC-06', () => {
+      without();
+      expect(
+        new FileChecker(DefIndex.from([AlphaModuleDef]), layout)
+          .check()
+          .map((v) => v.format())
+          .filter((line) => line.startsWith('ARC-06')),
+      ).toEqual([
+        `ARC-06: модуль beta: нет ${join(root, 'domain/beta/beta.module.ts')}`,
+        `ARC-06: модуль beta: нет ${join(root, 'app/beta/beta.module.ts')}`,
+      ]);
+    });
+
+    it('паспорт без файлов операций — не «из пакета»: MAN-10', () => {
+      without();
+      write('domain/beta/beta.module.ts');
+      expect(external().map((line) => line.split(':')[0])).toEqual([
+        'MAN-10',
+        'MAN-10',
+      ]);
+    });
+
+    it('операции без паспорта — ARC-06', () => {
+      without();
+      write('domain/beta/item/uc/create-item.uc.ts');
+      write('domain/beta/item/uc/get-item.uc.ts');
+      expect(external()).toEqual([
+        `ARC-06: модуль beta: нет ${join(root, 'domain/beta/beta.module.ts')}`,
+      ]);
+    });
+  });
 });

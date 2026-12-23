@@ -1,3 +1,4 @@
+import { ExternalModule } from '../external-module';
 import type { Graph } from '../graph';
 import type { GraphNode } from '../graph.types';
 import type { DocsLinks } from './docs-links';
@@ -17,7 +18,7 @@ export class NodeText {
   private readonly nodeLabels: ReadonlyMap<string, string>;
   private readonly edgeLabels: ReadonlyMap<string, string>;
 
-  constructor(graph: Graph) {
+  constructor(private readonly graph: Graph) {
     const { providers } = graph;
     this.nodeLabels = new Map(
       providers.flatMap((p) => p.nodeKinds.map((k) => [k.kind, k.label])),
@@ -51,6 +52,7 @@ export class NodeText {
       `Вид: ${this.kindLabel(node.kind)} (\`${node.kind}\`)`,
       `id: \`${node.id}\``,
       ...(node.visible ? ['открыт человеку'] : []),
+      ...(ExternalModule.holds(this.graph, node) ? [ExternalModule.LABEL] : []),
     ];
     return [
       facts.join(' · '),

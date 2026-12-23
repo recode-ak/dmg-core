@@ -8,6 +8,8 @@ export type QueryRef = {
   readonly kind: string;
   readonly kindLabel: string;
   readonly label: string;
+  /** Узел внешнего модуля или сам модуль; у своих ключа нет. */
+  readonly external?: true;
 };
 
 /** Узел с хозяином; `code` — только у запроса с `NodeCodeResolver`. */
@@ -48,9 +50,14 @@ export type ShowResult = {
   readonly incoming: readonly EdgeGroup[];
 };
 
+/** Вызывающий; `calls` — кого из потомков внешнего модуля-цели он зовёт. */
+export type WhoCallsCaller = QueryNode & {
+  readonly calls?: readonly string[];
+};
+
 export type WhoCallsGroup = {
   readonly edge: QueryEdge;
-  readonly callers: readonly QueryNode[];
+  readonly callers: readonly WhoCallsCaller[];
 };
 
 /** Кто обращается к узлу; `total` — разных вызывающих. */

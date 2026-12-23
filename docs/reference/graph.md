@@ -2,7 +2,7 @@
 covers:
   - src/graph/**
   - src/cli/graph-command.ts
-verified: 38a457b
+verified: 758a540
 ---
 
 # Граф приложения
@@ -79,7 +79,7 @@ verified: 38a457b
 | `kind` | `label` | `props` |
 |---|---|---|
 | `app` | Приложение | `scale?` |
-| `module` | Модуль | `external` |
+| `module` | Модуль | `external` — запросы и `docs gen` называют такой модуль и его потомков «внешний модуль» |
 | `aggregate` | Агрегат | `state`, `statuses?`, `transitions?` |
 | `useCase` | UC | `exposed`, `type` (`command` \| `query`), `callers`, `personal`, `policy`, `input`, `output` |
 | `eventReaction` | Реакция на событие | `{}` |

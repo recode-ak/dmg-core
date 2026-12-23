@@ -3,6 +3,8 @@ import { CodePaths } from '../graph/docs/code-paths';
 import { defaultLayout, TODO_CODE } from '../graph/docs/docs.test-kit';
 import { NodeCodeResolver } from '../graph/docs/node-code-resolver';
 import type { NodeCode } from '../graph/docs/node-code-resolver.types';
+import { AppGraph } from '../graph/domain/app-graph';
+import { shopWithStock } from '../graph/external.test-kit';
 import { GraphQuery } from '../graph/query/graph-query';
 import type {
   QueryNode,
@@ -282,5 +284,53 @@ describe('QueryText: who-calls и impact', () => {
     expect(lines).toContain('  Единица — зависят 1, запускает 2');
     const gate = text.impact(toy.impact(toyNode('core/gate')));
     expect(gate).toContain('  Панель — зависят 1');
+  });
+});
+
+describe('QueryText: внешний модуль', () => {
+  const app = new AppGraph({ def: shopWithStock() });
+  const graph = app.build();
+  const query = new GraphQuery(
+    graph,
+    NodeCodeResolver.of(
+      app.providers(),
+      CodePaths.of(defaultLayout(), Object.values(TODO_CODE)),
+    ),
+  );
+  const node = (id: string) => nodeOf(graph, id);
+
+  test('show внешнего модуля — хвост в шапке', () => {
+    expect(text.show(query.show(node('shop/stock')))[0]).toBe(
+      'Узел shop/stock — Модуль «Склад» · внешний модуль',
+    );
+  });
+
+  test('show своего UC — внешний конец связи помечен, цель — нет', () => {
+    const lines = text.show(query.show(node('shop/orders/place')));
+
+    expect(lines[0]).toBe('Узел shop/orders/place — UC «Оформить»');
+    expect(lines).toContain(
+      '  shop/stock/reserve — UC «Занять» · внешний модуль',
+    );
+  });
+
+  test('impact внешней операции: цель помечена, свои зависящие — нет', () => {
+    const lines = text.impact(query.impact(node('shop/stock/reserve')));
+
+    expect(lines[0]).toBe(
+      'Затронуто изменением shop/stock/reserve — UC «Занять» · внешний модуль',
+    );
+    const own = lines.filter((line) => line.includes('shop/orders'));
+    expect(own.length).toBeGreaterThan(0);
+    for (const line of own) expect(line).not.toContain('внешний модуль');
+  });
+
+  test('у внешней операции строки «Код:» нет', () => {
+    const lines = text.show(query.show(node('shop/stock/reserve')));
+
+    expect(lines.slice(0, 2)).toEqual([
+      'Узел shop/stock/reserve — UC «Занять» · внешний модуль',
+      'Описание: Занимает позицию.',
+    ]);
   });
 });
