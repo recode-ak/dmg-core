@@ -370,6 +370,15 @@ graph_e2e() {
     echo "e2e: $profile — у узлов useCase нет props.exposed" >&2
     exit 1
   fi
+  # Страница графа собирается из поставки, и линтер проекта не берёт ни её, ни документ.
+  run_logged "$WORK/$profile-web.log" "$profile — dmg-core web красный" \
+    bunx dmg-core web
+  if ! grep -q 'id="graph"' .dmg/graph.html; then
+    echo "e2e: $profile — в .dmg/graph.html нет данных графа" >&2
+    exit 1
+  fi
+  run_logged "$WORK/$profile-web-lint.log" \
+    "$profile — линтер берёт файлы графа из .dmg" bun run lint
 }
 
 # Проект со слоем из собранных пакетов: фикстура поставщика —
