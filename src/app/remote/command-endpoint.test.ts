@@ -71,6 +71,16 @@ describe('CommandEndpoint', () => {
     expect(logs).toEqual([]);
   });
 
+  test('тело ровно в предел принимается', async () => {
+    const { handle, calls } = endpoint();
+    const bytes = 4 * 1024 * 1024;
+
+    const response = await handle(post('/api/notebook', COMMAND.padEnd(bytes)));
+
+    expect(response.status).toBe(200);
+    expect(calls).toHaveLength(1);
+  });
+
   test('буква на стыке кусков тела не портится', async () => {
     const { handle, calls } = endpoint();
     const bytes = new TextEncoder().encode(
@@ -105,7 +115,7 @@ describe('CommandEndpoint', () => {
       const response = await handle(post(path));
 
       expect(response.status).toBe(404);
-      expect(await response.text()).not.toStartWith('{');
+      expect(await response.text()).toBe('нет такого адреса');
       expect(calls).toEqual([]);
     },
   );
@@ -119,24 +129,32 @@ describe('CommandEndpoint', () => {
 
     expect(response.status).toBe(405);
     expect(response.headers.get('allow')).toBe('POST');
+    expect(await response.text()).toBe('только POST');
     expect(calls).toEqual([]);
   });
 
-  test.each<[string, Request]>([
-    ['не JSON', post('/api/notebook', '{')],
+  test.each<[string, string, Request]>([
+    ['не JSON', 'не JSON', post('/api/notebook', '{')],
     [
+      'тело больше предела',
       'тело больше предела',
       post('/api/notebook', 'x'.repeat(4 * 1024 * 1024 + 1)),
     ],
-    ['нет заголовков', post('/api/notebook', COMMAND, { headers: {} })],
+    [
+      'нет заголовков',
+      'нет или неверны заголовки',
+      post('/api/notebook', COMMAND, { headers: {} }),
+    ],
     [
       'неверный вызывающий',
+      'нет или неверны заголовки',
       post('/api/notebook', COMMAND, {
         headers: headers({ ...HEADERS, 'dmg-caller': { kind: 'root' } }),
       }),
     ],
     [
       'субъект без uuid',
+      'нет или неверны заголовки',
       post('/api/notebook', COMMAND, {
         headers: headers({
           ...HEADERS,
@@ -146,12 +164,13 @@ describe('CommandEndpoint', () => {
     ],
     [
       'неверный след',
+      'нет или неверны заголовки',
       post('/api/notebook', COMMAND, {
         headers: headers({ ...HEADERS, 'dmg-trace': {} }),
       }),
     ],
-    ['не команда', post('/api/notebook', '"SECRET"')],
-  ])('400 и warn: %s', async (_name, request) => {
+    ['не команда', 'не команда', post('/api/notebook', '"SECRET"')],
+  ])('400 и warn: %s', async (_name, reason, request) => {
     const { handle, calls, logs } = endpoint();
 
     const response = await handle(request);
@@ -160,7 +179,8 @@ describe('CommandEndpoint', () => {
     expect(calls).toEqual([]);
     expect(logs).toHaveLength(1);
     expect(logs[0]).toMatchObject({ level: 'warn', source: 'api.notebook' });
-    expect(logs[0]?.message).toStartWith('Запрос отклонён: ');
+    expect(logs[0]?.message).toBe(`Запрос отклонён: ${reason}`);
+    expect(await response.text()).toBe(reason);
     expect(JSON.stringify(logs)).not.toContain('SECRET');
   });
 

@@ -346,11 +346,11 @@ describe('HttpCommandTransport: сбои', () => {
 
 describe('HttpCommandTransport: конструктор', () => {
   test.each([
-    ['ftp://host', 'школа'],
-    ['не адрес', 'школа'],
-    ['http://127.0.0.1', ''],
-  ])('бросает: %s, приложение «%s»', (url, app) => {
-    expect(() => client(url, undefined, app)).toThrow();
+    ['ftp://host', 'школа', 'адрес не http — ftp://host'],
+    ['не адрес', 'школа', 'Invalid URL'],
+    ['http://127.0.0.1', '', 'нет имени приложения'],
+  ])('бросает: %s, приложение «%s»', (url, app, message) => {
+    expect(() => client(url, undefined, app)).toThrow(message);
   });
 
   test('https принимается', () => {
