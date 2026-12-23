@@ -73,9 +73,19 @@ describe('dmg-core web', () => {
     [['--from', 'нет.json'], 'web: нет файла нет.json'],
     [['--from', 'text.json'], 'web: text.json — не JSON'],
     [['--from', 'other.json'], 'web: other.json — не документ графа формата 1'],
+    [['--from', 'no-app.json'], 'web: no-app.json — не документ графа'],
+    [['--from', 'no-props.json'], 'web: no-props.json — не документ графа'],
   ])('источник не годится: %j — код 1 без стека', (args, message) => {
     writeFileSync(path('text.json'), 'граф');
     writeFileSync(path('other.json'), '{"format":2,"nodes":[]}');
+    const empty = { format: 1, providers: [], edges: [] };
+    writeFileSync(path('no-app.json'), JSON.stringify({ ...empty, nodes: [] }));
+    const node = { id: 'a', kind: 'app', label: 'А', description: '' };
+    const app = { name: 'a', version: '1' };
+    writeFileSync(
+      path('no-props.json'),
+      JSON.stringify({ ...empty, app, nodes: [node] }),
+    );
     const result = run('web', ...args);
     expect(result.code).toBe(1);
     expect(result.stderr).toContain(message);

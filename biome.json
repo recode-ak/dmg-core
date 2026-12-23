@@ -94,14 +94,10 @@
                   {
                     "group": [
                       "**",
-                      "!valibot",
                       "!@dagrejs/dagre",
-                      "!@valibot/to-json-schema",
                       "!node:*",
                       "!node:*/**",
                       "!bun:*",
-                      "!dmg-core",
-                      "!dmg-core/**",
                       "!#core/**",
                       "!./**",
                       "!../**"
