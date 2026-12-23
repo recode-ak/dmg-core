@@ -270,6 +270,13 @@ const ROWS: Row[] = [
   ['F.day null', day, null, EMPTY],
   ['F.day 5', day, 5, 'Нужен текст'],
   ['F.sensitive(F.day) 30 февраля', F.sensitive(day), '2027-02-30', NO_DAY],
+  // Текст предела дня — только у `minValue` и `maxValue`.
+  [
+    'F.day, предел gtValue',
+    v.pipe(day, v.gtValue('2027-01-01')),
+    '2027-01-01',
+    NO_FIT,
+  ],
   [
     'F.day раньше предела',
     v.pipe(day, v.minValue('2027-01-01')),
@@ -592,6 +599,15 @@ describe('IssueText.diagnostic — F.uuid', () => {
     const issue = firstIssue(uuid, 'ABC');
     expect(IssueText.diagnostic(uuid, issue)).toBe(
       'Invalid UUID: Received "ABC"',
+    );
+  });
+});
+
+describe('IssueText.diagnostic — F.day', () => {
+  test('дня нет в календаре — тот же вид, что у valibot, со значением', () => {
+    const issue = firstIssue(day, '2027-02-30');
+    expect(IssueText.diagnostic(day, issue)).toBe(
+      'Invalid date: Received "2027-02-30"',
     );
   });
 });

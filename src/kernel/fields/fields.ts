@@ -70,10 +70,13 @@ function calendarDay(): v.IsoDateAction<string, undefined> {
   };
 }
 
-/** Разбор переносит 30 февраля на март — день сверяется с тем, что вышло. */
+/**
+ * Разбор переносит 30 февраля на март — число месяца сверяется с поданным;
+ * не разобранная движком дата даёт `NaN` и тоже не совпадает.
+ */
 function inCalendar(day: string): boolean {
-  const date = new Date(`${day}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(day);
+  const parsed = new Date(`${day}T00:00:00Z`);
+  return parsed.getUTCDate() === Number(day.slice(8));
 }
 
 /**
