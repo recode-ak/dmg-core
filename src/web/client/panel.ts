@@ -1,5 +1,6 @@
 import type { Audience } from '../graph/audiences';
 import { controlsOfStory } from '../graph/entries';
+import { EDGE, NODE } from '../graph/kinds';
 import { neighbours } from '../graph/neighbours';
 import type { WebGraph } from '../graph/web-graph';
 import type { WebNode } from '../graph/web-graph.types';
@@ -74,7 +75,7 @@ export class Panel {
     const look = lookOf(this.g, node);
     const facts = factsOf(this.g, node, this.people, dev);
     const parent = node.parent ? this.g.node(node.parent) : undefined;
-    const acts = node.kind === 'story' ? this.acts(node) : [];
+    const acts = node.kind === NODE.story ? this.acts(node) : [];
     this.fill([
       this.back(),
       h('div', { class: 'kind', role: look.role }, look.word),
@@ -188,7 +189,7 @@ export class Panel {
   private acts(story: WebNode): BriefItem[] {
     const { g } = this;
     return controlsOfStory(g, story.id).flatMap((control) =>
-      g.targets(control.id, 'invokes').map((op) => ({
+      g.targets(control.id, EDGE.invokes).map((op) => ({
         key: op.id,
         text: control.label,
         note: `${op.label} · ${hintOf(g, control, this.people) ?? ''}`,

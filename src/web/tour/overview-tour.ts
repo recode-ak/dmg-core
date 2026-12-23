@@ -1,6 +1,7 @@
 import { audiences, NO_AUDIENCE } from '../graph/audiences';
 import { type Changer, changers } from '../graph/changers';
-import { isCommand } from '../graph/kinds';
+import { isCommand, NODE } from '../graph/kinds';
+import { countStories, offWords, omittedStories } from '../graph/stories';
 import type { WebGraph } from '../graph/web-graph';
 import type { WebNode } from '../graph/web-graph.types';
 import { changesLens } from '../lenses/changes-lens';
@@ -15,7 +16,7 @@ import type { Tour, TourStep } from './tour.types';
 /** Обзор: из чего состоит, что меняют люди, что делает программа, кому пишет, какие пути. */
 export function overviewTour(g: WebGraph): Tour {
   const has = new Map(lensesFor(g).map((lens) => [lens.id, lens]));
-  const app = g.ofKind('app')[0]?.label ?? g.doc.app.name;
+  const app = g.ofKind(NODE.app)[0]?.label ?? g.doc.app.name;
   const pathLens = has.get('path');
   const path = pathLens && g.node(defaultSubject(g, pathLens));
   const steps: TourStep[] = [
@@ -28,7 +29,7 @@ export function overviewTour(g: WebGraph): Tour {
       lens: 'path',
       subject: path.id,
       title: 'Какими путями идут люди',
-      text: `${count(g.ofKind('process').length, 'путь', 'пути', 'путей')}: ${list(g.ofKind('process'), 5)}. На рисунке — «${path.label}»: вниз — основной ход, вбок — повороты.`,
+      text: `${count(g.ofKind(NODE.process).length, 'путь', 'пути', 'путей')}: ${list(g.ofKind(NODE.process), 5)}. На рисунке — «${path.label}»: вниз — основной ход, вбок — повороты.`,
     });
   return {
     title: 'Обзор',
@@ -46,30 +47,32 @@ export function overviewTour(g: WebGraph): Tour {
 }
 
 function partsSteps(g: WebGraph, app: string): TourStep[] {
-  const sections = g
-    .ofKind('uiModule')
-    .map((m) => ({ node: m, stories: g.children(m.id, 'story') }))
-    .filter((s) => s.stories.length > 0)
-    .sort((a, b) => b.stories.length - a.stories.length);
   // Сценарий, не включённый в приложение, человеку недоступен.
-  const omitted = new Set(
-    g.doc.edges.filter((e) => e.kind === 'omits').map((e) => e.to),
-  );
+  const omitted = omittedStories(g);
+  const sections = g
+    .ofKind(NODE.uiModule)
+    .map((node) => {
+      const stories = g.children(node.id, NODE.story);
+      return { node, stories, live: stories.filter((s) => !omitted.has(s.id)) };
+    })
+    .filter((s) => s.stories.length > 0)
+    .sort((a, b) => b.live.length - a.live.length);
+  // Сценарий, не включённый в приложение, человеку недоступен.
   const all = sections.flatMap((s) => s.stories);
-  const live = all.filter((s) => !omitted.has(s.id)).length;
-  const off = all.length - live;
+  const { live, off } = countStories(all, omitted);
   const kinds = count(
-    g.ofKind('aggregate').length,
+    g.ofKind(NODE.aggregate).length,
     'вид данных',
     'вида данных',
     'видов данных',
   );
   const operations = count(
     g
-      .ofKind('module')
+      .ofKind(NODE.module)
       .flatMap((m) => g.children(m.id))
       .filter(
-        (n) => isCommand(n) || n.kind === 'job' || n.kind === 'eventReaction',
+        (n) =>
+          isCommand(n) || n.kind === NODE.job || n.kind === NODE.eventReaction,
       ).length,
     'операция',
     'операции',
@@ -82,8 +85,8 @@ function partsSteps(g: WebGraph, app: string): TourStep[] {
       title: app,
       text:
         sections.length > 0
-          ? `По краям — что может человек: ${count(sections.length, 'раздел', 'раздела', 'разделов')}, ${count(live, 'сценарий', 'сценария', 'сценариев')}${off > 0 ? ` (ещё ${off} в приложение не включены)` : ''}. В середине — что программа хранит: ${kinds}.`
-          : `${count(g.ofKind('module').length, 'часть', 'части', 'частей')}, ${operations}. В середине — что программа хранит: ${kinds}.`,
+          ? `По краям — что может человек: ${count(sections.length, 'раздел', 'раздела', 'разделов')}, ${count(live, 'сценарий', 'сценария', 'сценариев')}${offWords(off)}. В середине — что программа хранит: ${kinds}.`
+          : `${count(g.ofKind(NODE.module).length, 'часть', 'части', 'частей')}, ${operations}. В середине — что программа хранит: ${kinds}.`,
     },
   ];
   const big = sections[0];
@@ -92,7 +95,7 @@ function partsSteps(g: WebGraph, app: string): TourStep[] {
       lens: 'map',
       subject: '',
       title: `Самый большой раздел — «${big.node.label}»`,
-      text: `${count(big.stories.length, 'сценарий', 'сценария', 'сценариев')}: ${list(big.stories)}. Линии ведут к тому, что они меняют.`,
+      text: `${count(big.live.length, 'сценарий', 'сценария', 'сценариев')}: ${list(big.live)}. Линии ведут к тому, что они меняют.`,
       shoot: (scene) => lightAround(scene, `box:${big.node.id}`),
     });
   return steps;
@@ -135,7 +138,7 @@ function messageSteps(g: WebGraph): TourStep[] {
   const everyone = audiences(g);
   const people = everyone.filter((a) => a.key !== NO_AUDIENCE);
   const top = people[0];
-  const total = g.ofKind('notification').length;
+  const total = g.ofKind(NODE.notification).length;
   if (!top) return [];
   return [
     {

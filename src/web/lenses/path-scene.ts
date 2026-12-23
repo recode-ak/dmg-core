@@ -1,3 +1,4 @@
+import { EDGE } from '../graph/kinds';
 import type { ProcessModel, Transition } from '../graph/process-model';
 import type { WebGraph } from '../graph/web-graph';
 import type { WebNode } from '../graph/web-graph.types';
@@ -268,7 +269,7 @@ export function pathScene(
 }
 
 function nestedExits(g: WebGraph, stage: WebNode): Exit[] {
-  return g.targets(stage.id, 'nests').map((process) => ({
+  return g.targets(stage.id, EDGE.nests).map((process) => ({
     key: `nest:${stage.id}:${process.id}`,
     text: `Внутри этапа: ${process.label}`,
     from: stage.id,
@@ -311,7 +312,7 @@ function stageCard(
     sub: stage.props.outside
       ? `вне программы · ${who}`
       : dev
-        ? `processStage · ${stage.id.split('/').at(-1)}`
+        ? `${stage.kind} · ${stage.id.split('/').at(-1)}`
         : who,
     loose: Boolean(stage.props.outside),
   };

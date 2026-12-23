@@ -1,7 +1,9 @@
 /** Фразы показа: собираются из подписей графа, поэтому подписи стоят в кавычках и не склоняются. */
 import { audienceOf, audiences, NO_AUDIENCE } from '../graph/audiences';
+import { namedRoles } from '../graph/permissions';
 import type { WebGraph } from '../graph/web-graph';
 import type { WebNode } from '../graph/web-graph.types';
+import { whoWords } from '../lenses/lens-kit';
 import { count } from '../lenses/words';
 
 /** Целые предложения, пока они помещаются. */
@@ -26,6 +28,12 @@ export function addressees(names: readonly string[], limit = 4): string {
   return rest > 0
     ? `${words.join(', ')} и ещё ${count(rest, 'адресату', 'адресатам', 'адресатам')}`
     : join(words);
+}
+
+/** Роль, которой разрешено действие: «ментор потока или организатор»; правило её не называет — пусто. */
+export function doer(operation: WebNode): string {
+  const isLong = namedRoles(operation).length > 2;
+  return whoWords(operation, isLong ? 1 : 2).replace(/ещё \d+$/, 'другие');
 }
 
 /** «студент, ментор и программа». */

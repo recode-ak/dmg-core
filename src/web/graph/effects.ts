@@ -1,5 +1,5 @@
 import type { Cascade, Link } from './cascade';
-import { isCommand } from './kinds';
+import { EDGE, isCommand, NODE } from './kinds';
 import { touchMode } from './touch-mode';
 import { uniqueBy } from './unique-by';
 import type { WebGraph } from './web-graph';
@@ -66,7 +66,7 @@ export function outcomeOf(
 }
 
 function isAnswer(g: WebGraph, link: Link): boolean {
-  return link.role === 'opens' && g.node(link.from)?.kind === 'notification';
+  return link.role === 'opens' && g.node(link.from)?.kind === NODE.notification;
 }
 
 /** Узлы, до которых от корня ведут подходящие связи; корень — среди них. */
@@ -123,7 +123,7 @@ function changeOf(
     now: first.length > 0,
     news: uniqueBy(
       first
-        .flatMap((op) => g.targets(op.id, 'emits'))
+        .flatMap((op) => g.targets(op.id, EDGE.emits))
         .filter((event) => event.parent === node.id),
       (event) => event.id,
     ),

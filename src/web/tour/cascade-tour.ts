@@ -1,5 +1,6 @@
 import { type Change, type Effects, outcomeOf } from '../graph/effects';
 import { type Entry, entries } from '../graph/entries';
+import { NODE } from '../graph/kinds';
 import { uniqueBy } from '../graph/unique-by';
 import type { WebGraph } from '../graph/web-graph';
 import type { WebNode } from '../graph/web-graph.types';
@@ -46,7 +47,7 @@ export function cascadeTour(g: WebGraph, id: string): Tour | undefined {
   const back = [...waves].filter(([, w]) => w < 0).map(([key]) => key);
   tell(...opening(g, root), [id, ...back]);
 
-  const isStory = root.kind === 'story';
+  const isStory = root.kind === NODE.story;
   const now = data.filter((d) => d.now);
   const buttons = links
     .filter((l) => l.from === id && l.role === 'opens')
@@ -146,14 +147,14 @@ function changing(nodes: readonly WebNode[]): string {
 
 /** Что изменилось самим действием; у одного действия — ещё и событием данных. */
 function changeWords(now: readonly Change[], root: WebNode): string {
-  const isStory = root.kind === 'story';
+  const isStory = root.kind === NODE.story;
   const sure = now.filter((d) => d.sure);
   const maybe = now.filter((d) => !d.sure).map((d) => d.node);
   const named = sure.map(({ node, news }) =>
     news.length > 0 ? `«${node.label}»: ${newsWords(news)}` : `«${node.label}»`,
   );
   const isTold =
-    root.kind === 'useCase' &&
+    root.kind === NODE.useCase &&
     sure.length <= 3 &&
     sure.some((d) => d.news.length);
   const change = changing(sure.map((d) => d.node));
@@ -162,7 +163,7 @@ function changeWords(now: readonly Change[], root: WebNode): string {
       ? ''
       : isTold
         ? `Сразу ${sure.length > 1 ? 'изменятся' : 'изменится'} ${named.join('; ')}.`
-        : root.kind === 'job'
+        : root.kind === NODE.job
           ? `Когда есть что менять, ${change}.`
           : isStory
             ? `От этого ${change}.`
@@ -204,11 +205,11 @@ function together(root: WebNode, effects: Effects): string {
 
 /** С чего всё началось. */
 function opening(g: WebGraph, root: WebNode): [string, string] {
-  if (root.kind === 'event')
+  if (root.kind === NODE.event)
     return ['Случилось', `«${root.label}». ${phrase(root.description)}`.trim()];
-  if (root.kind === 'story')
+  if (root.kind === NODE.story)
     return ['Сценарий', `«${root.label}». ${phrase(root.description)}`.trim()];
-  if (root.kind === 'job')
+  if (root.kind === NODE.job)
     return [
       'Пришло время',
       `Программа делает это сама, ${scheduleWords(root)}: «${root.label}».`,

@@ -1,4 +1,9 @@
-import { type ProcessModel, processModel } from '../graph/process-model';
+import { NODE } from '../graph/kinds';
+import {
+  type ProcessModel,
+  processModel,
+  staysOf,
+} from '../graph/process-model';
 import type { WebNode } from '../graph/web-graph.types';
 import type { BriefItem } from '../scene/scene.types';
 import type { Lens } from './lens.types';
@@ -14,23 +19,23 @@ export const pathLens: Lens = {
   question: 'Как проходит',
   subjects: (g) =>
     [
-      { title: 'Пути людей', nodes: g.ofKind('process') },
-      ...g.ofKind('process').map((p) => ({
+      { title: 'Пути людей', nodes: g.ofKind(NODE.process) },
+      ...g.ofKind(NODE.process).map((p) => ({
         title: `Этапы: ${p.label}`,
         nodes: processModel(g, p.id)?.stages ?? [],
       })),
     ].filter((x) => x.nodes.length > 0),
   weight: (_, n) => (n.props.stages ?? []).length,
   jump(_, node) {
-    if (node.kind === 'process')
+    if (node.kind === NODE.process)
       return { id: node.id, text: 'Показать этот путь' };
-    return node.kind === 'processStage'
+    return node.kind === NODE.stage
       ? { id: node.id, text: 'Что происходит на этапе' }
       : undefined;
   },
   build(ctx, id) {
     const node = ctx.g.node(id);
-    if (node?.kind === 'processStage') return stageView(ctx, node);
+    if (node?.kind === NODE.stage) return stageView(ctx, node);
     const model = processModel(ctx.g, id);
     if (!model) return EMPTY;
     const turns = turnsOf(model);
@@ -39,7 +44,10 @@ export const pathLens: Lens = {
       scene: pathScene(ctx, model, turns),
       brief: {
         lead: `${process.description} ${count(stages.length, 'этап', 'этапа', 'этапов')}, ${count(outcomes.length, 'исход', 'исхода', 'исходов')}. Вниз — основной ход, вправо — уход вперёд или конец, влево — возврат.`.trim(),
-        sections: section('Где можно свернуть', exitLines(model, turns)),
+        sections: [
+          ...section('Где можно свернуть', exitLines(model, turns)),
+          ...section('Другой путь внутри этапа', stayLines(model, turns)),
+        ],
         caveats: [
           'Условия переходов — словами автора. Как часто бывает каждый и какая кнопка к нему ведёт, граф не знает.',
           'Двойной щелчок по этапу — что на нём происходит: кто что делает и кому что придёт.',
@@ -73,4 +81,16 @@ function exitLines(model: ProcessModel, turns: Turns): BriefItem[] {
         ]
       : [];
   });
+}
+
+/** Вложенный путь, после которого человек остаётся на том же этапе. */
+function stayLines(model: ProcessModel, turns: Turns): BriefItem[] {
+  const stays = staysOf(model);
+  return model.stages.flatMap((stage) =>
+    (stays.get(stage.id) ?? []).map(({ nested, when }) => ({
+      key: stage.id,
+      text: stageTitle(turns, stage),
+      note: `«${nested.label}» кончится так — путь остаётся на этом этапе: ${when.map((w) => `«${w}»`).join(', ')}`,
+    })),
+  );
 }

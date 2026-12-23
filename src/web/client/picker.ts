@@ -1,7 +1,9 @@
 import { entries } from '../graph/entries';
+import { EDGE, NODE } from '../graph/kinds';
 import { search } from '../graph/search';
 import type { WebGraph } from '../graph/web-graph';
 import type { WebNode } from '../graph/web-graph.types';
+import type { Place } from '../lenses/find';
 import type { SubjectGroup } from '../lenses/lens.types';
 import { lookOf } from '../lenses/words';
 import { h } from './dom';
@@ -12,10 +14,14 @@ export interface Question {
   readonly placeholder: string;
   readonly dev: boolean;
   choose(id: string): void;
+  /** Места страницы под этот запрос: взгляды и роли в них. */
+  places?(query: string): readonly Place[];
+  visit?(place: Place): void;
 }
 
 const FOUND = 60;
 const LISTED = 40;
+const PLACES = 5;
 
 /** Окно выбора предмета и поиска: поле, группы, стрелки и Enter. */
 export class Picker {
@@ -92,7 +98,11 @@ export class Picker {
       {},
       'Ничего не нашлось. Попробуй другое слово или часть id.',
     );
-    const shown = found.map((node) => this.option(node));
+    const places = query ? (this.question?.places?.(query) ?? []) : [];
+    const shown = [
+      ...places.slice(0, PLACES).map((place) => this.visit(place)),
+      ...found.map((node) => this.option(node)),
+    ];
     this.options.replaceChildren(
       ...(!query ? listed : shown.length > 0 ? shown : [nothing]),
     );
@@ -101,17 +111,34 @@ export class Picker {
   }
 
   private option(node: WebNode): HTMLElement {
-    const look = lookOf(this.g, node);
+    const { role } = lookOf(this.g, node);
+    const press = () => this.question?.choose(node.id);
+    return this.row(role, node.label, this.noteOf(node), press);
+  }
+
+  private visit(place: Place): HTMLElement {
+    const note = place.key ? `во взгляде «${place.note}»` : place.note;
+    return this.row('plain', place.label, note, () =>
+      this.question?.visit?.(place),
+    );
+  }
+
+  private row(
+    role: string,
+    label: string,
+    note: string,
+    choose: () => void,
+  ): HTMLElement {
     const press = () => {
       this.close();
-      this.question?.choose(node.id);
+      choose();
     };
     const el = h(
       'button',
       { type: 'button', on: { click: press } },
-      h('i', { role: look.role }),
-      h('span', {}, node.label),
-      h('small', {}, this.noteOf(node)),
+      h('i', { role }),
+      h('span', {}, label),
+      h('small', {}, note),
     );
     el.addEventListener('mousemove', () => this.mark(el));
     return el;
@@ -121,7 +148,7 @@ export class Picker {
     const { g } = this;
     if (this.question?.dev) return `${node.kind} · ${node.id}`;
     const names =
-      node.kind === 'useCase'
+      node.kind === NODE.useCase
         ? entries(g, node.id).map((entry) => entry.control.label)
         : [];
     const buttons = [...new Set(names)].slice(0, 2).join(', ');
@@ -141,7 +168,11 @@ export class Picker {
   private key(e: KeyboardEvent): void {
     const rows = this.rows();
     const at = rows.findIndex((row) => row.hasAttribute('data-on'));
-    if (e.key === 'Enter') rows[at]?.click();
+    if (e.key === 'Enter') {
+      // Выбор вернёт фокус на кнопку, и то же нажатие открыло бы окно снова.
+      e.preventDefault();
+      rows[at]?.click();
+    }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
     const step = e.key === 'ArrowDown' ? 1 : -1;
@@ -157,9 +188,9 @@ export class Picker {
  */
 function aliasesOf(g: WebGraph): Map<string, string> {
   const aliases = new Map<string, string>();
-  for (const op of g.ofKind('useCase')) {
+  for (const op of g.ofKind(NODE.useCase)) {
     const controls = entries(g, op.id).map((entry) => entry.control);
-    const words = [...controls, ...g.targets(op.id, 'emits')];
+    const words = [...controls, ...g.targets(op.id, EDGE.emits)];
     aliases.set(op.id, words.map((node) => node.label).join(' '));
     const name = op.id.slice(op.id.lastIndexOf('/') + 1);
     for (const { id } of controls) {

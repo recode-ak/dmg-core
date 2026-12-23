@@ -1,6 +1,7 @@
 import { audiences } from '../graph/audiences';
 import type { WebGraph } from '../graph/web-graph';
 import { addressOf, placeOf } from '../lenses/address';
+import { findPlaces, type Place } from '../lenses/find';
 import type { Lens, View } from '../lenses/lens.types';
 import { EMPTY } from '../lenses/lens-kit';
 import {
@@ -13,7 +14,7 @@ import type { Tour, TourStep } from '../tour/tour.types';
 import { tourOf } from '../tour/tours';
 import { button, find, h } from './dom';
 import { Panel } from './panel';
-import { Picker } from './picker';
+import { Picker, type Question } from './picker';
 import { Show } from './show';
 import { Stage } from './stage/stage';
 import { Tabs } from './tabs';
@@ -21,7 +22,7 @@ import { DARK, LIGHT } from './theme';
 
 /** Ключи сцены, за которыми стоит не узел графа. */
 const MORE = 'more:';
-const BOX = 'box:';
+const BOX = /^(box|data):/;
 const NOTHING: ReadonlySet<string> = new Set();
 
 /** Страница: адрес, вопрос, холст и панель — в одном состоянии. */
@@ -39,6 +40,8 @@ export class Viewer {
   private missing: string | undefined;
   private dev = false;
   private picked: string | undefined;
+  /** Что выделить, когда откроется взгляд из поиска. */
+  private wanted: string | undefined;
   private expanded = new Set<string>();
   private view: View | undefined;
   /** Взгляд и предмет, которые сейчас на экране показа. */
@@ -114,6 +117,9 @@ export class Viewer {
     this.picked = undefined;
     this.expanded = new Set();
     this.render(origin);
+    const { wanted } = this;
+    this.wanted = undefined;
+    if (wanted && this.stage.has(wanted)) this.pick(wanted);
   }
 
   /** Начинает рассказ о том, что открыто. */
@@ -131,8 +137,17 @@ export class Viewer {
     const lens = this.lenses.find((l) => l.id === 'node');
     if (lens) {
       const words = 'Название, слово из описания или часть id';
-      this.choose(lens, find('.find'), words);
+      this.choose(lens, find('.find'), words, {
+        places: (query) => findPlaces(this.g, this.lenses, query),
+        visit: (place) => this.visit(place),
+      });
     }
+  }
+
+  /** Открывает место из поиска: взгляд и то, что в нём выделить. */
+  private visit({ lens, key }: Place): void {
+    this.wanted = key;
+    this.go(lens);
   }
 
   escape(): void {
@@ -230,7 +245,7 @@ export class Viewer {
   /** Строка панели: узел на рисунке — выделить, нет — открыть его лучший взгляд. */
   private follow(key: string): void {
     if (this.stage.has(key)) {
-      this.pick(key, key.startsWith(BOX) ? key.slice(BOX.length) : key);
+      this.pick(key, key.replace(BOX, ''));
       return;
     }
     const link = this.linksFrom(key)[0];
@@ -254,10 +269,16 @@ export class Viewer {
     return has ? seen : undefined;
   }
 
-  private choose(lens: Lens, anchor: HTMLElement, placeholder: string): void {
+  private choose(
+    lens: Lens,
+    anchor: HTMLElement,
+    placeholder: string,
+    more: Pick<Question, 'places' | 'visit'> = {},
+  ): void {
     const groups = lens.subjects?.(this.g) ?? [];
     const choose = (id: string) => this.go(lens, id);
-    this.picker.open({ groups, placeholder, dev: this.dev, choose }, anchor);
+    const { dev } = this;
+    this.picker.open({ groups, placeholder, dev, choose, ...more }, anchor);
   }
 
   private drawQuestion({ scene }: View): void {

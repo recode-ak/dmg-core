@@ -7,7 +7,7 @@ import {
   outcomeOf,
 } from '../graph/effects';
 import { entries } from '../graph/entries';
-import { isCommand } from '../graph/kinds';
+import { EDGE, isCommand, NODE } from '../graph/kinds';
 import { placesOf } from '../graph/process-model';
 import type { WebGraph } from '../graph/web-graph';
 import type { WebNode } from '../graph/web-graph.types';
@@ -51,7 +51,7 @@ export function drawnCascade(
   dev: boolean,
 ): DrawnCascade {
   // Продакту хватает кнопки с названием экрана; разработчику видны и сторис за ней.
-  const back = dev || root.kind !== 'useCase' ? 2 : 1;
+  const back = dev || root.kind !== NODE.useCase ? 2 : 1;
   let result = cascade(g, root.id, { back });
   const total = aheadOf(result);
   for (let depth = 6; depth >= 3 && result.waves.size > LIMIT; depth--)
@@ -90,47 +90,57 @@ export function totals({ data, events, messages, program }: Effects): {
   };
 }
 
+/** С чего ещё начинается цепочка, кроме операций и сценариев. */
+const WATCHED: readonly string[] = [
+  NODE.job,
+  NODE.event,
+  NODE.eventReaction,
+  NODE.chatReaction,
+];
+/** Кто что-то делает сам. */
+const DOERS: readonly string[] = [NODE.useCase, NODE.job, NODE.eventReaction];
+
 export const cascadeLens: Lens = {
   id: 'cascade',
   tab: 'Что будет, если…',
   question: 'Что будет, если:',
   subjects(g) {
-    const ops = g.ofKind('useCase').filter(isCommand);
+    const ops = g.ofKind(NODE.useCase).filter(isCommand);
     const byPerson = (op: WebNode): boolean => lookOf(g, op).role === 'person';
     return [
-      ...g.ofKind('module').map((m) => ({
+      ...g.ofKind(NODE.module).map((m) => ({
         title: m.label,
         nodes: ops.filter((op) => op.parent === m.id && byPerson(op)),
       })),
-      { title: 'Сценарии целиком', nodes: g.ofKind('story') },
-      { title: 'Программа по расписанию', nodes: g.ofKind('job') },
-      { title: 'События', nodes: g.ofKind('event') },
+      { title: 'Сценарии целиком', nodes: g.ofKind(NODE.story) },
+      { title: 'Программа по расписанию', nodes: g.ofKind(NODE.job) },
+      { title: 'События', nodes: g.ofKind(NODE.event) },
       {
         title: 'Программа откликается сама',
         nodes: [
-          ...g.ofKind('eventReaction', 'chatReaction'),
+          ...g.ofKind(NODE.eventReaction, NODE.chatReaction),
           ...ops.filter((op) => !byPerson(op)),
         ],
       },
     ].filter((x) => x.nodes.length > 0);
   },
   weight: (g, n) =>
-    n.kind === 'useCase'
+    n.kind === NODE.useCase
       ? cascade(g, n.id, { back: 0 }).waves.size +
         (entries(g, n.id).some((e) => e.via !== 'signal') ? 1000 : 0)
       : 0,
   jump(g, node) {
-    if (node.kind === 'story')
+    if (node.kind === NODE.story)
       return { id: node.id, text: 'Что будет, если его пройти' };
     if (isCommand(node))
       return { id: node.id, text: 'Что будет, если это сделать' };
-    if (['job', 'event', 'eventReaction', 'chatReaction'].includes(node.kind))
+    if (WATCHED.includes(node.kind))
       return { id: node.id, text: 'Что будет, когда это случится' };
     const operation = g.out(node.id, 'invokes')[0];
     if (operation) return { id: operation.to, text: 'Что будет, если нажать' };
     const reason =
-      node.kind === 'notification'
-        ? g.targets(node.id, 'notifiedBy')[0]
+      node.kind === NODE.notification
+        ? g.targets(node.id, EDGE.notifiedBy)[0]
         : undefined;
     return reason && { id: reason.id, text: 'Что ещё будет по этому поводу' };
   },
@@ -143,10 +153,10 @@ export const cascadeLens: Lens = {
     const outcome = outcomeOf(g, result);
     const waves = new Map(result.waves);
     const links: Link[] = [...result.links];
-    if (root.kind === 'story' && links.length === 0)
+    if (root.kind === NODE.story && links.length === 0)
       return storyScreens(ctx, root);
     if (ctx.dev) {
-      for (const error of g.targets(id, 'failsWith')) {
+      for (const error of g.targets(id, EDGE.failsWith)) {
         if (waves.has(error.id)) continue;
         waves.set(error.id, 1);
         links.push({ from: id, to: error.id, role: 'fails' });
@@ -157,7 +167,7 @@ export const cascadeLens: Lens = {
       return node
         ? [
             card(ctx, node, {
-              w: node.kind === 'event' ? 146 : 160,
+              w: node.kind === NODE.event ? 146 : 160,
               sub: result.otherCauses.has(key)
                 ? 'случается и по другой причине'
                 : hintOf(g, node, people),
@@ -381,7 +391,7 @@ function cascadeBrief(
     said.messages && `может прийти ${said.messages}`,
     said.program && `программа сама сделает ${said.program}`,
   ].filter(Boolean);
-  const back = root.kind === 'useCase' ? entries(g, root.id) : [];
+  const back = root.kind === NODE.useCase ? entries(g, root.id) : [];
   const later = [
     ...afterAnswer.data.map((d) => d.node),
     ...afterAnswer.program,
@@ -446,10 +456,7 @@ function cascadeBrief(
       ),
       ...section(
         'Где это в пути людей',
-        (['useCase', 'job', 'eventReaction'].includes(root.kind)
-          ? placesOf(g, root.id)
-          : []
-        ).map((p) => ({
+        (DOERS.includes(root.kind) ? placesOf(g, root.id) : []).map((p) => ({
           key: p.stage.id,
           text: p.stage.label,
           note: p.process.label,
@@ -459,7 +466,7 @@ function cascadeBrief(
         ? section(
             'Чем может отказать',
             g
-              .targets(root.id, 'failsWith')
+              .targets(root.id, EDGE.failsWith)
               .map((n) => item(n, n.id.split('/').at(-1))),
             'fault',
           )

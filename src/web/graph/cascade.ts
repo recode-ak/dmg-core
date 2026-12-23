@@ -1,5 +1,5 @@
 import { controlsOfStory, entries, entryOf } from './entries';
-import { CONTROLS, isCommand, isQuery } from './kinds';
+import { CONTROLS, EDGE, isCommand, isQuery, NODE } from './kinds';
 import { touchMode } from './touch-mode';
 import { uniqueBy } from './unique-by';
 import type { WebGraph } from './web-graph';
@@ -50,25 +50,25 @@ export function consequences(g: WebGraph, id: string): Link[] {
     case 'event':
       return [
         ...g
-          .sources(id, 'subscribes')
+          .sources(id, EDGE.subscribes)
           .map((to): Link => ({ from: id, to: to.id, role: 'triggers' })),
-        ...g.sources(id, 'notifiedBy').map(
+        ...g.sources(id, EDGE.notifiedBy).map(
           (to): Link => ({
             from: id,
             to: to.id,
-            role: to.kind === 'notification' ? 'notifies' : 'triggers',
+            role: to.kind === NODE.notification ? 'notifies' : 'triggers',
           }),
         ),
       ];
     default:
       if (CONTROLS.includes(node.kind)) {
         return g
-          .targets(id, 'invokes')
+          .targets(id, EDGE.invokes)
           .map((to) => ({ from: id, to: to.id, role: 'invokes' }));
       }
       if (isQuery(node)) return [];
       return [
-        ...g.targets(id, 'touches').map(
+        ...g.targets(id, EDGE.touches).map(
           (to): Link => ({
             from: id,
             to: to.id,
@@ -76,17 +76,17 @@ export function consequences(g: WebGraph, id: string): Link[] {
             soft: touchMode(g, node, to.id) === 'scans',
           }),
         ),
-        ...g.targets(id, 'emits').map(
+        ...g.targets(id, EDGE.emits).map(
           (to, _, all): Link => ({
             from: id,
             to: to.id,
             role: 'emits',
             // Задание сообщает, только если нашло, что искало.
-            soft: all.length > 1 || node.kind === 'job',
+            soft: all.length > 1 || node.kind === NODE.job,
           }),
         ),
         ...g
-          .targets(id, 'calls')
+          .targets(id, EDGE.calls)
           .filter(isCommand)
           .map((to): Link => ({ from: id, to: to.id, role: 'calls' })),
       ];
@@ -100,18 +100,18 @@ export function causes(g: WebGraph, id: string): Link[] {
   switch (node.kind) {
     case 'event':
       return g
-        .sources(id, 'emits')
+        .sources(id, EDGE.emits)
         .map((from) => ({ from: from.id, to: id, role: 'emits' }));
     case 'eventReaction':
       return g
-        .targets(id, 'subscribes')
+        .targets(id, EDGE.subscribes)
         .map((from) => ({ from: from.id, to: id, role: 'triggers' }));
     case 'notification':
     case 'chatReaction':
-      return g.targets(id, 'notifiedBy').map((from) => ({
+      return g.targets(id, EDGE.notifiedBy).map((from) => ({
         from: from.id,
         to: id,
-        role: node.kind === 'notification' ? 'notifies' : 'triggers',
+        role: node.kind === NODE.notification ? 'notifies' : 'triggers',
       }));
     case 'useCase':
       return [
@@ -123,7 +123,7 @@ export function causes(g: WebGraph, id: string): Link[] {
           }),
         ),
         ...g
-          .sources(id, 'calls')
+          .sources(id, EDGE.calls)
           .map((from): Link => ({ from: from.id, to: id, role: 'calls' })),
       ];
     default: {
@@ -136,7 +136,7 @@ export function causes(g: WebGraph, id: string): Link[] {
           role: 'opens',
           soft: s.shared,
         }));
-      return entry.host?.kind === 'notification'
+      return entry.host?.kind === NODE.notification
         ? [{ from: entry.host.id, to: id, role: 'opens' }]
         : [];
     }
@@ -203,9 +203,9 @@ export function cascade(
   }
   const otherCauses = new Map<string, WebNode[]>();
   for (const [id, wave] of waves) {
-    if (wave <= 0 || g.node(id)?.kind !== 'event') continue;
+    if (wave <= 0 || g.node(id)?.kind !== NODE.event) continue;
     const others = g
-      .sources(id, 'emits')
+      .sources(id, EDGE.emits)
       .filter((op) => (waves.get(op.id) ?? -1) < 0);
     if (others.length > 0) otherCauses.set(id, others);
   }

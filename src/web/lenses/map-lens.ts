@@ -1,5 +1,6 @@
 import { hasInterface, operationsOfStory } from '../graph/entries';
 import { EDGE, isCommand, isQuery, NODE } from '../graph/kinds';
+import { countStories, offWords, omittedStories } from '../graph/stories';
 import { touchMode } from '../graph/touch-mode';
 import type { WebGraph } from '../graph/web-graph';
 import type { WebNode } from '../graph/web-graph.types';
@@ -22,9 +23,7 @@ export const mapLens: Lens = {
     const { g } = ctx;
     const stories = storyGroups(g);
     const groups = stories.length > 0 ? stories : operationGroups(g);
-    const omitted = new Set(
-      g.doc.edges.filter((e) => e.kind === EDGE.omits).map((e) => e.to),
-    );
+    const omitted = omittedStories(g);
     const x = CORE_W / 2 + GUTTER + SIDE_W / 2;
     const sides = mapSides(ctx, groups, x, omitted);
     // Кто что меняет — напрямую, без цепочек событий: их показывает «Что будет, если».
@@ -62,7 +61,7 @@ export const mapLens: Lens = {
         bands: [...sides.bands, ...core.bands],
         trace: 'near',
       },
-      brief: briefOf(g, groups, stories.length > 0, omitted.size > 0),
+      brief: briefOf(g, groups, stories.length > 0, omitted),
     };
   },
 };
@@ -135,15 +134,16 @@ function briefOf(
   g: WebGraph,
   groups: readonly MapGroup[],
   byStory: boolean,
-  omitted: boolean,
+  omitted: ReadonlySet<string>,
 ): Brief {
   if (groups.length === 0) {
     const lead = 'Действий в этом графе нет.';
     return { lead, sections: [], caveats: [] };
   }
-  const total = groups.reduce((sum, group) => sum + group.items.length, 0);
+  const all = groups.flatMap((group) => group.items);
+  const { live, off } = countStories(all, omitted);
   const parts = count(groups.length, 'часть', 'части', 'частей');
-  const acts = count(total, 'действие', 'действия', 'действий');
+  const acts = count(all.length, 'действие', 'действия', 'действий');
   const ui = hasInterface(g);
   const items = groups.map(({ node, items }) => {
     const names = items.slice(0, NAMED).map((n) => n.label);
@@ -157,7 +157,7 @@ function briefOf(
   });
   return {
     lead: byStory
-      ? `${count(groups.length, 'раздел', 'раздела', 'разделов')} для человека, ${count(total, 'сценарий', 'сценария', 'сценариев')} — по краям. В середине — что программа хранит. Линия от сценария к кругу: сценарий это меняет.`
+      ? `${count(groups.length, 'раздел', 'раздела', 'разделов')} для человека, ${count(live, 'сценарий', 'сценария', 'сценариев')} — по краям${offWords(off)}. В середине — что программа хранит. Линия от сценария к кругу: сценарий это меняет.`
       : `${parts} и ${acts}. В середине — что программа хранит.${ui ? '' : ' Интерфейса для людей в графе нет.'}`,
     sections: section(
       byStory ? 'Что может человек' : 'Части и действия',
@@ -167,7 +167,7 @@ function briefOf(
     caveats: [
       'Кольцо вокруг круга: красное — меняет человек, бирюзовое — программа сама. Бледный круг — не меняет никто из тех, кто есть в графе.',
       'Линии — только прямые изменения. Что случится следом, показывает «Что будет, если…».',
-      ...(omitted
+      ...(off > 0
         ? ['Пунктирный сценарий описан, но в приложение не включён.']
         : []),
       ...(byStory
