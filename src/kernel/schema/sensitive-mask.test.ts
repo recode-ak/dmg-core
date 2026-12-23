@@ -390,6 +390,13 @@ describe('SensitiveMask.isSensitive — путь через точку', () => {
     expect(mask.isSensitive(State, 'missing')).toBe(false);
   });
 
+  test('путь списком ключей: ключ с точкой — одно поле', () => {
+    const schema = v.object({ 'u.p': F.sensitive(v.string()) });
+    expect(mask.isSensitive(schema, ['u.p'])).toBe(true);
+    expect(mask.isSensitive(State, ['profile', 'phone'])).toBe(true);
+    expect(mask.isSensitive(State, ['profile', 'nick'])).toBe(false);
+  });
+
   test('object_with_rest — ключ вне entries по схеме rest', () => {
     const schema = v.objectWithRest(
       { name: v.string() },

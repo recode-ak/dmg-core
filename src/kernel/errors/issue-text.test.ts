@@ -429,6 +429,41 @@ const own = v.pipe(v.string(), v.minLength(8, 'текст автора'));
 const CLOSED = 'Символов должно быть не меньше 8';
 
 describe('IssueText.of — какое поле закрыто', () => {
+  // Ключи пути — списком: точка в ключе не делит его на два поля.
+  const literal = F.secret(v.literal('hunter2'));
+
+  test.each<[string, v.GenericSchema, unknown, string]>([
+    [
+      'закрытое поле с точкой в entries',
+      v.object({ 'u.p': literal }),
+      {},
+      'u.p',
+    ],
+    [
+      'присланный ключ с точкой по схеме rest',
+      v.objectWithRest({ o: v.object({}) }, literal),
+      { o: {} },
+      'o.x',
+    ],
+  ])('%s — слова ядра', (_name, schema, rest, key) => {
+    const value = { ...(rest as object), [key]: 'z' };
+    expect(read(schema, value)).toEqual([key, NO_FIT]);
+  });
+
+  test('поле с точкой: текст автора-функции не виден ни в of, ни в diagnostic', () => {
+    const Form = v.object({
+      'u.p': F.secret(
+        v.pipe(
+          v.string(),
+          v.minLength(8, (i) => `мало: ${i.input}`),
+        ),
+      ),
+    });
+    const issue = firstIssue(Form, { 'u.p': 'zq-sec' });
+    expect(IssueText.of(Form, issue)).toBe(CLOSED);
+    expect(IssueText.diagnostic(Form, issue)).toBe(CLOSED);
+  });
+
   test('profile.phone: соседнее открытое поле сохраняет текст автора', () => {
     const Form = v.object({
       profile: v.object({ phone: F.sensitive(own), nick: own }),

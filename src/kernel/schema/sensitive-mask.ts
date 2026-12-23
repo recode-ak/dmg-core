@@ -55,11 +55,14 @@ export class SensitiveMask {
   }
 
   /**
-   * Чувствительно ли поле по пути через точку: помечено само, лежит под
-   * помеченным или содержит помеченное в поддереве; у `variant`/`union` —
+   * Чувствительно ли поле по пути (строка через точку или список ключей):
+   * само, под помеченным или с помеченным в поддереве; у `variant`/`union` —
    * хотя бы в одной ветке. Путь вне схемы — нет.
    */
-  isSensitive(schema: v.GenericSchema, path: string): boolean {
+  isSensitive(
+    schema: v.GenericSchema,
+    path: string | readonly string[],
+  ): boolean {
     return MARK.at(schema, path);
   }
 

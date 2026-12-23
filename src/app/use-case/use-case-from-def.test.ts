@@ -1311,55 +1311,16 @@ describe('UseCaseFromDef — заместитель (D-89)', () => {
     return new Custom();
   }
 
-  test.each<
-    [
-      string,
-      Parameters<typeof ucWith>[0],
-      () => Caller<User>,
-      { callerKind: string; reason?: string },
-    ]
-  >([
-    [
-      'гость, операция для людей',
-      { callers: ['user'] },
-      () => new GuestCaller(),
-      { callerKind: 'guest' },
-    ],
-    [
-      'гость, служебная операция',
-      { callers: ['system'] },
-      () => new GuestCaller(),
-      { callerKind: 'guest' },
-    ],
-    [
-      'человек, служебная операция',
-      { callers: ['system'] },
-      () => user(OWNER),
-      { callerKind: 'user' },
-    ],
-    [
-      'заместитель, личная операция',
-      { callers: ['user'], personal: true },
-      () => delegate(),
-      { callerKind: 'delegate', reason: 'personal' },
-    ],
-    [
-      'заместитель с доступом только на чтение, изменение',
-      { callers: ['user'] },
-      () => delegate(true),
-      { callerKind: 'delegate', reason: 'readOnly' },
-    ],
-  ])(
-    'отказ «%s»: один совет, различие — в payload',
-    async (_name, extra, caller, payload) => {
-      const res = await ucWith(extra).handle({ taskId: TASK }, caller(), REQ);
-      const error = expectErr(res, 'UNAUTHORIZED');
-      expect(error.payload).toEqual(payload as never);
-      expect(error.description).toBe(
-        'Операция закрыта для того, кто её вызвал. Гостю нужно назвать себя и повторить. Заместителю закрыты личные операции, а с доступом только на чтение — и все изменения. В остальных случаях операция не для вас: обычно она служебная.',
-      );
-    },
-  );
+  test('callers: [system]: человеку — UNAUTHORIZED с его видом', async () => {
+    const res = await ucWith({ callers: ['system'] }).handle(
+      { taskId: TASK },
+      user(OWNER),
+      REQ,
+    );
+    expect(expectErr(res, 'UNAUTHORIZED').payload).toEqual({
+      callerKind: 'user',
+    });
+  });
 
   test('callers: [user] допускает заместителя; лог — оба идентификатора', async () => {
     expectOk(

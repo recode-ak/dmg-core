@@ -42,15 +42,21 @@ export class IssueText {
     return IssueWords.of(issue, true);
   }
 
-  /** Пустой путь (`getDotPath` → `null`) — закрыт, если метка есть в схеме. */
+  /**
+   * Путь — ключами, а не строкой: в ключе бывает точка. Пути нет или в нём не
+   * имя и не номер (ключ `Map`, `Set`) — закрыт, если метка есть в схеме.
+   */
   private static closed(
     schema: v.GenericSchema,
     issue: v.BaseIssue<unknown>,
   ): boolean {
-    const path = v.getDotPath(issue) ?? '';
-    return path === ''
-      ? MASK.containsSensitive(schema)
-      : MASK.isSensitive(schema, path);
+    const path = v.getDotPath(issue);
+    return path
+      ? MASK.isSensitive(
+          schema,
+          (issue.path ?? []).map((item) => String(item.key)),
+        )
+      : MASK.containsSensitive(schema);
   }
 
   /**
