@@ -125,21 +125,29 @@ export class DefChecker {
     return out;
   }
 
-  /** Пути полей без `description`: свойства объектов, элементы массивов, варианты. */
+  /**
+   * Пути полей без `description` или с пустым: свойства объектов, элементы
+   * массивов и кортежей (`[]`), значения словарей (`{}`), варианты и `allOf`.
+   */
   private undocumented(s: JsonSchema | boolean, path: string): string[] {
     if (typeof s === 'boolean') return [];
     const out: string[] = [];
     for (const [key, prop] of Object.entries(s.properties ?? {})) {
       const field = path === '' ? key : `${path}.${key}`;
-      if (typeof prop !== 'boolean' && prop.description === undefined) {
+      if (typeof prop !== 'boolean' && !prop.description?.trim()) {
         out.push(field);
       }
       out.push(...this.undocumented(prop, field));
     }
-    if (s.items !== undefined && !Array.isArray(s.items)) {
-      out.push(...this.undocumented(s.items, `${path}[]`));
+    // У кортежа `items` — список, хвост — `additionalItems`.
+    for (const item of [s.items ?? [], s.additionalItems ?? []].flat()) {
+      out.push(...this.undocumented(item, `${path}[]`));
     }
-    for (const variant of [...(s.anyOf ?? []), ...(s.oneOf ?? [])]) {
+    if (s.additionalProperties !== undefined) {
+      out.push(...this.undocumented(s.additionalProperties, `${path}{}`));
+    }
+    const variants = [s.anyOf ?? [], s.oneOf ?? [], s.allOf ?? []].flat();
+    for (const variant of variants) {
       out.push(...this.undocumented(variant, path));
     }
     return out;

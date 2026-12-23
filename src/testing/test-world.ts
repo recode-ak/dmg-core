@@ -48,12 +48,15 @@ function productUuids<P>(spec: {
   const uuids = new Map<string, string>();
   const owners = new Map<string, string>();
   for (const [key, data] of Object.entries(spec.persons ?? {})) {
-    const uuid = spec.personUuid(key, data);
-    if (!v.is(F.uuid('человека'), uuid)) {
+    const given = spec.personUuid(key, data);
+    // Строчными, как отдаёт `F.uuid`: иначе `as()` и `rows()` разойдутся
+    const parsed = v.safeParse(F.uuid('человека'), given);
+    if (!parsed.success) {
       throw new Error(
-        `TestWorld: personUuid человека «${key}» вернул не uuid: ${JSON.stringify(uuid)}`,
+        `TestWorld: personUuid человека «${key}» вернул не uuid: ${JSON.stringify(given)}`,
       );
     }
+    const uuid = parsed.output;
     const owner = owners.get(uuid);
     if (owner !== undefined) {
       throw new Error(

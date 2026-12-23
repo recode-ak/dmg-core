@@ -29,7 +29,8 @@ export class RunnerEnv {
   private static users(raw: string | undefined): readonly string[] {
     const users = (raw ?? '')
       .split(',')
-      .map((uuid) => uuid.trim())
+      // Операции получают id строчными (`F.uuid`): список — им же.
+      .map((uuid) => uuid.trim().toLowerCase())
       .filter((uuid) => uuid !== '');
     for (const uuid of users) {
       if (!v.is(USER_ID, uuid)) {

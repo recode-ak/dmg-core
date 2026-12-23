@@ -48,7 +48,7 @@ export const Admission = {
     const parsed = v.safeParse(def.input, input);
     if (!parsed.success) {
       return CoreErrors.INPUT_VALIDATION.err({
-        issues: issues(def.input, parsed),
+        issues: issues(def.input, parsed, IssueText.of),
       });
     }
     return ok(parsed.output);
@@ -57,13 +57,17 @@ export const Admission = {
 
 type Issue = { readonly path: string; readonly message: string };
 
-/** Замечания схемы без значений помеченных полей (D-86, D-124). */
+/**
+ * Замечания схемы без значений помеченных полей (D-86, D-124). `text` — кому
+ * пишем: вход читает вызвавший (`IssueText.of`), негодный ответ — разработчик.
+ */
 export function issues(
   schema: v.GenericSchema,
   failure: { readonly issues: readonly v.BaseIssue<unknown>[] },
+  text = IssueText.diagnostic,
 ): Issue[] {
   return failure.issues.map((issue) => ({
     path: v.getDotPath(issue) ?? '',
-    message: IssueText.of(schema, issue),
+    message: text(schema, issue),
   }));
 }

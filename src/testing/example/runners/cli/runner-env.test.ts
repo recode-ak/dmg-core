@@ -22,6 +22,12 @@ describe('RunnerEnv.toAppEnv', () => {
     ).toEqual({ mode: 'production', dataDir: '/tmp/example', users: [A, B] });
   });
 
+  it('uuid заглавными — строчными: вход операций приходит строчным', () => {
+    expect(
+      parse({ EXAMPLE_DATA_DIR: DIR, EXAMPLE_USERS: A.toUpperCase() }).users,
+    ).toEqual([A]);
+  });
+
   it('по умолчанию: development, без пользователей', () => {
     expect(parse({ EXAMPLE_DATA_DIR: DIR })).toEqual({
       mode: 'development',

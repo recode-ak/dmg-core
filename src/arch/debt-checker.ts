@@ -4,6 +4,7 @@ import type {
   DebtEntry,
   DebtInput,
   DebtLayout,
+  DebtRegistries,
   DebtRegistryPaths,
   SourceFile,
 } from './debt-checker.types';
@@ -91,6 +92,7 @@ export class DebtChecker {
     const code = DebtRegistry.parse(
       registries.code ?? '',
       this.options.idPrefix,
+      this.seriesOf(registries, registries.code),
     );
     const lines = [
       ...(input.missing ?? []).map((path) => `${path}: реестр не найден`),
@@ -104,10 +106,20 @@ export class DebtChecker {
       ),
       ...this.checkIds(code, input.code),
       ...this.checkTempMarkers(code, input.code),
-      ...this.checkTests(registries.tests, input.files),
-      ...this.checkProduct(registries.product),
+      ...this.checkTests(registries, input.files),
+      ...this.checkProduct(registries),
     ];
-    return lines.map((message) => new Violation('ARC-12', message));
+    // Реестры одного файла находят чужую серию каждый — строка одна.
+    return [...new Set(lines)].map((line) => new Violation('ARC-12', line));
+  }
+
+  /** Серии реестров с тем же текстом: виды долга могут лежать в одном файле. */
+  private seriesOf(registries: DebtRegistries, md?: string): string[] {
+    return [
+      [this.options.idPrefix, registries.code] as const,
+      ['T-DEBT', registries.tests] as const,
+      ['D-DEBT', registries.product] as const,
+    ].flatMap(([series, text]) => (text === md ? [series] : []));
   }
 
   /** Строки отчёта: `ARC-12: <сообщение>`. */
@@ -224,11 +236,13 @@ export class DebtChecker {
 
   /** Долг тестов: каждый glob Файлы находит хотя бы один путь репо. */
   private checkTests(
-    md: string | undefined,
+    registries: DebtRegistries,
     files: readonly string[],
   ): string[] {
+    const { tests: md } = registries;
     if (md === undefined) return [];
-    const registry = DebtRegistry.parse(md, 'T-DEBT');
+    const series = this.seriesOf(registries, md);
+    const registry = DebtRegistry.parse(md, 'T-DEBT', series);
     const out = registry.checkHeadings(this.paths.tests ?? 'tests');
     for (const e of registry.entries.values()) {
       out.push(...DebtRegistry.checkFields(e, ['Файлы']));
@@ -244,9 +258,11 @@ export class DebtChecker {
   }
 
   /** Пробелы продукта: поля Суть, Причина, Критерий снятия. */
-  private checkProduct(md: string | undefined): string[] {
+  private checkProduct(registries: DebtRegistries): string[] {
+    const { product: md } = registries;
     if (md === undefined) return [];
-    const registry = DebtRegistry.parse(md, 'D-DEBT');
+    const series = this.seriesOf(registries, md);
+    const registry = DebtRegistry.parse(md, 'D-DEBT', series);
     const out = registry.checkHeadings(this.paths.product ?? 'product');
     for (const e of registry.entries.values())
       out.push(

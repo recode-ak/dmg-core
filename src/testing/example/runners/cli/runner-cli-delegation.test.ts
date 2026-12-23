@@ -69,6 +69,34 @@ describe('RunnerCli: делегирование', () => {
     expect(res.io.stderr).toEqual([]);
   });
 
+  it('--user и --on-behalf заглавными — та же заявка', async () => {
+    const res = await run(
+      'list-tasks',
+      '--user',
+      ACTOR.toUpperCase(),
+      '--on-behalf',
+      PRINCIPAL.toUpperCase(),
+      '--delegation',
+      'del-1',
+    );
+
+    // Отзыв назван — значит, участники заявки узнаны.
+    expect(res.json()).toMatchObject({ error: { code: 'DELEGATION_DENIED' } });
+    expect(res.json()).toEqual(
+      (
+        await run(
+          'list-tasks',
+          '--user',
+          ACTOR,
+          '--on-behalf',
+          PRINCIPAL,
+          '--delegation',
+          'del-1',
+        )
+      ).json(),
+    );
+  });
+
   it('заявка без --user — invalid (заместитель не назван), код 2', async () => {
     const res = await run(
       'list-tasks',

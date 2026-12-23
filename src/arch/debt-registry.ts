@@ -11,8 +11,11 @@ const LETTER = '[A-Z]';
 const PREFIX = `(?:${LETTER}-)?DEBT`;
 const PREFIX_ONLY = new RegExp(`^${PREFIX}$`);
 
+/** Серия любого вида, в том числе та, что проверка не читает (`PO-DEBT`). */
+const SERIES = '(?:[A-ZА-ЯЁ0-9]+-)*DEBT(?:-[A-ZА-ЯЁ]+)*';
+
 const HEADING = /^#{1,3}\s/;
-const ID_HEADING = new RegExp(`^###\\s+(${PREFIX}-\\d+)\\b`);
+const ID_HEADING = new RegExp(`^###\\s+((${SERIES})-\\d+)\\b`);
 const FIELD = /^- \*\*([^*]+):\*\*(.*)$/;
 const SUB_ITEM = /^ {2}- (.*)$/;
 const FENCE = /^\s*```/;
@@ -20,7 +23,7 @@ const TICK = /^`([^`]+)`\s*,?\s*/;
 const LAST_ISSUED = /Последний выданный ID/;
 /** ID в строке «Последний выданный ID»: префикс и номер. */
 const LAST_ID = new RegExp(
-  `Последний выданный ID:?\\**:?\\s*\`?(${PREFIX})-(\\d+)`,
+  `Последний выданный ID:?\\**:?\\s*\`?(${SERIES})-(\\d+)`,
 );
 
 /**
@@ -30,9 +33,12 @@ const LAST_ID = new RegExp(
  * поля и пунктов первого уровня под ним до пустой строки.
  */
 export class DebtRegistry {
-  /** ID любого реестра в тексте; группа 1 — буква префикса `<X>-`. Флаг `g`: только `matchAll`. */
+  /**
+   * ID любого реестра в тексте; группа 1 — буква префикса `<X>-`. Хвост
+   * другой серии (`PO-DEBT-1`) — не ID. Флаг `g`: только `matchAll`.
+   */
   static readonly ID_IN_TEXT = new RegExp(
-    `(?<![A-Za-z])(?:(${LETTER})-)?DEBT-\\d+\\b`,
+    `(?<![A-Za-z]|[A-ZА-ЯЁ0-9]-)(?:(${LETTER})-)?DEBT-\\d+\\b`,
     'g',
   );
 
@@ -43,25 +49,34 @@ export class DebtRegistry {
    */
   static checkPrefix(prefix: string, owner: string): void {
     if (!PREFIX_ONLY.test(prefix)) {
-      throw new Error(`${owner}.idPrefix — DEBT или <X>-DEBT: ${prefix}`);
+      throw new Error(
+        `${owner}.idPrefix — DEBT или одна буква и -DEBT (C-DEBT): ${prefix}`,
+      );
     }
   }
 
   private constructor(
     private readonly prefix: string,
-    private readonly lastIssued: string | undefined,
+    /** Серии файла, если реестры разных видов лежат в нём вместе. */
+    private readonly series: readonly string[],
+    private readonly lastIssued: readonly string[],
     readonly entries: ReadonlyMap<string, DebtEntry>,
     private readonly duplicates: readonly string[],
     private readonly foreign: readonly string[],
     private readonly repeated: readonly string[],
   ) {}
 
-  static parse(md: string, prefix: string): DebtRegistry {
+  /** `series` — серии, которым место в этом тексте: записи прочих — чужие. */
+  static parse(
+    md: string,
+    prefix: string,
+    series: readonly string[] = [prefix],
+  ): DebtRegistry {
     const entries = new Map<string, DebtEntry>();
     const duplicates: string[] = [];
     const foreign: string[] = [];
     const repeated: string[] = [];
-    let lastIssued: string | undefined;
+    const lastIssued: string[] = [];
     let entry: DebtEntry | undefined;
     let field: string[] | undefined;
     let fenced = false;
@@ -71,7 +86,7 @@ export class DebtRegistry {
         continue;
       }
       if (fenced) continue;
-      if (lastIssued === undefined && LAST_ISSUED.test(line)) lastIssued = line;
+      if (LAST_ISSUED.test(line)) lastIssued.push(line);
       if (!line.trim()) {
         field = undefined;
         continue;
@@ -79,10 +94,10 @@ export class DebtRegistry {
       if (HEADING.test(line)) {
         field = undefined;
         entry = undefined;
-        const id = ID_HEADING.exec(line)?.[1];
-        if (id === undefined) continue;
-        if (!id.startsWith(`${prefix}-`)) {
-          foreign.push(id);
+        const [, id, own] = ID_HEADING.exec(line) ?? [];
+        if (id === undefined || own === undefined) continue;
+        if (own !== prefix) {
+          if (!series.includes(own)) foreign.push(id);
         } else if (entries.has(id)) {
           duplicates.push(id);
         } else {
@@ -108,6 +123,7 @@ export class DebtRegistry {
     }
     return new DebtRegistry(
       prefix,
+      series,
       lastIssued,
       entries,
       duplicates,
@@ -129,30 +145,53 @@ export class DebtRegistry {
 
   /** Структура: чужой префикс, «Последний выданный ID», дубли, повторы полей. */
   checkHeadings(path: string): string[] {
-    const out = this.foreign.map(
-      (id) =>
-        `${path}: заголовок ${id} — неверный префикс, нужен ${this.prefix}-<n>`,
-    );
-    const last =
-      this.lastIssued === undefined ? undefined : LAST_ID.exec(this.lastIssued);
-    if (!last) out.push(`${path}: нет строки «Последний выданный ID»`);
-    else if (last[1] !== this.prefix)
-      out.push(
-        `${path}: «Последний выданный ID» ${last[1]}-${last[2]} — неверный префикс, нужен ${this.prefix}-<n>`,
-      );
-    else {
-      const max = Math.max(
-        0,
-        ...[...this.entries.keys()].map((id) => this.numberOf(id)),
-      );
-      const issued = Number(last[2]);
-      if (issued < max)
-        out.push(
-          `${path}: «Последний выданный ID» ${this.prefix}-${issued} меньше максимального ${this.prefix}-${max}`,
-        );
-    }
+    const allowed = this.series.map((one) => `${one}-<n>`).join(', ');
+    // Серий несколько — реестры в одном файле: называется и раскладка.
+    const sections =
+      this.series.length > 1
+        ? ': каждой серии — свой раздел, образец — node_modules/dmg-core/docs/product/queues.md, «Долг»'
+        : '';
+    const need = `неверный префикс, нужен ${allowed}${sections}`;
+    const out = this.foreign.map((id) => `${path}: заголовок ${id} — ${need}`);
+    out.push(...this.checkLastIssued(path, need));
     out.push(...this.duplicates.map((id) => `${id}: дубль записи`));
     out.push(...this.repeated);
+    return out;
+  }
+
+  /**
+   * Строка своей серии не меньше максимального ID. Строка серии, которую
+   * проверка не читает (`PO-DEBT`), называется всегда; читаемой чужой —
+   * только когда своей нет.
+   */
+  private checkLastIssued(path: string, need: string): string[] {
+    const found = this.lastIssued.flatMap((line) => {
+      const [, series, issued] = LAST_ID.exec(line) ?? [];
+      return series === undefined ? [] : [{ series, issued: Number(issued) }];
+    });
+    const wrong = ({ series, issued }: (typeof found)[number]) =>
+      `${path}: «Последний выданный ID» ${series}-${issued} — ${need}`;
+    const out = found
+      .filter(({ series }) => !PREFIX_ONLY.test(series))
+      .map(wrong);
+    const own = found.find(({ series }) => series === this.prefix);
+    if (!own) {
+      const other = found.find(({ series }) => !this.series.includes(series));
+      if (out.length) return out;
+      return [
+        other
+          ? wrong(other)
+          : `${path}: нет строки «Последний выданный ID» серии ${this.prefix}`,
+      ];
+    }
+    const max = Math.max(
+      0,
+      ...[...this.entries.keys()].map((id) => this.numberOf(id)),
+    );
+    if (own.issued < max)
+      out.push(
+        `${path}: «Последний выданный ID» ${this.prefix}-${own.issued} меньше максимального ${this.prefix}-${max}`,
+      );
     return out;
   }
 

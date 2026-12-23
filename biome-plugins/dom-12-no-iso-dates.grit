@@ -1,9 +1,13 @@
-// DOM-12: даты — F.timestamp / Timestamp; ISO-схемы valibot в новых схемах запрещены.
+// DOM-12: момент — F.timestamp / Timestamp, день без времени — F.day; ISO-схемы valibot запрещены.
 or {
-  `v.isoDateTime($_)`,
-  `v.isoTimestamp($_)`,
-  `v.isoDate($_)`,
-  `v.isoTime($_)`
-} as $m where {
-  register_diagnostic(span=$m, message="DOM-12: даты — F.timestamp / Timestamp, ISO-строки в схемах запрещены (rules.md)", severity="error")
+  `v.isoDate($_)` as $m where {
+    register_diagnostic(span=$m, message="DOM-12: день без времени — F.day, момент — F.timestamp; v.isoDate пропускает 30 февраля (rules.md)", severity="error")
+  },
+  or {
+    `v.isoDateTime($_)`,
+    `v.isoTimestamp($_)`,
+    `v.isoTime($_)`
+  } as $m where {
+    register_diagnostic(span=$m, message="DOM-12: даты — F.timestamp / Timestamp, день без времени — F.day; ISO-строки в схемах запрещены (rules.md)", severity="error")
+  }
 }
