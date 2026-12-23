@@ -9,6 +9,7 @@ import { messagesLens } from './messages-lens';
 import { modulesLens } from './modules-lens';
 import { nodeLens } from './node-lens';
 import { pathLens } from './path-lens';
+import { rightsLens } from './rights-lens';
 import { statesLens } from './states-lens';
 
 /** Все взгляды в порядке вкладок и кнопок перехода — единственное место подключения. */
@@ -18,6 +19,7 @@ export const LENSES: readonly Lens[] = [
   changesLens,
   pathLens,
   messagesLens,
+  rightsLens,
   statesLens,
   modulesLens,
   gapsLens,
