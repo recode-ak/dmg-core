@@ -6,7 +6,7 @@ covers:
   - src/graph/docs/docs-declarations.ts
   - src/graph/docs/node-code-resolver*.ts
   - src/cli/docs/generated-tree.ts
-verified: f8d4576
+verified: 58e1fea
 ---
 
 # Состояние из графа: `docs gen`

@@ -1,7 +1,7 @@
 ---
 covers:
   - src/cli/scaffold/**
-verified: 0761ed7
+verified: 58e1fea
 ---
 
 # Проект — гайд

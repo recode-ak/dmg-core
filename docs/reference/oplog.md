@@ -5,6 +5,7 @@ covers:
   - src/kernel/schema/schema-mark.ts
   - src/kernel/schema/schema-nodes.ts
   - src/cli/oplog-command.ts
+verified: 58e1fea
 ---
 
 # Лог операций
