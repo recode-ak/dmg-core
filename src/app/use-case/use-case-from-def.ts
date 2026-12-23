@@ -14,7 +14,6 @@ import type { DomainRuleDef } from '#core/domain/rules/domain-rule-def';
 import type { Caller, Identified } from '#core/kernel/caller/caller';
 import { CoreErrors } from '#core/kernel/errors/core-errors';
 import type { DomainError } from '#core/kernel/errors/error';
-import { IssueText } from '#core/kernel/errors/issue-text';
 import { serializeError } from '#core/kernel/errors/serialize-error';
 import { ok, type Result } from '#core/kernel/result/result';
 import type { Trace } from '#core/kernel/trace/trace';
@@ -22,6 +21,7 @@ import type { ModuleDeps } from '../context';
 import { OperationFromDef } from '../operation/operation-from-def';
 import type { OperationRun } from '../oplog/operation-run';
 import type { UnitOfWork } from '../uow/unit-of-work';
+import { Admission, issues } from './admission';
 
 /** Вход после схемы — то, что получают `load` и `execute`. */
 export type ParsedInputOf<D extends AnyUseCaseDef> = v.InferOutput<D['input']>;
@@ -219,10 +219,7 @@ export abstract class UseCaseFromDef<
    * `UNAUTHORIZED`.
    */
   protected checkCaller(caller: Caller<U>): Result<void, UseCaseErrorOf<D>> {
-    if (!this.def.callers.includes(caller.declaredKind())) {
-      return CoreErrors.UNAUTHORIZED.err({ callerKind: caller.kind });
-    }
-    return ok();
+    return Admission.kind(this.def, caller);
   }
 
   /**
@@ -230,34 +227,14 @@ export abstract class UseCaseFromDef<
    * `SystemCaller`. Приватный: наследник не обходит его переопределением.
    */
   private checkDelegate(caller: Caller<U>): Result<void, UseCaseErrorOf<D>> {
-    const person = caller.person();
-    if (person?.kind !== 'delegate') return ok();
-    if (this.def.personal) {
-      return CoreErrors.UNAUTHORIZED.err({
-        callerKind: caller.kind,
-        reason: 'personal',
-      });
-    }
-    if (person.readOnly && this.def.type === 'command') {
-      return CoreErrors.UNAUTHORIZED.err({
-        callerKind: caller.kind,
-        reason: 'readOnly',
-      });
-    }
-    return ok();
+    return Admission.delegate(this.def, caller);
   }
 
   /** Вход по схеме Def; иначе `INPUT_VALIDATION` с путями полей. */
   protected parseInput(
     input: unknown,
   ): Result<ParsedInputOf<D>, UseCaseErrorOf<D>> {
-    const parsed = v.safeParse(this.def.input, input);
-    if (!parsed.success) {
-      return CoreErrors.INPUT_VALIDATION.err({
-        issues: issues(this.def.input, parsed),
-      });
-    }
-    return ok(parsed.output);
+    return Admission.input(this.def, input);
   }
 
   /**
@@ -366,16 +343,4 @@ export abstract class UseCaseFromDef<
 function merge<L, F>(loaded: L, fetched: F): L & F {
   if (fetched === undefined) return loaded as L & F;
   return Object.assign({}, loaded, fetched);
-}
-
-type Issue = { readonly path: string; readonly message: string };
-
-function issues(
-  schema: v.GenericSchema,
-  failure: { readonly issues: readonly v.BaseIssue<unknown>[] },
-): Issue[] {
-  return failure.issues.map((issue) => ({
-    path: v.getDotPath(issue) ?? '',
-    message: IssueText.of(schema, issue),
-  }));
 }

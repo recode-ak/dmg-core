@@ -102,6 +102,12 @@ export {
   type ReactionEnvelopeOf,
   ReactionFromDef,
 } from './reaction/reaction-from-def';
+export { CommandEndpoint, type EndpointApi } from './remote/command-endpoint';
+export {
+  HttpCommandTransport,
+  type HttpCommandTransportSpec,
+} from './remote/http-command-transport';
+export { type ModuleClient, remoteModule } from './remote/remote-module';
 export {
   DEFAULT_REPLAY_CAPACITY,
   DEFAULT_REPLAY_TTL_MS,

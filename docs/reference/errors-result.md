@@ -53,6 +53,7 @@
 | `VERSION_CONFLICT` | `conflict` | версия агрегата в хранилище или ожидаемая версия клиента расходится с текущей (D-36, D-57) | `{ aggregate, uuid }` |
 | `OPERATION_NOT_FOUND` | `not_found` | по адресу нет модуля или UC с именем из команды (D-49) | `{ module, uc }` |
 | `REQUEST_CONFLICT` | `conflict` | повтор command UC с тем же `requestId` клиента (D-56, [transport.md](./transport.md) §2) | `{ requestId, reason: 'input' \| 'in_progress' \| 'executed' }` |
+| `SERVICE_UNAVAILABLE` | `internal` | другое приложение не ответило или сбоит ([transport.md](./transport.md) §2); исполнена ли команда — неизвестно | `{ service }` |
 | `SERVER_INTERNAL` | `internal` | непредвиденное исключение, ошибка вне контракта | нет |
 
 ## 3. Исполнение UC (`handle`)
