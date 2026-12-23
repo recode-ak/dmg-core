@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'bun:test';
+import { AppGraph } from '../domain/app-graph';
+import { shopWithStock } from '../external.test-kit';
 import { GraphId } from '../graph-id';
 import { GraphQuery } from './graph-query';
 import { exampleGraph, nodeOf, queryGraph } from './query.fixture';
@@ -185,5 +187,54 @@ describe('GraphQuery.show: фикстура', () => {
     ]) {
       expect(JSON.parse(JSON.stringify(result))).toStrictEqual(result);
     }
+  });
+});
+
+describe('GraphQuery.show: внешний модуль', () => {
+  const graph = new AppGraph({ def: shopWithStock() }).build();
+  const show = new GraphQuery(graph).show(nodeOf(graph, 'shop/orders/place'));
+
+  it('external: true — у конца связи внешнего модуля', () => {
+    const calls = show.outgoing.find((group) => group.edge.kind === 'calls');
+
+    expect(calls?.ends[0]?.node).toEqual({
+      id: 'shop/stock/reserve',
+      kind: 'useCase',
+      kindLabel: 'UC',
+      label: 'Занять',
+      external: true,
+      parent: {
+        id: 'shop/stock',
+        kind: 'module',
+        kindLabel: 'Модуль',
+        label: 'Склад',
+        external: true,
+      },
+    });
+  });
+
+  it('у своей цели и её хозяина ключа нет', () => {
+    expect(show.node).toEqual({
+      id: 'shop/orders/place',
+      kind: 'useCase',
+      kindLabel: 'UC',
+      label: 'Оформить',
+      description: 'Оформляет заказ.',
+      parent: {
+        id: 'shop/orders',
+        kind: 'module',
+        kindLabel: 'Модуль',
+        label: 'Заказы',
+      },
+    });
+  });
+
+  it('external: true — у внешней цели и её хозяина', () => {
+    const target = new GraphQuery(graph).show(
+      nodeOf(graph, 'shop/stock/reserve'),
+    ).node;
+
+    expect(target.external).toBe(true);
+    expect(target.parent?.external).toBe(true);
   });
 });

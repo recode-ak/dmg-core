@@ -8,6 +8,8 @@ export type QueryRef = {
   readonly kind: string;
   readonly kindLabel: string;
   readonly label: string;
+  /** Узел внешнего модуля или сам модуль; у своих ключа нет. */
+  readonly external?: true;
 };
 
 /** Узел с хозяином; `code` — только у запроса с `NodeCodeResolver`. */

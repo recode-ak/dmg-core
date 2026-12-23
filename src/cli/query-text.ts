@@ -1,4 +1,5 @@
 import type { NodeCode } from '../graph/docs/node-code-resolver.types';
+import { ExternalModule } from '../graph/external-module';
 import type { IdResolution } from '../graph/query/graph-id-resolver.types';
 import type {
   EdgeEnd,
@@ -109,8 +110,9 @@ export class QueryText {
     return [...lines, '', QueryText.BOUNDARY];
   }
 
-  private ref({ id, kindLabel, label }: QueryRef): string {
-    return `${id} — ${kindLabel} «${label}»`;
+  private ref({ id, kindLabel, label, external }: QueryRef): string {
+    const tail = external ? ` · ${ExternalModule.LABEL}` : '';
+    return `${id} — ${kindLabel} «${label}»${tail}`;
   }
 
   private edge({ kind, label }: QueryEdge): string {

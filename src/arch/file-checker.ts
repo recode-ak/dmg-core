@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { AnyModuleDef } from '#core/domain/contracts/module-def';
 import type { AnyOperationDef, DefIndex } from '../graph/def-index';
 import { SourceScan } from './source-scan';
 import { TODO_TEXT } from './todo-text';
@@ -71,6 +72,7 @@ export class FileChecker {
     };
 
     for (const [m, dir] of dirs) {
+      if (this.suppliedByPackage(m, dir.domain)) continue;
       // Внешний модуль реализован вне приложения: пакета реализации у него
       // нет, в домене — только контракт.
       const sides = m.external ? [dir.domain] : [dir.domain, dir.backend];
@@ -119,6 +121,18 @@ export class FileChecker {
       }
     }
     return out;
+  }
+
+  /**
+   * Контракт внешнего модуля пришёл пакетом сервиса: ни паспорта, ни файлов
+   * операций в домене нет (каталога нет или в нём один реэкспорт).
+   */
+  private suppliedByPackage(m: AnyModuleDef, domain: string): boolean {
+    return (
+      m.external &&
+      !existsSync(join(domain, `${m.name}.module.ts`)) &&
+      this.operationFiles(domain).length === 0
+    );
   }
 
   /**
