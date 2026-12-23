@@ -5,26 +5,38 @@ import type { BriefItem, SceneEdge, SceneNode } from '../scene/scene.types';
 import { heightFor } from '../scene/text';
 import type { Lens } from './lens.types';
 import { EMPTY, label, section } from './lens-kit';
+import { stageView } from './stage-scene';
 import { count } from './words';
+
+/** Ключ исхода пути на рисунке. */
+export function endKey(process: string, outcome: string): string {
+  return `end:${process}:${outcome}`;
+}
 
 export const pathLens: Lens = {
   id: 'path',
   tab: 'Путь',
   question: 'Как проходит',
   subjects: (g) =>
-    [{ title: 'Пути людей', nodes: g.ofKind('process') }].filter(
-      (x) => x.nodes.length > 0,
-    ),
+    [
+      { title: 'Пути людей', nodes: g.ofKind('process') },
+      ...g.ofKind('process').map((p) => ({
+        title: `Этапы: ${p.label}`,
+        nodes: processModel(g, p.id)?.stages ?? [],
+      })),
+    ].filter((x) => x.nodes.length > 0),
   weight: (_, n) => (n.props.stages ?? []).length,
   jump(_, node) {
     if (node.kind === 'process')
       return { id: node.id, text: 'Показать этот путь' };
-    return node.kind === 'processStage' && node.parent
-      ? { id: node.parent, text: 'Показать на пути' }
+    return node.kind === 'processStage'
+      ? { id: node.id, text: 'Что происходит на этапе' }
       : undefined;
   },
   build(ctx, id) {
     const { g, measure } = ctx;
+    const node = g.node(id);
+    if (node?.kind === 'processStage') return stageView(ctx, node);
     const model = processModel(g, id);
     if (!model) return EMPTY;
     const { stages, outcomes, transitions } = model;
@@ -228,7 +240,7 @@ export const pathLens: Lens = {
     ).forEach((at, i) => {
       const end = ends[i];
       if (!end) return;
-      const key = `end:${id}:${end.o.name}`;
+      const key = endKey(id, end.o.name);
       nodes.push({
         key,
         x: right,
@@ -278,7 +290,7 @@ export const pathLens: Lens = {
         sections: section('Где можно свернуть', exitLines),
         caveats: [
           'Условия переходов — словами автора. Как часто бывает каждый и какая кнопка к нему ведёт, граф не знает.',
-          'Нажми на этап: увидишь, какие операции на нём выполняются.',
+          'Двойной щелчок по этапу — что на нём происходит: кто что делает и кому что придёт.',
         ],
       },
     };

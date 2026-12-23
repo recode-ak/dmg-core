@@ -7,15 +7,19 @@ import {
   lensesFor,
   linksOf,
 } from '../lenses/lenses';
+import type { Tour, TourStep } from '../tour/tour.types';
+import { tourOf } from '../tour/tours';
 import { button, find, h } from './dom';
 import { Panel } from './panel';
 import { Picker } from './picker';
+import { Show } from './show';
 import { Stage } from './stage/stage';
 import { DARK, LIGHT } from './theme';
 
 /** Ключи сцены, за которыми стоит не узел графа. */
 const MORE = 'more:';
 const BOX = 'box:';
+const NOTHING: ReadonlySet<string> = new Set();
 
 /** Страница: адрес, вопрос, холст и панель — в одном состоянии. */
 export class Viewer {
@@ -23,6 +27,7 @@ export class Viewer {
   readonly lenses: readonly Lens[];
   private readonly panel: Panel;
   private readonly picker: Picker;
+  private readonly show: Show;
   private readonly subjects = new Map<string, string>();
   private lens: Lens;
   private id = '';
@@ -30,6 +35,8 @@ export class Viewer {
   private picked: string | undefined;
   private expanded = new Set<string>();
   private view: View | undefined;
+  /** Взгляд и предмет, которые сейчас на экране показа. */
+  private presented = '';
 
   constructor(
     private readonly g: WebGraph,
@@ -40,12 +47,14 @@ export class Viewer {
     this.lens = first;
     this.stage = new Stage(find<HTMLCanvasElement>('canvas'), {
       select: (target) => {
+        if (this.show.isOn) return;
         if (target?.key.startsWith(MORE)) {
           this.expanded.add(target.key.slice(MORE.length));
           this.render();
         } else this.pick(target?.key, target?.id);
       },
       open: (node) => {
+        if (this.show.isOn) return;
         const links = node.id ? this.linksFrom(node.id) : [];
         const link =
           this.lens.id === 'node'
@@ -61,6 +70,11 @@ export class Viewer {
       go: (link) => this.go(link.lens, link.id),
     });
     this.picker = new Picker(find('.picker'), g);
+    this.show = new Show(find('.show'), {
+      tour: (lens, id) => tourOf(g, lens, id),
+      present: (step) => this.present(step),
+      stop: (step) => this.leaveShow(step),
+    });
   }
 
   /** Открывает взгляд: предмет — названный, последний у взгляда или лучший. */
@@ -94,6 +108,17 @@ export class Viewer {
     this.render(origin);
   }
 
+  /** Начинает рассказ о том, что открыто. */
+  startShow(): void {
+    this.picker.close();
+    this.tell(tourOf(this.g, this.lens.id, this.id));
+  }
+
+  /** Клавиша показа; показ не идёт или клавиша не его — `false`. */
+  showKey(key: string): boolean {
+    return this.show.key(key);
+  }
+
   search(): void {
     const lens = this.lenses.find((l) => l.id === 'node');
     if (lens) {
@@ -120,6 +145,41 @@ export class Viewer {
 
   setDark(dark: boolean): void {
     this.stage.dress(dark ? DARK : LIGHT);
+  }
+
+  private tell(tour: Tour): void {
+    document.body.toggleAttribute('data-show', true);
+    this.presented = '';
+    this.show.start(tour);
+  }
+
+  /** Шаг показа: та же сцена — только камера и свет, другая — перелёт узлов. */
+  private present(step: TourStep): void {
+    const lens = this.lenses.find((l) => l.id === step.lens);
+    if (!lens) return;
+    const { g, stage } = this;
+    const address = `${step.lens}=${step.subject}`;
+    const same = this.presented === address && this.view !== undefined;
+    if (!same) {
+      const ctx = { g, measure: stage.measure, dev: false, expanded: NOTHING };
+      this.view = lens.build(ctx, step.subject);
+    }
+    this.presented = address;
+    const { scene } = this.view ?? {};
+    if (!scene) return;
+    const shot = step.shoot?.(scene) ?? {};
+    stage.leave({ left: 24, right: 24, top: 12, bottom: 12 });
+    stage.resize();
+    if (same) stage.direct(shot);
+    else stage.show(scene, step.subject || undefined, shot);
+  }
+
+  /** Конец показа: страница остаётся на том, что было на экране. */
+  private leaveShow(step: TourStep): void {
+    document.body.toggleAttribute('data-show', false);
+    this.stage.resize();
+    const lens = this.lenses.find((l) => l.id === step.lens);
+    if (lens) this.go(lens, step.subject || undefined);
   }
 
   private render(origin?: string): void {
@@ -195,9 +255,12 @@ export class Viewer {
       'subject',
     );
     subject.title = 'Выбрать другое';
+    const show = button('Показать', () => this.startShow(), 'start');
+    show.title = 'Рассказ по шагам: дальше — →, назад — ←, выйти — Esc';
     find('.ask').replaceChildren(
       h('span', {}, lens.question),
       ...(lens.subjects ? [subject] : []),
+      show,
       ...(scene.waves
         ? [button('Проиграть ещё раз', () => stage.replay(), 'replay')]
         : []),

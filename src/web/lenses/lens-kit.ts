@@ -36,7 +36,9 @@ export function gist(text: string): string {
   const head = text.replaceAll('`', '').split(/[:;](?=\s)|\.(?=\s|$)/)[0] ?? '';
   return head.length > 150 ? `${head.slice(0, 147).trimEnd()}…` : head;
 }
-export function list(nodes: readonly WebNode[], max = 3): string {
+/** «А», «Б» и ещё 3; один лишний называется, а не считается. */
+export function list(nodes: readonly WebNode[], limit = 3): string {
+  const max = nodes.length === limit + 1 ? limit + 1 : limit;
   const names = nodes
     .slice(0, max)
     .map((n) => `«${n.label}»`)

@@ -205,6 +205,25 @@ canvas {
   align-self: center;
   letter-spacing: 0;
 }
+.start {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0;
+  padding: 5px 16px 6px 13px;
+  border-radius: 9px;
+  align-self: center;
+  background: var(--person);
+  color: var(--panel);
+}
+.start::before {
+  content: "▶";
+  font-size: 0.72em;
+  margin-right: 8px;
+  vertical-align: 0.1em;
+}
+.start:hover {
+  background: var(--ink);
+}
 .replay:hover {
   background: var(--hover);
 }
@@ -463,6 +482,113 @@ pre {
   margin: 14px 12px;
   color: var(--soft);
 }
+/* Показ: ни шапки, ни панели — рисунок и фраза. */
+body[data-show] {
+  grid-template: minmax(0, 1fr) 150px / minmax(0, 1fr);
+}
+body[data-show] header,
+body[data-show] aside,
+body[data-show] .ask,
+body[data-show] .legend,
+body[data-show] .zoom {
+  display: none;
+}
+.show {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  padding: 14px 28px 12px;
+  background: var(--panel);
+}
+.show[hidden] {
+  display: none;
+}
+.marks {
+  position: absolute;
+  inset: -3px 0 auto;
+  display: flex;
+  gap: 3px;
+}
+.marks button {
+  flex: 1;
+  height: 5px;
+  background: var(--line);
+}
+.marks button::after {
+  content: "";
+  position: absolute;
+  height: 18px;
+  margin-top: -7px;
+}
+.marks .done {
+  background: var(--person);
+}
+.said {
+  flex: 1;
+  min-width: 0;
+}
+.said small {
+  color: var(--soft);
+  font-size: 15px;
+}
+.said h2 {
+  margin: 1px 0 4px;
+  font-size: 29px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+.said p {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.32;
+  max-width: 62em;
+}
+.hands {
+  display: grid;
+  gap: 10px;
+  justify-items: end;
+}
+.hands div {
+  display: flex;
+  gap: 8px;
+}
+.step {
+  min-width: 58px;
+  max-width: 440px;
+  padding: 9px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  text-align: center;
+  font-size: 18px;
+  line-height: 1.15;
+}
+.step.next {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--panel);
+}
+.step:hover {
+  background: var(--hover);
+}
+.step.next:hover {
+  background: var(--person);
+}
+.step[disabled] {
+  opacity: 0.35;
+  pointer-events: none;
+}
+.quiet {
+  padding: 3px 8px;
+  border-radius: 7px;
+  color: var(--soft);
+  white-space: nowrap;
+}
+.quiet:hover {
+  background: var(--hover);
+}
+
 @media (max-width: 1500px) {
   nav button {
     padding: 7px 9px;
@@ -493,5 +619,17 @@ pre {
   }
   .lead {
     font-size: 19px;
+  }
+  body[data-show] {
+    grid-template: minmax(0, 1fr) 190px / minmax(0, 1fr);
+  }
+  .said small {
+    font-size: 18px;
+  }
+  .said h2 {
+    font-size: 38px;
+  }
+  .said p {
+    font-size: 26px;
   }
 }

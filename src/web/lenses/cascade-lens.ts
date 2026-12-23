@@ -1,8 +1,9 @@
 import { type Audience, audiences } from '../graph/audiences';
-import { cascade, type Link } from '../graph/cascade';
+import { type Cascade, cascade, type Link } from '../graph/cascade';
 import { entries } from '../graph/entries';
 import { isCommand } from '../graph/kinds';
 import { placesOf } from '../graph/process-model';
+import type { WebGraph } from '../graph/web-graph';
 import type { WebNode } from '../graph/web-graph.types';
 import { layered, spread } from '../scene/layout';
 import type { Band, Brief, SceneEdge, SceneNode } from '../scene/scene.types';
@@ -21,6 +22,20 @@ import { storyScreens } from './story-screens';
 import { count, lookOf } from './words';
 
 const LIMIT = 42;
+
+/** Каскад, который помещается на один рисунок. */
+export function drawnCascade(
+  g: WebGraph,
+  root: WebNode,
+  dev: boolean,
+): Cascade {
+  // Продакту хватает кнопки с названием экрана; разработчику видны и сторис за ней.
+  const back = dev || root.kind !== 'useCase' ? 2 : 1;
+  let result = cascade(g, root.id, { back });
+  for (let depth = 6; depth >= 3 && result.waves.size > LIMIT; depth--)
+    result = cascade(g, root.id, { depth, back });
+  return result;
+}
 
 export const cascadeLens: Lens = {
   id: 'cascade',
@@ -71,11 +86,7 @@ export const cascadeLens: Lens = {
     const root = g.node(id);
     if (!root) return EMPTY;
     const people = audiences(g);
-    // Продакту хватает кнопки с названием экрана; разработчику видны и сторис за ней.
-    const back = ctx.dev || root.kind !== 'useCase' ? 2 : 1;
-    let result = cascade(g, id, { back });
-    for (let depth = 6; depth >= 3 && result.waves.size > LIMIT; depth--)
-      result = cascade(g, id, { depth, back });
+    const result = drawnCascade(g, root, ctx.dev);
     const waves = new Map(result.waves);
     const links: Link[] = [...result.links];
     if (root.kind === 'story' && links.length === 0)

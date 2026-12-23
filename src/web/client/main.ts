@@ -43,6 +43,10 @@ find('.dark').addEventListener('click', () => {
 });
 
 window.addEventListener('keydown', (e) => {
+  if (viewer.showKey(e.key)) {
+    e.preventDefault();
+    return;
+  }
   const letterK = e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey);
   if (e.key === 'Escape') viewer.escape();
   else if (!viewer.isChoosing && (['/', '.'].includes(e.key) || letterK)) {

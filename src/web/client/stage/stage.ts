@@ -5,6 +5,7 @@ import type {
   SceneNode,
 } from '../../scene/scene.types';
 import { isInside, type Trace, traceOf } from '../../scene/trace';
+import type { Shot } from '../../tour/tour.types';
 import type { Theme } from '../theme';
 import { clamp, ease, mix } from './curves';
 import { LinePainter } from './line-painter';
@@ -31,6 +32,12 @@ interface Drawn {
 /** Перелёт узлов и камеры и шаг волны, мс. */
 const MOVE = 620;
 const WAVE = 330;
+/** Перелёт камеры и узлов в показе: медленнее, чтобы зал успел проследить. */
+const GLIDE = 1100;
+/** Крупнее этого камера не подъезжает: сцена целиком и кадр показа. */
+const CLOSE = { scene: 1.45, shot: 1.7 };
+/** Поле вокруг кадра показа, в единицах сцены: соседи видны краем. */
+const AIR = 44;
 /** Круг огонька по подсвеченной линии, мс. */
 const LAP = 1300;
 /** Шаг подписи планеты под кругом. */
@@ -53,6 +60,7 @@ export class Stage implements Hands {
   private scene: Scene = { nodes: [], edges: [], bands: [], trace: 'near' };
   private camera: Camera = { x: 0, y: 0, k: 1 };
   private aim: { from: Camera; to: Camera; at: number } | undefined;
+  private shot: Shot | undefined;
   private shownAt = 0;
   private revealFrom = 0;
   private revealing = false;
@@ -91,8 +99,8 @@ export class Stage implements Hands {
     this.insets = insets;
   }
 
-  /** Новая сцена: общие узлы перелетают, новые выходят из `origin`, лишние гаснут. */
-  show(scene: Scene, origin?: string): void {
+  /** Новая сцена: общие узлы перелетают, новые выходят из `origin`, лишние гаснут; `shot` — сразу с кадром показа. */
+  show(scene: Scene, origin?: string, shot?: Shot): void {
     const source = origin ? this.live.get(origin)?.now : undefined;
     const next = new Map<string, Live>();
     for (const node of scene.nodes) {
@@ -108,12 +116,20 @@ export class Stage implements Hands {
     this.scene = scene;
     this.labels.clear();
     this.shownAt = performance.now();
-    this.lit = undefined;
     this.hovered = undefined;
     this.picked = undefined;
     this.pointed = undefined;
-    this.revealing = Boolean(scene.waves) && !this.calm;
+    // Кадр со светом сам говорит, что видно; без него волны идут и в показе.
+    this.revealing = Boolean(scene.waves) && !this.calm && !shot?.lit;
     this.revealFrom = this.shownAt + (this.revealing ? 260 : 0);
+    this.direct(shot);
+  }
+
+  /** Кадр показа на той же сцене: свет, огоньки и камера; `undefined` — показ окончен. */
+  direct(shot: Shot | undefined): void {
+    this.shot = shot;
+    this.lit = undefined;
+    this.relight();
     this.fit();
   }
 
@@ -142,12 +158,13 @@ export class Stage implements Hands {
   }
 
   fit(animate = true): void {
-    const box = this.bounds();
+    const box = this.bounds(this.shot?.frame) ?? this.bounds();
     if (!box || this.size.w === 0) return;
     const { left, top, right, bottom } = this.insets;
     const w = this.size.w - left - right - 48;
     const h = this.size.h - top - bottom - 40;
-    const k = clamp(Math.min(w / box.w, h / box.h), 0.3, 1.45);
+    const close = this.shot ? CLOSE.shot : CLOSE.scene;
+    const k = clamp(Math.min(w / box.w, h / box.h), 0.3, close);
     this.fly(
       {
         k,
@@ -309,35 +326,50 @@ export class Stage implements Hands {
     this.wake();
   }
 
-  private bounds(): { x: number; y: number; w: number; h: number } | undefined {
+  /** Рамка сцены или только названных ключей. */
+  private bounds(
+    keys?: ReadonlySet<string>,
+  ): { x: number; y: number; w: number; h: number } | undefined {
+    const { nodes, bands, edges } = this.scene;
+    const seen = (key: string): boolean => keys?.has(key) ?? true;
     const boxes = [
-      ...this.scene.nodes.map((n) => ({
-        x: n.x - n.w / 2,
-        y: n.y - n.h / 2,
-        r: n.x + n.w / 2,
-        b: n.y + n.h / 2 + (n.shape === 'planet' ? CAPTION : 0),
-      })),
-      ...this.scene.bands.map((b) => ({
-        x: b.x,
-        y: b.y,
-        r: b.x + b.w,
-        b: b.y + b.h,
-      })),
-      ...this.scene.edges.flatMap((e) =>
-        (e.points ?? []).map(([x, y]) => ({ x, y, r: x, b: y })),
-      ),
+      ...nodes
+        .filter((n) => seen(n.key))
+        .map((n) => ({
+          x: n.x - n.w / 2,
+          y: n.y - n.h / 2,
+          r: n.x + n.w / 2,
+          b: n.y + n.h / 2 + (n.shape === 'planet' ? CAPTION : 0),
+        })),
+      ...bands
+        .filter((b) => seen(b.key))
+        .map((b) => ({
+          x: b.x,
+          y: b.y,
+          r: b.x + b.w,
+          b: b.y + b.h,
+        })),
+      ...edges
+        .filter((e) => seen(e.from) && seen(e.to))
+        .flatMap((e) =>
+          (e.points ?? []).map(([x, y]) => ({ x, y, r: x, b: y })),
+        ),
     ];
     if (boxes.length === 0) return undefined;
-    const x = Math.min(...boxes.map((b) => b.x));
-    const y = Math.min(...boxes.map((b) => b.y));
-    const w = Math.max(...boxes.map((b) => b.r)) - x;
-    const h = Math.max(...boxes.map((b) => b.b)) - y;
+    const air = keys ? AIR : 0;
+    const x = Math.min(...boxes.map((b) => b.x)) - air;
+    const y = Math.min(...boxes.map((b) => b.y)) - air;
+    const w = Math.max(...boxes.map((b) => b.r)) + air - x;
+    const h = Math.max(...boxes.map((b) => b.b)) + air - y;
     return { x, y, w, h };
   }
 
-  private resize(): void {
+  /** Холст меняет размер вместе со страницей; тот же размер — ничего не сдвигается. */
+  resize(): void {
     const { clientWidth: w, clientHeight: h } = this.canvas;
     const ratio = devicePixelRatio || 1;
+    const same = this.canvas.width === Math.round(w * ratio);
+    if (same && w === this.size.w && h === this.size.h) return;
     this.canvas.width = Math.round(w * ratio);
     this.canvas.height = Math.round(h * ratio);
     this.pen.even();
@@ -347,7 +379,7 @@ export class Stage implements Hands {
 
   private relight(): void {
     const key = this.hovered ?? this.pointed ?? this.picked;
-    const next = key ? traceOf(this.scene, key) : undefined;
+    const next = key ? traceOf(this.scene, key) : this.shot?.lit;
     if (next && !this.lit) this.litAt = performance.now();
     this.lit = next;
     this.wake();
@@ -369,7 +401,7 @@ export class Stage implements Hands {
 
   private draw(now: number): void {
     this.frame = 0;
-    const moved = this.calm ? 1 : clamp((now - this.shownAt) / MOVE);
+    const moved = this.calm ? 1 : clamp((now - this.shownAt) / this.pace);
     const flying = this.moveCamera(now);
     const wave = this.waveAt(now);
     this.moveNodes(moved, wave);
@@ -388,10 +420,14 @@ export class Stage implements Hands {
     if (moved < 1 || flying || running) this.wake();
   }
 
+  private get pace(): number {
+    return this.shot ? GLIDE : MOVE;
+  }
+
   private moveCamera(now: number): boolean {
     if (!this.aim) return false;
     const { from, to, at } = this.aim;
-    const t = clamp((now - at) / MOVE);
+    const t = clamp((now - at) / this.pace);
     const e = ease(t);
     this.camera = {
       x: mix(from.x, to.x, e),
@@ -446,13 +482,18 @@ export class Stage implements Hands {
     return touched ? 1 : 0.35;
   }
 
+  /** Насколько видно то, что вне света: в показе — едва. */
+  private get dusk(): { node: number; line: number } {
+    return this.shot ? { node: 0.12, line: 0.03 } : { node: 0.22, line: 0.07 };
+  }
+
   private drawnEdges(soft: number, wave: number): Drawn[] {
     const drawn = this.scene.edges.flatMap((edge): Drawn[] => {
       const points = this.route(edge);
       if (!points) return [];
       const lit = this.lit?.edges.has(edge.key) ?? false;
       const base = edge.quiet ? 0.3 : 0.75;
-      const light = this.lit ? (lit ? 1 : 0.07) : base;
+      const light = this.lit ? (lit ? 1 : this.dusk.line) : base;
       const shown = clamp(wave - (edge.wave ?? 0) + 0.7);
       return [{ edge, points, lit, alpha: soft * shown * light }];
     });
@@ -468,7 +509,7 @@ export class Stage implements Hands {
       const { key } = live.node;
       const dimmed = this.lit !== undefined && !this.lit.nodes.has(key);
       this.nodes.node(live, {
-        alpha: live.now.a * (dimmed ? 0.22 : 1),
+        alpha: live.now.a * (dimmed ? this.dusk.node : 1),
         dimmed,
         picked: key === this.picked,
         hovered: key === this.hovered,
@@ -504,8 +545,11 @@ export class Stage implements Hands {
     }
     if (!this.lit || this.calm) return false;
     const at = ((now - this.litAt) / LAP) % 1;
+    const { fresh } = this.lit === this.shot?.lit ? this.shot : {};
     for (const { edge, points, lit } of drawn) {
-      if (lit) this.lines.comet(edge, points, at, 0.9);
+      if (lit && (fresh?.has(edge.key) ?? true)) {
+        this.lines.comet(edge, points, at, 0.9);
+      }
     }
     return true;
   }
