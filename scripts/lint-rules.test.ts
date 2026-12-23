@@ -72,28 +72,38 @@ const ruleDiagnostics = (target: string) =>
       /^(ARC|DOM|ERR|API|CODE|TST)-\d+:/.test(d.message),
   );
 
-/** Группы ARC-10 в `biome.json` пакета (белый список импортов) */
-function arc10Groups(): string[][] {
+/** Группы ARC-10 в `biome.json` пакета (белый список импортов) и их слова. */
+function arc10Groups(): { group: string[]; message: string }[] {
   const config = JSON.parse(readFileSync(join(PKG, 'biome.json'), 'utf8'));
-  const groups: string[][] = [];
+  const groups: { group: string[]; message: string }[] = [];
   for (const o of config.overrides ?? []) {
     const patterns =
       o.linter?.rules?.style?.noRestrictedImports?.options?.patterns ?? [];
     for (const p of patterns) {
-      if (p.message.startsWith('ARC-10:')) groups.push(p.group);
+      if (p.message.startsWith('ARC-10:')) groups.push(p);
     }
   }
   return groups;
 }
 
+const peers = Object.keys(
+  JSON.parse(readFileSync(join(PKG, 'package.json'), 'utf8'))
+    .peerDependencies ?? {},
+);
+const isPage = (message: string) => message.includes('страница графа');
+
 test('ARC-10: белый список разрешает каждую peer-зависимость пакета', () => {
-  const pkg = JSON.parse(readFileSync(join(PKG, 'package.json'), 'utf8'));
-  const peers = Object.keys(pkg.peerDependencies ?? {});
-  const groups = arc10Groups();
+  const groups = arc10Groups().filter((g) => !isPage(g.message));
   expect(groups.length).toBeGreaterThan(0);
-  for (const group of groups) {
+  for (const { group } of groups) {
     for (const peer of peers) expect(group).toContain(`!${peer}`);
   }
+});
+
+test('ARC-10: странице графа peer-зависимости не разрешены', () => {
+  const groups = arc10Groups().filter((g) => isPage(g.message));
+  expect(groups).toHaveLength(1);
+  for (const peer of peers) expect(groups[0]?.group).not.toContain(`!${peer}`);
 });
 
 describe('lint-правила пакета', () => {
