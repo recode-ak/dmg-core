@@ -617,6 +617,18 @@ describe('DebtChecker: три реестра в одном файле (R-85)', (
     ]);
   });
 
+  test('две забытые шапки без своих строк — названы обе, по разу', () => {
+    const text = [
+      '**Последний выданный ID:** PO-DEBT-2',
+      '**Последний выданный ID:** PL-DEBT-1',
+    ].join('\n\n');
+    expect(runOne(text)).toEqual(
+      ['PO-DEBT-2', 'PL-DEBT-1'].map(
+        (id) => `ARC-12: ${MD}: «Последний выданный ID» ${id} — ${NEED}`,
+      ),
+    );
+  });
+
   test('нет раздела долга тестов — названа серия', () => {
     expect(runOne(sheet(undefined, ''))).toEqual([
       `ARC-12: ${MD}: нет строки «Последний выданный ID» серии T-DEBT`,
