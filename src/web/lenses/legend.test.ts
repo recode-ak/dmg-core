@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { library } from '../library.test-kit';
+import type { Scene } from '../scene/scene.types';
 import { legendOf } from './legend';
 import { LENSES } from './lenses';
 
@@ -27,12 +28,12 @@ for (const lens of LENSES.filter((l) => l.available?.(g) ?? true)) {
 }
 
 test('у взгляда свой смысл цвета — в легенде он, а не общий', () => {
-  const scene = {
+  const scene: Scene = {
     nodes: [],
     bands: [],
     trace: 'near',
-    edges: [{ key: 'e', from: 'a', to: 'b', role: 'person' }],
-  } as const;
+    edges: [{ key: 'e', from: 'a', to: 'b', role: 'person', style: 'side' }],
+  };
   const brief = { lead: '', sections: [], caveats: [] };
   expect(legendOf({ scene, brief, legend: { person: 'ход' } })).toEqual([
     ['person', 'ход'],
