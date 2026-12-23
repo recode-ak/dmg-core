@@ -73,28 +73,28 @@ verified: 758a540
 
 ### Право по ответу соседа у нескольких операций
 
-Праву нужен ответ другого модуля, и так у нескольких операций — повторяющуюся загрузку вынеси в функцию рядом с ними, а вызов соседа передай ей аргументом. Общий базовый класс между `UseCaseFromDef` и операциями не соберётся: типы `load` и `this.call` (право, `errors`, `calls`) берутся из Def конкретной операции, и при Def-параметре базового класса они не выводятся — ошибки `tsc` TS2344, TS2416, TS2345. Пример: правам команд над задачей нужно знать, активна ли учётная запись её владельца.
+Праву нужен ответ другого модуля, и так у нескольких операций — повторяющуюся загрузку вынеси в функцию рядом с ними, а вызов соседа передай ей аргументом. Общий базовый класс между `UseCaseFromDef` и операциями не соберётся: типы `load` и `this.call` (право, `errors`, `calls`) берутся из Def конкретной операции, и при Def-параметре базового класса они не выводятся — ошибки `tsc` TS2344, TS2416, TS2345. Пример: командой над задачей распоряжается ведущий команды, которой задача принадлежит, а кто он — знает модуль `teams`. Состояние соседа («активна ли учётная запись») — не право: его спрашивает `fetch`, решает доменное правило ([ловушки Policy](./policy.md#6-типичные-ловушки)).
 
 ```ts
 // backend/todo/task/task-access.ts
-export type TaskAccess = { readonly task: TaskAr; readonly owner: UserActivity };
+export type TaskAccess = { readonly task: TaskAr; readonly team: TeamLead };
 
 export async function taskAccess<E>(
   repo: TaskRepo,
   taskId: string,
-  askUser: (input: { userId: string }) => Promise<Result<UserActivity, E>>,
+  askTeam: (input: { teamId: string }) => Promise<Result<TeamLead, E>>,
 ) {
   const task = await repo.findById(taskId);
   if (!task) return TaskErrors.NOT_FOUND.err({ taskId });
-  const owner = await askUser({ userId: task.ownerId });
-  return owner.ok ? ok({ task, owner: owner.value }) : owner;
+  const team = await askTeam({ teamId: task.teamId });
+  return team.ok ? ok({ task, team: team.value }) : team;
 }
 
 // load каждой такой операции (backend/todo/task/uc/<n>.uc.ts)
 protected async load({ taskId }: Input, caller: Caller<Identified>, trace: Trace) {
   return taskAccess(this.resolve.tasks, taskId, (input) =>
-    // biome-ignore lint/plugin: API-07 — активен ли владелец, нужно праву
-    this.call(GetUserUcDef, input, caller, trace),
+    // biome-ignore lint/plugin: API-07 — кто ведёт команду, нужно праву
+    this.call(GetTeamUcDef, input, caller, trace),
   );
 }
 ```
