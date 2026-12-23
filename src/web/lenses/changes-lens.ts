@@ -1,12 +1,13 @@
 import { type Changer, changers } from '../graph/changers';
-import { entries } from '../graph/entries';
-import { isQuery } from '../graph/kinds';
+import { entries, isUsed } from '../graph/entries';
+import { EDGE, isQuery, NODE } from '../graph/kinds';
 import { uniqueBy } from '../graph/unique-by';
 import type { WebNode } from '../graph/web-graph.types';
 import { passages } from '../scene/passages';
 import type { Band, Role, SceneEdge, SceneNode } from '../scene/scene.types';
 import type { Lens } from './lens.types';
 import {
+  buttonWords,
   type CardOptions,
   card,
   EMPTY,
@@ -14,6 +15,7 @@ import {
   list,
   put,
   section,
+  whoWords,
 } from './lens-kit';
 import { count, lookOf, scheduleWords } from './words';
 
@@ -23,22 +25,24 @@ export const changesLens: Lens = {
   question: 'Кто и как меняет',
   subjects: (g) =>
     g
-      .ofKind('module')
-      .map((m) => ({ title: m.label, nodes: g.children(m.id, 'aggregate') }))
+      .ofKind(NODE.module)
+      .map((m) => ({ title: m.label, nodes: g.children(m.id, NODE.aggregate) }))
       .filter((x) => x.nodes.length > 0),
   weight: (g, n) =>
-    g.sources(n.id, 'touches').filter((op) => !isQuery(op)).length,
+    g.sources(n.id, EDGE.touches).filter((op) => !isQuery(op)).length,
+  words: 'меняет изменить правит создаёт удаляет отвечает',
   jump: (_, node) =>
-    node.kind === 'aggregate'
+    node.kind === NODE.aggregate
       ? { id: node.id, text: 'Кто это меняет' }
       : undefined,
   build(ctx, id) {
     const { g } = ctx;
     const root = g.node(id);
     if (!root) return EMPTY;
-    const { people, program } = changers(g, id);
-    const crowd = program.reduce((sum, c) => sum + c.calledBy.length, 0);
-    const dense = Math.max(people.length, program.length, crowd) > 9;
+    const { people, program, viewers } = changers(g, id);
+    const alone = [...program, ...viewers];
+    const crowd = alone.reduce((sum, c) => sum + c.calledBy.length, 0);
+    const dense = Math.max(people.length, alone.length, crowd) > 9;
     const nodes = new Map<string, SceneNode>();
     const edges: SceneEdge[] = [];
     const ranks = new Map<string, number>([[id, 0]]);
@@ -58,7 +62,10 @@ export const changesLens: Lens = {
     const add = (
       node: WebNode,
       rank: number,
-      options: CardOptions = {},
+      options: CardOptions & {
+        /** Подпись тесной карточки — короче обычной. */
+        readonly brief?: string | undefined;
+      } = {},
     ): void => {
       if (nodes.has(node.id)) return;
       nodes.set(
@@ -69,10 +76,7 @@ export const changesLens: Lens = {
           ...(dense
             ? {
                 dense,
-                sub:
-                  node.kind === 'job' || options.loose
-                    ? options.sub
-                    : undefined,
+                sub: options.brief,
               }
             : {}),
         }),
@@ -106,20 +110,13 @@ export const changesLens: Lens = {
       }
     };
     for (const c of people) {
-      const buttons = uniqueBy(c.entries, (e) => e.control.label).map(
-        (e) => e.control.label,
-      );
-      const signal =
-        c.entries.length > 0 && c.entries.every((e) => e.via === 'signal');
+      const free = !isUsed(g, c.operation.id);
+      const button = free ? 'без кнопки' : buttonWords(c.entries);
+      const sub = [whoWords(c.operation), button].filter(Boolean).join(' · ');
       add(c.operation, -1, {
-        sub: signal
-          ? 'человек сделал это в мессенджере'
-          : buttons[0]
-            ? `кнопка «${buttons[0]}»${buttons.length > 1 ? ` и ещё ${buttons.length - 1}` : ''}`
-            : c.calledBy.length === 0
-              ? 'кнопки в графе нет'
-              : undefined,
-        loose: c.entries.length + c.calledBy.length === 0,
+        sub: sub || undefined,
+        brief: free ? button : whoWords(c.operation, 1) || undefined,
+        loose: free,
       });
       link(c.operation.id, id, 'person');
       addEntries(c.operation, -1, -1);
@@ -128,28 +125,25 @@ export const changesLens: Lens = {
         link(by.id, c.operation.id, lookOf(g, by).role);
       }
     }
-    for (const c of program) {
+    for (const c of alone) {
       const op = c.operation;
-      add(op, 1, {
-        sub:
-          op.kind === 'job'
-            ? scheduleWords(op)
-            : c.entries.length + c.calledBy.length === 0 &&
-                op.kind === 'useCase'
-              ? 'вызова в графе нет'
-              : undefined,
-      });
+      const when = op.kind === NODE.job ? scheduleWords(op, ctx.offset) : '';
+      const orphan = op.kind === NODE.useCase && !isUsed(g, op.id);
+      const sub = when || (orphan ? 'никто не вызывает' : undefined);
+      add(op, 1, { sub, brief: when || undefined });
       link(op.id, id, 'program', c.mode === 'scans');
       addEntries(op, 1, 1);
       const callers = c.calledBy;
       for (const by of callers) {
-        add(by, 2, { sub: by.kind === 'job' ? scheduleWords(by) : undefined });
+        const at =
+          by.kind === NODE.job ? scheduleWords(by, ctx.offset) : undefined;
+        add(by, 2, { sub: at, brief: at });
         link(by.id, op.id, lookOf(g, by).role);
       }
       for (const event of [op, ...(callers.length > 8 ? [] : callers)].flatMap(
         (x) =>
-          x.kind === 'eventReaction'
-            ? g.targets(x.id, 'subscribes').map((e) => [x, e] as const)
+          x.kind === NODE.eventReaction
+            ? g.targets(x.id, EDGE.subscribes).map((e) => [x, e] as const)
             : [],
       )) {
         add(event[1], (ranks.get(event[0].id) ?? 1) + 1);
@@ -199,31 +193,45 @@ export const changesLens: Lens = {
           role: rank < 0 ? 'person' : 'program',
         }),
       );
-    const storyList = uniqueBy(
-      all.flatMap((n) => {
-        const x = g.node(n.key);
-        return x?.kind === 'story' ? [x] : [];
-      }),
-      (n) => n.id,
+    const stories = uniqueBy(
+      people.flatMap((c) => c.entries.flatMap((e) => e.stories)),
+      (s) => s.story.id,
     );
-    const opsOf = (from: WebNode): string =>
-      uniqueBy(
-        edges
-          .filter((e) => e.from === from.id)
-          .flatMap((e) => g.node(e.to) ?? []),
-        (n) => n.id,
-      )
-        .map((n) => n.label)
-        .join(' · ');
-    const modes: Record<Changer['mode'], string> = {
-      changes: '',
-      works: 'работает с ними по событию',
-      scans: 'просматривает; меняет ли — граф не говорит',
-      reads: '',
+    const personNote = (c: Changer): string => {
+      const where = uniqueBy(
+        c.entries.flatMap((e) => e.stories.map((s) => s.story)),
+        (s) => s.id,
+      );
+      const called = `следом за: ${list(c.calledBy, 2)}`;
+      return [
+        whoWords(c.operation, 4),
+        buttonWords(c.entries),
+        where.length > 0 ? `сценарии: ${list(where, 6)}` : '',
+        c.calledBy.length > 0 ? called : '',
+        isUsed(g, c.operation.id) ? '' : 'кнопки нет',
+      ]
+        .filter(Boolean)
+        .join('; ');
     };
-    const noButton = people.filter(
-      (c) => c.entries.length + c.calledBy.length === 0,
-    );
+    const programNote = (c: Changer): string | undefined =>
+      [
+        c.operation.kind === NODE.job
+          ? scheduleWords(c.operation, ctx.offset)
+          : '',
+        c.calledBy.length > 0 ? `следом за: ${list(c.calledBy, 2)}` : '',
+      ]
+        .filter(Boolean)
+        .join('; ') || undefined;
+    const way = (n: number): string =>
+      count(n, 'способом', 'способами', 'способами');
+    const inStories =
+      stories.length > 0
+        ? ` в ${count(stories.length, 'сценарии', 'сценариях', 'сценариях')}`
+        : '';
+    const looks =
+      viewers.length > 0
+        ? ` Ещё ${count(viewers.length, 'проверка', 'проверки', 'проверок')} по расписанию эти данные просматривает.`
+        : '';
     return {
       scene: {
         nodes: all,
@@ -233,43 +241,31 @@ export const changesLens: Lens = {
         focus: id,
       },
       brief: {
-        lead:
+        lead: `${
           people.length + program.length === 0
-            ? `В графе нет операции, которая меняет «${root.label}». Возможно, это делают снаружи или попутно с соседними данными.`
+            ? `В графе нет действия, которое меняет «${root.label}». Возможно, это делают снаружи или попутно с соседними данными.`
             : people.length === 0
-              ? `Человек «${root.label}» прямо не меняет — только программа, ${count(program.length, 'способом', 'способами', 'способами')}.`
-              : `Люди меняют «${root.label}» ${count(people.length, 'способом', 'способами', 'способами')} в ${count(storyList.length, 'сценарии', 'сценариях', 'сценариях')}, программа — ${count(program.length, 'способом', 'способами', 'способами')}.`,
+              ? `Человек «${root.label}» прямо не меняет — только программа, ${way(program.length)}.`
+              : program.length === 0
+                ? `«${root.label}» меняют только люди: ${way(people.length)}${inStories}.`
+                : `Люди меняют «${root.label}» ${way(people.length)}${inStories}, программа — ${way(program.length)}.`
+        }${looks}`,
         sections: [
           ...section(
-            'Сценарии людей',
-            storyList.map((s) => item(s, opsOf(s))),
+            'Что делает человек',
+            people.map((c) => item(c.operation, personNote(c))),
             'person',
           ),
           ...section(
-            'Прямо из сообщений',
-            all.flatMap((n) => {
-              const x = g.node(n.key);
-              return x?.kind === 'notification' ? [item(x, opsOf(x))] : [];
-            }),
-            'message',
-          ),
-          ...section(
-            'Без человека',
-            program.map((c) =>
-              item(
-                c.operation,
-                modes[c.mode] ||
-                  (c.calledBy.length > 0
-                    ? `её вызывают: ${list(c.calledBy, 2)}`
-                    : undefined),
-              ),
-            ),
+            'Что делает программа',
+            program.map((c) => item(c.operation, programNote(c))),
             'program',
           ),
           ...section(
-            'Кнопки в графе нет',
-            noButton.map((c) => item(c.operation)),
-            'person',
+            'Просматривает по расписанию',
+            viewers.map((c) => item(c.operation, programNote(c))),
+            'program',
+            'Меняет ли заодно, видно только из описания.',
           ),
         ],
         caveats: [
@@ -278,14 +274,12 @@ export const changesLens: Lens = {
                 'Пунктир от сценария: экран общий у нескольких сценариев, и в каком из них нажмут кнопку, граф не говорит.',
               ]
             : []),
-          ...(program.some((c) => c.mode === 'scans')
-            ? [
-                'Пунктир от программы: задание просматривает эти данные; меняет ли — граф не говорит.',
-              ]
+          ...(viewers.length > 0
+            ? ['Пунктир от программы: проверка эти данные просматривает.']
             : []),
           ...(program.some((c) => c.mode === 'works')
             ? [
-                'Отклик на событие «работает» с данными: граф не отличает запись от проверки.',
+                'Отклик на событие работает с данными, но мог их и только проверить: запись от проверки граф не отличает.',
               ]
             : []),
         ],

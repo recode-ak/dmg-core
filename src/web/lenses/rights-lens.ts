@@ -1,3 +1,5 @@
+import { hasInterface, isPressed } from '../graph/entries';
+import { EDGE } from '../graph/kinds';
 import {
   ANYONE,
   EVEN_GUEST,
@@ -6,6 +8,7 @@ import {
   permissions,
 } from '../graph/permissions';
 import type { WebGraph } from '../graph/web-graph';
+import type { WebNode } from '../graph/web-graph.types';
 import { ringOrder, spread } from '../scene/layout';
 import type {
   Brief,
@@ -16,7 +19,7 @@ import type {
 import { heightFor } from '../scene/text';
 import { FRAME_PAD, framed, type Placement } from './framed';
 import type { Lens, LensContext } from './lens.types';
-import { card, item, section } from './lens-kit';
+import { card, item, list, section } from './lens-kit';
 import { count } from './words';
 
 /** Половина ширины столбца ролей и просвет до рамок, где идут линии. */
@@ -41,6 +44,12 @@ export const rightsLens: Lens = {
   id: 'rights',
   tab: 'Кому что можно',
   question: 'Кому что разрешено',
+  words: 'права роль роли доступ можно нельзя разрешено разрешение вправе',
+  marks: (g) =>
+    permissions(g)
+      .flatMap((p) => p.roles)
+      .filter((role, i, all) => all.indexOf(role) === i)
+      .map((role) => ({ key: roleKey(role), label: role })),
   more: true,
   available: (g) => permissions(g).length > 0,
   detail: (g, key) => roleBrief(g, key) ?? termsBrief(g, key),
@@ -73,18 +82,42 @@ export const rightsLens: Lens = {
       },
       brief: {
         lead: `${count(roles.length, 'роль', 'роли', 'ролей')} в середине, по краям — что каждой разрешено, число — сколько действий. Нажми на роль, чтобы увидеть только её действия.`,
-        sections: roles.flatMap((role) => roleSection(all, role)),
-        caveats: CAVEATS,
+        sections: roles.flatMap((role) => roleSection(ctx.g, all, role)),
+        caveats: caveatsOf(ctx.g, all),
       },
     };
   },
 };
 
 const CAVEATS = [
-  'Роль — подпись правила допуска из графа. Как программа узнаёт, что человек — именно он, граф не хранит.',
+  'Роль — подпись правила допуска из графа. Как программа узнаёт, что человек — именно он, видно только в коде.',
   'Здесь только действия, которые что-то меняют и доступны человеку. Права на просмотр не показаны.',
   'Правило разрешает действие, но не обещает: программа может отказать и по другой причине.',
 ];
+
+/** Разрешённое действие, которое человеку негде нажать; интерфейса в графе нет — судить не о чем. */
+function isIdle(g: WebGraph, op: WebNode): boolean {
+  return hasInterface(g) && !isPressed(g, op.id);
+}
+
+/** Почему кнопки не видно — словами для панели. */
+function idleWords(g: WebGraph, op: WebNode): string | undefined {
+  if (!isIdle(g, op)) return undefined;
+  const callers = g.sources(op.id, EDGE.calls);
+  return callers.length > 0
+    ? `своей кнопки нет, случается следом за: ${list(callers, 2)}`
+    : 'кнопки в приложении нет';
+}
+
+function caveatsOf(g: WebGraph, all: readonly Permission[]): string[] {
+  const idle = all.some((p) => p.operations.some((op) => isIdle(g, op)));
+  return idle
+    ? [
+        'Пунктир: разрешено, но своей кнопки в приложении у действия нет.',
+        ...CAVEATS,
+      ]
+    : CAVEATS;
+}
 
 function ruledBy(all: readonly Permission[], role: string): Permission[] {
   return all.filter((p) => p.roles.includes(role));
@@ -98,9 +131,18 @@ function actionCount(all: readonly Permission[]): string {
   return count(total(all), 'действие', 'действия', 'действий');
 }
 
-function roleSection(all: readonly Permission[], role: string): BriefSection[] {
+function roleSection(
+  g: WebGraph,
+  all: readonly Permission[],
+  role: string,
+): BriefSection[] {
   const items = ruledBy(all, role).flatMap((p) =>
-    p.operations.map((op) => item(op, together(p, role))),
+    p.operations.map((op) =>
+      item(
+        op,
+        [together(p, role), idleWords(g, op)].filter(Boolean).join('; '),
+      ),
+    ),
   );
   return section(role, items, 'person').map((s) => ({
     ...s,
@@ -117,8 +159,8 @@ function roleBrief(g: WebGraph, key: string): Brief | undefined {
   const alone = own.filter((p) => p.mode === 'one');
   return {
     lead: `«${role}» — ${actionCount(own)}. ${sharing(role, own, alone)}`,
-    sections: roleSection(all, role),
-    caveats: CAVEATS,
+    sections: roleSection(g, all, role),
+    caveats: caveatsOf(g, own),
   };
 }
 
@@ -151,7 +193,7 @@ function termsBrief(g: WebGraph, key: string): Brief | undefined {
       ),
       ...section(
         'Что',
-        rule.operations.map((op) => item(op)),
+        rule.operations.map((op) => item(op, idleWords(g, op))),
       ),
     ],
     caveats:
@@ -191,7 +233,7 @@ function terms({ mode, roles }: Permission): string {
     case 'mixed':
       return 'роли сочетаются по-разному';
     default:
-      if (roles[0] === NO_RULE) return 'граф не говорит, кому';
+      if (roles[0] === NO_RULE) return 'правило не названо';
       return isOpen(roles[0] ?? '') ? 'без условий' : 'только эта роль';
   }
 }
@@ -209,7 +251,11 @@ function blockOf(ctx: LensContext, permission: Permission): Block {
   const { key, roles, operations } = permission;
   // Знак у всех действий один и тот же — без него видны роли.
   const cards = operations.map((op): SceneNode => {
-    const { glyph: _, ...c } = card(ctx, op, { w: CARD_W, dense: true });
+    const { glyph: _, ...c } = card(ctx, op, {
+      w: CARD_W,
+      dense: true,
+      loose: isIdle(ctx.g, op),
+    });
     // Вид у всех один — разработчику хватит имени.
     const named = ctx.dev ? { ...c, sub: op.id.split('/').at(-1) ?? op.id } : c;
     return { ...named, h: heightFor(named, ctx.measure, 27) };

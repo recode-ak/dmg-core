@@ -84,14 +84,14 @@ export class WebPage {
 /** Документ без того, что страница не читает. */
 function slim(graph: WebDocument): WebDocument {
   const nodes = graph.nodes.map((node) => {
-    const props = Object.fromEntries(
-      Object.entries(node.props).filter(([name]) => !HEAVY.includes(name)),
+    const { input, payload, ...rest } = node.props;
+    const light = Object.entries(rest).filter(
+      ([name]) => !HEAVY.includes(name),
     );
-    const { input, payload } = node.props;
     return {
       ...node,
       props: {
-        ...props,
+        ...Object.fromEntries(light.map(([k, v]) => [k, withoutSchemas(v)])),
         ...(input ? { input: fields(input) } : {}),
         ...(payload ? { payload: fields(payload) } : {}),
       },
@@ -100,11 +100,64 @@ function slim(graph: WebDocument): WebDocument {
   return { ...graph, nodes };
 }
 
-/** Из схемы — имена полей и описания. */
-function fields({ properties = {} }: SchemaFields): SchemaFields {
-  const named = Object.entries(properties).map(([name, field]) => [
-    name,
-    field.description === undefined ? {} : { description: field.description },
-  ]);
-  return { properties: Object.fromEntries(named) };
+/** Схемы лежат и в глубине: у выходов экрана, его сообщений и локальных дел. */
+function withoutSchemas(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutSchemas);
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([, inner]) => !isSchema(inner))
+      .map(([name, inner]) => [name, withoutSchemas(inner)]),
+  );
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Составная схема: поля лежат в вариантах, а не в `properties`. */
+const UNIONS = ['oneOf', 'anyOf', 'allOf'];
+
+function isSchema(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    ('$schema' in value ||
+      isRecord(value.properties) ||
+      UNIONS.some((name) => Array.isArray(value[name])))
+  );
+}
+
+/**
+ * Из схемы — имена полей и описания, у составной — из всех её вариантов. Вход
+ * кнопки сообщения — не схема, а соответствие «поле ← поле данных».
+ */
+function fields(input: unknown): SchemaFields {
+  const properties = isSchema(input) ? fieldsOf(input) : mapped(input);
+  return { properties };
+}
+
+type Fields = NonNullable<SchemaFields['properties']>;
+
+function fieldsOf(schema: unknown): Fields {
+  if (!isRecord(schema)) return {};
+  const variants = UNIONS.flatMap((name) => {
+    const list = schema[name];
+    return Array.isArray(list) ? list.map(fieldsOf) : [];
+  });
+  const own = isRecord(schema.properties) ? schema.properties : {};
+  const named = Object.entries(own).map(([name, field]) => {
+    const about = isRecord(field) ? field.description : undefined;
+    return [name, typeof about === 'string' ? { description: about } : {}];
+  });
+  return Object.assign({}, ...variants, Object.fromEntries(named));
+}
+
+function mapped(input: unknown): Fields {
+  if (!isRecord(input)) return {};
+  const pairs = Object.entries(input).flatMap(([name, from]) =>
+    typeof from === 'string'
+      ? [[name, { description: `из поля «${from}»` }]]
+      : [],
+  );
+  return Object.fromEntries(pairs);
 }

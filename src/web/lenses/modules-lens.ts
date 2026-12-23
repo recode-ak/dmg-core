@@ -1,3 +1,4 @@
+import { EDGE, NODE } from '../graph/kinds';
 import { type ModuleLink, moduleLinks } from '../graph/module-links';
 import type { WebGraph } from '../graph/web-graph';
 import type { Brief, SceneNode } from '../scene/scene.types';
@@ -7,18 +8,20 @@ import { rankedScene } from './ranked-scene';
 import { count, edgeWords } from './words';
 
 const LINK_WORDS: Record<string, [string, string, string]> = {
-  calls: ['вызов', 'вызова', 'вызовов'],
-  subscribes: ['подписка', 'подписки', 'подписок'],
-  failsWith: ['отказ', 'отказа', 'отказов'],
-  touches: ['обращение', 'обращения', 'обращений'],
-  emits: ['событие', 'события', 'событий'],
-  checks: ['правило', 'правила', 'правил'],
+  [EDGE.calls]: ['вызов', 'вызова', 'вызовов'],
+  [EDGE.subscribes]: ['подписка', 'подписки', 'подписок'],
+  [EDGE.failsWith]: ['отказ', 'отказа', 'отказов'],
+  [EDGE.touches]: ['обращение', 'обращения', 'обращений'],
+  [EDGE.emits]: ['событие', 'события', 'событий'],
+  [EDGE.checks]: ['правило', 'правила', 'правил'],
 };
 
 const linkKey = (l: ModuleLink): string => `mod:${l.from}>${l.to}`;
 
-/** Через что связаны — счётом: «8 вызовов, 2 подписки». */
-function how(g: WebGraph, l: ModuleLink): string {
+/** Сколько связей; разработчику — каких: «8 вызовов, 2 подписки». */
+function how(g: WebGraph, l: ModuleLink, dev: boolean): string {
+  if (!dev && l.via.length > 0)
+    return count(l.via.length, 'связь', 'связи', 'связей');
   const kinds = [...new Set(l.via.map((v) => v.kind))];
   return (
     kinds
@@ -34,8 +37,8 @@ function how(g: WebGraph, l: ModuleLink): string {
 /** Чем часть занимается: данные, к которым обращаются чаще. */
 function contents(g: WebGraph, id: string): string {
   const data = g
-    .children(id, 'aggregate')
-    .map((a) => ({ a, used: g.sources(a.id, 'touches').length }))
+    .children(id, NODE.aggregate)
+    .map((a) => ({ a, used: g.sources(a.id, EDGE.touches).length }))
     .sort((x, y) => y.used - x.used)
     .map(({ a }) => a.label);
   if (data.length === 0) return 'своих данных нет';
@@ -47,13 +50,14 @@ export const modulesLens: Lens = {
   id: 'modules',
   tab: 'Модули',
   question: 'Как связаны части программы и через что',
+  words: 'часть части состав устройство зависимости',
   more: true,
-  available: (g) => g.ofKind('module').length > 1,
+  available: (g) => g.ofKind(NODE.module).length > 1,
   detail: linkBrief,
   build(ctx) {
     const { g } = ctx;
     const links = moduleLinks(g);
-    const all = g.ofKind('module');
+    const all = g.ofKind(NODE.module);
     const n = all.length;
     const nodes = all.map((node): SceneNode => {
       const alone = !links.some((l) => l.from === node.id || l.to === node.id);
@@ -73,7 +77,9 @@ export const modulesLens: Lens = {
         to: l.to,
         role: l.via.length > 0 ? 'data' : 'plain',
         width: 1.4 + Math.min(5, Math.sqrt(l.via.length) * 1.1),
-        ...(l.via.length === 0 ? { soft: true } : { label: how(g, l) }),
+        ...(l.via.length === 0
+          ? { soft: true }
+          : { label: how(g, l, ctx.dev) }),
       })),
       { flow: 'down', gap: 44, rankGap: 92 },
     );
@@ -81,7 +87,7 @@ export const modulesLens: Lens = {
       scene: { ...scene, trace: 'near' },
       brief: {
         lead: `${count(n, 'часть', 'части', 'частей')}, ${count(links.length, 'связь', 'связи', 'связей')}. Стрелка — «опирается на»; чем толще, тем больше связей. Нажми на подпись, чтобы увидеть, через что.`,
-        sections: g.ofKind('module').flatMap((m) =>
+        sections: g.ofKind(NODE.module).flatMap((m) =>
           section(
             m.label,
             links
@@ -89,7 +95,7 @@ export const modulesLens: Lens = {
               .map((l) => ({
                 key: linkKey(l),
                 text: `→ ${label(g, l.to)}`,
-                note: how(g, l),
+                note: how(g, l, ctx.dev),
               })),
             'data',
           ),
@@ -97,7 +103,7 @@ export const modulesLens: Lens = {
         caveats: [
           ...(links.some((l) => l.via.length === 0)
             ? [
-                'Пунктир: зависимость объявлена, но ни вызова, ни подписки в графе нет. Причина может быть в коде: например, права.',
+                'Пунктир: зависимость объявлена, но чем части связаны, не видно. Причина может быть в коде: например, права.',
               ]
             : []),
           ...links
@@ -133,7 +139,7 @@ function linkBrief(g: WebGraph, key: string): Brief | undefined {
     ),
     caveats:
       link.via.length === 0
-        ? ['Зависимость объявлена, но ни вызова, ни подписки в графе нет.']
+        ? ['Зависимость объявлена, но чем части связаны, не видно.']
         : [],
   };
 }

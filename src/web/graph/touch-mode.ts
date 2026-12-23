@@ -1,4 +1,4 @@
-import { isQuery } from './kinds';
+import { EDGE, isQuery, NODE } from './kinds';
 import type { WebGraph } from './web-graph';
 import type { WebNode } from './web-graph.types';
 
@@ -15,12 +15,12 @@ export function touchMode(
   aggregateId: string,
 ): TouchMode {
   if (isQuery(operation)) return 'reads';
-  if (operation.kind === 'useCase') return 'changes';
+  if (operation.kind === NODE.useCase) return 'changes';
   if (
     g
-      .targets(operation.id, 'emits')
+      .targets(operation.id, EDGE.emits)
       .some((event) => event.parent === aggregateId)
   )
     return 'changes';
-  return operation.kind === 'job' ? 'scans' : 'works';
+  return operation.kind === NODE.job ? 'scans' : 'works';
 }

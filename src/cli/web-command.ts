@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { ProjectConfig, ProjectConfigError } from '../gen/project-config';
 import { AppGraph } from '../graph/domain/app-graph';
+import { GRAPH_FORMAT } from '../graph/graph-document';
 import { GraphError } from '../graph/graph-error';
 import type { WebDocument } from '../web/graph/web-graph.types';
 import { WebPage } from '../web/web-page';
@@ -21,9 +22,6 @@ class WebArgsError extends Error {}
 
 /** Документ `--from` не читается: сообщение — пользователю, код 1. */
 class WebSourceError extends Error {}
-
-/** Формат документа, который понимает страница. */
-const FORMAT = 1;
 
 /**
  * Команда `dmg-core web [<файл>] [--from <graph.json>] [--out <путь>]`: граф
@@ -77,7 +75,7 @@ export class WebCommand {
       file === undefined ? await ProjectConfig.read(this.root) : undefined;
     const app = await this.loader.load(new AppFile('web').pick(file, config));
     const document = new AppGraph(app).document(await this.loader.version());
-    return JSON.parse(document.serialize());
+    return document.toJSON();
   }
 
   private async read(from: string): Promise<WebDocument> {
@@ -94,7 +92,7 @@ export class WebCommand {
     }
     if (!isGraph(json)) {
       throw new WebSourceError(
-        `web: ${from} — не документ графа формата ${FORMAT}; собери его dmg-core graph`,
+        `web: ${from} — не документ графа формата ${GRAPH_FORMAT}; собери его dmg-core graph`,
       );
     }
     return json;
@@ -130,17 +128,42 @@ export class WebCommand {
   }
 }
 
+/** Всё, что страница читает без оглядки: шапка, узлы со свойствами, связи, виды. */
 function isGraph(json: unknown): json is WebDocument {
   return (
-    typeof json === 'object' &&
-    json !== null &&
-    'format' in json &&
-    json.format === FORMAT &&
-    'nodes' in json &&
-    Array.isArray(json.nodes) &&
-    'edges' in json &&
-    Array.isArray(json.edges) &&
-    'providers' in json &&
-    Array.isArray(json.providers)
+    isRecord(json) &&
+    json.format === GRAPH_FORMAT &&
+    hasTexts(json.app, ['name', 'version']) &&
+    isListOf(
+      json.nodes,
+      (node) =>
+        hasTexts(node, ['id', 'kind', 'label', 'description']) &&
+        isRecord(node.props),
+    ) &&
+    isListOf(json.edges, (edge) => hasTexts(edge, ['kind', 'from', 'to'])) &&
+    isListOf(
+      json.providers,
+      (provider) =>
+        hasTexts(provider, ['name']) &&
+        [provider.nodeKinds, provider.edgeKinds].every((kinds) =>
+          isListOf(kinds, (kind) => hasTexts(kind, ['kind', 'label'])),
+        ),
+    )
   );
+}
+
+type Json = Readonly<Record<string, unknown>>;
+
+function isRecord(value: unknown): value is Json {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function hasTexts(value: unknown, names: readonly string[]): value is Json {
+  return (
+    isRecord(value) && names.every((name) => typeof value[name] === 'string')
+  );
+}
+
+function isListOf(value: unknown, fits: (item: unknown) => boolean): boolean {
+  return Array.isArray(value) && value.every(fits);
 }

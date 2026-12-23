@@ -50,3 +50,46 @@ test('схемы не едут на страницу: от входа — име
     input: { properties: { book: { description: 'Книга' }, n: {} } },
   });
 });
+
+/** Свойства одного узла после поездки на страницу. */
+async function propsOf(props: object): Promise<unknown> {
+  const node = { id: 'a', kind: 'x', label: 'A', description: '', props };
+  const html = await new WebPage({ ...doc, nodes: [node], edges: [] }).html();
+  return dataOf(html).nodes[0]?.props;
+}
+
+test('схемы не едут и из глубины: выходы и сообщения экрана', async () => {
+  const schema = { type: 'object', properties: { id: { type: 'string' } } };
+  expect(
+    await propsOf({
+      exits: [{ name: 'done', data: schema }],
+      notes: [{ name: 'ok', data: { oneOf: [schema] } }],
+      locals: [{ name: 'find', input: { ...schema, $schema: 'x' } }],
+      transitions: { data: { from: ['a'], to: 'b' } },
+    }),
+  ).toEqual({
+    exits: [{ name: 'done' }],
+    notes: [{ name: 'ok' }],
+    locals: [{ name: 'find' }],
+    transitions: { data: { from: ['a'], to: 'b' } },
+  });
+});
+
+test('вход вариантами и вход-соответствие не пропадают', async () => {
+  const variant = (name: string, description: string) => ({
+    type: 'object',
+    properties: { [name]: { type: 'string', description } },
+  });
+  const oneOf = [variant('wishId', 'Желание'), variant('courseId', 'Курс')];
+  expect(await propsOf({ input: { oneOf } })).toEqual({
+    input: {
+      properties: {
+        wishId: { description: 'Желание' },
+        courseId: { description: 'Курс' },
+      },
+    },
+  });
+  expect(await propsOf({ input: { studentId: 'id' } })).toEqual({
+    input: { properties: { studentId: { description: 'из поля «id»' } } },
+  });
+});

@@ -1,3 +1,4 @@
+import { NODE } from './kinds';
 import type { WebGraph } from './web-graph';
 import type { WebNode } from './web-graph.types';
 
@@ -20,7 +21,7 @@ function wordStem(word: string): string {
  * не нашлось — получатель не назван.
  */
 export function audiences(g: WebGraph): Audience[] {
-  const notes = g.ofKind('notification');
+  const notes = g.ofKind(NODE.notification);
   const lead = (note: WebNode): string =>
     note.description.split(/[\s,:—]+/)[0] ?? '';
   const labels = new Map<string, Map<string, number>>();

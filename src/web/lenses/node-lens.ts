@@ -18,7 +18,7 @@ const FRAME_GAP = 12;
 export const nodeLens: Lens = {
   id: 'node',
   tab: 'Все связи',
-  question: 'Все связи узла',
+  question: 'С чем связано',
   subjects(g) {
     const kinds = [...new Set(g.nodes.map((n) => n.kind))];
     return kinds.map((k) => ({
@@ -33,7 +33,7 @@ export const nodeLens: Lens = {
     const links = g.in(n.id).length + g.out(n.id).length;
     return (kinds > ROOMY ? 0 : kinds * 1000) + links;
   },
-  jump: (_, node) => ({ id: node.id, text: 'Все связи узла' }),
+  jump: (_, node) => ({ id: node.id, text: 'С чем связано' }),
   build(ctx, id) {
     const { g } = ctx;
     const root = g.node(id);
@@ -57,7 +57,7 @@ export const nodeLens: Lens = {
     return {
       scene,
       brief: {
-        lead: `${count(total, 'связь', 'связи', 'связей')}. Слева — кто опирается на узел, справа — на что опирается он. Двойной щелчок по соседу — уже его связи.`,
+        lead: `${count(total, 'связь', 'связи', 'связей')}. Слева — что опирается на «${root.label}», справа — на что опирается оно само. Двойной щелчок по соседу — уже его связи.`,
         sections: groups.flatMap((x) =>
           section(
             wordsOf(ctx, x),

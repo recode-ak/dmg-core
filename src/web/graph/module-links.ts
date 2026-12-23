@@ -1,3 +1,4 @@
+import { EDGE, NODE } from './kinds';
 import type { WebGraph } from './web-graph';
 import type { WebNode } from './web-graph.types';
 
@@ -25,8 +26,8 @@ export function moduleLinks(g: WebGraph): ModuleLink[] {
     }
   >();
   for (const edge of g.doc.edges) {
-    const from = g.ancestor(edge.from, 'module');
-    const to = g.ancestor(edge.to, 'module');
+    const from = g.ancestor(edge.from, NODE.module);
+    const to = g.ancestor(edge.to, NODE.module);
     if (!from || !to || from.id === to.id) continue;
     const key = `${from.id}>${to.id}`;
     const link = links.get(key) ?? {
@@ -38,7 +39,7 @@ export function moduleLinks(g: WebGraph): ModuleLink[] {
     links.set(key, link);
     const a = g.node(edge.from);
     const b = g.node(edge.to);
-    if (edge.kind === 'dependsOn') link.declared = true;
+    if (edge.kind === EDGE.dependsOn) link.declared = true;
     else if (a && b) link.via.push({ kind: edge.kind, from: a, to: b });
   }
   return [...links.values()];

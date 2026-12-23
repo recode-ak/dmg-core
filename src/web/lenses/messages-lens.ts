@@ -1,7 +1,8 @@
 import { audiences } from '../graph/audiences';
+import { EDGE, NODE } from '../graph/kinds';
 import type { WebNode } from '../graph/web-graph.types';
 import type { Lens } from './lens.types';
-import { item, section } from './lens-kit';
+import { item, reasonWords, section } from './lens-kit';
 import { recipientKey, recipientsScene } from './recipients-scene';
 import { count } from './words';
 
@@ -9,28 +10,28 @@ export const messagesLens: Lens = {
   id: 'messages',
   tab: 'Сообщения',
   question: 'Кому программа пишет и по какому поводу',
-  available: (g) => g.ofKind('notification').length > 0,
+  words: 'уведомления письма рассылка пишет приходит получатель',
+  marks: (g) =>
+    audiences(g).map((a) => ({ key: recipientKey(a), label: a.label })),
+  available: (g) => g.ofKind(NODE.notification).length > 0,
   build(ctx) {
     const { g } = ctx;
     const people = audiences(g);
-    const reason = (n: WebNode): string =>
-      g
-        .targets(n.id, 'notifiedBy')
-        .map((e) => e.label)
-        .join(', ');
-    const total = g.ofKind('notification').length;
+    const reason = (n: WebNode): string | undefined => {
+      const causes = g.targets(n.id, EDGE.notifiedBy);
+      return causes.length > 0
+        ? reasonWords(n.label, causes)
+        : 'повод не назван';
+    };
+    const total = g.ofKind(NODE.notification).length;
     return {
-      scene: recipientsScene(
-        ctx,
-        people,
-        (n) => `когда: ${reason(n) || 'повод не назван'}`,
-      ),
+      scene: recipientsScene(ctx, people, reason),
       brief: {
         lead: `${count(total, 'сообщение', 'сообщения', 'сообщений')}. В середине — кому, по бокам — что и когда приходит.`,
         sections: people.flatMap((a) =>
           section(
             a.label,
-            a.notifications.map((n) => item(n, `когда: ${reason(n)}`)),
+            a.notifications.map((n) => item(n, reason(n))),
             'message',
           ).map((s) => ({ ...s, key: recipientKey(a) })),
         ),

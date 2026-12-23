@@ -1,11 +1,31 @@
 import { audiences } from '../graph/audiences';
-import { type StageAct, stageWork } from '../graph/stage-work';
+import { isUsed } from '../graph/entries';
+import { processModel, staysOf } from '../graph/process-model';
+import {
+  type StageAct,
+  type StageEffect,
+  stageWork,
+} from '../graph/stage-work';
 import { uniqueBy } from '../graph/unique-by';
 import type { WebNode } from '../graph/web-graph.types';
 import { layered } from '../scene/layout';
-import type { Band, SceneEdge, SceneNode } from '../scene/scene.types';
+import type {
+  Band,
+  BriefItem,
+  SceneEdge,
+  SceneNode,
+} from '../scene/scene.types';
 import type { LensContext, View } from './lens.types';
-import { card, gist, hintOf, item, put, section } from './lens-kit';
+import {
+  buttonWords,
+  card,
+  gist,
+  hintOf,
+  item,
+  put,
+  section,
+  whoWords,
+} from './lens-kit';
 import { lookOf } from './words';
 
 /** Крупный план этапа пути: кто здесь, что делает, что от этого меняется и кому что придёт. */
@@ -17,7 +37,7 @@ export function stageView(ctx: LensContext, stage: WebNode): View {
   const nodes: SceneNode[] = [
     card(ctx, stage, { main: true, w: 230, sub: who }),
     ...acts.map((a) =>
-      card(ctx, a.operation, { w: 262, sub: whereOf(a), wave: 1 }),
+      card(ctx, a.operation, { w: 262, sub: whereOf(ctx, a, 1), wave: 1 }),
     ),
     ...uniqueBy(
       acts.flatMap((a) => a.data.map((d) => d.node)),
@@ -77,10 +97,8 @@ export function stageView(ctx: LensContext, stage: WebNode): View {
     item(
       a.operation,
       [
-        whereOf(a),
-        a.data.length > 0
-          ? `меняет: ${a.data.map((d) => d.node.label).join(', ')}`
-          : '',
+        whereOf(ctx, a),
+        a.data.length > 0 ? `меняет: ${a.data.map(effect).join(', ')}` : '',
       ]
         .filter(Boolean)
         .join('; '),
@@ -91,7 +109,7 @@ export function stageView(ctx: LensContext, stage: WebNode): View {
       lead:
         acts.length > 0
           ? stage.description
-          : `${stage.description} Операций на этом этапе граф не называет${stage.props.outside ? ': он идёт вне программы' : ''}.`,
+          : `${stage.description} ${stage.props.outside ? 'Этап идёт вне программы' : 'Что здесь делают в программе, не описано'}.`,
       sections: [
         ...section(
           'Делает человек',
@@ -103,20 +121,28 @@ export function stageView(ctx: LensContext, stage: WebNode): View {
           acts.filter((a) => !a.byPerson).map(line),
           'program',
         ),
+        ...section('Другой путь внутри этапа', staysAt(ctx, stage)),
         ...section(
           'Кому что может прийти',
           uniqueBy(
-            acts.flatMap((a) => a.notes.map((n) => n.node)),
-            (n) => n.id,
-          ).map((n) => item(n, gist(n.description))),
+            acts.flatMap((a) => a.notes),
+            (n) => n.node.id,
+          ).map(({ node, via }) =>
+            item(
+              node,
+              [gist(node.description), via ? `Через «${via.label}»` : '']
+                .filter(Boolean)
+                .join('. '),
+            ),
+          ),
           'message',
         ),
       ],
       caveats: [
-        'Порядка действий внутри этапа граф не хранит. Одна операция может стоять на нескольких этапах.',
+        'Порядок того, что происходит внутри этапа, граф не хранит. Одно действие может стоять на нескольких этапах.',
         ...(acts.some((a) => a.notes.some((n) => n.maybe))
           ? [
-              'Пунктир к сообщению — бывает не всегда: у события несколько сообщений, условия граф не хранит.',
+              'Пунктир к сообщению — бывает не всегда: событий или сообщений о них несколько, а условие — в описании.',
             ]
           : []),
       ],
@@ -124,9 +150,31 @@ export function stageView(ctx: LensContext, stage: WebNode): View {
   };
 }
 
-function whereOf(act: StageAct): string {
-  const buttons = [...new Set(act.entries.map((e) => e.control.label))];
-  if (buttons.length === 0)
-    return act.byPerson ? 'кнопки в графе нет' : 'без человека';
-  return `кнопка «${buttons[0]}»${buttons.length > 1 ? ` и ещё ${buttons.length - 1}` : ''}`;
+/** Кто и чем: «ментор потока · кнопка «Принять заявку»». */
+function whereOf(ctx: LensContext, act: StageAct, roles?: number): string {
+  if (!act.byPerson) return 'без человека';
+  const free = !isUsed(ctx.g, act.operation.id);
+  return [
+    whoWords(act.operation, roles),
+    free ? 'без кнопки' : buttonWords(act.entries),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** «Задача» либо «Задача (через «Открыть задачи»)»: что следует не само, а через вызов. */
+function effect({ node, via }: StageEffect): string {
+  return via ? `${node.label} (через «${via.label}»)` : node.label;
+}
+
+/** Другой путь внутри этапа, чей исход этап не меняет. */
+function staysAt(ctx: LensContext, stage: WebNode): BriefItem[] {
+  const model = stage.parent && processModel(ctx.g, stage.parent);
+  const stays = model ? staysOf(model).get(stage.id) : undefined;
+  return (stays ?? []).map(({ nested, when }) =>
+    item(
+      nested,
+      `кончится так — путь остаётся на этом этапе: ${when.join(', ')}`,
+    ),
+  );
 }

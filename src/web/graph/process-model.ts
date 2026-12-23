@@ -1,3 +1,4 @@
+import { EDGE } from './kinds';
 import type { WebGraph } from './web-graph';
 import type { StageGoal, WebNode } from './web-graph.types';
 
@@ -49,7 +50,7 @@ export function processModel(
     );
     const inner = (stage.props.nested ?? []).flatMap((nest) => {
       const nested = g
-        .targets(stage.id, 'nests')
+        .targets(stage.id, EDGE.nests)
         .find(
           (p) => p.id === nest.process || p.id.endsWith(`/${nest.process}`),
         );
@@ -76,6 +77,31 @@ export function processModel(
   };
 }
 
+/** Другой путь внутри этапа и те его исходы, после которых человек остаётся на этом же этапе. */
+export interface Stay {
+  readonly nested: WebNode;
+  readonly when: readonly string[];
+}
+
+/**
+ * Возвраты на свой этап по этапам: переход вложенного пути ведёт туда же, откуда вошли.
+ * В какой момент этапа это случается, граф не говорит.
+ */
+export function staysOf({
+  transitions,
+}: ProcessModel): ReadonlyMap<string, readonly Stay[]> {
+  const stays = new Map<string, (Stay & { when: string[] })[]>();
+  for (const { from, to, when, nested } of transitions) {
+    if (!nested || to !== from) continue;
+    const all = stays.get(from) ?? [];
+    stays.set(from, all);
+    const known = all.find((stay) => stay.nested.id === nested.id);
+    if (known) known.when.push(when);
+    else all.push({ nested, when: [when] });
+  }
+  return stays;
+}
+
 export interface StagePlace {
   readonly process: WebNode;
   readonly stage: WebNode;
@@ -83,7 +109,7 @@ export interface StagePlace {
 
 /** Где на путях людей стоит операция. */
 export function placesOf(g: WebGraph, operationId: string): StagePlace[] {
-  return g.sources(operationId, 'performs').flatMap((stage) => {
+  return g.sources(operationId, EDGE.performs).flatMap((stage) => {
     const process = stage.parent ? g.node(stage.parent) : undefined;
     return process ? [{ process, stage }] : [];
   });

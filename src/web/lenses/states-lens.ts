@@ -1,3 +1,4 @@
+import { NODE } from '../graph/kinds';
 import { freeGroups, stateMachine } from '../graph/state-machine';
 import type { SceneNode } from '../scene/scene.types';
 import { heightFor } from '../scene/text';
@@ -15,14 +16,15 @@ export const statesLens: Lens = {
       {
         title: 'Данные с переходами',
         nodes: g
-          .ofKind('aggregate')
+          .ofKind(NODE.aggregate)
           .filter((a) => stateMachine(a).moves.length > 0),
       },
     ].filter((x) => x.nodes.length > 0),
+  words: 'статус статусы переходы бывает',
   more: true,
   weight: (_, n) => stateMachine(n).moves.length,
   jump: (_, node) =>
-    node.kind === 'aggregate' && stateMachine(node).moves.length > 0
+    node.kind === NODE.aggregate && stateMachine(node).moves.length > 0
       ? { id: node.id, text: 'Какие бывают состояния' }
       : undefined,
   build(ctx, id) {
@@ -41,8 +43,8 @@ export const statesLens: Lens = {
       const last = !active.some((m) => m.from === s.name);
       const note = [
         ctx.dev ? s.name : '',
-        first && !last ? 'с этого начинают' : '',
-        last ? 'дальше хода нет' : '',
+        first && !last ? 'сюда не ведёт ни один переход' : '',
+        last ? 'отсюда переходов нет' : '',
       ].filter(Boolean);
       const base = {
         key: key(s.name),
@@ -95,20 +97,20 @@ export const statesLens: Lens = {
                   const to = m.to === s.name ? 'то же ещё раз' : name.get(m.to);
                   return `→ ${to}${ctx.dev ? ` (${m.names.join(', ')})` : ''}`;
                 })
-                .join(', ') || 'дальше хода нет',
+                .join(', ') || 'отсюда переходов нет',
           })),
           'data',
         ),
         caveats: [
           ctx.dev
             ? 'Подписи на линиях — имена переходов из кода: русских названий у них в графе нет.'
-            : 'Русских названий у переходов в графе нет; имена из кода видно в режиме «Для разработчика».',
+            : 'Переходы без названий: у них есть только имена из кода, они видны в режиме «Для разработчика».',
           ...(repeats
             ? [
                 'Повтор того же состояния на рисунке не показан — он в списке выше.',
               ]
             : []),
-          'Какая операция делает какой переход, граф не хранит. Кто вообще меняет эти данные — взгляд «Кто меняет».',
+          'Какое состояние ставится первым и какое действие делает какой переход, граф не хранит. Кто вообще меняет эти данные — взгляд «Кто меняет».',
         ],
       },
     };
@@ -118,10 +120,10 @@ export const statesLens: Lens = {
 /** Что значит цвет — только о том, что на рисунке есть. */
 function legend(nodes: readonly SceneNode[]): string {
   const first = nodes.some((n) => n.main)
-    ? ' Залитое — такое, куда переходом не попадают: с него начинают.'
+    ? ' В залитое не ведёт ни один переход.'
     : '';
   const last = nodes.some((n) => n.role === 'plain')
-    ? ' Серое — последнее.'
+    ? ' Из серого переходов нет.'
     : '';
   return `${first}${last}`;
 }

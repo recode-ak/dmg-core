@@ -10,6 +10,8 @@ export interface LensContext {
   readonly dev: boolean;
   /** Раскрытые группы соседей («ещё N»). */
   readonly expanded: ReadonlySet<string>;
+  /** На сколько минут часы зрителя впереди UTC; нет поля — по часам этого компьютера. */
+  readonly offset?: number;
 }
 
 export interface View {
@@ -28,6 +30,12 @@ export interface LensJump {
   readonly text: string;
 }
 
+/** Ключ сцены и его подпись. */
+export interface LensMark {
+  readonly key: string;
+  readonly label: string;
+}
+
 /**
  * Взгляд на граф: сцена и ответ словами. Новый взгляд — свой файл и строка в
  * `lenses.ts`; остальное — выбор предмета, переходы, вкладка — берётся отсюда.
@@ -38,6 +46,8 @@ export interface Lens {
   readonly tab: string;
   /** Вопрос взгляда; предмет подставляется после. */
   readonly question: string;
+  /** Слова, которыми о взгляде спрашивают, кроме его вопроса, — для поиска. */
+  readonly words?: string;
   /** Вкладка — под «Ещё», а не на виду. */
   readonly more?: boolean;
   /** Есть ли что показать; нет поля — решают предметы, нет и их — всегда. */
@@ -48,6 +58,8 @@ export interface Lens {
   weight?(g: WebGraph, node: WebNode): number;
   /** Чем взгляд ответит об узле; нет — не ведёт. */
   jump?(g: WebGraph, node: WebNode): LensJump | undefined;
+  /** Что во взгляде ищут по имени, хотя узла графа у этого нет: роли, получатели. */
+  marks?(g: WebGraph): readonly LensMark[];
   /** Ответ о связи или рамке сцены по её ключу. */
   detail?(g: WebGraph, key: string): Brief | undefined;
   build(ctx: LensContext, id: string): View;

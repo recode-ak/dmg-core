@@ -1,4 +1,7 @@
 import { type Audience, audienceOf } from '../graph/audiences';
+import type { Entry } from '../graph/entries';
+import { NODE } from '../graph/kinds';
+import { namedRoles, ruleOf } from '../graph/permissions';
 import type { WebGraph } from '../graph/web-graph';
 import type { WebNode } from '../graph/web-graph.types';
 import type { Placed } from '../scene/layout';
@@ -103,6 +106,51 @@ export function put(
   for (const node of nodes) Object.assign(node, at.get(node.key) ?? {});
 }
 
+/** Первые `limit` ролей: «ментор потока или организатор», «автор и модератор». */
+export function whoWords(operation: WebNode, limit = 2): string {
+  const roles = namedRoles(operation).map(lowerFirst);
+  const rule = ruleOf(operation);
+  if (roles.length === 0) return '';
+  const shown = roles.slice(0, limit);
+  if (roles.length > limit) shown.push(`ещё ${roles.length - limit}`);
+  // Правило смешанное: союз обещал бы то, чего в нём нет.
+  const joint = { one: '', any: ' или ', all: ' и ', mixed: ', ' };
+  const last = shown.pop() ?? '';
+  return [shown.join(', '), last]
+    .filter(Boolean)
+    .join(joint[rule?.mode ?? 'one']);
+}
+/** Аббревиатуру в начале не трогаем. */
+function lowerFirst(text: string): string {
+  return /^.[А-ЯЁA-Z]/.test(text)
+    ? text
+    : text.charAt(0).toLowerCase() + text.slice(1);
+}
+
+/** «кнопка «…» и ещё 2» — где человек это нажимает. */
+export function buttonWords(found: readonly Entry[]): string {
+  if (found.length > 0 && found.every((e) => e.via === 'signal'))
+    return 'поступок в мессенджере';
+  const [first, ...rest] = [...new Set(found.map((e) => e.control.label))];
+  if (!first) return '';
+  return `кнопка «${first}»${rest.length > 0 ? ` и ещё ${rest.length}` : ''}`;
+}
+
+/** Повод, который повторяет название, не повод: «Скоро закроется — когда: скоро закроется». */
+export function reasonWords(
+  title: string,
+  causes: readonly WebNode[],
+): string | undefined {
+  const plain = (text: string): string =>
+    text
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim();
+  return causes.some((c) => plain(c.label) !== plain(title))
+    ? `когда: ${causes.map((c) => c.label).join(', ')}`
+    : undefined;
+}
+
 /** Подпись под узлом каскада: где кнопка, кому сообщение, как часто. */
 export function hintOf(
   g: WebGraph,
@@ -110,17 +158,17 @@ export function hintOf(
   people: readonly Audience[],
 ): string | undefined {
   switch (node.kind) {
-    case 'action':
+    case NODE.action:
       return `экран «${label(g, node.parent ?? '')}»`;
-    case 'variant':
-      return `дело «${label(g, node.parent ?? '')}»`;
-    case 'notificationAction':
+    case NODE.variant:
+      return `в «${label(g, node.parent ?? '')}»`;
+    case NODE.notificationAction:
       return `сообщение «${label(g, node.parent ?? '')}»`;
-    case 'notification':
+    case NODE.notification:
       return `кому: ${audienceOf(people, node.id).toLowerCase()}`;
-    case 'chatSignal':
+    case NODE.chatSignal:
       return 'в мессенджере, без кнопки';
-    case 'job':
+    case NODE.job:
       return scheduleWords(node);
     default:
       return undefined;
@@ -130,5 +178,5 @@ export function hintOf(
 /** Ответ на `id`, которого в графе нет. */
 export const EMPTY: View = {
   scene: { nodes: [], edges: [], bands: [], trace: 'near' },
-  brief: { lead: 'Такого узла в графе нет.', sections: [], caveats: [] },
+  brief: { lead: 'Ничего такого в графе нет.', sections: [], caveats: [] },
 };

@@ -30,9 +30,7 @@ export function nodeText(node: Texted, measure: MeasureAt): NodeText {
       measure(text, px, bold);
   const px = node.main ? MAIN : TITLE;
   const room = textRoom(node);
-  const lines =
-    node.shape === 'chip' ? 2 : node.shape === 'card' && !node.dense ? 4 : 3;
-  const subLines = node.dense ? 1 : 2;
+  const lines = linesFor(node);
   return {
     title: wrap(
       node.title,
@@ -40,11 +38,18 @@ export function nodeText(node: Texted, measure: MeasureAt): NodeText {
       lines,
       at(px, node.main || node.shape === 'hub'),
     ),
-    sub: node.sub ? wrap(node.sub, room, subLines, at(SUB)) : [],
+    sub: node.sub ? wrap(node.sub, room, 2, at(SUB)) : [],
     px,
     line: px + (node.dense ? 2 : 3),
     subLine: SUB + (node.dense ? 1 : 3),
   };
+}
+
+/** Подпись под кругом ничем не ограничена, в карточке и фишке места меньше. */
+function linesFor({ shape, dense }: Texted): number {
+  if (shape === 'planet') return 5;
+  if (shape === 'chip') return 2;
+  return shape === 'card' && !dense ? 4 : 3;
 }
 
 function textRoom({ w, shape, glyph, mark }: Texted): number {
