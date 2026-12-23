@@ -41,6 +41,18 @@ describe('взгляды', () => {
     }
   }
 
+  test('обрывы: круги не налезают друг на друга', () => {
+    const g = library();
+    const lens = lensesFor(g).find((l) => l.id === 'gaps');
+    const ctx = { g, measure, dev: false, expanded: new Set<string>() };
+    const { nodes = [] } = lens?.build(ctx, '').scene ?? {};
+    const hubs = nodes.filter((n) => n.shape === 'hub');
+    expect(hubs.length).toBeGreaterThan(1);
+    for (const [i, a] of hubs.entries())
+      for (const b of hubs.slice(i + 1))
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.w);
+  });
+
   test('взгляд, которому нечего показать, не предлагается', () => {
     expect(lensesFor(bare).map((l) => l.id)).toEqual(['map', 'node']);
     expect(lensesFor(library()).map((l) => l.id)).toEqual([

@@ -16,6 +16,9 @@ export interface Hub {
   readonly role: Role;
 }
 
+/** Поперечник круга. */
+const HUB = 128;
+
 /** Узлы по краям, круги-получатели в середине. */
 export function hubScene(
   ctx: LensContext,
@@ -56,19 +59,12 @@ export function hubScene(
     }
   });
   const circles = hubs.map((h): SceneNode => {
-    const word = Math.max(
-      ...h.title.split(' ').map((part) => ctx.measure(part, 15, true)),
-    );
-    const d = Math.max(
-      74 + Math.min(40, (degree.get(h.key) ?? 0) * 4),
-      word / 0.8 + 6,
-    );
     return {
       key: h.key,
       x: 0,
       y: 0,
-      w: d,
-      h: d,
+      w: HUB,
+      h: HUB,
       shape: 'hub',
       role: h.role,
       title: h.title,

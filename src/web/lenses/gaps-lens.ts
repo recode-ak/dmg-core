@@ -30,12 +30,7 @@ export const gapsLens: Lens = {
       250,
     );
     return {
-      scene: {
-        ...scene,
-        nodes: scene.nodes.map((n) =>
-          n.shape === 'hub' ? { ...n, w: 128, h: 128 } : n,
-        ),
-      },
+      scene,
       brief: {
         lead:
           all.length === 0
