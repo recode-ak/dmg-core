@@ -6,7 +6,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/work/**/probes"]
+    "includes": ["**", "!**/work/works/*/probes"]
   },
   "formatter": {
     "enabled": true,

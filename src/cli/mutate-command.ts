@@ -66,8 +66,8 @@ class MutateError extends Error {}
 const CODE = /(?<!\.test|\.d)\.[cm]?tsx?$/;
 /** Файл теста: `.test.ts`, `.test.tsx`, `.test.mts`, `.test.cts` */
 const TEST = /\.test\.[cm]?tsx?$/;
-/** Пробы работы — не код и не тесты проекта */
-const PROBE = /(^|\/)work\/(.*\/)?probes\//;
+/** Пробы работы (`work/works/<работа>/probes/`) — не код и не тесты проекта */
+const PROBE = /(^|\/)work\/works\/[^/]+\/probes\//;
 /** Предел одного теста, мс: умолчание `bun test` (5 с) под загрузкой роняет медленный */
 const TEST_LIMIT = 30_000;
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
@@ -291,7 +291,7 @@ export class ProcessRunner implements MutateRunner {
  * дальше двух шагов, `ImportGraph`, D-151) и `--tests` — и `tsc` без
  * мутаций: красные тесты исключают файл (красны только по графу — файл идёт
  * с тестами по имени), красный `tsc` выключает отсев; новый файл вне git —
- * все строки;
+ * все строки; пробы работ из изменённых — строкой вывода, не в прогон;
  * затем на мутант: не разбирается — «не разобран», тесты не идут; иначе
  * `bun test`: снят по пределу — «таймаут» (не убит и не выжил), выживший —
  * `tsc --noEmit`: не собирается — отсеян типами (D-162). Нет базы или не git — отказ, код 1. `--report` — строка в
@@ -373,6 +373,7 @@ export class MutateCommand {
       ...(done.typed === 'красный'
         ? ['Проверка типов не шла: `tsc` красный до мутаций.']
         : []),
+      ...done.probes.map((file) => `- ${file} — проба работы: не мутируется`),
       ...done.untested.map(
         (file) => `- ${file} — нет связанных тестов (\`--tests\`)`,
       ),
@@ -448,7 +449,7 @@ export class MutateCommand {
         '--full-name',
         '--others',
         '--exclude-standard',
-      ]).filter((f) => CODE.test(f) && !PROBE.test(f)),
+      ]).filter((f) => CODE.test(f)),
     );
     // Тесты другого имени — по графу импортов (D-151).
     const graph = new ImportGraph(
@@ -460,9 +461,9 @@ export class MutateCommand {
     const base = args.all
       ? args.base
       : this.git(['merge-base', args.base, 'HEAD'], () => args.base).trim();
-    const files =
+    const changed =
       args.files.length > 0
-        ? args.files.map(fromRoot)
+        ? []
         : this.lines([
             'diff',
             '--name-only',
@@ -471,8 +472,13 @@ export class MutateCommand {
             '--',
             '.',
           ])
-            .filter((f) => CODE.test(f) && !PROBE.test(f) && !fresh.has(f))
+            .filter((f) => CODE.test(f) && !fresh.has(f))
             .concat([...fresh]);
+    const probes = changed.filter((f) => PROBE.test(f));
+    const files =
+      args.files.length > 0
+        ? args.files.map(fromRoot)
+        : changed.filter((f) => !PROBE.test(f));
     const rows: Row[] = [];
     const untested: string[] = [];
     const red: string[] = [];
@@ -590,7 +596,7 @@ export class MutateCommand {
       for (const signal of SIGNALS) process.off(signal, onSignal);
       this.runner.cleanup(dir);
     }
-    return { rows, untested, red, graphRed, narrowed, skipped, typed };
+    return { rows, probes, untested, red, graphRed, narrowed, skipped, typed };
   }
 
   /** stdout `git`; код не 0 — `fail` */

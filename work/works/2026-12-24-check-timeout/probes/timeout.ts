@@ -1,5 +1,5 @@
-// Проба DISC-114: пределы прогона теста и что `mutate` считает убитым мутантом.
 // Запуск из корня пакета: bun work/works/2026-12-24-check-timeout/probes/timeout.ts
+// Проба DISC-114: пределы прогона теста и что `mutate` считает убитым мутантом.
 // До правки `ProcessRunner.test` отвечал «красные» (мутант «убит»), после — «зелёные».
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

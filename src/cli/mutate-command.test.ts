@@ -397,9 +397,12 @@ describe('MutateCommand', () => {
     expect(asked.some((a) => a.includes('-U0'))).toBe(false);
   });
 
-  test('пробы работы (`work/**/probes`) — не код и не тесты прогона; названный файл — мутирует', async () => {
+  test('пробы работы (`work/works/<работа>/probes`) — не код и не тесты прогона: пропуск назван, `--strict` не краснит; `work/probes` вне записи работы — обычный код; названный файл — мутирует', async () => {
     const probe = 'work/works/w/probes/p.ts';
-    const probeTest = 'pkg/work/probes/y.test.ts';
+    const probeTest = 'pkg/work/works/w/probes/y.test.ts';
+    const fresh = 'pkg/work/works/w/probes/new.ts';
+    const own = 'src/work/probes/health.ts';
+    const ownTest = 'src/work/probes/health.test.ts';
     const { root, seen, command } = setup({
       git: (args) => {
         if (args[0] === 'rev-parse')
@@ -407,27 +410,51 @@ describe('MutateCommand', () => {
         if (args[0] === 'ls-files')
           return ok(
             args.includes('--cached')
-              ? `x.ts\nx.test.ts\n${probe}\n${probeTest}\n`
-              : `${probe}\n`,
+              ? `x.ts\nx.test.ts\n${own}\n${ownTest}\n${probe}\n${probeTest}\n${fresh}\n`
+              : `${fresh}\nnote.md\n`,
           );
-        if (args.includes('--name-only')) return ok(`${probe}\nx.ts\n`);
+        if (args.includes('--name-only')) return ok(`${probe}\nx.ts\n${own}\n`);
         return ok('@@ -2 +2 @@\n');
       },
       imports: (file) =>
         file.endsWith('y.test.ts') ? [join(root, 'x.ts')] : [],
     });
+    mkdirSync(dirname(join(root, own)), { recursive: true });
+    writeFileSync(join(root, own), SOURCE);
     const done = await command.run(['--base', 'main']);
     expect(seen).toEqual([
       'x.test.ts:return a >= 0;',
       'x.test.ts:return a > 0;',
+      `${ownTest}:return a >= 0;`,
+      `${ownTest}:return a >= 0;`,
     ]);
-    expect(done.out?.join('\n')).not.toContain('probes');
+    expect(done.out).toContain(`- ${probe} — проба работы: не мутируется`);
+    expect(done.out).toContain(`- ${fresh} — проба работы: не мутируется`);
+    const text = done.out?.join('\n');
+    expect(text).not.toContain('note.md');
+    expect(text).not.toContain('y.test.ts');
     mkdirSync(dirname(join(root, probe)), { recursive: true });
     writeFileSync(join(root, probe), SOURCE);
     const named = await command.run([probe]);
     expect(named.out).toContain(
       `- ${probe} — нет связанных тестов (\`--tests\`)`,
     );
+    expect(named.out?.join('\n')).not.toContain('проба работы');
+  });
+
+  test('только проба в изменённых — мутантов 0, пропуск назван, `--strict` — ok', async () => {
+    const probe = 'work/works/w/probes/p.ts';
+    const { root, command } = setup({
+      git: (args) => {
+        if (args[0] === 'rev-parse')
+          return ok(args[1] === '--show-toplevel' ? root : 'abc1234');
+        if (args.includes('--cached')) return ok(`${probe}\n`);
+        return ok(args.includes('--name-only') ? `${probe}\n` : '');
+      },
+    });
+    const done = await command.run(['--strict']);
+    expect(done.ok).toBe(true);
+    expect(done.out).toContain(`- ${probe} — проба работы: не мутируется`);
   });
 
   test('тесты только по графу и красные — файл пропущен; пустой набор не гоняется (`bun test` без файлов — весь набор)', async () => {
