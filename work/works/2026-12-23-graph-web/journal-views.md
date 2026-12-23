@@ -42,3 +42,4 @@
 - `bun run docs:impact` по путям правки: документов с `covers:` на них нет. Листа `docs/reference/` о команде `web` пока нет ни в одной из веток — его пишет сведение.
 - `bun run docs:covers --strict` — код 1, не от этих взглядов: `docs/guides/provider-extension.md` и `docs/reference/gen.md` отстали от `src/gen/project-config.ts`, который правил `87d6f10`.
 - `bun run check` в рабочей копии спотыкается о формат `.claude/settings.local.json` (настройка окна, не в git), поэтому гейт и `e2e` прогнаны на чистом клоне коммита.
+- На коммите `5621ebd`: `bun run check` — код 0 (4857 тестов, 0 падений); `bun run e2e` — код 0. После него менялся только этот журнал.
