@@ -50,6 +50,7 @@ describe('взгляды', () => {
       'path',
       'messages',
       'rights',
+      'schedule',
       'states',
       'modules',
       'gaps',
