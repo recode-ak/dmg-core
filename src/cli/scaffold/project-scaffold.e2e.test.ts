@@ -668,11 +668,61 @@ describe('monorepo: срез gen подключает модуль без руч
       value: { taskId: expect.any(String) },
     });
 
+    // Заглавными — тот же пользователь (K6): строчит раннер каркаса.
+    const upper = await call('--user', '5E3D1C2B-7A6F-4E8D-B9C0-A1F2E3D4C5B6');
+    expect(upper.code).toBe(0);
+    expect(JSON.parse(upper.out)).toMatchObject({ ok: true });
+
     const guest = await call();
     expect(guest.code).toBe(2);
     expect(JSON.parse(guest.out)).toMatchObject({
       ok: false,
       error: { code: 'UNAUTHORIZED' },
+    });
+  }, 60_000);
+
+  // Ответ вызова регистр не показывает (резолвер каркаса берёт uuid на веру),
+  // поэтому сверяется то, что получил резолвер (K6).
+  test('раннер: --user, --on-behalf и actorId заглавными доходят до резолвера строчными', async () => {
+    const main = readFileSync(join(project, 'runners/cli/src/main.ts'), 'utf8');
+    const start = 'const stop = app.start();';
+    expect(main).toContain(start);
+    writeFileSync(
+      join(project, 'runners/cli/src/probe.ts'),
+      main.replace(
+        start,
+        `const resolve = app.callers.resolve.bind(app.callers);
+  app.callers.resolve = (user, trace, claim) => {
+    console.error(JSON.stringify({ user, claim }));
+    return resolve(user, trace, claim);
+  };
+  ${start}`,
+      ),
+    );
+    const user = '5e3d1c2b-7a6f-4e8d-b9c0-a1f2e3d4c5b6';
+    const principal = 'ab3d1c2b-7a6f-4e8d-b9c0-a1f2e3d4c5ff';
+    const res = await sh(
+      [
+        'env',
+        `APP_DATA_DIR=${join(project, 'data')}`,
+        'bun',
+        'runners/cli/src/probe.ts',
+        'whoami',
+        '--user',
+        user.toUpperCase(),
+        '--on-behalf',
+        principal.toUpperCase(),
+        '--delegation',
+        'd-1',
+      ],
+      project,
+    );
+    const seen = res.text
+      .split('\n')
+      .find((line) => line.startsWith('{"user"'));
+    expect(JSON.parse(seen ?? 'null')).toEqual({
+      user,
+      claim: { principalId: principal, actorId: user, delegationId: 'd-1' },
     });
   }, 60_000);
 });

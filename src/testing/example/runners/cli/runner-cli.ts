@@ -115,7 +115,9 @@ export class RunnerCli {
     }
     const parsed = RunnerCli.options(command, args);
     if (!parsed.ok) return parsed;
-    const { title, user } = parsed.value;
+    const { title } = parsed.value;
+    // Резолверу — строчными, как отдаёт `F.uuid`: `v.is` значение не меняет.
+    const user = parsed.value.user?.toLowerCase();
     if (user !== undefined && !v.is(USER_ID, user)) {
       return err(`--user: не uuid — ${user}`);
     }
@@ -134,7 +136,7 @@ export class RunnerCli {
   private static claim(
     options: Partial<Record<'user' | 'on-behalf' | 'delegation', string>>,
   ): Result<DelegationClaim | undefined, string> {
-    const principalId = options['on-behalf'];
+    const principalId = options['on-behalf']?.toLowerCase();
     const delegationId = options.delegation;
     if (principalId === undefined && delegationId === undefined) {
       return ok(undefined);
@@ -146,7 +148,11 @@ export class RunnerCli {
       return err(`--on-behalf: не uuid — ${principalId}`);
     }
     // Заместитель — `--user`; без него заявка заведомо отклоняется резолвером.
-    return ok({ principalId, actorId: options.user ?? '', delegationId });
+    return ok({
+      principalId,
+      actorId: options.user?.toLowerCase() ?? '',
+      delegationId,
+    });
   }
 
   private static isCommand(name: string | undefined): name is CliCommand {

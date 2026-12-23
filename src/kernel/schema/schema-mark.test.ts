@@ -59,6 +59,14 @@ describe('SchemaMark.at', () => {
     expect(sensitive.at(schema, 'nick')).toBe(false);
   });
 
+  test('путь списком ключей: точка в ключе — часть имени', () => {
+    const dotted = v.object({ 'u.p': Secret });
+    expect(secret.at(dotted, ['u.p'])).toBe(true);
+    expect(secret.at(dotted, ['u', 'p'])).toBe(false);
+    // Строка, как и прежде, делится по точке.
+    expect(secret.at(dotted, 'u.p')).toBe(false);
+  });
+
   test('объект pipe с меткой в хвостовой схеме — поле под ним закрыто', () => {
     const Form = v.object({
       card: v.pipe(

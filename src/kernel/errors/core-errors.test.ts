@@ -18,6 +18,27 @@ describe('CoreErrors', () => {
     ]);
   });
 
+  it.each([
+    ['UNAUTHORIZED', 'Вызов не разрешён'],
+    ['INPUT_VALIDATION', 'Некорректные данные'],
+    ['ACCESS_DENIED', 'Доступ запрещён'],
+  ] as const)(
+    '%s читает вызвавший: без слов об устройстве, label прежний',
+    (code, label) => {
+      expect(CoreErrors[code].label).toBe(label);
+      expect(CoreErrors[code].description).not.toMatch(
+        /полит|схем|callers|`personal`/i,
+      );
+    },
+  );
+
+  // Один текст на все отказы: совет обязан быть верен каждому (В3).
+  it('UNAUTHORIZED: совет гостю, заместителю и остальным', () => {
+    expect(CoreErrors.UNAUTHORIZED.description).toBe(
+      'Операция закрыта для того, кто её вызвал. Гостю нужно назвать себя: операции для вошедших откроются, служебные — нет. Заместителю закрыты личные операции, а с доступом только на чтение — и все изменения. В остальных случаях операция не для вас: обычно она служебная.',
+    );
+  });
+
   it('ACCESS_DENIED несёт правило и denyMessage', () => {
     const error = CoreErrors.ACCESS_DENIED.make({
       rule: 'todo.owner',

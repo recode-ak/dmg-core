@@ -25,6 +25,10 @@ const user = {
 };
 const USER_ROWS = ['| `name` | string | нет | Имя |'];
 
+/** Значение отпечатка держит `field-print.test.ts`. */
+const masked = (rows: string[] | undefined) =>
+  rows?.map((row) => row.replace(/отпечаток [0-9a-f]{4}/g, 'отпечаток ####'));
+const MARK = '(поля — в Def, отпечаток ####)';
 const recognizes = (value: unknown) => SchemaText.from(value) !== undefined;
 const lines = (value: unknown) => SchemaText.from(value)?.lines();
 
@@ -105,7 +109,7 @@ describe('SchemaText.lines: корень', () => {
     expect(lines({ type: 'object', properties: {} })).toEqual(['_Полей нет._']);
   });
 
-  test('поле-объект, массив объектов и объединение с объектом: тип с пометкой «(поля — в Def)», строк вложенных нет', () => {
+  test('поле-объект, массив объектов и объединение с объектом: тип с отметкой «поля — в Def», строк вложенных нет', () => {
     const rows = lines({
       type: 'object',
       required: ['owner'],
@@ -117,12 +121,12 @@ describe('SchemaText.lines: корень', () => {
         either: { anyOf: [{ type: 'string' }, { type: 'null' }] },
       },
     });
-    expect(rows).toEqual([
+    expect(masked(rows)).toEqual([
       ...HEAD,
-      '| `owner` | object (поля — в Def) | да | Владелец |',
-      '| `items` | object[] (поля — в Def) | нет | Позиции |',
+      `| \`owner\` | object ${MARK} | да | Владелец |`,
+      `| \`items\` | object[] ${MARK} | нет | Позиции |`,
       '| `ids` | string[] | нет |  |',
-      '| `target` | object \\| null (поля — в Def) | нет |  |',
+      `| \`target\` | object \\| null ${MARK} | нет |  |`,
       '| `either` | string \\| null | нет |  |',
     ]);
   });
@@ -220,11 +224,11 @@ describe('SchemaText: метки полей (D-125)', () => {
       ),
       sent: F.service(F.int('Отправлено напоминаний')),
     });
-    expect(linesOf(schema)).toEqual([
+    expect(masked(linesOf(schema))).toEqual([
       ...MARKED_HEAD,
       '| `title` | string | да | Название | чувствительное |',
       '| `token` | string | да | Токен | секрет |',
-      '| `sessions` | object[] (поля — в Def) | нет |  | внутри: служебное |',
+      `| \`sessions\` | object[] ${MARK} | нет |  | внутри: служебное |`,
       '',
       SERVICE_NOTE,
       '',
@@ -314,5 +318,123 @@ describe('SchemaText: метки полей (D-125)', () => {
       }),
     );
     expect(SchemaText.summary(json)).toEqual(['t: string', 'n: integer']);
+  });
+});
+
+describe('SchemaText: незнакомые поля (К10)', () => {
+  const STRICT = 'Незнакомые поля — отказ.';
+  const linesOf = (schema: v.GenericSchema) => lines(toJsonSchema(schema));
+  const a = F.string('А');
+  const ROWS = [...HEAD, '| `a` | string | да | А |'];
+
+  test('строгий объект: строка под таблицей', () => {
+    expect(linesOf(v.strictObject({ a }))).toEqual([...ROWS, '', STRICT]);
+  });
+
+  test.each<[string, v.GenericSchema]>([
+    ['object', v.object({ a })],
+    ['looseObject', v.looseObject({ a })],
+    ['objectWithRest со схемой', v.objectWithRest({ a }, v.string())],
+    // `not` здесь исключает одно значение: прочие незнакомые поля принимаются.
+    [
+      'objectWithRest(notValue)',
+      v.objectWithRest({ a }, v.pipe(v.string(), v.notValue('x'))),
+    ],
+    [
+      'objectWithRest(notValues)',
+      v.objectWithRest({ a }, v.pipe(v.string(), v.notValues(['x', 'y']))),
+    ],
+  ])('%s: строки нет', (_name, schema) => {
+    expect(linesOf(schema)).toEqual(ROWS);
+  });
+
+  test('objectWithRest(v.never()) отвергает так же', () => {
+    expect(linesOf(v.objectWithRest({ a }, v.never()))).toEqual([
+      ...ROWS,
+      '',
+      STRICT,
+    ]);
+  });
+
+  test('пустой строгий объект', () => {
+    expect(linesOf(v.strictObject({}))).toEqual(['_Полей нет._', '', STRICT]);
+  });
+
+  test('служебная таблица: строка последняя', () => {
+    const rows = linesOf(v.strictObject({ a, n: F.service(F.int('Н')) }));
+    expect(rows?.slice(-3)).toEqual([
+      '| `n` | integer | да | Н |  |',
+      '',
+      STRICT,
+    ]);
+    expect(rows?.filter((row) => row === STRICT)).toHaveLength(1);
+  });
+
+  test('варианты: у строгого строка есть, у соседнего нет', () => {
+    expect(linesOf(v.union([v.strictObject({ a }), v.object({ a })]))).toEqual([
+      'Вариант 1:',
+      '',
+      ...ROWS,
+      '',
+      STRICT,
+      '',
+      'Вариант 2:',
+      '',
+      ...ROWS,
+    ]);
+  });
+
+  test('массив и словарь строгих объектов: строка под таблицей элемента', () => {
+    expect(linesOf(v.array(v.strictObject({ a })))).toEqual([
+      'Массив:',
+      '',
+      ...ROWS,
+      '',
+      STRICT,
+    ]);
+    expect(linesOf(v.record(v.string(), v.strictObject({ a })))).toEqual([
+      'Словарь по ключу:',
+      '',
+      ...ROWS,
+      '',
+      STRICT,
+    ]);
+  });
+
+  test('строгое только внутри поля: строки нет, меняется отметка', () => {
+    const strict = linesOf(v.object({ b: v.strictObject({ a }) }));
+    const loose = linesOf(v.object({ b: v.object({ a }) }));
+    expect(strict).not.toContain(STRICT);
+    expect(masked(strict)).toEqual(masked(loose));
+    expect(strict).not.toEqual(loose);
+  });
+});
+
+describe('SchemaText.summary: отметка вложенных полей (К12)', () => {
+  const json = toJsonSchema(
+    v.strictObject({
+      items: v.pipe(
+        v.array(v.object({ n: F.int('Н') })),
+        v.description('Позиции'),
+      ),
+      history: v.tuple([v.object({ n: F.int('Н') })]),
+      id: F.string('Ключ'),
+    }),
+  );
+
+  test('в «поле: тип» — та же отметка, что в таблице; строгость не пишется', () => {
+    expect(masked(SchemaText.summary(json))).toEqual([
+      `items: object[] ${MARK}`,
+      `history: array ${MARK}`,
+      'id: string',
+    ]);
+  });
+
+  test('с описаниями — отметка до описания', () => {
+    expect(masked(SchemaText.summary(json, true))).toEqual([
+      `items: object[] ${MARK} — Позиции`,
+      `history: array ${MARK}`,
+      'id: string — Ключ',
+    ]);
   });
 });

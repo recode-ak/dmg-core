@@ -47,14 +47,18 @@ describe('StateDocs: свойства узла', () => {
     expect(title[3]).toContain('Название задачи');
   });
 
-  test('вложенное не раскрывается: объект и массив объектов — одна строка с пометкой «поля — в Def»', () => {
+  test('вложенное не раскрывается: объект и массив объектов — одна строка с отметкой «поля — в Def»', () => {
     const state = page(shopFiles(), 'example/todo/task.md');
     const assignment = cellsOf(rowWith(state, '`assignment`'));
-    expect(assignment[1]).toBe('object (поля — в Def)');
+    expect(assignment[1]).toMatch(
+      /^object \(поля — в Def, отпечаток [0-9a-f]{4}\)$/,
+    );
     expect(assignment[3]).toContain('Назначение задачи');
     expect(state).not.toContain('assignment.assigneeId');
     const lines = cellsOf(rowWith(combo(), '`lines`'));
-    expect(lines[1]).toBe('object[] (поля — в Def)');
+    expect(lines[1]).toMatch(
+      /^object\[\] \(поля — в Def, отпечаток [0-9a-f]{4}\)$/,
+    );
     expect(combo()).not.toContain('lines[].sku');
   });
 

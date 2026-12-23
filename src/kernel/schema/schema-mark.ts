@@ -38,13 +38,13 @@ export class SchemaMark {
   }
 
   /**
-   * Помечено ли поле по пути через точку: помечено само, лежит под
-   * помеченным или содержит помеченное в поддереве; у `variant`/`union` —
-   * хотя бы в одной ветке. Путь вне схемы — нет.
+   * Помечено ли поле по пути (строка через точку или список ключей — для
+   * ключа с точкой): само, под помеченным или с помеченным в поддереве; у
+   * `variant`/`union` — хотя бы в одной ветке. Путь вне схемы — нет.
    */
-  at(schema: v.GenericSchema, path: string): boolean {
+  at(schema: v.GenericSchema, path: string | readonly string[]): boolean {
     let nodes: readonly v.GenericSchema[] = [schema];
-    for (const key of path.split('.')) {
+    for (const key of typeof path === 'string' ? path.split('.') : path) {
       const next: v.GenericSchema[] = [];
       for (const node of nodes.flatMap((n) => this.branches(n))) {
         if (!this.isObject(node)) {

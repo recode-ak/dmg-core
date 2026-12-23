@@ -66,6 +66,23 @@ describe('RunnerCli: команды todo', () => {
     });
   });
 
+  it('--user заглавными — тот же пользователь и тот же ответ (К6)', async () => {
+    const cli = makeCli();
+
+    const created = await run(
+      cli,
+      ...CREATE_BREAD,
+      '--user',
+      OWNER.toUpperCase(),
+    );
+    const upper = await run(cli, 'list-tasks', '--user', OWNER.toUpperCase());
+    const lower = await run(cli, 'list-tasks', '--user', OWNER);
+
+    expect([created.code, upper.code]).toEqual([0, 0]);
+    expect(upper.json()).toEqual(lower.json());
+    expect(lower.json()).toMatchObject({ value: [{ ownerId: OWNER }] });
+  });
+
   it('гость (без --user) — Err в stdout, код 2', async () => {
     const res = await run(makeCli(), ...CREATE_BREAD);
 

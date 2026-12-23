@@ -16,6 +16,7 @@ import { put } from './cli.test-kit';
 const MAIN = join(import.meta.dir, 'main.ts');
 const EXAMPLE = join(import.meta.dir, '../testing/example/example.graph.ts');
 const VALIBOT = join(import.meta.dir, '../../node_modules/valibot');
+const CORE = join(import.meta.dir, '../index.ts');
 const EXAMPLE_APP = join(
   import.meta.dir,
   '../testing/example/platform/domain/example.app.ts',
@@ -460,6 +461,119 @@ describe('dmg-core docs gen --check', () => {
     const check = run(EXAMPLE, '--check');
     expect(check.code).toBe(0);
     expect(check.stderr).toBe('');
+  });
+});
+
+const NESTED_HINT =
+  'Сменился отпечаток — изменились вложенные поля: сверь правку Def, потом пересобери';
+
+/**
+ * Приложение из одного модуля: вход операции и payload события берёт из
+ * `shape.ts` — его тест переписывает между прогонами, каждый прогон — процесс.
+ */
+async function shapedProject(): Promise<string> {
+  await project();
+  const file = join(temp().path, 'entry.ts');
+  writeFileSync(
+    file,
+    `import * as v from '${VALIBOT}';
+import {
+  AggregateDef, allowAll, AppDef, BaseEntityFields, ErrorDef, EventDef,
+  F, ModuleDef, UseCaseDef,
+} from '${CORE}';
+import { input, payload } from './shape';
+
+const events = EventDef.define('shop.order', {
+  placed: { label: 'Оформлен', description: 'Заказ оформлен.', payload: payload(v, F) },
+});
+const order = AggregateDef.define({
+  name: 'order', label: 'Заказ', description: 'Заказ.',
+  state: v.object({ ...BaseEntityFields }),
+  events,
+  errors: ErrorDef.define('ORDER', {}),
+});
+const place = UseCaseDef.define({
+  name: 'place', label: 'Оформить', description: 'Оформляет заказ.',
+  type: 'command', aggregate: order, callers: ['user'], policy: allowAll,
+  input: input(v, F), output: v.object({}), errors: [],
+  emits: [events.placed],
+});
+const shop = ModuleDef.define({
+  name: 'shop', label: 'Лавка', description: 'Лавка.', dependsOn: [],
+  aggregates: [order], useCases: [place], reactions: [], jobs: [],
+});
+export default {
+  def: AppDef.define({ name: 'app', label: 'Приложение', description: 'Проба.', modules: [shop] }),
+};
+`,
+  );
+  return file;
+}
+
+/** Схемы пробы: выражения над `v` и `F`; `count` — тип вложенного поля. */
+function shape(over: {
+  strict?: boolean;
+  count?: string;
+  note?: string;
+  eventCount?: string;
+}): void {
+  const {
+    strict = true,
+    count = "F.int('Число')",
+    note = 'Позиции',
+    eventCount = "F.int('Число')",
+  } = over;
+  writeFileSync(
+    join(temp().path, 'shape.ts'),
+    `export const input = (v: any, F: any) =>
+  v.${strict ? 'strictObject' : 'object'}({
+    items: v.pipe(v.array(v.object({ count: ${count} })), v.description('${note}')),
+  });
+export const payload = (v: any, F: any) =>
+  v.object({
+    meta: v.pipe(v.object({ count: ${eventCount} }), v.description('Мета')),
+  });
+`,
+  );
+}
+
+describe('dmg-core docs gen --check: строгость и вложенные поля (К10, К12)', () => {
+  const UC = `${DIR}app/shop/place.md`;
+
+  async function changed(over: Parameters<typeof shape>[0]) {
+    const file = await shapedProject();
+    shape({});
+    expect(run(file).code).toBe(0);
+    expect(run(file, '--check').code).toBe(0);
+    shape(over);
+    const check = run(file, '--check');
+    expect(check.code).toBe(1);
+    return check.stderr.trim().split('\n');
+  }
+
+  test('вложенное поле входа сменило тип: страница названа, строка об отпечатке перед итогом', async () => {
+    const out = await changed({ count: "F.string('Число')" });
+    expect(out).toContain(`изменён: ${UC}`);
+    expect(out.at(-2)).toBe(NESTED_HINT);
+    expect(out.at(-1)).toStartWith('docs gen --check: расхождений — ');
+  });
+
+  test('вложенное поле события: страница строки таблицы и та же строка', async () => {
+    const out = await changed({ eventCount: "F.string('Число')" });
+    expect(out.filter((line) => line.startsWith('изменён: '))).not.toEqual([]);
+    expect(out.at(-2)).toBe(NESTED_HINT);
+  });
+
+  test('снята строгость корня: красный, строки об отпечатке нет', async () => {
+    const out = await changed({ strict: false });
+    expect(out).toContain(`изменён: ${UC}`);
+    expect(out).not.toContain(NESTED_HINT);
+  });
+
+  test('правка описания самого поля: красный, строки об отпечатке нет', async () => {
+    const out = await changed({ note: 'Строки' });
+    expect(out).toContain(`изменён: ${UC}`);
+    expect(out).not.toContain(NESTED_HINT);
   });
 });
 

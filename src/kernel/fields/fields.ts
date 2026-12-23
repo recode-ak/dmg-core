@@ -18,11 +18,76 @@ function timestamp(label: string, meaning?: FieldMeaningJson) {
   );
 }
 
+/**
+ * `v.uuid()`, который отдаёт значение строчными: записи ищут сравнением
+ * строк. Не `transform` — тот прячет от JSON Schema описание и смысл внешних
+ * слоёв; тип действия и всё, что читает `pipe`, прежние.
+ */
+function lowerCasedUuid(): v.UuidAction<string, undefined> {
+  const action = v.uuid();
+  return {
+    ...action,
+    '~run'(dataset, config) {
+      const checked = action['~run'](dataset, config);
+      // Негодное остаётся как введено.
+      if (checked.typed && action.requirement.test(checked.value)) {
+        checked.value = checked.value.toLowerCase();
+      }
+      return checked;
+    },
+  };
+}
+
 function uuid(label: string, meaning?: FieldMeaningJson) {
   return v.pipe(
     v.string(),
-    v.uuid(),
+    lowerCasedUuid(),
     v.description(`Идентификатор ${label}`),
+    new FieldMeaningWriter(meaning).action(),
+  );
+}
+
+/**
+ * `v.isoDate()`, который отвергает и день не из календаря (30 февраля). Тип
+ * действия прежний: по нему JSON Schema пишет `format: date`, а форма узнаёт
+ * дату.
+ */
+function calendarDay(): v.IsoDateAction<string, undefined> {
+  const action = v.isoDate();
+  return {
+    ...action,
+    '~run'(dataset, config) {
+      const checked = action['~run'](dataset, config);
+      if (
+        checked.typed &&
+        action.requirement.test(checked.value) &&
+        !inCalendar(checked.value)
+      ) {
+        v._addIssue(action, 'date', checked, config);
+      }
+      return checked;
+    },
+  };
+}
+
+/**
+ * Разбор переносит 30 февраля на март — число месяца сверяется с поданным;
+ * не разобранная движком дата даёт `NaN` и тоже не совпадает.
+ */
+function inCalendar(day: string): boolean {
+  const parsed = new Date(`${day}T00:00:00Z`);
+  return parsed.getUTCDate() === Number(day.slice(8));
+}
+
+/**
+ * Календарный день строкой `ГГГГ-ММ-ДД` (срок, дата рождения): ни часа, ни
+ * пояса. Момент — `timestamp`.
+ */
+function day(label: string, meaning?: FieldMeaningJson) {
+  return v.pipe(
+    v.string(),
+    calendarDay(),
+    v.description(label),
     new FieldMeaningWriter(meaning).action(),
   );
 }
@@ -142,6 +207,7 @@ function refuseExample(where: string, schema: v.GenericSchema): void {
 export const F = {
   uuid,
   timestamp,
+  day,
   string,
   int,
   boolean,

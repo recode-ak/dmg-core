@@ -20,7 +20,7 @@ export const CoreErrors = ErrorDef.define('', {
     kind: 'unauthorized',
     label: 'Вызов не разрешён',
     description:
-      'Вид вызывающего не входит в `callers` операции или операция недоступна заместителю (`personal`, `readOnly`).',
+      'Операция закрыта для того, кто её вызвал. Гостю нужно назвать себя: операции для вошедших откроются, служебные — нет. Заместителю закрыты личные операции, а с доступом только на чтение — и все изменения. В остальных случаях операция не для вас: обычно она служебная.',
     payload: v.object({
       callerKind: v.pipe(v.string(), v.description('Вид вызывающего')),
       reason: v.optional(
@@ -48,13 +48,14 @@ export const CoreErrors = ErrorDef.define('', {
   INPUT_VALIDATION: {
     kind: 'validation',
     label: 'Некорректные данные',
-    description: 'Вход операции не прошёл схему.',
+    description: 'Данные не приняты. Что исправить в каждом поле — в `issues`.',
     payload: Issues,
   },
   ACCESS_DENIED: {
     kind: 'access',
     label: 'Доступ запрещён',
-    description: 'Политика отказала в действии.',
+    description:
+      'Тому, кто вызвал операцию, это действие не разрешено. Причина — в `denyMessage`.',
     payload: v.object({
       rule: v.pipe(v.string(), v.description('Отказавшее правило')),
       denyMessage: v.pipe(v.string(), v.description('Причина отказа')),

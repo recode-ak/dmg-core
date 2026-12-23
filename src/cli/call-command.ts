@@ -214,7 +214,7 @@ export class CallCommand {
       if (flag === '--input') input = CallCommand.json(value);
       else if (!v.is(USER_ID, value)) {
         throw new CallArgsError(`call: --user — не uuid: ${value}`);
-      } else user = value;
+      } else user = value.toLowerCase();
     }
     const live = seen.has('--live');
     return user === undefined

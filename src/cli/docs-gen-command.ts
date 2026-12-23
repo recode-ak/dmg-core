@@ -16,6 +16,10 @@ import type { DocsResult } from './docs-command.types';
 /** Разобранные аргументы `docs gen`; `file` нет — берётся `graph.app`. */
 type DocsGenArgs = { readonly file?: string; readonly check: boolean };
 
+/** Подсказка к красной сверке: правка в Def, которой на странице не видно */
+const REPRINTED =
+  'Сменился отпечаток — изменились вложенные поля: сверь правку Def, потом пересобери';
+
 /** Ошибка ввода `docs gen`: сообщение — пользователю, код 2. */
 class DocsGenArgsError extends Error {}
 
@@ -138,6 +142,7 @@ export class DocsGenCommand {
       ok: false,
       messages: [
         ...diffs.map(({ kind, path }) => `${kind}: ${dir}${path}`),
+        ...(diffs.some((diff) => diff.reprinted) ? [REPRINTED] : []),
         `docs gen --check: расхождений — ${diffs.length}; пересобери: ${rebuild.join(' ')}`,
       ],
     };
