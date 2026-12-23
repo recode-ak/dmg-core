@@ -150,16 +150,11 @@ class ObjectSchema extends SchemaText {
    */
   private strictness(): string[] {
     const rest = this.schema.additionalProperties;
-    const strict = rest === false || ObjectSchema.isNever(rest);
+    // `v.never()` — пустой `not`; непустой (`v.notValue`) отвергает не всё.
+    const strict =
+      rest === false ||
+      (SchemaText.isObject(rest) && JSON.stringify(rest.not) === '{}');
     return strict ? [ObjectSchema.STRICT_NOTE] : [];
-  }
-
-  // `v.never()` — пустой `not`; непустой (`v.notValue`) отвергает не всё.
-  private static isNever(rest: unknown): boolean {
-    if (!SchemaText.isObject(rest) || !SchemaText.isObject(rest.not)) {
-      return false;
-    }
-    return Object.keys(rest.not).length === 0;
   }
 
   /** Поле, тип, обязательность, описание. */
