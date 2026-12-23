@@ -14,6 +14,7 @@ import { Panel } from './panel';
 import { Picker } from './picker';
 import { Show } from './show';
 import { Stage } from './stage/stage';
+import { Tabs } from './tabs';
 import { DARK, LIGHT } from './theme';
 
 /** Ключи сцены, за которыми стоит не узел графа. */
@@ -28,6 +29,7 @@ export class Viewer {
   private readonly panel: Panel;
   private readonly picker: Picker;
   private readonly show: Show;
+  private readonly tabs: Tabs;
   private readonly subjects = new Map<string, string>();
   private lens: Lens;
   private id = '';
@@ -70,6 +72,7 @@ export class Viewer {
       go: (link) => this.go(link.lens, link.id),
     });
     this.picker = new Picker(find('.picker'), g);
+    this.tabs = new Tabs(find('nav'), this.lenses, (l) => this.go(l));
     this.show = new Show(find('.show'), {
       tour: (lens, id) => tourOf(g, lens, id),
       present: (step) => this.present(step),
@@ -128,6 +131,7 @@ export class Viewer {
   }
 
   escape(): void {
+    this.tabs.close();
     if (this.picker.isOpen) this.picker.close();
     else this.pick(undefined);
   }
@@ -190,9 +194,7 @@ export class Viewer {
     const top = innerWidth > 1800 ? 70 : 60;
     stage.leave({ left: 0, right: 0, top, bottom: 44 });
     stage.show(this.view.scene, origin);
-    for (const tab of document.querySelectorAll<HTMLElement>('nav button')) {
-      tab.toggleAttribute('aria-current', tab.dataset.lens === lens.id);
-    }
+    this.tabs.mark(lens);
     document.title = `${lens.tab} — ${this.appName}`;
     this.panel.brief(this.view.brief);
   }

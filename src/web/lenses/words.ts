@@ -52,7 +52,11 @@ const LOOKS: Record<string, Look> = {
     role: 'program',
     glyph: 'bolt',
   },
-  chatSignal: { word: 'Сигнал из чата', role: 'program', glyph: 'signal' },
+  chatSignal: {
+    word: 'Человек сделал в мессенджере',
+    role: 'person',
+    glyph: 'signal',
+  },
 };
 
 /** Операцию, которую зовёт только программа, показываем её цветом. */
@@ -96,6 +100,8 @@ const EDGES: Record<string, readonly [out: string, back: string]> = {
   refreshedBy: ['Обновляется по событию', 'Что обновляется'],
   entry: ['Входы', 'Вход приложения'],
   omits: ['Не включает', 'Не включён в'],
+  chatEnters: ['Начинает с экрана', 'С чего сюда приходят из беседы'],
+  chatOpens: ['Ведёт ко входу', 'Откуда сюда входят'],
 };
 
 export function edgeWords(

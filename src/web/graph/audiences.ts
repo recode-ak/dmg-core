@@ -16,7 +16,8 @@ function wordStem(word: string): string {
 
 /**
  * Получателей граф хранит полем события, а не ролью, поэтому роль берётся из описания сообщения:
- * «Читателю сообщают…» → «Читателю». Описание без такого слова разбирается по словам, найденным у соседей.
+ * «Читателю сообщают…» → «Читателю». Описание без такого слова в начале разбирается по словам соседей;
+ * не нашлось — получатель не назван.
  */
 export function audiences(g: WebGraph): Audience[] {
   const notes = g.ofKind('notification');
@@ -43,7 +44,11 @@ export function audiences(g: WebGraph): Audience[] {
       );
       return { key, label: forms[0]?.[0] ?? key, notifications };
     })
-    .sort((a, b) => b.notifications.length - a.notifications.length);
+    .sort(
+      (a, b) =>
+        Number(a.key === NO_AUDIENCE) - Number(b.key === NO_AUDIENCE) ||
+        b.notifications.length - a.notifications.length,
+    );
 }
 
 function audienceKeys(
@@ -62,8 +67,10 @@ function audienceKeys(
   );
   const direct = [first, ...joined].filter((stem) => labels.has(stem));
   if (direct.length > 0) return [...new Set(direct)];
-  const any = note.description
+  // Дальше первой фразы не ищем: там названы уже не получатели.
+  const any = (note.description.split(/[.:;—(]/)[0] ?? '')
     .split(/[^А-Яа-яЁё]+/)
+    .filter((word) => /(ому|ему|ам|ям|у|ю)$/.test(word))
     .map(wordStem)
     .find((stem) => labels.has(stem));
   return [any ?? NO_AUDIENCE];

@@ -20,20 +20,13 @@ const viewer = new Viewer(g, appName, mapLens);
 const { stage } = viewer;
 
 find('.app').textContent = appName;
-find('nav').append(
-  ...viewer.lenses.map((lens) => {
-    const tab = button(lens.tab, () => viewer.go(lens));
-    tab.dataset.lens = lens.id;
-    return tab;
-  }),
-);
 find('.legend').append(
   ...LEGEND.map(([role, text]) => h('li', { role }, h('i'), text)),
 );
 find('.zoom').append(
   button('+', () => stage.zoom(1.25)),
   button('−', () => stage.zoom(0.8)),
-  button('целиком', () => stage.fit()),
+  button('целиком', () => stage.fit(true, true)),
 );
 find('.find').addEventListener('click', () => viewer.search());
 const dev = find<HTMLInputElement>('.dev input');

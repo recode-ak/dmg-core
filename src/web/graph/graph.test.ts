@@ -10,6 +10,7 @@ import { neighbours } from './neighbours';
 import { placesOf, processModel } from './process-model';
 import { search } from './search';
 import { stateMachine } from './state-machine';
+import { WebGraph } from './web-graph';
 
 const g = library();
 const BACK = 'lib/loan/giveBack';
@@ -85,6 +86,65 @@ describe('кто меняет', () => {
     expect(program[0]?.calledBy.map((n) => n.id)).toEqual([
       'lib/stock/putBack',
     ]);
+  });
+});
+
+/** Две операции сообщают об одном событии; одну из них запускает поступок человека в мессенджере. */
+const twoCauses = new WebGraph({
+  app: { name: 'a', version: '1' },
+  providers: [],
+  nodes: (
+    [
+      ['close', 'useCase'],
+      ['leave', 'useCase'],
+      ['left', 'event'],
+      ['full', 'event'],
+      ['reply', 'eventReaction'],
+      ['seat', 'aggregate'],
+      ['ui', 'uiSet'],
+      ['ui/left', 'chatSignal', 'ui'],
+    ] as const
+  ).map(([id, kind, parent]) => ({
+    id,
+    kind,
+    label: id,
+    description: '',
+    ...(parent ? { parent } : {}),
+    props: kind === 'useCase' ? { type: 'command', callers: ['system'] } : {},
+  })),
+  edges: [
+    { kind: 'emits', from: 'close', to: 'left' },
+    { kind: 'emits', from: 'close', to: 'full' },
+    { kind: 'emits', from: 'leave', to: 'left' },
+    { kind: 'subscribes', from: 'reply', to: 'left' },
+    { kind: 'touches', from: 'leave', to: 'seat' },
+    { kind: 'invokes', from: 'ui/left', to: 'leave' },
+  ],
+});
+
+describe('бывает не всегда', () => {
+  const softOf = (root: string) =>
+    cascade(twoCauses, root).links.map((l) => [l.from, l.to, l.soft ?? false]);
+
+  test('одно из нескольких событий и событие с другой причиной — мягкие связи', () => {
+    expect(softOf('close')).toEqual([
+      ['close', 'left', true],
+      ['close', 'full', true],
+      ['left', 'reply', true],
+    ]);
+    const { otherCauses } = cascade(twoCauses, 'close');
+    expect(otherCauses.get('left')?.map((n) => n.id)).toEqual(['leave']);
+  });
+
+  test('спросили о самом событии — отклик на него не под сомнением', () => {
+    const links = cascade(twoCauses, 'left').links;
+    expect(links.find((l) => l.to === 'reply')?.soft ?? false).toBe(false);
+  });
+
+  test('поступок в мессенджере — человек, хотя операцию зовёт программа', () => {
+    const { people, program } = changers(twoCauses, 'seat');
+    expect(people.map((c) => c.operation.id)).toEqual(['leave']);
+    expect(program).toEqual([]);
   });
 });
 

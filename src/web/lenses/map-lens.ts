@@ -13,7 +13,7 @@ import { count, lookOf } from './words';
 export const mapLens: Lens = {
   id: 'map',
   tab: 'Карта',
-  question: 'Из чего состоит приложение и что в нём может человек',
+  question: 'Что здесь может человек и что от этого меняется',
   build(ctx) {
     const { g } = ctx;
     const withStories = g

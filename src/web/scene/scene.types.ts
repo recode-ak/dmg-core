@@ -73,8 +73,8 @@ export interface SceneEdge {
   readonly from: string;
   readonly to: string;
   readonly role: Role;
-  /** `side` — из боковой грани в боковую, `drop` — вверх или вниз, `bend` — дугой между центрами, `lane` — по точкам. */
-  readonly style: 'side' | 'drop' | 'bend' | 'lane';
+  /** `side` — из боковой грани в боковую, `points` — места обхода; `bend` — дугой между центрами; `lane` — ломаная по `points`. */
+  readonly style: 'side' | 'bend' | 'lane';
   readonly points?: readonly Point[];
   readonly bend?: number;
   readonly label?: string;
@@ -96,6 +96,8 @@ export interface Band {
   readonly note?: string;
   readonly role?: Role;
   readonly id?: string;
+  /** Заголовок у нижнего края: сверху в полосу входят линии. */
+  readonly foot?: boolean;
   /** `box` — группа с заголовком внутри, `lane` — полоса, `head` — только заголовок колонки. */
   readonly kind: 'box' | 'lane' | 'head';
 }
@@ -106,6 +108,8 @@ export interface Scene {
   readonly bands: readonly Band[];
   /** Что подсветить вокруг узла: соседей или весь путь в обе стороны. */
   readonly trace: 'near' | 'path';
+  /** Главное сцены: целиком не помещается читаемо — камера открывается здесь. */
+  readonly focus?: string;
   /** Узлы появляются волнами по полю `wave`. */
   readonly waves?: boolean;
 }

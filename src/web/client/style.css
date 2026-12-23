@@ -100,12 +100,42 @@ nav button {
   white-space: nowrap;
   font-size: 16px;
 }
-nav button:hover {
+nav button:hover,
+nav summary:hover {
   background: var(--hover);
 }
-nav button[aria-current] {
+nav button[aria-current],
+nav .more summary[aria-current] {
   background: var(--ink);
   color: var(--panel);
+}
+.more {
+  position: relative;
+}
+.more summary {
+  color: var(--ink);
+  list-style: none;
+  cursor: pointer;
+  padding: 7px 11px;
+  border-radius: 9px;
+  white-space: nowrap;
+  font-size: 16px;
+}
+.more summary::after {
+  content: " ▾";
+}
+.more div {
+  position: absolute;
+  z-index: 9;
+  top: calc(100% + 6px);
+  left: 0;
+  display: grid;
+  min-width: 200px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 10px 30px rgb(10 30 40 / 0.18);
 }
 .find {
   display: flex;
@@ -226,6 +256,31 @@ canvas {
 }
 .replay:hover {
   background: var(--hover);
+}
+/* Рисунок крупнее экрана уходит под вопрос и легенду, а не спорит с ними. */
+main::before,
+main::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: 74px;
+  background: linear-gradient(var(--paper) 72%, transparent);
+  pointer-events: none;
+}
+main::after {
+  inset: auto 0 0;
+  height: 60px;
+  background: linear-gradient(transparent, var(--paper) 30%);
+}
+body[data-show] main::before,
+body[data-show] main::after {
+  display: none;
+}
+.ask,
+.legend,
+.zoom {
+  z-index: 2;
 }
 .legend {
   position: absolute;
@@ -590,7 +645,8 @@ body[data-show] .zoom {
 }
 
 @media (max-width: 1500px) {
-  nav button {
+  nav button,
+  .more summary {
     padding: 7px 9px;
     font-size: 15px;
   }
@@ -614,7 +670,8 @@ body[data-show] .zoom {
   .legend {
     font-size: 16px;
   }
-  nav button {
+  nav button,
+  .more summary {
     font-size: 17px;
   }
   .lead {

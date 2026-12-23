@@ -44,7 +44,7 @@ export function stageWork(g: WebGraph, stageId: string): StageAct[] {
         operation,
         entries: found,
         byPerson:
-          found.some((e) => e.via !== 'signal') ||
+          found.length > 0 ||
           (operation.kind === 'useCase' &&
             (operation.props.callers ?? []).some((who) => who !== 'system')),
         data: steps

@@ -6,7 +6,7 @@ import type { WebNode } from '../graph/web-graph.types';
 import { list } from '../lenses/lens-kit';
 import { endKey } from '../lenses/path-lens';
 import { count } from '../lenses/words';
-import { lightAround, lightEnds } from './shots';
+import { lightEnds, lightNear } from './shots';
 import { arrivals, join, lower, phrase } from './speech';
 import type { Tour, TourStep } from './tour.types';
 
@@ -46,7 +46,7 @@ export function pathTour(g: WebGraph, id: string): Tour | undefined {
         ]
           .filter(Boolean)
           .join(' ') || onwards(stages[i + 1]),
-      shoot: (scene) => lightAround(scene, stage.id),
+      shoot: (scene) => lightNear(scene, stage.id),
     });
     const acts = stageWork(g, stage.id);
     if (acts.length > 0)

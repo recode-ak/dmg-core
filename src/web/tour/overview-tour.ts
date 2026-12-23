@@ -4,6 +4,7 @@ import type { WebGraph } from '../graph/web-graph';
 import { changesLens } from '../lenses/changes-lens';
 import { list } from '../lenses/lens-kit';
 import { defaultSubject, lensesFor } from '../lenses/lenses';
+import { recipientKey } from '../lenses/recipients-scene';
 import { count } from '../lenses/words';
 import { lightAround, lightOn } from './shots';
 import { join, lower } from './speech';
@@ -142,14 +143,17 @@ function messageSteps(g: WebGraph): TourStep[] {
       lens: 'messages',
       subject: '',
       title: 'Кому программа пишет',
-      text: `${count(total, 'сообщение', 'сообщения', 'сообщений')}: ${join(people.slice(0, 5).map((a) => lower(a.label)))}. По краям — что и когда приходит.`,
+      text: `${count(total, 'сообщение', 'сообщения', 'сообщений')}: ${join(people.slice(0, 5).map((a) => lower(a.label)))}. По бокам — что и когда приходит.`,
+      shoot: () => ({
+        frame: new Set(people.slice(0, 5).map((a) => recipientKey(a))),
+      }),
     },
     {
       lens: 'messages',
       subject: '',
       title: `Больше всего — ${lower(top.label)}`,
       text: `${count(top.notifications.length, 'сообщение', 'сообщения', 'сообщений')}: ${list(top.notifications)}.`,
-      shoot: (scene) => lightAround(scene, `who:${top.key}`),
+      shoot: (scene) => lightAround(scene, recipientKey(top)),
     },
   ];
 }

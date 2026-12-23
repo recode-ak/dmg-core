@@ -5,8 +5,16 @@ import { isCommand } from '../graph/kinds';
 import { placesOf } from '../graph/process-model';
 import type { WebGraph } from '../graph/web-graph';
 import type { WebNode } from '../graph/web-graph.types';
-import { layered, spread } from '../scene/layout';
-import type { Band, Brief, SceneEdge, SceneNode } from '../scene/scene.types';
+import { type Layered, spread } from '../scene/layout';
+import { passages } from '../scene/passages';
+import type {
+  Band,
+  Brief,
+  Point,
+  SceneEdge,
+  SceneNode,
+} from '../scene/scene.types';
+import { TRUNK_STEP, trunks } from '../scene/trunks';
 import type { Lens, LensContext } from './lens.types';
 import {
   card,
@@ -14,6 +22,7 @@ import {
   gist,
   hintOf,
   item,
+  label,
   list,
   put,
   section,
@@ -104,7 +113,9 @@ export const cascadeLens: Lens = {
         ? [
             card(ctx, node, {
               w: node.kind === 'event' ? 146 : 160,
-              sub: hintOf(g, node, people),
+              sub: result.otherCauses.has(key)
+                ? 'случается и по другой причине'
+                : hintOf(g, node, people),
               main: key === id,
               wave,
             }),
@@ -112,7 +123,7 @@ export const cascadeLens: Lens = {
         : [];
     });
     const laneOf = (n: SceneNode): 'top' | 'mid' | 'low' =>
-      n.key === id
+      n.key === id || (n.wave ?? 0) < 0
         ? 'mid'
         : n.role === 'message'
           ? 'top'
@@ -120,10 +131,30 @@ export const cascadeLens: Lens = {
             ? 'low'
             : 'mid';
     const mid = nodes.filter((n) => laneOf(n) === 'mid');
-    const { at, columns } = layered(
-      mid.map((n) => ({ ...n, rank: n.wave ?? 0 })),
-      links,
-      { gapX: 40, gapY: 14 },
+    const top = nodes.filter((n) => laneOf(n) === 'top');
+    const low = nodes.filter((n) => laneOf(n) === 'low');
+    const upright = new Set([...top, ...low].map((n) => n.key));
+    const trunksOf = (lane: readonly SceneNode[]): number =>
+      new Set(
+        links
+          .filter((l) => lane.some((n) => n.key === l.to))
+          .map((l) => l.from),
+      ).size;
+    const ranked = mid.map((n) => ({ ...n, rank: n.wave ?? 0 }));
+    // Стволы к полосам идут между колонками: промежуток — под самый занятый.
+    const crowd = Math.max(
+      0,
+      ...[...Map.groupBy(ranked, (n) => n.rank).values()].map(
+        (column) =>
+          column.filter((n) =>
+            links.some((l) => l.from === n.key && upright.has(l.to)),
+          ).length,
+      ),
+    );
+    const { at, columns, via } = passages(
+      ranked,
+      links.filter((l) => !upright.has(l.to) && !upright.has(l.from)),
+      { gapX: 40 + Math.max(0, crowd - 2) * TRUNK_STEP, gapY: 14 },
     );
     put(mid, at);
     const xOf = (n: SceneNode): number => {
@@ -139,36 +170,44 @@ export const cascadeLens: Lens = {
     const last = [...columns.values()].at(-1);
     const span = {
       left: 0 - 12,
-      right: Math.max((last?.x ?? 0) + (last?.w ?? 0) / 2, 700) + 12,
+      right: Math.max((last?.x ?? 0) + (last?.w ?? 0) / 2, 700) + 40,
     };
-    const pack = (lane: SceneNode[], edge: number, dir: 1 | -1): number => {
-      if (lane.length === 0) return edge;
+    const pack = (
+      lane: SceneNode[],
+      border: number,
+      dir: 1 | -1,
+    ): { near: number; far: number; rows: SceneNode[][] } => {
+      const near = border + dir * (14 + trunksOf(lane) * TRUNK_STEP);
       const perRow = Math.max(
         1,
-        Math.floor((span.right - span.left - 150) / 176),
+        Math.floor((span.right - span.left - 30) / 176),
       );
       const sorted = [...lane].sort((a, b) => xOf(a) - xOf(b));
-      let y = edge + dir * 50;
+      const rows: SceneNode[][] = [];
+      let y = near + dir * 16;
       for (let i = 0; i < sorted.length; i += perRow) {
         const row = sorted.slice(i, i + perRow);
         const h = Math.max(...row.map((n) => n.h));
         const xs = spread(
-          row.map((n) => ({ size: n.w, want: xOf(n) + 70 })),
-          14,
+          row.map((n) => ({ size: n.w, want: xOf(n) + 90 })),
+          16,
         );
-        const over = Math.max(0, (xs.at(-1) ?? 0) + 86 - span.right);
+        const over = Math.max(0, (xs.at(-1) ?? 0) + 92 - span.right);
         for (const [j, n] of row.entries()) {
           n.x = (xs[j] ?? 0) - over;
-          n.y = y + (dir * h) / 2;
+          n.y = y + (dir * n.h) / 2;
         }
-        y += dir * (h + 12);
+        rows.push(row);
+        y += dir * (h + 20);
       }
-      return y;
+      return { near, far: y + dir * 12, rows };
     };
-    const top = nodes.filter((n) => laneOf(n) === 'top');
-    const low = nodes.filter((n) => laneOf(n) === 'low');
-    const topEnd = pack(top, midTop, -1);
-    const lowEnd = pack(low, midLow, 1);
+    const upper = pack(top, midTop, -1);
+    const lower = pack(low, midLow, 1);
+    const lines = new Map([
+      ...trunkLines(links, mid, columns, upper.rows, midTop, -1),
+      ...trunkLines(links, mid, columns, lower.rows, midLow, 1),
+    ]);
     const wide = { x: span.left, w: span.right - span.left };
     const bands: Band[] = [
       ...(top.length > 0
@@ -176,8 +215,8 @@ export const cascadeLens: Lens = {
             {
               key: 'lane:top',
               ...wide,
-              y: topEnd - 24,
-              h: midTop - 28 - topEnd + 24,
+              y: upper.far,
+              h: upper.near - upper.far,
               title: 'Кому что может прийти',
               role: 'message' as const,
               ...(links.some(
@@ -199,8 +238,9 @@ export const cascadeLens: Lens = {
             {
               key: 'lane:low',
               ...wide,
-              y: midLow + 28,
-              h: lowEnd - midLow - 28 + 24,
+              y: lower.near,
+              h: lower.far - lower.near,
+              foot: true,
               title: 'Что изменится',
               role: 'data' as const,
               kind: 'lane' as const,
@@ -209,34 +249,60 @@ export const cascadeLens: Lens = {
         : []),
     ];
     const roleOf = new Map(nodes.map((n) => [n.key, n.role]));
-    const vertical = new Set([...top, ...low].map((n) => n.key));
     const edges = links
       .filter((l) => roleOf.has(l.from) && roleOf.has(l.to))
-      .map(
-        (l): SceneEdge => ({
-          key: `${l.from}>${l.to}`,
+      .map((l): SceneEdge => {
+        const key = `${l.from}>${l.to}`;
+        const points = lines.get(key) ?? via.get(key);
+        return {
+          key,
           from: l.from,
           to: l.to,
-          role: roleOf.get(vertical.has(l.to) ? l.to : l.from) ?? 'plain',
-          style: vertical.has(l.to) ? 'drop' : 'side',
+          role: roleOf.get(upright.has(l.to) ? l.to : l.from) ?? 'plain',
+          style: lines.has(key) ? 'lane' : 'side',
+          ...(points ? { points } : {}),
           arrow: true,
           ...(l.soft ? { soft: true } : {}),
           wave: Math.max(waves.get(l.to) ?? 0, (waves.get(l.from) ?? 0) + 1),
-        }),
-      );
+        };
+      });
     return {
-      scene: { nodes, edges, bands, trace: 'path', waves: true },
-      brief: cascadeBrief(ctx, root, waves, links, result.truncated, people),
+      scene: { nodes, edges, bands, trace: 'path', waves: true, focus: id },
+      brief: cascadeBrief(ctx, root, waves, links, result, people),
     };
   },
 };
+
+/** Стволы от колонок к рядам одной полосы. */
+function trunkLines(
+  links: readonly Link[],
+  mid: readonly SceneNode[],
+  columns: Layered['columns'],
+  rows: readonly (readonly SceneNode[])[],
+  border: number,
+  dir: 1 | -1,
+): Map<string, Point[]> {
+  const starts = new Map(mid.map((n) => [n.key, n]));
+  const goals = new Map(rows.flat().map((n) => [n.key, n]));
+  return trunks(
+    links.flatMap((l) => {
+      const from = starts.get(l.from);
+      const to = goals.get(l.to);
+      const column = columns.get(from?.wave ?? 0);
+      return from && to && column
+        ? [{ from, to, edge: column.x + column.w / 2 }]
+        : [];
+    }),
+    { rows, border, dir },
+  );
+}
 
 function cascadeBrief(
   ctx: LensContext,
   root: WebNode,
   waves: ReadonlyMap<string, number>,
   links: readonly Link[],
-  truncated: boolean,
+  { truncated, otherCauses }: Cascade,
   people: readonly Audience[],
 ): Brief {
   const { g } = ctx;
@@ -273,13 +339,6 @@ function cascadeBrief(
     (e) =>
       g.sources(e.id, 'notifiedBy').filter((n) => n.kind === 'notification')
         .length > 1,
-  );
-  const alien = events.filter(
-    (e) =>
-      g
-        .sources(e.id, 'emits')
-        .some((s) => !waves.has(s.id) || (waves.get(s.id) ?? 0) < 0) &&
-      g.sources(e.id, 'emits').length > 1,
   );
   const back = root.kind === 'useCase' ? entries(g, root.id) : [];
   const places =
@@ -360,12 +419,17 @@ function cascadeBrief(
         : []),
     ],
     caveats: [
-      ...alien
-        .slice(0, 2)
+      ...[...otherCauses]
+        .slice(0, 3)
         .map(
-          (e) =>
-            `Событие «${e.label}» публикуют и другие: ${list(g.sources(e.id, 'emits').filter((s) => (waves.get(s.id) ?? -1) < 0))}. Часть последствий может относиться к ним.`,
+          ([event, others]) =>
+            `«${label(g, event)}» случается и по другой причине: ${list(others)}. Пунктир после события: отклик может относиться к ней.`,
         ),
+      ...(links.some((l) => l.role === 'emits' && l.soft)
+        ? [
+            'Пунктир к событию — бывает не всегда: у операции несколько исходов, и какой случится, граф не говорит.',
+          ]
+        : []),
       ...(auto.length > 0
         ? [
             'Волны показывают, что из чего следует, а не время. Каждый отклик возможен: проверит ли программа ещё что-то, граф не говорит.',

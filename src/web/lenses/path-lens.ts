@@ -40,7 +40,7 @@ export const pathLens: Lens = {
     const model = processModel(g, id);
     if (!model) return EMPTY;
     const { stages, outcomes, transitions } = model;
-    const W = 250;
+    const W = 236;
     const GAP = 42;
     const index = new Map(stages.map((s, i) => [s.id, i]));
     const words = (t: (typeof transitions)[number]): string =>
@@ -90,7 +90,7 @@ export const pathLens: Lens = {
         });
     }
     const chipW = (text: string): number =>
-      Math.min(300, Math.ceil(measure(text, 15)) + 22);
+      Math.min(256, Math.ceil(measure(text, 15)) + 22);
     const rowTop = new Map<string, number>();
     let y = 0;
     stages.forEach((stage, i) => {
@@ -232,7 +232,7 @@ export const pathLens: Lens = {
         };
       })
       .sort((a, b) => a.want - b.want);
-    const right = reach(1) + 150 + 92;
+    const right = reach(1) + 96 + 88;
     const size = 54;
     spread(
       ends.map((e) => ({ size, want: e.want })),

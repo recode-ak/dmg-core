@@ -118,6 +118,8 @@ export function hintOf(
       return `сообщение «${label(g, node.parent ?? '')}»`;
     case 'notification':
       return `кому: ${audienceOf(people, node.id).toLowerCase()}`;
+    case 'chatSignal':
+      return 'в мессенджере, без кнопки';
     case 'job':
       return scheduleWords(node);
     default:

@@ -52,10 +52,11 @@ export class LinePainter {
     const title = wrap(band.title, room, 1, wide)[0] ?? '';
     const shift = wide(title) + 12;
     this.pen.font(15, true);
-    ctx.fillText(title, at, band.y + 17);
+    const line = band.foot ? band.y + band.h - 17 : band.y + 17;
+    ctx.fillText(title, at, line);
     if (band.note) {
       this.pen.font(14);
-      ctx.fillText(band.note, at + shift, band.y + 17);
+      ctx.fillText(band.note, at + shift, line);
     }
     ctx.globalAlpha = 1;
   }

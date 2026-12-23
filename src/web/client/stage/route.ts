@@ -12,8 +12,7 @@ export function route(edge: SceneEdge, from: Live, to: Live): readonly Point[] {
   const b = to.now;
   if (edge.style === 'lane' && edge.points) return rounded(edge.points, 12);
   if (edge.style === 'bend') return bend(a, b, edge.bend ?? 0);
-  if (edge.style === 'drop') return drop(a, b);
-  return flow(from, to);
+  return edge.points ? through(from, to, edge.points) : flow(from, to);
 }
 
 function bend(a: Frame, b: Frame, lean: number): readonly Point[] {
@@ -33,19 +32,33 @@ function bend(a: Frame, b: Frame, lean: number): readonly Point[] {
   return trim(line, a, b);
 }
 
-function drop(a: Frame, b: Frame): Point[] {
-  const dir = b.y > a.y ? 1 : -1;
-  const straight = Math.abs(b.x - a.x) < 2;
-  const start: Point = [
-    straight ? a.x : a.x + a.w / 2 - 14,
-    a.y + (dir * a.h) / 2,
-  ];
-  const end: Point = [b.x, b.y - (dir * b.h) / 2 - dir * 2];
-  const reach = Math.max(24, Math.abs(end[1] - start[1]) * 0.5);
+/** Из грани в грань через места в чужих колонках. */
+function through(from: Live, to: Live, via: readonly Point[]): Point[] {
+  const first = via[0];
+  const last = via.at(-1);
+  if (!first || !last) return flow(from, to);
+  const dir = first[0] >= from.now.x ? 1 : -1;
+  const start: Point = [from.now.x + (dir * from.now.w) / 2, from.now.y];
+  const back = to.now.x >= last[0] ? 1 : -1;
+  const end: Point = [to.now.x - back * (to.now.w / 2 + 2), to.now.y];
+  // Скобка: узлы одной колонки, линия выходит и входит с одной стороны.
+  if (via.length === 2 && first[0] === last[0]) {
+    return rounded([start, first, last, end], 12);
+  }
+  const stops = [start, ...via, end];
+  return stops.slice(1).flatMap((q, i) => {
+    const p = stops[i] ?? q;
+    return p[1] === q[1] ? [p, q] : curve(p, q, 0);
+  });
+}
+
+function curve(start: Point, end: Point, least: number): Point[] {
+  const dir = end[0] >= start[0] ? 1 : -1;
+  const reach = Math.max(least, Math.abs(end[0] - start[0]) * 0.5);
   return sample(
     start,
-    [start[0], start[1] + dir * reach],
-    [end[0], end[1] - dir * reach],
+    [start[0] + dir * reach, start[1]],
+    [end[0] - dir * reach, end[1]],
     end,
   );
 }
@@ -61,11 +74,5 @@ function flow(from: Live, to: Live): Point[] {
   // В круг линии входят веером, а не в одну точку.
   const lean = isRound(to.node) ? clamp((a.y - b.y) / 380, -1, 1) * 1.15 : 0;
   const end: Point = [b.x - dir * r * Math.cos(lean), b.y + r * Math.sin(lean)];
-  const reach = Math.max(30, Math.abs(end[0] - start[0]) * 0.5);
-  return sample(
-    start,
-    [start[0] + dir * reach, start[1]],
-    [end[0] - dir * reach, end[1]],
-    end,
-  );
+  return curve(start, end, 30);
 }

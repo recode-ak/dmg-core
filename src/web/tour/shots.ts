@@ -37,6 +37,14 @@ export function lightAround(scene: Scene, key: string): Shot {
   };
 }
 
+/** Как `lightAround`, но камера — на узле и на том, что отходит прямо от него. */
+export function lightNear(scene: Scene, key: string): Shot {
+  const shot = lightAround(scene, key);
+  if (!shot.lit) return shot;
+  const next = scene.edges.filter((e) => e.from === key).map((e) => e.to);
+  return { ...shot, frame: new Set([key, ...next]) };
+}
+
 /** Свет на нескольких узлах со всем, что к ним ведёт; камера видит сцену целиком. */
 export function lightEnds(scene: Scene, keys: readonly string[]): Shot {
   const traces = keys.flatMap((key) => traceOf(scene, key) ?? []);

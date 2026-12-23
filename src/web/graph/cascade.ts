@@ -3,6 +3,7 @@ import { CONTROLS, isCommand, isQuery } from './kinds';
 import { touchMode } from './touch-mode';
 import { uniqueBy } from './unique-by';
 import type { WebGraph } from './web-graph';
+import type { WebNode } from './web-graph.types';
 
 export type LinkRole =
   | 'invokes'
@@ -19,7 +20,7 @@ export interface Link {
   readonly from: string;
   readonly to: string;
   readonly role: LinkRole;
-  /** Связь, про которую граф говорит не всё: общий экран, просмотр вместо изменения. */
+  /** Бывает не всегда: общий экран, просмотр вместо изменения, одно из нескольких событий, событие с другой причиной. */
   readonly soft?: boolean;
 }
 
@@ -75,9 +76,14 @@ export function consequences(g: WebGraph, id: string): Link[] {
             soft: touchMode(g, node, to.id) === 'scans',
           }),
         ),
-        ...g
-          .targets(id, 'emits')
-          .map((to): Link => ({ from: id, to: to.id, role: 'emits' })),
+        ...g.targets(id, 'emits').map(
+          (to, _, all): Link => ({
+            from: id,
+            to: to.id,
+            role: 'emits',
+            soft: all.length > 1,
+          }),
+        ),
         ...g
           .targets(id, 'calls')
           .filter(isCommand)
@@ -141,6 +147,8 @@ export interface Cascade {
   /** Узел → номер волны; корень — 0, вызывающие — отрицательные. */
   readonly waves: ReadonlyMap<string, number>;
   readonly links: readonly Link[];
+  /** Событие → операции вне цепочки, после которых оно тоже случается. */
+  readonly otherCauses: ReadonlyMap<string, readonly WebNode[]>;
   /** Дальше есть ещё волны, но глубина их обрезала. */
   readonly truncated: boolean;
   readonly depth: number;
@@ -192,10 +200,22 @@ export function cascade(
     }
     front = next;
   }
+  const otherCauses = new Map<string, WebNode[]>();
+  for (const [id, wave] of waves) {
+    if (wave <= 0 || g.node(id)?.kind !== 'event') continue;
+    const others = g
+      .sources(id, 'emits')
+      .filter((op) => (waves.get(op.id) ?? -1) < 0);
+    if (others.length > 0) otherCauses.set(id, others);
+  }
   return {
     root,
     waves,
-    links: uniqueBy(links, (l) => `${l.from}>${l.to}`),
+    // Подписчик общего события может отвечать на другую причину.
+    links: uniqueBy(links, (l) => `${l.from}>${l.to}`).map((l) =>
+      otherCauses.has(l.from) ? { ...l, soft: true } : l,
+    ),
+    otherCauses,
     truncated,
     depth,
   };

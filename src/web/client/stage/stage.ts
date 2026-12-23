@@ -4,6 +4,7 @@ import type {
   SceneEdge,
   SceneNode,
 } from '../../scene/scene.types';
+import { SUB, TITLE } from '../../scene/text';
 import { isInside, type Trace, traceOf } from '../../scene/trace';
 import type { Shot } from '../../tour/tour.types';
 import type { Theme } from '../theme';
@@ -29,6 +30,8 @@ interface Drawn {
   readonly alpha: number;
 }
 
+type Area = Omit<Frame, 'a'>;
+
 /** Перелёт узлов и камеры и шаг волны, мс. */
 const MOVE = 620;
 const WAVE = 330;
@@ -36,6 +39,10 @@ const WAVE = 330;
 const GLIDE = 1100;
 /** Крупнее этого камера не подъезжает: сцена целиком и кадр показа. */
 const CLOSE = { scene: 1.45, shot: 1.7 };
+/** При таком масштабе в кадр показа берётся всё освещённое. */
+const WIDE = 0.9;
+/** Мельче этого текст первого кадра не бывает, px экрана. */
+const LEAST = 11;
 /** Поле вокруг кадра показа, в единицах сцены: соседи видны краем. */
 const AIR = 44;
 /** Круг огонька по подсвеченной линии, мс. */
@@ -157,22 +164,38 @@ export class Stage implements Hands {
     return [nodes, edges, bands].some((all) => all.some((x) => x.key === key));
   }
 
-  fit(animate = true): void {
-    const box = this.bounds(this.shot?.frame) ?? this.bounds();
-    if (!box || this.size.w === 0) return;
+  /** Ставит камеру на сцену: целиком, а если текст станет мельче читаемого — на главное. */
+  fit(animate = true, whole = this.shot !== undefined): void {
     const { left, top, right, bottom } = this.insets;
     const w = this.size.w - left - right - 48;
     const h = this.size.h - top - bottom - 40;
+    const near = (b: Area): number => Math.min(w / b.w, h / b.h);
+    // Всё освещённое помещается крупно — в кадре оно всё, а не только новое.
+    const lit = this.shot?.frame && this.bounds(this.shot.lit?.nodes);
+    const box =
+      lit && near(lit) >= WIDE
+        ? lit
+        : (this.bounds(this.shot?.frame) ?? this.bounds());
+    if (!box || this.size.w === 0) return;
     const close = this.shot ? CLOSE.shot : CLOSE.scene;
-    const k = clamp(Math.min(w / box.w, h / box.h), 0.3, close);
+    const all = clamp(near(box), 0.3, close);
+    const k = whole ? all : Math.max(all, LEAST / this.finest);
+    const main = this.scene.nodes.find((n) => n.key === this.scene.focus);
+    const at = (from: number, size: number, room: number, want: number) => {
+      const spare = Math.max(0, size - room / k) / 2;
+      return from + size / 2 + clamp(want - from - size / 2, -spare, spare);
+    };
+    const x = at(box.x, box.w, w, main?.x ?? box.x + box.w / 2);
+    const y = at(box.y, box.h, h, main?.y ?? box.y);
     this.fly(
-      {
-        k,
-        x: left + 24 + w / 2 - (box.x + box.w / 2) * k,
-        y: top + 20 + h / 2 - (box.y + box.h / 2) * k,
-      },
+      { k, x: left + 24 + w / 2 - x * k, y: top + 20 + h / 2 - y * k },
       animate,
     );
+  }
+
+  /** Самый мелкий текст сцены. */
+  private get finest(): number {
+    return this.scene.nodes.some((n) => n.sub) ? SUB : TITLE;
   }
 
   zoom(factor: number): void {
@@ -327,9 +350,7 @@ export class Stage implements Hands {
   }
 
   /** Рамка сцены или только названных ключей. */
-  private bounds(
-    keys?: ReadonlySet<string>,
-  ): { x: number; y: number; w: number; h: number } | undefined {
+  private bounds(keys?: ReadonlySet<string>): Area | undefined {
     const { nodes, bands, edges } = this.scene;
     const seen = (key: string): boolean => keys?.has(key) ?? true;
     const boxes = [

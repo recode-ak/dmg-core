@@ -13,9 +13,9 @@ export interface Changer {
 }
 
 export interface Changers {
-  /** Человек: у операции есть кнопка либо её вправе вызвать человек. */
+  /** Человек: у операции есть кнопка, её запускает его поступок в мессенджере или её вправе вызвать человек. */
   readonly people: readonly Changer[];
-  /** Без человека: реакции, задания, сигналы и операции, которые вызывает только программа. */
+  /** Без человека: реакции, задания и операции, которые вызывает только программа. */
   readonly program: readonly Changer[];
 }
 
@@ -33,7 +33,7 @@ export function changers(g: WebGraph, aggregateId: string): Changers {
     );
   const byPerson = (c: Changer): boolean =>
     c.operation.kind === 'useCase' &&
-    (c.entries.some((e) => e.via !== 'signal') ||
+    (c.entries.length > 0 ||
       (c.operation.props.callers ?? []).some((who) => who !== 'system'));
   return {
     people: all.filter(byPerson),

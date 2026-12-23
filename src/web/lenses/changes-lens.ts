@@ -3,7 +3,7 @@ import { entries } from '../graph/entries';
 import { isQuery } from '../graph/kinds';
 import { uniqueBy } from '../graph/unique-by';
 import type { WebNode } from '../graph/web-graph.types';
-import { layered } from '../scene/layout';
+import { passages } from '../scene/passages';
 import type { Band, Role, SceneEdge, SceneNode } from '../scene/scene.types';
 import type { Lens } from './lens.types';
 import {
@@ -109,12 +109,16 @@ export const changesLens: Lens = {
       const buttons = uniqueBy(c.entries, (e) => e.control.label).map(
         (e) => e.control.label,
       );
+      const signal =
+        c.entries.length > 0 && c.entries.every((e) => e.via === 'signal');
       add(c.operation, -1, {
-        sub: buttons[0]
-          ? `кнопка «${buttons[0]}»${buttons.length > 1 ? ` и ещё ${buttons.length - 1}` : ''}`
-          : c.calledBy.length === 0
-            ? 'кнопки в графе нет'
-            : undefined,
+        sub: signal
+          ? 'человек сделал это в мессенджере'
+          : buttons[0]
+            ? `кнопка «${buttons[0]}»${buttons.length > 1 ? ` и ещё ${buttons.length - 1}` : ''}`
+            : c.calledBy.length === 0
+              ? 'кнопки в графе нет'
+              : undefined,
         loose: c.entries.length + c.calledBy.length === 0,
       });
       link(c.operation.id, id, 'person');
@@ -157,12 +161,16 @@ export const changesLens: Lens = {
     const far = all.filter((n) => ranks.get(n.key) === 2);
     if (far.length > 16 && !all.some((n) => (ranks.get(n.key) ?? 0) > 2))
       for (const [i, n] of far.entries()) ranks.set(n.key, i % 2 === 0 ? 2 : 3);
-    const { at, columns } = layered(
+    const { at, columns, via } = passages(
       all.map((n) => ({ ...n, rank: ranks.get(n.key) ?? 0 })),
       edges,
       { gapX: dense ? 64 : 84, gapY: 9 },
     );
     put(all, at);
+    const lines = edges.map((e): SceneEdge => {
+      const points = via.get(`${e.from}>${e.to}`);
+      return points ? { ...e, points } : e;
+    });
     const top = Math.min(...all.map((n) => n.y - n.h / 2)) - 40;
     const titleOf = (rank: number): string => {
       if (rank < -1) return 'Где это делают';
@@ -217,7 +225,13 @@ export const changesLens: Lens = {
       (c) => c.entries.length + c.calledBy.length === 0,
     );
     return {
-      scene: { nodes: all, edges, bands: heads, trace: 'path' },
+      scene: {
+        nodes: all,
+        edges: lines,
+        bands: heads,
+        trace: 'path',
+        focus: id,
+      },
       brief: {
         lead:
           people.length + program.length === 0
