@@ -181,6 +181,15 @@ describe('FileChecker', () => {
       ]);
     });
 
+    it('паспорт без файлов операций — не «из пакета»: MAN-10', () => {
+      without();
+      write('domain/beta/beta.module.ts');
+      expect(external().map((line) => line.split(':')[0])).toEqual([
+        'MAN-10',
+        'MAN-10',
+      ]);
+    });
+
     it('операции без паспорта — ARC-06', () => {
       without();
       write('domain/beta/item/uc/create-item.uc.ts');
