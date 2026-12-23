@@ -1,8 +1,16 @@
+import { describe, expect, it } from 'bun:test';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   TaskAr,
   type TaskState,
 } from '#core/testing/example/platform/domain/todo/index';
-import { expectOk, RepoContract, testUuid } from '#core/testing/index';
+import {
+  expectOk,
+  RepoContract,
+  testUuid,
+  useTempDir,
+} from '#core/testing/index';
 import type { TaskRepo } from '../task/task.repo';
 import { TaskRepoFake } from '../task/task.repo.fake';
 import { TaskJsonRepo } from './task.json-repo';
@@ -31,6 +39,34 @@ const row = (
   updatedAt: T0,
   version: 0,
   ...(assigneeId && { assignment: { assigneeId, assignedAt: T0 } }),
+});
+
+// Запись, положенная заглавными до того, как `F.uuid` стал отдавать строчные.
+describe('TaskJsonRepo: uuid заглавными в файле', () => {
+  const files = useTempDir('task-json-repo-case-');
+  const stored = 'abcdef01-2345-4abc-8def-abcdef012345';
+
+  it('находится по строчному и при записи ложится строчными', async () => {
+    const path = join(files().path, 'tasks.json');
+    writeFileSync(
+      path,
+      JSON.stringify([
+        { ...row(stored.toUpperCase(), 'open', OWNER.toUpperCase()) },
+      ]),
+    );
+    const repo = new TaskJsonRepo(path);
+
+    const found = await repo.findById(stored);
+    expect(found?.uuid).toBe(stored);
+    expect(await repo.findActiveByOwner(OWNER)).toHaveLength(1);
+    if (!found) return;
+    await repo.save(found);
+
+    const text = readFileSync(path, 'utf8');
+    expect(text).toContain(stored);
+    expect(text).not.toContain(stored.toUpperCase());
+    expect(JSON.parse(text)).toHaveLength(1);
+  });
 });
 
 new RepoContract<TaskAr, TaskState, TaskRepo>({

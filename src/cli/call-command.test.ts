@@ -105,6 +105,29 @@ describe('CallCommand: вызов', () => {
     expect(existsSync(join(root, 'copy/tasks.json'))).toBe(true);
   });
 
+  test('--user заглавными — тот же пользователь и тот же ответ (К6)', async () => {
+    const upper = USER.toUpperCase();
+    const created = await run([...CREATE.slice(0, -1), upper]);
+    const { taskId } = JSON.parse(created.out?.[0] ?? '').value;
+
+    const byLower = await run(['todo.listTasks', '--user', USER]);
+    const byUpper = await run(['todo.listTasks', '--user', upper]);
+    const done = await run([
+      'todo.completeTask',
+      '--input',
+      JSON.stringify({ taskId: taskId.toUpperCase() }),
+      '--user',
+      upper,
+    ]);
+
+    expect(created.ok).toBe(true);
+    expect(byUpper).toEqual(byLower);
+    expect(JSON.parse(byLower.out?.[0] ?? '').value).toMatchObject([
+      { ownerId: USER },
+    ]);
+    expect(done.ok).toBe(true);
+  });
+
   test('абсолютный APP_DATA_DIR — как есть', async () => {
     const dir = join(root, 'elsewhere');
     const done = await run(CREATE, { APP_DATA_DIR: dir });

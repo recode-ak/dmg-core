@@ -668,6 +668,11 @@ describe('monorepo: срез gen подключает модуль без руч
       value: { taskId: expect.any(String) },
     });
 
+    // Заглавными — тот же пользователь (K6): строчит раннер каркаса.
+    const upper = await call('--user', '5E3D1C2B-7A6F-4E8D-B9C0-A1F2E3D4C5B6');
+    expect(upper.code).toBe(0);
+    expect(JSON.parse(upper.out)).toMatchObject({ ok: true });
+
     const guest = await call();
     expect(guest.code).toBe(2);
     expect(JSON.parse(guest.out)).toMatchObject({

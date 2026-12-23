@@ -1,4 +1,4 @@
-import type * as v from 'valibot';
+import * as v from 'valibot';
 
 type Issue = v.BaseIssue<unknown>;
 
@@ -27,7 +27,6 @@ const FORMATS = new Map<string, string>([
   ['uuid', 'Нужен идентификатор записи (uuid)'],
   ['email', 'Нужен адрес электронной почты'],
   ['url', 'Нужна ссылка'],
-  ['iso_date', 'Нужен день в виде ГГГГ-ММ-ДД'],
   [
     'iso_timestamp',
     'Нужны день и время с поясом, например 2027-06-01T09:00:00Z',
@@ -42,6 +41,11 @@ const LIMITS = new Map<string, string>([
   ['min_length', 'не меньше'],
   ['max_length', 'не больше'],
   ['length', 'ровно'],
+]);
+
+const DAY_LIMITS = new Map<string, string>([
+  ['min_value', 'не раньше'],
+  ['max_value', 'не позже'],
 ]);
 
 /** Значение литерала в `expected`: строка в кавычках, число, да/нет. */
@@ -60,7 +64,7 @@ export class IssueWords {
   static of(issue: Issue, closed: boolean): string {
     return issue.kind === 'schema'
       ? IssueWords.schema(issue, closed)
-      : IssueWords.check(issue);
+      : IssueWords.check(issue, closed);
   }
 
   private static schema(issue: Issue, closed: boolean): string {
@@ -115,8 +119,9 @@ export class IssueWords {
     return `Подходит ${names.slice(0, -1).join(', ')} или ${names.at(-1)}`;
   }
 
-  private static check(issue: Issue): string {
+  private static check(issue: Issue, closed: boolean): string {
     const { type, input, requirement } = issue;
+    if (type === 'iso_date') return IssueWords.day(issue);
     const list = Array.isArray(input);
     // Длину valibot проверяет только у строки и списка.
     if (type === 'non_empty' || (type === 'min_length' && requirement === 1)) {
@@ -128,6 +133,11 @@ export class IssueWords {
         : 'Нужно целое число';
     }
     const limit = LIMITS.get(type);
+    // Предел дня — строка `ГГГГ-ММ-ДД`; закрытому полю он не называется.
+    const dayLimit = DAY_LIMITS.get(type);
+    if (dayLimit !== undefined && IssueWords.isDay(requirement)) {
+      return closed ? NO_FIT : `Нужен день ${dayLimit} ${requirement}`;
+    }
     // Предел-дата и прочий нечисловой предел — литерал схемы.
     if (limit === undefined || typeof requirement !== 'number') {
       return FORMATS.get(type) ?? NO_FIT;
@@ -135,6 +145,19 @@ export class IssueWords {
     if (type.endsWith('_value')) return `Нужно число ${limit} ${requirement}`;
     const what = list ? 'Значений' : 'Символов';
     return `${what} должно быть ${limit} ${requirement}`;
+  }
+
+  /** `v.isoDate()` и `F.day`: пусто, дня нет в календаре, не тот вид. */
+  private static day(issue: Issue): string {
+    if (issue.input === '') return EMPTY;
+    // Вид годен, а проверка не прошла — сверка календаря `F.day`.
+    return IssueWords.isDay(issue.input)
+      ? 'Такого дня нет в календаре'
+      : 'Нужен день в виде ГГГГ-ММ-ДД';
+  }
+
+  private static isDay(value: unknown): value is string {
+    return typeof value === 'string' && v.ISO_DATE_REGEX.test(value);
   }
 
   /** Вид поданного словом valibot; `null` и прочее — пустая строка. */

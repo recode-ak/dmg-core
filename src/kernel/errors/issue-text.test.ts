@@ -40,6 +40,7 @@ function textAt(schema: v.GenericSchema, value: unknown, path: string) {
 type Row = [string, v.GenericSchema, unknown, string];
 
 const uuid = F.uuid('задачи');
+const day = F.day('Срок');
 const text = F.string('Текст');
 const int = F.int('Число');
 const flag = F.boolean('Да или нет');
@@ -52,6 +53,7 @@ const EMPTY = 'Поле не заполнено';
 const NO_FIT = 'Значение не подходит';
 const UUID = 'Нужен идентификатор записи (uuid)';
 const DATE = 'Нужен день в виде ГГГГ-ММ-ДД';
+const NO_DAY = 'Такого дня нет в календаре';
 
 const ROWS: Row[] = [
   ['F.uuid "q"', uuid, 'q', UUID],
@@ -208,11 +210,12 @@ const ROWS: Row[] = [
   ],
   ['isoDate', v.pipe(v.string(), v.isoDate()), '01.06.2027', DATE],
   [
-    'предел-дата у открытого (Ф2)',
+    'предел-день у строки',
     v.pipe(v.string(), v.minValue('2027-01-01')),
     '2026-01-01',
-    NO_FIT,
+    'Нужен день не раньше 2027-01-01',
   ],
+  ['предел-строка, не день', v.pipe(v.string(), v.minValue('b')), 'a', NO_FIT],
   [
     'isoTimestamp',
     v.pipe(v.string(), v.isoTimestamp()),
@@ -257,6 +260,40 @@ const ROWS: Row[] = [
   // текст» было бы бессмыслицей.
   ['uuid | email', v.union([uuid, email]), 'q', NO_FIT],
   ['email | url', v.union([email, v.pipe(v.string(), v.url())]), 'q', NO_FIT],
+  ['F.day | F.uuid', v.union([day, uuid]), 'q', NO_FIT],
+  ['F.day 2027-02-30', day, '2027-02-30', NO_DAY],
+  ['F.day 2027-04-31', day, '2027-04-31', NO_DAY],
+  ['F.day 2027-13-01', day, '2027-13-01', DATE],
+  ['F.day 01.06.2027', day, '01.06.2027', DATE],
+  ['F.day со временем', day, '2027-06-01T00:00:00Z', DATE],
+  ['F.day ""', day, '', EMPTY],
+  ['F.day null', day, null, EMPTY],
+  ['F.day 5', day, 5, 'Нужен текст'],
+  ['F.sensitive(F.day) 30 февраля', F.sensitive(day), '2027-02-30', NO_DAY],
+  [
+    'F.day раньше предела',
+    v.pipe(day, v.minValue('2027-01-01')),
+    '2026-12-31',
+    'Нужен день не раньше 2027-01-01',
+  ],
+  [
+    'F.day позже предела',
+    v.pipe(day, v.maxValue('2027-01-01')),
+    '2027-01-02',
+    'Нужен день не позже 2027-01-01',
+  ],
+  [
+    'F.sensitive(F.day) раньше предела',
+    F.sensitive(v.pipe(day, v.minValue('2027-01-01'))),
+    '2026-12-31',
+    NO_FIT,
+  ],
+  [
+    'F.secret(F.day) позже предела',
+    F.secret(v.pipe(day, v.maxValue('2027-01-01'))),
+    '2027-01-02',
+    NO_FIT,
+  ],
   ['uuid | F.string ""', v.union([uuid, text]), '', NO_FIT],
   [
     'два объекта',
@@ -547,6 +584,15 @@ describe('IssueText.diagnostic — для разработчика', () => {
     const Form = v.object({ pass: F.secret(own) });
     const issue = firstIssue(Form, { pass: 'zq-sec' });
     expect(IssueText.diagnostic(Form, issue)).toBe(CLOSED);
+  });
+});
+
+describe('IssueText.diagnostic — F.uuid', () => {
+  test('негодный uuid — прежний текст valibot со значением', () => {
+    const issue = firstIssue(uuid, 'ABC');
+    expect(IssueText.diagnostic(uuid, issue)).toBe(
+      'Invalid UUID: Received "ABC"',
+    );
   });
 });
 

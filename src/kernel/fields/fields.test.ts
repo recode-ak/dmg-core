@@ -59,6 +59,155 @@ describe('F.uuid', () => {
     expect(v.safeParse(field, 'x').success).toBe(false);
     expect(descriptionOf(field)).toBe('Идентификатор задачи');
   });
+
+  const UPPER = UUID.toUpperCase();
+  const field = F.uuid('задачи');
+
+  it.each([
+    ['заглавными', UPPER],
+    ['смешанный регистр', `${UPPER.slice(0, 18)}${UUID.slice(18)}`],
+    ['строчными', UUID],
+  ])('%s отдаётся строчными', (_name, value) => {
+    expect(v.parse(field, value)).toBe(UUID);
+  });
+
+  it('негодный остаётся как введён', () => {
+    const result = v.safeParse(field, 'NOT-A-UUID');
+    expect(result.success).toBe(false);
+    expect(result.output).toBe('NOT-A-UUID');
+  });
+
+  it.each([
+    ['v.optional', v.optional(field)],
+    ['v.nullable', v.nullable(field)],
+    ['F.sensitive', F.sensitive(field)],
+    ['F.service', F.service(field)],
+    ['F.meaning', F.meaning(field, { label: 'Задача' })],
+  ])('под %s тоже строчные', (_name, schema) => {
+    expect(v.parse(schema as v.GenericSchema, UPPER)).toBe(UUID);
+  });
+
+  it('в v.pick, списке и ключе v.record — строчные', () => {
+    const picked = v.pick(v.object({ id: field, n: v.number() }), ['id']);
+    expect(v.parse(picked, { id: UPPER })).toEqual({ id: UUID });
+    expect(v.parse(v.array(field), [UPPER])).toEqual([UUID]);
+    expect(v.parse(v.record(field, v.number()), { [UPPER]: 1 })).toEqual({
+      [UUID]: 1,
+    });
+  });
+
+  it('запись состояния с заглавными читается строчными', () => {
+    const entity = withEntityDefaults(v.object({ ...BaseEntityFields }));
+    expect(v.parse(entity, { uuid: UPPER, createdAt: 7 }).uuid).toBe(UUID);
+  });
+
+  // Строка снята с кода до правки: снимки состояния не меняются.
+  it('JSON Schema поля и обёрток — прежняя', () => {
+    const json = toJsonSchema(
+      v.object({
+        a: field,
+        b: v.pipe(field, v.description('Ссылка')),
+        c: F.meaning(field, {
+          label: 'Задача',
+          hint: 'Из списка',
+          example: 'x',
+        }),
+      }),
+    );
+    expect(JSON.stringify(json)).toBe(
+      '{"type":"object","properties":{"a":{"type":"string","format":"uuid","description":"Идентификатор задачи"},"b":{"type":"string","format":"uuid","description":"Ссылка"},"c":{"type":"string","format":"uuid","description":"Идентификатор задачи","title":"Задача","hint":"Из списка","examples":["x"]}},"required":["a","b","c"],"$schema":"http://json-schema.org/draft-07/schema#"}',
+    );
+  });
+});
+
+describe('F.day', () => {
+  const field = F.day('Срок');
+
+  it.each([
+    '2028-02-29',
+    '2027-02-28',
+    '2027-04-30',
+    '2027-12-31',
+    '2000-02-29',
+    '0001-01-01',
+  ])('день %s принят той же строкой', (day) => {
+    expect(v.parse(field, day)).toBe(day);
+  });
+
+  it.each([
+    ['29 февраля обычного года', '2027-02-29'],
+    ['29 февраля 1900', '1900-02-29'],
+    ['30 февраля', '2027-02-30'],
+    ['31 апреля', '2027-04-31'],
+    ['тринадцатый месяц', '2027-13-01'],
+    ['нулевой месяц', '2027-00-10'],
+    ['нулевой день', '2027-06-00'],
+    ['без нулей', '2027-6-1'],
+    ['только месяц', '2027-06'],
+    ['со временем', '2027-06-01T00:00:00Z'],
+    ['пробел впереди', ' 2027-06-01'],
+    ['пробел в конце', '2027-06-01 '],
+    ['перевод строки впереди', '\n2027-06-01'],
+    ['перевод строки в конце', '2027-06-01\n'],
+    ['расширенный год', '+002027-06-01'],
+    ['вид ДД.ММ.ГГГГ', '01.06.2027'],
+    ['пусто', ''],
+    ['число', 20270601],
+    ['null', null],
+  ])('отвергает %s одной проблемой', (_name, value) => {
+    const result = v.safeParse(field, value);
+    expect(result.issues).toHaveLength(1);
+  });
+
+  it('вывод не зависит от пояса процесса (К7)', () => {
+    const code = `
+      import * as v from 'valibot';
+      import { F } from '${new URL('./fields.ts', import.meta.url).pathname}';
+      const days = ['2028-02-29', '2027-02-29', '2027-01-01', '2027-12-31', '2027-03-28'];
+      console.log(JSON.stringify([
+        new Date(2027, 0, 1).getTimezoneOffset(),
+        days.map((day) => v.safeParse(F.day('Срок'), day)).map((r) => [r.success, r.output]),
+      ]));`;
+    const read = (TZ: string) => {
+      const child = Bun.spawnSync([process.execPath, '-e', code], {
+        cwd: import.meta.dir,
+        env: { ...process.env, TZ },
+      });
+      return JSON.parse(child.stdout.toString()) as [number, unknown];
+    };
+    const [utc, almaty, angeles] = [
+      'UTC',
+      'Asia/Almaty',
+      'America/Los_Angeles',
+    ].map(read);
+
+    // Пояс действительно сменился — иначе проверка пустая.
+    expect([utc?.[0], almaty?.[0], angeles?.[0]]).toEqual([0, -300, 480]);
+    expect(almaty?.[1]).toEqual(utc?.[1]);
+    expect(angeles?.[1]).toEqual(utc?.[1]);
+    expect(utc?.[1]).toEqual([
+      [true, '2028-02-29'],
+      [false, '2027-02-29'],
+      [true, '2027-01-01'],
+      [true, '2027-12-31'],
+      [true, '2027-03-28'],
+    ]);
+  });
+
+  it('JSON Schema — format: date, описание из метки, смысл (К9)', () => {
+    const json = toJsonSchema(
+      v.object({ a: field, b: F.day('Дата рождения', { hint: 'Год любой' }) }),
+    );
+    expect<unknown>(json.properties).toEqual({
+      a: { type: 'string', format: 'date', description: 'Срок' },
+      b: {
+        type: 'string',
+        format: 'date',
+        description: 'Дата рождения',
+        hint: 'Год любой',
+      },
+    });
+  });
 });
 
 describe('простые поля', () => {
