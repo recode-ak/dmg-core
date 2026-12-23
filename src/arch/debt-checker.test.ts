@@ -363,11 +363,30 @@ describe('DebtChecker: ID долга в коде', () => {
   });
 
   test('idPrefix не DEBT и не <X>-DEBT (DEBT-UI) — отказ конфигурации, записи не теряются молча', () => {
-    for (const idPrefix of ['DEBT-UI', 'debt', 'CC-DEBT', 'T-DEBT-1']) {
+    for (const idPrefix of [
+      'DEBT-UI',
+      'debt',
+      'CC-DEBT',
+      'PO-DEBT',
+      'T-DEBT-1',
+    ]) {
       expect(() => new DebtChecker({ idPrefix })).toThrow(
-        `DebtChecker.idPrefix — DEBT или <X>-DEBT: ${idPrefix}`,
+        `DebtChecker.idPrefix — DEBT или одна буква и -DEBT (C-DEBT): ${idPrefix}`,
       );
     }
+  });
+
+  test.each(['PO-DEBT-1', 'КОД-DEBT-1', 'U7-DEBT-1'])(
+    '%s — серия другого вида, а не DEBT-1',
+    (id) => {
+      expect(run(bare(`// см. ${id} соседнего репо`))).toEqual([]);
+    },
+  );
+
+  test.each(['(DEBT-1)', '-DEBT-1', 'x - DEBT-1'])('%s — DEBT-1', (text) => {
+    expect(run(bare(`// ${text}`))).toEqual([
+      `ARC-12: modules/user/src/c.ts:1: DEBT-1 — нет записи в ${CODE_MD}`,
+    ]);
   });
 });
 
@@ -388,7 +407,7 @@ describe('DebtChecker: владелец записи и шапка реестр�
 
   test('нет строки «Последний выданный ID» — ошибка', () => {
     expect(run(CODE.slice(2), registry(undefined, DEBT_5))).toEqual([
-      `ARC-12: ${CODE_MD}: нет строки «Последний выданный ID»`,
+      `ARC-12: ${CODE_MD}: нет строки «Последний выданный ID» серии C-DEBT`,
     ]);
   });
 
@@ -405,7 +424,7 @@ describe('DebtChecker: владелец записи и шапка реестр�
   test('строка «Последний выданный ID» только внутри ``` — нет строки', () => {
     const fenced = '```\n**Последний выданный ID:** C-DEBT-50\n```';
     expect(run(CODE.slice(2), registry(undefined, fenced, DEBT_5))).toEqual([
-      `ARC-12: ${CODE_MD}: нет строки «Последний выданный ID»`,
+      `ARC-12: ${CODE_MD}: нет строки «Последний выданный ID» серии C-DEBT`,
     ]);
   });
 
@@ -499,6 +518,125 @@ describe('DebtChecker: пробелы продукта D-DEBT', () => {
   test('ни Погашает, ни Триггер — ошибка', () => {
     expect(runProduct(D_2.replace(/\n- \*\*Триггер:\*\*.*/, ''))).toEqual([
       'ARC-12: D-DEBT-2: нет поля Погашает или Триггер',
+    ]);
+  });
+});
+
+describe('DebtChecker: три реестра в одном файле (R-85)', () => {
+  const MD = 'docs/roadmap/debt.md';
+  const ONE = { code: MD, tests: MD, product: MD };
+  const CODE_ENTRY = [
+    '### C-DEBT-2: импорт `legacy-kit`',
+    '- **Место:** `domain/src/user/**`',
+    "- **Признак:** `from 'legacy-kit`",
+    '- **Триггер:** второй потребитель',
+  ].join('\n');
+  const TEST_ENTRY = [
+    '### T-DEBT-3: два теста одного правила',
+    '- **Файлы:** `domain/src/user/a.ts`',
+    '- **Триггер:** следующая правка файла',
+  ].join('\n');
+  const PRODUCT_ENTRY = [
+    '### D-DEBT-4: нет гейта совместимости',
+    '- **Суть:** ломающее изменение не останавливается',
+    '- **Причина:** выкатка общая',
+    '- **Триггер:** отдельная выкатка',
+    '- **Критерий снятия:** `check` отвергает',
+  ].join('\n');
+  const section = (
+    title: string,
+    last: string | undefined,
+    ...entries: string[]
+  ) =>
+    [
+      `## ${title}`,
+      ...(last ? [`**Последний выданный ID:** ${last}`] : []),
+      ...entries,
+    ].join('\n\n');
+  const sheet = (
+    code = section('Долг кода', 'C-DEBT-2', CODE_ENTRY),
+    tests = section('Долг тестов', 'T-DEBT-3', TEST_ENTRY),
+    product = section('Пробелы продукта', 'D-DEBT-4', PRODUCT_ENTRY),
+  ) => ['# Долг', code, tests, product].join('\n\n');
+  const runOne = (text: string) =>
+    new DebtChecker({ idPrefix: 'C-DEBT', registryPaths: ONE }).report(
+      input([file('domain/src/user/a.ts', CORE)], {
+        code: text,
+        tests: text,
+        product: text,
+      }),
+    );
+  const NEED = 'неверный префикс, нужен C-DEBT-<n>, T-DEBT-<n>, D-DEBT-<n>';
+
+  test('записи трёх видов в своих разделах — без нарушений', () => {
+    expect(runOne(sheet())).toEqual([]);
+  });
+
+  test('запись каждого раздела проверяется своими полями', () => {
+    const text = sheet(
+      section('Долг кода', 'C-DEBT-1', '### C-DEBT-1: a'),
+      section('Долг тестов', 'T-DEBT-1', '### T-DEBT-1: b'),
+      section('Пробелы продукта', 'D-DEBT-1', '### D-DEBT-1: c'),
+    );
+    expect(runOne(text)).toEqual(
+      [
+        'C-DEBT-1: нет поля Место',
+        'C-DEBT-1: нет поля Признак',
+        'C-DEBT-1: нет поля Погашает или Триггер',
+        'T-DEBT-1: нет поля Файлы',
+        'T-DEBT-1: нет поля Погашает или Триггер',
+        'D-DEBT-1: нет поля Суть',
+        'D-DEBT-1: нет поля Причина',
+        'D-DEBT-1: нет поля Критерий снятия',
+        'D-DEBT-1: нет поля Погашает или Триггер',
+      ].map((line) => `ARC-12: ${line}`),
+    );
+  });
+
+  test('чужая серия в заголовке — одна строка с тремя допустимыми', () => {
+    expect(runOne(`${sheet()}\n\n### PO-DEBT-7: чужая`)).toEqual([
+      `ARC-12: ${MD}: заголовок PO-DEBT-7 — ${NEED}`,
+    ]);
+  });
+
+  test('шапка нечитаемой серии рядом со своими — названа', () => {
+    const old = '**Последний выданный ID:** PO-DEBT-2';
+    expect(runOne(`# Долг\n\n${old}\n\n${sheet()}`)).toEqual([
+      `ARC-12: ${MD}: «Последний выданный ID» PO-DEBT-2 — ${NEED}`,
+    ]);
+  });
+
+  test('старый лист с серией кода проекта — серия и три раздела названы', () => {
+    const text = [
+      '# Долг polis',
+      '**Серия:** `PO-DEBT-<n>`',
+      '**Последний выданный ID:** PO-DEBT-0',
+    ].join('\n\n');
+    expect(runOne(text)).toEqual([
+      `ARC-12: ${MD}: «Последний выданный ID» PO-DEBT-0 — ${NEED}`,
+    ]);
+  });
+
+  test('нет раздела долга тестов — названа серия', () => {
+    expect(runOne(sheet(undefined, ''))).toEqual([
+      `ARC-12: ${MD}: нет строки «Последний выданный ID» серии T-DEBT`,
+    ]);
+  });
+
+  test('номер меньше максимума в одном разделе', () => {
+    const tests = section('Долг тестов', 'T-DEBT-2', TEST_ENTRY);
+    expect(runOne(sheet(undefined, tests))).toEqual([
+      `ARC-12: ${MD}: «Последний выданный ID» T-DEBT-2 меньше максимального T-DEBT-3`,
+    ]);
+  });
+
+  test('два файла с одинаковым пустым текстом — каждому не хватает своей строки', () => {
+    const lines = checker().report(
+      input([], { code: '# Долг', tests: '# Долг' }),
+    );
+    expect(lines).toEqual([
+      `ARC-12: ${CODE_MD}: нет строки «Последний выданный ID» серии C-DEBT`,
+      `ARC-12: ${PATHS.tests}: нет строки «Последний выданный ID» серии T-DEBT`,
     ]);
   });
 });

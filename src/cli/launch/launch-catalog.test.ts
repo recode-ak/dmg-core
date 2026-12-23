@@ -110,9 +110,20 @@ describe('LaunchCatalog: листы ядра', () => {
     expect(entry(catalog, 'product').content).toStartWith(
       '# Продукт open-school\n',
     );
-    expect(entry(catalog, 'debt').content).toContain(
-      '**Серия:** `OS-DEBT-<n>`\n\n**Последний выданный ID:** OS-DEBT-0\n',
-    );
+    for (const [title, series] of [
+      ['Долг кода', 'C'],
+      ['Долг тестов', 'T'],
+      ['Пробелы продукта', 'D'],
+    ]) {
+      expect(entry(catalog, 'debt').content).toContain(
+        `## ${title}\n\n**Серия:** \`${series}-DEBT-<n>\`\n\n**Последний выданный ID:** ${series}-DEBT-0\n`,
+      );
+      expect(entry(catalog, 'numbering').content).toContain(
+        `| \`${series}-DEBT-<n>\` |`,
+      );
+    }
+    expect(entry(catalog, 'debt').content).not.toContain('OS-DEBT');
+    expect(entry(catalog, 'numbering').content).not.toContain('OS-DEBT');
     expect(entry(catalog, 'decisions').content).toContain('`D-OS-<n>`');
   });
 

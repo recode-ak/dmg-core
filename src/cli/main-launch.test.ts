@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { chmod, mkdir, readFile, rm, symlink } from 'node:fs/promises';
 import { basename, join } from 'node:path';
+import { DebtChecker } from '#core/arch/index';
 import { useTempDir } from '#core/testing/index';
 import { installProvider, put } from './cli.test-kit';
 
@@ -160,6 +161,45 @@ describe('dmg-core launch --write', () => {
     expect(await paths()).toEqual([ROADMAP, 'package.json']);
   });
 
+  // Однобуквенного кода `launch` не даёт: короткий добивается `X`.
+  test.each([
+    ['a', 'AX'],
+    ['polis', 'PO'],
+  ])(
+    'лист долга проекта %s (код %s) проходит DebtChecker по образцу гайда',
+    async (name, code) => {
+      await put(temp().path, { 'package.json': `{ "name": "${name}" }\n` });
+      const written = run('--write', 'plans');
+      expect(written.stdout).toStartWith(
+        `Каркас контура: ${name}, код серий ${code}\n`,
+      );
+
+      const DEBT = 'docs/roadmap/debt.md';
+      const registries = { code: DEBT, tests: DEBT, product: DEBT };
+      const checker = new DebtChecker({
+        idPrefix: 'C-DEBT',
+        registryPaths: registries,
+      });
+      const report = async () =>
+        checker.report(
+          await DebtChecker.read(temp().path, { code: [], registries }),
+        );
+      expect(await report()).toEqual([]);
+
+      // Запись без полей в каждом разделе: читаются все три.
+      const filled = (await read(DEBT)).replaceAll(
+        /(\*\*Последний выданный ID:\*\* (\S+-DEBT)-)0/g,
+        '$11\n\n### $2-1: запись',
+      );
+      await put(temp().path, { [DEBT]: filled });
+      const lines = await report();
+      expect(lines).toHaveLength(9);
+      for (const id of ['C-DEBT-1', 'T-DEBT-1', 'D-DEBT-1']) {
+        expect(lines).toContain(`ARC-12: ${id}: нет поля Погашает или Триггер`);
+      }
+    },
+  );
+
   test('создаёт недостающее, существующий файл не меняет; повтор ничего не создаёт', async () => {
     await put(temp().path, { ...PACKAGE, [PRODUCT]: '# Наш продукт\n' });
     const result = run('--write');
@@ -174,7 +214,7 @@ describe('dmg-core launch --write', () => {
     expect(await read('docs/product/about/values.md')).toStartWith(
       '# Ценности bakery\n',
     );
-    expect(await read('docs/roadmap/debt.md')).toContain('BA-DEBT-0');
+    expect(await read('docs/roadmap/debt.md')).toContain('C-DEBT-0');
     expect(await paths()).toHaveLength(23);
 
     const again = run('--write');
