@@ -168,6 +168,19 @@ describe('FileChecker', () => {
       expect(external()).toEqual([]);
     });
 
+    it('свой модуль без каталога — не «из пакета»: ARC-06', () => {
+      without();
+      expect(
+        new FileChecker(DefIndex.from([AlphaModuleDef]), layout)
+          .check()
+          .map((v) => v.format())
+          .filter((line) => line.startsWith('ARC-06')),
+      ).toEqual([
+        `ARC-06: модуль beta: нет ${join(root, 'domain/beta/beta.module.ts')}`,
+        `ARC-06: модуль beta: нет ${join(root, 'app/beta/beta.module.ts')}`,
+      ]);
+    });
+
     it('операции без паспорта — ARC-06', () => {
       without();
       write('domain/beta/item/uc/create-item.uc.ts');
