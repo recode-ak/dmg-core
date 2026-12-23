@@ -70,6 +70,19 @@ const lines = (violations: readonly Violation[]): string[] =>
   violations.map((v) => v.format());
 
 describe('DeviationRegistry: сопоставление нарушений с записями (ARC-12)', () => {
+  it('общий файл долга: записи других разделов отступлений не снимают и не мешают', () => {
+    const md = registry(
+      entry(['proj/screen-code/tasks/**']),
+      '## Долг тестов',
+      '**Последний выданный ID:** `T-DEBT-1`',
+      entry(['proj/screen-code/list/**'], '`SCR-04`', 'T-DEBT-1'),
+    );
+    const outside = past(LIST);
+    expect(
+      lines(deviations(md).apply([past(TASKS), outside], DEBT_IDS)),
+    ).toEqual([outside.format()]);
+  });
+
   it('нарушение с ID записи в файле вне Места остаётся', () => {
     const registered = past(TASKS);
     const outside = past(LIST);
@@ -328,7 +341,7 @@ describe('DeviationRegistry: отказ конфигурации', () => {
   it('idPrefix не DEBT и не <X>-DEBT — отказ', () => {
     writeFileSync(join(base, 'debt.md'), registry());
     expect(refusal(debt({ idPrefix: 'DEBT-UI' }))).toBe(
-      'ArchApp.debt.idPrefix — DEBT или <X>-DEBT: DEBT-UI',
+      'ArchApp.debt.idPrefix — DEBT или одна буква и -DEBT (C-DEBT): DEBT-UI',
     );
     expect(refusal(debt({ idPrefix: 'C-DEBT' }))).toBe('не бросил');
     expect(refusal(debt())).toBe('не бросил');
