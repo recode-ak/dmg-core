@@ -1,9 +1,9 @@
-import { stateMachine } from '../graph/state-machine';
-import { layered, nearestRanks } from '../scene/layout';
-import type { SceneEdge, SceneNode } from '../scene/scene.types';
+import { freeGroups, stateMachine } from '../graph/state-machine';
+import type { SceneNode } from '../scene/scene.types';
 import { heightFor } from '../scene/text';
 import type { Lens } from './lens.types';
-import { EMPTY, put, section } from './lens-kit';
+import { EMPTY, section } from './lens-kit';
+import { rankedScene } from './ranked-scene';
 import { count } from './words';
 
 export const statesLens: Lens = {
@@ -28,87 +28,100 @@ export const statesLens: Lens = {
   build(ctx, id) {
     const root = ctx.g.node(id);
     if (!root) return EMPTY;
-    const { statuses, moves } = stateMachine(root);
+    const machine = stateMachine(root);
+    const { statuses, moves } = machine;
+    const groups = freeGroups(machine);
+    const together = (m: (typeof moves)[number]): boolean =>
+      groups.some((x) => x.includes(m.from) && x.includes(m.to));
     const key = (name: string): string => `state:${id}:${name}`;
     const active = moves.filter((m) => m.from !== m.to);
-    // Начала — первое состояние автора и те, куда переходов нет.
-    const names = statuses.map((s) => s.name);
-    const rank = nearestRanks(
-      names,
-      active,
-      names.filter((n, i) => i === 0 || !active.some((m) => m.to === n)),
-    );
+    const repeats = moves.length > active.length;
     const nodes = statuses.map((s): SceneNode => {
+      const first = !active.some((m) => m.to === s.name);
       const last = !active.some((m) => m.from === s.name);
+      const note = [
+        ctx.dev ? s.name : '',
+        first && !last ? 'с этого начинают' : '',
+        last ? 'дальше хода нет' : '',
+      ].filter(Boolean);
       const base = {
         key: key(s.name),
         x: 0,
         y: 0,
-        w: 176,
+        w: 186,
         shape: 'state' as const,
-        role: 'data' as const,
+        role: last ? ('plain' as const) : ('data' as const),
         title: s.label,
-        ...(last ? { sub: 'дальше хода нет' } : ctx.dev ? { sub: s.name } : {}),
-        ...(active.some((m) => m.to === s.name) ? {} : { main: true }),
+        ...(note.length > 0 ? { sub: note.join(' · ') } : {}),
+        ...(first && !last ? { main: true } : {}),
       };
       return { ...base, h: heightFor(base, ctx.measure, 58) };
     });
-    const placed = layered(
-      nodes.map((n, i) => ({
-        ...n,
-        rank: rank.get(statuses[i]?.name ?? '') ?? 0,
+    const scene = rankedScene(
+      ctx.measure,
+      nodes,
+      active
+        .filter((m) => !together(m))
+        .map((m) => ({
+          key: `${key(m.from)}>${key(m.to)}`,
+          from: key(m.from),
+          to: key(m.to),
+          role: 'data' as const,
+          width: 2,
+          ...(ctx.dev ? { label: m.names.join(', ') } : {}),
+        })),
+      { flow: 'right', gap: 46, rankGap: 130 },
+      groups.map((members, i) => ({
+        key: `free:${id}:${i}`,
+        title: 'из любого в любое',
+        role: 'data' as const,
+        members: members.map(key),
       })),
-      active.map((m) => ({ from: key(m.from), to: key(m.to) })),
-      { gapX: 190, gapY: 120 },
-    );
-    put(nodes, placed.at);
-    const back = (m: (typeof moves)[number]): boolean =>
-      (rank.get(m.from) ?? 0) >= (rank.get(m.to) ?? 0);
-    // В одной колонке линия обходит состояния, стоящие между концами.
-    const bend = (m: (typeof moves)[number]): number => {
-      if (rank.get(m.from) !== rank.get(m.to)) return back(m) ? 0.22 : 0.12;
-      const between = Math.abs(
-        (placed.at.get(key(m.from))?.y ?? 0) -
-          (placed.at.get(key(m.to))?.y ?? 0),
-      );
-      return between > 260 ? 0.42 : 0.3;
-    };
-    const edges = active.map(
-      (m): SceneEdge => ({
-        key: `${key(m.from)}>${key(m.to)}`,
-        from: key(m.from),
-        to: key(m.to),
-        role: back(m) ? 'plain' : 'data',
-        style: 'bend',
-        bend: bend(m),
-        arrow: true,
-        width: 2,
-        label: m.names.join(', '),
-      }),
     );
     const name = new Map(statuses.map((s) => [s.name, s.label]));
     return {
-      scene: { nodes, edges, bands: [], trace: 'near' },
+      scene: { ...scene, trace: 'near' },
       brief: {
-        lead: `У «${root.label}» ${count(statuses.length, 'состояние', 'состояния', 'состояний')} и ${count(active.length, 'переход', 'перехода', 'переходов')}. Залитое — такое, куда переходом не попадают: с него начинают.`,
+        lead: `У «${root.label}» ${count(statuses.length, 'состояние', 'состояния', 'состояний')} и ${count(active.length, 'переход', 'перехода', 'переходов')}.${legend(nodes)}`,
         sections: section(
           'Из какого в какое',
           statuses.map((s) => ({
             key: key(s.name),
             text: s.label,
             note:
-              active
+              moves
                 .filter((m) => m.from === s.name)
-                .map((m) => `→ ${name.get(m.to)}`)
+                .map((m) => {
+                  const to = m.to === s.name ? 'то же ещё раз' : name.get(m.to);
+                  return `→ ${to}${ctx.dev ? ` (${m.names.join(', ')})` : ''}`;
+                })
                 .join(', ') || 'дальше хода нет',
           })),
           'data',
         ),
         caveats: [
-          'Подписи на линиях — имена переходов из кода: русских названий у них в графе нет.',
+          ctx.dev
+            ? 'Подписи на линиях — имена переходов из кода: русских названий у них в графе нет.'
+            : 'Русских названий у переходов в графе нет; имена из кода видно в режиме «Для разработчика».',
+          ...(repeats
+            ? [
+                'Повтор того же состояния на рисунке не показан — он в списке выше.',
+              ]
+            : []),
           'Какая операция делает какой переход, граф не хранит. Кто вообще меняет эти данные — взгляд «Кто меняет».',
         ],
       },
     };
   },
 };
+
+/** Что значит цвет — только о том, что на рисунке есть. */
+function legend(nodes: readonly SceneNode[]): string {
+  const first = nodes.some((n) => n.main)
+    ? ' Залитое — такое, куда переходом не попадают: с него начинают.'
+    : '';
+  const last = nodes.some((n) => n.role === 'plain')
+    ? ' Серое — последнее.'
+    : '';
+  return `${first}${last}`;
+}

@@ -176,25 +176,6 @@ export function longestRanks(
   return rank;
 }
 
-/** Наименьшее число шагов от начал: у кругов «всё со всем» одна колонка, а не лесенка. */
-export function nearestRanks(
-  keys: readonly string[],
-  pairs: readonly Pair[],
-  starts: readonly string[],
-): Map<string, number> {
-  const rank = new Map(starts.map((k) => [k, 0]));
-  const queue = [...starts];
-  for (let at = queue.shift(); at !== undefined; at = queue.shift()) {
-    for (const pair of pairs) {
-      if (pair.from !== at || rank.has(pair.to)) continue;
-      rank.set(pair.to, (rank.get(at) ?? 0) + 1);
-      queue.push(pair.to);
-    }
-  }
-  for (const key of keys) if (!rank.has(key)) rank.set(key, 0);
-  return rank;
-}
-
 /** Делит список на две примерно равные по высоте половины: крупные — первыми, порядок внутри половины прежний. */
 export function halves<T>(
   items: readonly T[],

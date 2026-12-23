@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { layered, longestRanks, nearestRanks, spread, wrap } from './layout';
+import { layered, longestRanks, spread, wrap } from './layout';
 
 describe('раскладки', () => {
   test('spread разводит наложения и держит середину', () => {
@@ -51,7 +51,6 @@ describe('раскладки', () => {
     expect([...longestRanks(['a', 'b', 'c'], pairs).values()]).toEqual([
       0, 1, 2,
     ]);
-    expect(nearestRanks(['a', 'b', 'c'], pairs, ['a']).get('c')).toBe(2);
   });
 
   test('wrap переносит по словам и обрезает многоточием', () => {
