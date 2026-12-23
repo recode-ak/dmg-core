@@ -59,7 +59,10 @@ export class QueryText {
     for (const { edge, callers } of groups) {
       lines.push(
         `${this.edge(edge)} — ${callers.length}`,
-        ...callers.map((caller) => `  ${this.line(caller)}`),
+        ...callers.map(({ calls, ...caller }) => {
+          const called = calls ? [`зовёт ${calls.join(', ')}`] : [];
+          return `  ${this.line(caller, ...called)}`;
+        }),
       );
     }
     return this.bounded(lines);
@@ -71,9 +74,9 @@ export class QueryText {
       `Затронуто изменением ${this.ref(target)}`,
       ...this.header(target.code),
       '',
-      ...this.rows('Зависят от узла', dependents),
+      ...this.rows('Зависят от узла', target.id, dependents),
       '',
-      ...this.rows('Узел запускает', launches),
+      ...this.rows('Узел запускает', target.id, launches),
     ];
     if (totals.length > 0) {
       lines.push('', 'Итого по видам узлов');
@@ -150,8 +153,15 @@ export class QueryText {
     return this.line(node, ...from);
   }
 
-  /** Группа `impact` по глубинам; «через» — с глубины 2, подъём — «хозяин узла». */
-  private rows(title: string, rows: readonly ImpactRow[]): string[] {
+  /**
+   * Группа `impact` по глубинам; «через» — где предшественник не сама цель (с
+   * глубины 2 и у потомка внешнего модуля), подъём — «хозяин узла».
+   */
+  private rows(
+    title: string,
+    target: string,
+    rows: readonly ImpactRow[],
+  ): string[] {
     if (rows.length === 0) return [`${title} — нет`];
     const lines = [`${title} — ${rows.length}`];
     let depth = 0;
@@ -163,7 +173,7 @@ export class QueryText {
       const link =
         edge === undefined
           ? [`хозяин узла ${through}`]
-          : [edge.kind, ...(at >= 2 ? [`через ${through}`] : [])];
+          : [edge.kind, ...(through === target ? [] : [`через ${through}`])];
       lines.push(`  ${this.line(node, ...link)}`);
     }
     return lines;

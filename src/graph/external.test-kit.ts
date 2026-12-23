@@ -97,3 +97,76 @@ export function shopWithStock(external = true) {
     modules: [OrdersModuleDef, StockModuleDef],
   });
 }
+
+const ReleaseUcDef = UseCaseDef.define({
+  name: 'release',
+  label: 'Освободить',
+  description: 'Освобождает позицию.',
+  type: 'command',
+  aggregate: ItemArDef,
+  callers: ['system'],
+  policy: allowAll,
+  input: v.object({}),
+  output: v.object({}),
+  errors: [ItemErrors.OUT_OF_STOCK],
+});
+
+const own = (
+  name: string,
+  calls: readonly (typeof ReserveUcDef | typeof ReleaseUcDef)[],
+) =>
+  UseCaseDef.define({
+    name,
+    label: name,
+    description: 'Свой вызов склада.',
+    type: 'command',
+    aggregate: OrderArDef,
+    callers: ['user'],
+    policy: allowAll,
+    calls,
+    input: v.object({}),
+    output: v.object({}),
+    errors: [ItemErrors.OUT_OF_STOCK],
+  });
+
+/**
+ * Две операции внешнего модуля: `place` зовёт `reserve`, `cancel` — `release`,
+ * `recount` — обе; `reports` только объявил `dependsOn`.
+ */
+export function shopWithTwoStockOperations(external = true) {
+  const StockModuleDef = ModuleDef.define({
+    ...stock,
+    useCases: [ReserveUcDef, ReleaseUcDef],
+    external,
+  });
+  const OrdersModuleDef = ModuleDef.define({
+    name: 'orders',
+    label: 'Заказы',
+    description: 'Свой модуль.',
+    dependsOn: [StockModuleDef],
+    aggregates: [OrderArDef],
+    useCases: [
+      own('place', [ReserveUcDef]),
+      own('cancel', [ReleaseUcDef]),
+      own('recount', [ReserveUcDef, ReleaseUcDef]),
+    ],
+    reactions: [],
+    jobs: [],
+  });
+  const ReportsModuleDef = ModuleDef.define({
+    name: 'reports',
+    label: 'Отчёты',
+    description: 'Объявил зависимость и ничего не зовёт.',
+    dependsOn: [StockModuleDef],
+    aggregates: [],
+    useCases: [],
+    reactions: [],
+    jobs: [],
+  });
+  return AppDef.define({
+    name: 'shop',
+    label: 'Магазин',
+    description: 'Приложение с внешним складом.',
+    modules: [OrdersModuleDef, StockModuleDef, ReportsModuleDef],
+  });
+}

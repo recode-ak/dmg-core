@@ -194,7 +194,13 @@ const failures: Failure[] = [
     'не JSON',
     { status: 502 },
   ],
-  ['null', () => Response.json(BODY), 'ответ не по протоколу', { status: 200 }],
+  ['null', () => Response.json(null), 'ответ не по протоколу', { status: 200 }],
+  [
+    'строка',
+    () => Response.json(BODY),
+    'ответ не по протоколу',
+    { status: 200 },
+  ],
   [
     'отказ без ошибки',
     () => Response.json({ ok: false, junk: BODY }),

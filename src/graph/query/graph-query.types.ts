@@ -50,9 +50,14 @@ export type ShowResult = {
   readonly incoming: readonly EdgeGroup[];
 };
 
+/** Вызывающий; `calls` — кого из потомков внешнего модуля-цели он зовёт. */
+export type WhoCallsCaller = QueryNode & {
+  readonly calls?: readonly string[];
+};
+
 export type WhoCallsGroup = {
   readonly edge: QueryEdge;
-  readonly callers: readonly QueryNode[];
+  readonly callers: readonly WhoCallsCaller[];
 };
 
 /** Кто обращается к узлу; `total` — разных вызывающих. */

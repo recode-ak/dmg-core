@@ -18,6 +18,18 @@ export class ExternalModule {
     return [node, ...graph.ancestors(node.id)].some(ExternalModule.declares);
   }
 
+  /**
+   * Что `impact` и `who-calls` считают одной целью: у самого внешнего модуля —
+   * он и все потомки (изнутри сервис не разбирают: меняется весь), у прочих
+   * узлов — только сам узел.
+   */
+  static scope(graph: Graph, node: GraphNode): readonly GraphNode[] {
+    if (!ExternalModule.declares(node)) return [node];
+    const nodes = [node];
+    for (const { id } of nodes) nodes.push(...graph.children(id));
+    return nodes;
+  }
+
   /** Свойства узла, уже сказанные словами: «Свойства» и таблица их не повторяют. */
   static said(node: GraphNode): readonly string[] {
     return ExternalModule.declares(node) ? ['external'] : [];
