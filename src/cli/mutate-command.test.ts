@@ -397,6 +397,39 @@ describe('MutateCommand', () => {
     expect(asked.some((a) => a.includes('-U0'))).toBe(false);
   });
 
+  test('пробы работы (`work/**/probes`) — не код и не тесты прогона; названный файл — мутирует', async () => {
+    const probe = 'work/works/w/probes/p.ts';
+    const probeTest = 'pkg/work/probes/y.test.ts';
+    const { root, seen, command } = setup({
+      git: (args) => {
+        if (args[0] === 'rev-parse')
+          return ok(args[1] === '--show-toplevel' ? root : 'abc1234');
+        if (args[0] === 'ls-files')
+          return ok(
+            args.includes('--cached')
+              ? `x.ts\nx.test.ts\n${probe}\n${probeTest}\n`
+              : `${probe}\n`,
+          );
+        if (args.includes('--name-only')) return ok(`${probe}\nx.ts\n`);
+        return ok('@@ -2 +2 @@\n');
+      },
+      imports: (file) =>
+        file.endsWith('y.test.ts') ? [join(root, 'x.ts')] : [],
+    });
+    const done = await command.run(['--base', 'main']);
+    expect(seen).toEqual([
+      'x.test.ts:return a >= 0;',
+      'x.test.ts:return a > 0;',
+    ]);
+    expect(done.out?.join('\n')).not.toContain('probes');
+    mkdirSync(dirname(join(root, probe)), { recursive: true });
+    writeFileSync(join(root, probe), SOURCE);
+    const named = await command.run([probe]);
+    expect(named.out).toContain(
+      `- ${probe} — нет связанных тестов (\`--tests\`)`,
+    );
+  });
+
   test('тесты только по графу и красные — файл пропущен; пустой набор не гоняется (`bun test` без файлов — весь набор)', async () => {
     const runs: string[][] = [];
     const { root, command } = setup({
@@ -1132,6 +1165,16 @@ describe('ProcessRunner', () => {
     expect(runner.git(['--version'])).toMatchObject({ code: 0 });
     expect(runner.git(['--version']).out).toStartWith('git version');
     expect(runner.git(['no-such-command']).code).not.toBe(0);
+  }, 30_000);
+
+  test('тест дольше 5 с — не упавший: мутант, от которого тест лишь медленнее, не «убит»', async () => {
+    const root = dir();
+    writeFileSync(
+      join(root, 'slow.test.ts'),
+      "import { test } from 'bun:test';\ntest('t', () => Bun.sleep(6_000));\n",
+    );
+    const runner = new ProcessRunner(root, dir());
+    expect(await runner.test(root, ['slow.test.ts'])).toBe('зелёные');
   }, 30_000);
 
   test('предел прогона: синхронный цикл — «таймаут», и со своим обработчиком SIGTERM; упавший и убивший себя — «красные»', async () => {

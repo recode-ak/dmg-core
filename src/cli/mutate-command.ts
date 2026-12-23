@@ -66,6 +66,10 @@ class MutateError extends Error {}
 const CODE = /(?<!\.test|\.d)\.[cm]?tsx?$/;
 /** Файл теста: `.test.ts`, `.test.tsx`, `.test.mts`, `.test.cts` */
 const TEST = /\.test\.[cm]?tsx?$/;
+/** Пробы работы — не код и не тесты проекта */
+const PROBE = /(^|\/)work\/(.*\/)?probes\//;
+/** Предел одного теста, мс: умолчание `bun test` (5 с) под загрузкой роняет медленный */
+const TEST_LIMIT = 30_000;
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 /** Строка отчёта: строка таблицы, первая ячейка — дата (`\\|` в ячейках счёт столбцов сбивает) */
 const REPORT_ROW = /^\| \d{4}-\d{2}-\d{2} \|/;
@@ -134,6 +138,7 @@ export class ProcessRunner implements MutateRunner {
       'bun',
       'test',
       '--bail',
+      `--timeout=${TEST_LIMIT}`,
       ...paths,
     ]);
     if (timedOut) return 'таймаут';
@@ -435,7 +440,7 @@ export class MutateCommand {
       '--cached',
       '--others',
       '--exclude-standard',
-    ]);
+    ]).filter((f) => !PROBE.test(f));
     // Новые файлы вне git — целиком: диффа против базы у них нет.
     const fresh = new Set(
       this.lines([
@@ -443,7 +448,7 @@ export class MutateCommand {
         '--full-name',
         '--others',
         '--exclude-standard',
-      ]).filter((f) => CODE.test(f)),
+      ]).filter((f) => CODE.test(f) && !PROBE.test(f)),
     );
     // Тесты другого имени — по графу импортов (D-151).
     const graph = new ImportGraph(
@@ -466,7 +471,7 @@ export class MutateCommand {
             '--',
             '.',
           ])
-            .filter((f) => CODE.test(f) && !fresh.has(f))
+            .filter((f) => CODE.test(f) && !PROBE.test(f) && !fresh.has(f))
             .concat([...fresh]);
     const rows: Row[] = [];
     const untested: string[] = [];
