@@ -39,7 +39,7 @@ verified: 758a540
 - Конструктор `(deps, module: typeof <M>ModuleDef)` → `super(<N>UcDef, deps, module)`: модуль передаёт себя, из него — `this.ref` для `SystemCaller` и лога операций.
 - Шаги базы — `protected`, порядок фиксирован: `checkCaller` → сужения для заместителя (приватный шаг, D-89) → `parseInput` → `load` → `checkPolicy` → `fetch` → `checkRules` → `execute` → `parseOutput` → фиксация (`uow.commit()`, публикация через outbox, запись в `OperationLog` — инвариант базы; поля `F.sensitive` в записи скрыты, [oplog.md](../reference/oplog.md); проблемы схемы у помеченных полей — словами ядра без значения, D-124). Наследник пишет `load` и `execute` методами, при вызовах чужих модулей — и `fetch`; переопределение `checkPolicy` — только для системного вызова без субъекта или с человеком за ним, когда право на операцию уже решил вызывающий UC (D-58; образец — [get-user.uc.ts](../../src/testing/example/backend/users/user/uc/get-user.uc.ts)).
 - `load(input, caller, trace)` собирает контекст Policy — обычно свои агрегаты из репозитория. `fetch(input, loaded, caller, trace)` — после права (D-58): вызовы чужих модулей (`this.call`) и всё, что нужно только правилам и операции; не переопределён — ничего. `execute(input, loaded, uow, caller, trace)` получает загруженное и добытое одним объектом (`Loaded & Fetched`) — домен и `uow.register`. `caller` и `trace` передаются в `this.call` как пришли.
-- `this.call` в `load` — ошибка lint (API-07): Policy проверяется после `load`, и до права не-владелец узнал бы ответ зависимости, а она получила бы лишний вызов. Вызов, ответ которого нужен самой Policy, остаётся в `load` с причиной: `// biome-ignore lint/plugin: <что из ответа нужно Policy>`.
+- `this.call` в `load` — ошибка lint (API-07): Policy проверяется после `load`, и до права не-владелец узнал бы ответ зависимости, а она получила бы лишний вызов. Вызов, ответ которого нужен самой Policy, остаётся в `load` с причиной: `// biome-ignore lint/plugin: <что из ответа нужно Policy>`. Так у нескольких операций — [ниже](#право-по-ответу-соседа-у-нескольких-операций).
 - Сигнатуры с типами (`ParsedInputOf` и `UnitOfWork` — из `dmg-core/app`, `Caller` и `Identified` — из `dmg-core`):
 
   ```ts
@@ -70,6 +70,36 @@ verified: 758a540
 - Субъект — `this.subject(caller)`, время — `this.now()`; UoW создаёт база.
 - **Ожидаемая версия от клиента (D-57)** — по выбору UC, когда устаревшее действие клиента (кнопка бота, давно открытая форма) не должно пройти молча: поле входа `expectedVersion: F.expectedVersion('задачи')` и первым шагом `execute` — `const expected = this.expectVersion(task, input.expectedVersion); if (!expected.ok) return expected;`. Расходится с `ar.version` — `VERSION_CONFLICT` (агрегат и uuid), до операции: записи и событий нет; не прислана — сверки нет. Сверка идёт с текущей версией: после мутации конфликт ложный. Policy, `fetch` и `rules` Def — раньше: устаревший клиент может получить их отказ, а не конфликт. Это технический шаг базы (оптимистичная блокировка), не решение по состоянию: API-01 не нарушает. Несколько агрегатов — несколько полей (`expectedTaskVersion`, …). Версию клиент берёт из выхода query (`version` во `view()`).
 - Новый `uuid` агрегата — в UC (`crypto.randomUUID()`) или из входа, если id выдаёт вызывающий; Ar и домен uuid не создают (детерминизм, DOM-14).
+
+### Право по ответу соседа у нескольких операций
+
+Праву нужен ответ другого модуля, и так у нескольких операций — повторяющуюся загрузку вынеси в функцию рядом с ними, а вызов соседа передай ей аргументом. Общий базовый класс между `UseCaseFromDef` и операциями не соберётся: типы `load` и `this.call` (право, `errors`, `calls`) берутся из Def конкретной операции, и при Def-параметре базового класса они не выводятся — ошибки `tsc` TS2344, TS2416, TS2345. Пример: правам команд над задачей нужно знать, активна ли учётная запись её владельца.
+
+```ts
+// backend/todo/task/task-access.ts
+export type TaskAccess = { readonly task: TaskAr; readonly owner: UserActivity };
+
+export async function taskAccess<E>(
+  repo: TaskRepo,
+  taskId: string,
+  askUser: (input: { userId: string }) => Promise<Result<UserActivity, E>>,
+) {
+  const task = await repo.findById(taskId);
+  if (!task) return TaskErrors.NOT_FOUND.err({ taskId });
+  const owner = await askUser({ userId: task.ownerId });
+  return owner.ok ? ok({ task, owner: owner.value }) : owner;
+}
+
+// load каждой такой операции (backend/todo/task/uc/<n>.uc.ts)
+protected async load({ taskId }: Input, caller: Caller<Identified>, trace: Trace) {
+  return taskAccess(this.resolve.tasks, taskId, (input) =>
+    // biome-ignore lint/plugin: API-07 — активен ли владелец, нужно праву
+    this.call(GetUserUcDef, input, caller, trace),
+  );
+}
+```
+
+`this.call`, причина подавления, `calls` и `errors` (свои и соседа) остаются у каждой операции: по ним видно, кто зовёт соседа до проверки права (D-58). Функция загружает и спрашивает, решает по-прежнему Policy.
 
 ## 4. Command и query
 
