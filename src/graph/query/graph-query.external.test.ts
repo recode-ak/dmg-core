@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test';
+import * as v from 'valibot';
 import { QueryText } from '../../cli/query-text';
 import { AppGraph } from '../domain/app-graph';
 import { shopWithTwoStockOperations } from '../external.test-kit';
+import { GraphBuilder } from '../graph-builder';
+import type { GraphProvider } from '../graph-provider';
 import { GraphQuery } from './graph-query';
 import { nodeOf } from './query.fixture';
 
@@ -20,6 +23,73 @@ const called = (result: ReturnType<ReturnType<typeof run>['whoCalls']>) =>
   result.groups.flatMap((group) =>
     group.callers.map((caller) => [caller.id, caller.calls]),
   );
+
+const node = (kind: string, id: string, props?: { external: boolean }) => ({
+  kind,
+  id,
+  label: id,
+  description: id,
+  ...(props === undefined ? {} : { props }),
+});
+
+// Связи, каких домен не даёт: вызов внутри модуля, два вида к одной цели,
+// операция глубже одной ступени.
+const toy: GraphProvider = {
+  name: 'toy',
+  version: '1.0.0',
+  kinds: () => ({
+    nodes: [
+      {
+        kind: 'module',
+        label: 'Модуль',
+        description: 'Модуль.',
+        props: v.object({ external: v.boolean() }),
+      },
+      { kind: 'op', label: 'Операция', description: 'Операция.' },
+    ],
+    edges: [
+      { kind: 'need', label: 'Зависит', description: '.', impact: 'depends' },
+      { kind: 'yell', label: 'Зовёт', description: '.', impact: 'calls' },
+    ],
+  }),
+  contribute: () => ({
+    nodes: [
+      node('module', 'far', { external: true }),
+      node('op', 'far/a'),
+      node('op', 'far/a/z'),
+      node('op', 'far/b'),
+      node('op', 'near'),
+      node('op', 'x'),
+    ],
+    edges: [
+      { kind: 'yell', from: 'far/a', to: 'far/b' },
+      { kind: 'yell', from: 'x', to: 'far/b' },
+      { kind: 'yell', from: 'x', to: 'far/a/z' },
+      { kind: 'need', from: 'x', to: 'near' },
+      { kind: 'yell', from: 'x', to: 'near' },
+    ],
+  }),
+};
+
+describe('GraphQuery: внешний модуль, общие виды связей', () => {
+  const graph = new GraphBuilder().add(toy).build();
+  const query = new GraphQuery(graph);
+  const rows = (id: string) =>
+    query
+      .impact(nodeOf(graph, id))
+      .dependents.map((row) => [row.node.id, row.through, row.edge?.kind]);
+
+  test('вызов изнутри модуля не в ответе; из двух through — меньший', () => {
+    const result = query.whoCalls(nodeOf(graph, 'far'));
+
+    expect(called(result)).toEqual([['x', ['far/a/z', 'far/b']]]);
+    expect(rows('far')).toEqual([['x', 'far/a/z', 'yell']]);
+  });
+
+  test('у обычной цели вызов вперёд не выходит: порядок видов прежний', () => {
+    expect(rows('near')).toEqual([['x', 'near', 'need']]);
+  });
+});
 
 describe('GraphQuery: внешний модуль целиком', () => {
   test('impact: зовущие любую его операцию; изнутри и лишь dependsOn — нет', () => {
