@@ -19,7 +19,7 @@ export function recipientKey(a: Audience): string {
 export function recipientsScene(
   ctx: LensContext,
   people: readonly Audience[],
-  subOf: (note: WebNode) => string,
+  subOf: (note: WebNode) => string | undefined,
 ): Scene {
   const nodes: SceneNode[] = [];
   const edges: SceneEdge[] = [];

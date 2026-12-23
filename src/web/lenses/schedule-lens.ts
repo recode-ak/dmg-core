@@ -12,9 +12,10 @@ import type {
   SceneNode,
 } from '../scene/scene.types';
 import { heightFor } from '../scene/text';
+import { codeTime, viewerOffset, whenRuns } from './clock';
 import type { Lens, LensContext } from './lens.types';
-import { card, gist, item, section } from './lens-kit';
-import { count, scheduleWords } from './words';
+import { card, gist, item, reasonWords, section } from './lens-kit';
+import { count } from './words';
 
 /** Столбцы: ширина и середина. */
 const WHEN = { w: 156, x: 78 };
@@ -33,22 +34,26 @@ export const scheduleLens: Lens = {
   id: 'schedule',
   tab: 'По расписанию',
   question: 'Что программа проверяет сама и что из этого выходит',
+  words:
+    'расписание время час ночь ночью утро утром день днём вечер вечером неделя месяц когда',
   more: true,
   available: (g) => g.ofKind(NODE.job).length > 0,
   build(ctx) {
     const { g } = ctx;
-    const all = timetable(g);
+    const offset = ctx.offset ?? viewerOffset();
+    const all = timetable(g, offset);
     const lanes: Lane[] = [];
     let y = 0;
     for (const t of all) {
-      const lane = laneOf(ctx, t, y);
+      const lane = laneOf(ctx, t, y, offset);
       lanes.push(lane);
       y += lane.band.h + LANE.gap;
     }
     const outcomes = all.flatMap((t) => t.jobs).flatMap((j) => j.outcomes);
     const ends = endsOf(ctx, outcomes, lanes);
     const jobs = all.reduce((n, t) => n + t.jobs.length, 0);
-    const daily = all.some((t) => t.schedule?.kind === 'dailyAt');
+    const times = all.flatMap(({ schedule }) => codeTime(schedule) ?? []);
+    const silent = all.some((t) => t.jobs.some((j) => j.outcomes.length === 0));
     return {
       scene: {
         nodes: [...lanes.flatMap((l) => l.nodes), ...ends.nodes],
@@ -59,19 +64,24 @@ export const scheduleLens: Lens = {
       brief: {
         lead: `${count(jobs, 'проверка', 'проверки', 'проверок')} без участия человека. Слева направо: когда — что проверяет — что может случиться — кому придёт и сколько разных сообщений.`,
         sections: [
-          ...all.flatMap((t) => whenSection(g, t)),
+          ...all.flatMap((t) => whenSection(g, t, offset)),
           ...endSections(g, outcomes),
         ],
         caveats: [
-          'Пунктир: случится, только если программа что-то нашла. Условие граф не хранит — оно словами в описании проверки.',
-          ...(daily
+          'Пунктир: случится, только если программа что-то нашла. Условие — в описании проверки.',
+          ...(times.length > 0
             ? [
-                'Час взят из графа, часовой пояс в нём не назван: в описании проверки час может быть другим.',
+                `Час — по часам этого компьютера; в коде: ${[...new Set(times)].join(', ')}.`,
+              ]
+            : []),
+          ...(silent
+            ? [
+                'Проверка без стрелки: ни событие, ни вызов после неё не объявлены, что она делает — в описании.',
               ]
             : []),
           ...(outcomes.some((o) => o.messages.length > 0)
             ? [
-                'Кому придёт — прочитано из описания сообщения: отдельным полем роль получателя граф не хранит.',
+                'Кому придёт — прочитано из описания сообщения: отдельного поля для роли нет.',
               ]
             : []),
           'Показан один шаг. Что программа сделает дальше — двойной щелчок по проверке или событию.',
@@ -81,17 +91,9 @@ export const scheduleLens: Lens = {
   },
 };
 
-function two(n: number | undefined): string {
-  return String(n ?? 0).padStart(2, '0');
-}
-
-/** Когда: как часто, а следом — час или «и при запуске». */
-function whenWords({ schedule, jobs }: Timetable): string {
-  const words = jobs[0] ? scheduleWords(jobs[0].job) : '';
-  const title = words.charAt(0).toUpperCase() + words.slice(1);
-  if (schedule?.kind === 'dailyAt')
-    return `${title} в\u00a0${two(schedule.hour)}:${two(schedule.minute)}`;
-  return schedule?.runAtStart ? `${title} и при запуске` : title;
+function whenWords({ schedule }: Timetable, offset: number): string {
+  const words = whenRuns(schedule, offset);
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 interface Lane {
@@ -102,7 +104,12 @@ interface Lane {
   readonly outcomes: ReadonlyMap<string, SceneNode>;
 }
 
-function laneOf(ctx: LensContext, t: Timetable, top: number): Lane {
+function laneOf(
+  ctx: LensContext,
+  t: Timetable,
+  top: number,
+  offset: number,
+): Lane {
   const key = whenKey(t);
   const words = {
     key,
@@ -113,12 +120,11 @@ function laneOf(ctx: LensContext, t: Timetable, top: number): Lane {
     role: 'program' as const,
     glyph: 'clock' as const,
     main: true,
-    title: whenWords(t),
+    title: whenWords(t, offset),
   };
   const when: SceneNode = { ...words, h: heightFor(words, ctx.measure, 36) };
   const edges: SceneEdge[] = [];
   const outcomes = new Map<string, SceneNode>();
-  const chips: SceneNode[] = [];
   const jobs = t.jobs.map(({ job, outcomes: found }) => {
     const node = { ...card(ctx, job, { w: JOB.w, dense: true }), x: JOB.x };
     edges.push({
@@ -149,21 +155,9 @@ function laneOf(ctx: LensContext, t: Timetable, top: number): Lane {
         width: 1.6,
       });
     }
-    if (found.length === 0) {
-      const chip = nothing(ctx, job);
-      chips.push(chip);
-      edges.push({
-        key: `${job.id}>${chip.key}`,
-        from: job.id,
-        to: chip.key,
-        role: 'plain',
-        style: 'side',
-        soft: true,
-      });
-    }
     return node;
   });
-  const found = [...outcomes.values(), ...chips];
+  const found = [...outcomes.values()];
   const inner = Math.max(when.h, tall(jobs), tall(found));
   const middle = top + LANE.pad + inner / 2;
   // Длинный столбец стоит ровно, короткий подстраивается под соседей.
@@ -187,22 +181,6 @@ function laneOf(ctx: LensContext, t: Timetable, top: number): Lane {
       role: 'program',
       kind: 'lane',
     },
-  };
-}
-
-/** Задание, у которого граф не видит ни события, ни вызова. */
-function nothing(ctx: LensContext, job: WebNode): SceneNode {
-  const title = 'что выйдет, граф не говорит';
-  return {
-    key: `none:${job.id}`,
-    x: MAY.x,
-    y: 0,
-    w: Math.ceil(ctx.measure(title, 15)) + 20,
-    h: 26,
-    shape: 'chip',
-    role: 'plain',
-    title,
-    loose: true,
   };
 }
 
@@ -341,13 +319,17 @@ function reactionsOf(outcomes: readonly Outcome[]): WebNode[] {
   );
 }
 
-function whenSection(g: WebGraph, t: Timetable): BriefSection[] {
+function whenSection(
+  g: WebGraph,
+  t: Timetable,
+  offset: number,
+): BriefSection[] {
   const items = t.jobs.map(({ job }) => {
     const data = g.targets(job.id, EDGE.touches).map((a) => `«${a.label}»`);
     const looks = data.length > 0 ? `Смотрит: ${data.join(', ')}. ` : '';
     return item(job, `${looks}${gist(job.description)}`);
   });
-  return section(whenWords(t), items, 'program').map((s) => ({
+  return section(whenWords(t, offset), items, 'program').map((s) => ({
     ...s,
     key: whenKey(t),
   }));
@@ -357,25 +339,37 @@ function endSections(
   g: WebGraph,
   outcomes: readonly Outcome[],
 ): BriefSection[] {
-  const cause = (n: WebNode, of: (o: Outcome) => readonly WebNode[]): string =>
-    uniqueBy(
-      outcomes.filter((o) => of(o).includes(n)).map((o) => o.node),
-      (x) => x.id,
-    )
-      .map((x) => x.label)
-      .join(', ');
+  const cause = (
+    n: WebNode,
+    of: (o: Outcome) => readonly WebNode[],
+  ): string | undefined =>
+    reasonWords(
+      n.label,
+      uniqueBy(
+        outcomes.filter((o) => of(o).includes(n)).map((o) => o.node),
+        (x) => x.id,
+      ),
+    );
   return [
     ...heard(g, outcomes).flatMap(({ who, messages }) =>
       section(
         who.label,
-        messages.map((n) => item(n, `когда: ${cause(n, (o) => o.messages)}`)),
+        messages.map((n) =>
+          item(
+            n,
+            cause(n, (o) => o.messages),
+          ),
+        ),
         'message',
       ).map((s) => ({ ...s, key: whoKey(who) })),
     ),
     ...section(
       'Программа откликнется сама',
       reactionsOf(outcomes).map((n) =>
-        item(n, `когда: ${cause(n, (o) => o.reactions)}`),
+        item(
+          n,
+          cause(n, (o) => o.reactions),
+        ),
       ),
       'program',
     ).map((s) => ({ ...s, key: ITSELF })),

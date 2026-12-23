@@ -60,7 +60,6 @@ export interface SceneNode {
   /** Пунктирный контур: вне программы или связи граф не знает. */
   readonly loose?: boolean;
   readonly pale?: boolean;
-  readonly align?: 'left' | 'right' | 'center';
   readonly wave?: number;
   /** Кольцо вокруг круга: доли по ролям. */
   readonly ring?: readonly { readonly role: Role; readonly n: number }[];

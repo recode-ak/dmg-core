@@ -1,8 +1,10 @@
+import { byPerson } from '../graph/entries';
 import { EDGE, NODE } from '../graph/kinds';
 /** Человеческие слова для видов dmg. Вид, которого здесь нет, показывается словами поставщика из графа. */
 import type { WebGraph } from '../graph/web-graph';
 import type { WebNode } from '../graph/web-graph.types';
 import type { Glyph, Role } from '../scene/scene.types';
+import { whenRuns } from './clock';
 
 interface Look {
   readonly word: string;
@@ -14,7 +16,7 @@ const LOOKS: Record<string, Look> = {
   [NODE.app]: { word: 'Приложение', role: 'plain', glyph: 'app' },
   [NODE.module]: { word: 'Часть программы', role: 'data', glyph: 'module' },
   [NODE.aggregate]: { word: 'Данные', role: 'data', glyph: 'data' },
-  [NODE.useCase]: { word: 'Операция', role: 'person', glyph: 'operation' },
+  [NODE.useCase]: { word: 'Действие', role: 'person', glyph: 'operation' },
   [NODE.eventReaction]: {
     word: 'Программа делает сама',
     role: 'program',
@@ -40,15 +42,15 @@ const LOOKS: Record<string, Look> = {
   [NODE.story]: { word: 'Сценарий человека', role: 'person', glyph: 'person' },
   [NODE.screen]: { word: 'Экран', role: 'person', glyph: 'screen' },
   [NODE.action]: { word: 'Кнопка на экране', role: 'person', glyph: 'button' },
-  [NODE.variant]: { word: 'Кнопка в деле', role: 'person', glyph: 'button' },
+  [NODE.variant]: { word: 'Кнопка на экране', role: 'person', glyph: 'button' },
   [NODE.notificationAction]: {
     word: 'Кнопка в сообщении',
     role: 'person',
     glyph: 'button',
   },
   [NODE.notification]: { word: 'Сообщение', role: 'message', glyph: 'message' },
-  [NODE.plug]: { word: 'Дело для человека', role: 'person', glyph: 'task' },
-  [NODE.socket]: { word: 'Место для дел', role: 'plain', glyph: 'task' },
+  [NODE.plug]: { word: 'Часть экрана', role: 'person', glyph: 'task' },
+  [NODE.socket]: { word: 'Место на экране', role: 'plain', glyph: 'task' },
   [NODE.chatEntry]: { word: 'Вход в беседу', role: 'plain', glyph: 'signal' },
   [NODE.chatEntryPoint]: {
     word: 'Точка входа',
@@ -68,17 +70,17 @@ const LOOKS: Record<string, Look> = {
   },
 };
 
-/** Операцию, которую зовёт только программа, показываем её цветом. */
+/** Операцию, которую запускает только программа, показываем её цветом. */
 export function lookOf(g: WebGraph, node: WebNode): Look {
   const look = LOOKS[node.kind];
   if (!look)
     return { word: g.nodeKind(node.kind).label, role: 'plain', glyph: 'dot' };
   if (node.kind !== NODE.useCase) return look;
   if (node.props.type === 'query')
-    return { word: 'Чтение данных', role: 'plain', glyph: 'read' };
-  const callers = node.props.callers ?? [];
-  return callers.length > 0 && callers.every((c) => c === 'system')
-    ? { word: 'Операция программы', role: 'program', glyph: 'operation' }
+    return { word: 'Просмотр данных', role: 'plain', glyph: 'read' };
+  const { callers = [] } = node.props;
+  return callers.length > 0 && !byPerson(g, node)
+    ? { word: 'Действие программы', role: 'program', glyph: 'operation' }
     : look;
 }
 
@@ -86,8 +88,8 @@ const EDGES: Record<string, readonly [out: string, back: string]> = {
   parent: ['Входит в', 'Входит в'],
   children: ['Внутри', 'Внутри'],
   [EDGE.touches]: ['Работает с данными', 'С этими данными работают'],
-  [EDGE.calls]: ['Вызывает операцию', 'Её вызывают'],
-  [EDGE.emits]: ['Сообщает программе событие', 'Когда случается'],
+  [EDGE.calls]: ['Запускает и это', 'Чем ещё запускается'],
+  [EDGE.emits]: ['Что после этого случается', 'После чего случается'],
   [EDGE.subscribes]: ['Запускается событием', 'Программа откликается сама'],
   [EDGE.failsWith]: ['Может отказать', 'Кто так отказывает'],
   [EDGE.checks]: ['Проверяет правило', 'Кто проверяет'],
@@ -95,7 +97,7 @@ const EDGES: Record<string, readonly [out: string, back: string]> = {
   [EDGE.performs]: ['На этапе выполняется', 'В пути людей'],
   [EDGE.nests]: ['Внутри идёт другой путь', 'Вложен в этап'],
   [EDGE.includes]: ['Включает', 'Где участвует'],
-  [EDGE.invokes]: ['Запускает операцию', 'Откуда запускают'],
+  [EDGE.invokes]: ['Что запускает', 'Откуда запускают'],
   [EDGE.leads]: ['Ведёт в сценарий', 'Сюда ведут сценарии'],
   [EDGE.leadsTo]: ['Открывает экран', 'Сюда ведут кнопки'],
   [EDGE.links]: ['Ссылка на экран', 'Сюда ведут сообщения'],
@@ -103,8 +105,8 @@ const EDGES: Record<string, readonly [out: string, back: string]> = {
   [EDGE.reads]: ['Показывает данные', 'Где показывают'],
   [EDGE.recipients]: ['Получателей находит', 'Кому помогает найти получателей'],
   [EDGE.catches]: ['Свой ответ на отказ', 'Где отвечают на отказ'],
-  [EDGE.hosts]: ['Показывает дела', 'Где показывают'],
-  [EDGE.plugs]: ['Попадает в', 'Какие дела сюда попадают'],
+  [EDGE.hosts]: ['Что показывает', 'Где показывают'],
+  [EDGE.plugs]: ['Где показывается', 'Что здесь показывают'],
   [EDGE.redirects]: ['Завершается на экране', 'Сюда приходят сценарии'],
   [EDGE.refreshedBy]: ['Обновляется по событию', 'Что обновляется'],
   [EDGE.entry]: ['Входы', 'Вход приложения'],
@@ -124,21 +126,9 @@ export function edgeWords(
   return direction === 'out' ? label : `${label} — обратно`;
 }
 
-const MINUTE = 60_000;
-function ago(ms: number): string {
-  const minutes = Math.round(ms / MINUTE);
-  if (minutes >= 1440 && minutes % 1440 === 0)
-    return minutes === 1440 ? 'раз в сутки' : `раз в ${minutes / 1440} дн.`;
-  if (minutes >= 60 && minutes % 60 === 0)
-    return minutes === 60 ? 'раз в час' : `раз в ${minutes / 60} ч.`;
-  return minutes === 1 ? 'раз в минуту' : `раз в ${minutes} мин.`;
-}
-
-export function scheduleWords(node: WebNode): string {
-  const s = node.props.schedule;
-  if (s?.kind === 'interval' && s.intervalMs) return ago(s.intervalMs);
-  if (s?.kind === 'dailyAt') return 'раз в сутки';
-  return 'по расписанию';
+/** Когда запускается задание — по часам зрителя. */
+export function scheduleWords(node: WebNode, offset?: number): string {
+  return whenRuns(node.props.schedule, offset);
 }
 
 /** «1 сценарий, 2 сценария, 5 сценариев». */

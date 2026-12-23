@@ -18,8 +18,10 @@ const LINK_WORDS: Record<string, [string, string, string]> = {
 
 const linkKey = (l: ModuleLink): string => `mod:${l.from}>${l.to}`;
 
-/** Через что связаны — счётом: «8 вызовов, 2 подписки». */
-function how(g: WebGraph, l: ModuleLink): string {
+/** Сколько связей; разработчику — каких: «8 вызовов, 2 подписки». */
+function how(g: WebGraph, l: ModuleLink, dev: boolean): string {
+  if (!dev && l.via.length > 0)
+    return count(l.via.length, 'связь', 'связи', 'связей');
   const kinds = [...new Set(l.via.map((v) => v.kind))];
   return (
     kinds
@@ -48,6 +50,7 @@ export const modulesLens: Lens = {
   id: 'modules',
   tab: 'Модули',
   question: 'Как связаны части программы и через что',
+  words: 'часть части состав устройство зависимости',
   more: true,
   available: (g) => g.ofKind(NODE.module).length > 1,
   detail: linkBrief,
@@ -74,7 +77,9 @@ export const modulesLens: Lens = {
         to: l.to,
         role: l.via.length > 0 ? 'data' : 'plain',
         width: 1.4 + Math.min(5, Math.sqrt(l.via.length) * 1.1),
-        ...(l.via.length === 0 ? { soft: true } : { label: how(g, l) }),
+        ...(l.via.length === 0
+          ? { soft: true }
+          : { label: how(g, l, ctx.dev) }),
       })),
       { flow: 'down', gap: 44, rankGap: 92 },
     );
@@ -90,7 +95,7 @@ export const modulesLens: Lens = {
               .map((l) => ({
                 key: linkKey(l),
                 text: `→ ${label(g, l.to)}`,
-                note: how(g, l),
+                note: how(g, l, ctx.dev),
               })),
             'data',
           ),
@@ -98,7 +103,7 @@ export const modulesLens: Lens = {
         caveats: [
           ...(links.some((l) => l.via.length === 0)
             ? [
-                'Пунктир: зависимость объявлена, но ни вызова, ни подписки в графе нет. Причина может быть в коде: например, права.',
+                'Пунктир: зависимость объявлена, но чем части связаны, не видно. Причина может быть в коде: например, права.',
               ]
             : []),
           ...links
@@ -134,7 +139,7 @@ function linkBrief(g: WebGraph, key: string): Brief | undefined {
     ),
     caveats:
       link.via.length === 0
-        ? ['Зависимость объявлена, но ни вызова, ни подписки в графе нет.']
+        ? ['Зависимость объявлена, но чем части связаны, не видно.']
         : [],
   };
 }
