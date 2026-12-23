@@ -335,6 +335,15 @@ describe('SchemaText: незнакомые поля (К10)', () => {
     ['object', v.object({ a })],
     ['looseObject', v.looseObject({ a })],
     ['objectWithRest со схемой', v.objectWithRest({ a }, v.string())],
+    // `not` здесь исключает одно значение: прочие незнакомые поля принимаются.
+    [
+      'objectWithRest(notValue)',
+      v.objectWithRest({ a }, v.pipe(v.string(), v.notValue('x'))),
+    ],
+    [
+      'objectWithRest(notValues)',
+      v.objectWithRest({ a }, v.pipe(v.string(), v.notValues(['x', 'y']))),
+    ],
   ])('%s: строки нет', (_name, schema) => {
     expect(linesOf(schema)).toEqual(ROWS);
   });
