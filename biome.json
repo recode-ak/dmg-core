@@ -5,7 +5,8 @@
     "enabled": false
   },
   "files": {
-    "ignoreUnknown": true
+    "ignoreUnknown": true,
+    "includes": ["**", "!**/work/works/*/probes"]
   },
   "formatter": {
     "enabled": true,
