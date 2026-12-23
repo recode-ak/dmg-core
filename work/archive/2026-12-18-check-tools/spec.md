@@ -1,6 +1,6 @@
 # Spec: инструменты проверки ядра — `mutate`, сверка сдачи (трек 45)
 
-Вид — фича ядра малыми частями: CLI `mutate`, проверка DOC-16 в `docs --check`, скрипт пакета `docs:impact --check`, два листа основы. Часть с режимом баг-фикса помечена (§ 1, «Режимы»). Состав и взгляд keeper — [карта](../../maps/platform-requests.md), трек 45; записи DISC-82, DISC-83, DISC-84 ([обсуждение](../../../docs/roadmap/discussion.md)); «к сведению» dmg-ui — фасилитации Т41 (dmg-ui `55a4438:work/works/2026-12-18-ui-test-tools/reviews/facilitation.md` п. 11, предложение 10) и Т42 (журнал карты 2026-12-18).
+Вид — фича ядра малыми частями: CLI `mutate`, проверка DOC-16 в `docs --check`, скрипт пакета `docs:impact --check`, два листа основы. Часть с режимом баг-фикса помечена (§ 1, «Режимы»). Состав и взгляд keeper — [карта](../2026-12-12-platform-requests/platform-requests.md), трек 45; записи DISC-82, DISC-83, DISC-84 ([обсуждение](../../../docs/roadmap/discussion.md)); «к сведению» dmg-ui — фасилитации Т41 (dmg-ui `55a4438:work/works/2026-12-18-ui-test-tools/reviews/facilitation.md` п. 11, предложение 10) и Т42 (журнал карты 2026-12-18).
 
 ## 0. Саммари
 

@@ -1,6 +1,6 @@
 # Тесты, остановка, мутации; Def не врёт (трек 38 карты заявок)
 
-Вид — фича ядра малыми частями: порты планировщика и мира тестов, инструмент тестов, проверки Def, CLI `mutate` и `docs --check`. Состав и взгляд keeper — [карта](../../maps/platform-requests.md), «Треки 38–44»; заявки agora R-57, R-58, R-62, R-64, R-66, R-67 (`~/dev/agora/requests/R-<n>-*.md`); долг DEBT-9, DEBT-12 ([долг](../../../docs/roadmap/debt.md)). Выпуск — минорная `0.26.0`: меняются порты `JobRunRepo`, `JobScheduler.stop`, `TestWorld.stop` (§ 4); пара `dmg-ui`: сейчас peer `<0.26.0` — нужен peer, допускающий `0.26.x` (`<0.27.0`), его делает трек `dmg-ui`; вызовов `TestWorld.stop()` и `JobScheduler.stop()` в `dmg-ui` нет (`grep`, 2026-12-18) — ждать через `await` там нечего, перечень — в «Что сломано» D-149.
+Вид — фича ядра малыми частями: порты планировщика и мира тестов, инструмент тестов, проверки Def, CLI `mutate` и `docs --check`. Состав и взгляд keeper — [карта](../2026-12-12-platform-requests/platform-requests.md), «Треки 38–44»; заявки agora R-57, R-58, R-62, R-64, R-66, R-67 (`~/dev/agora/requests/R-<n>-*.md`); долг DEBT-9, DEBT-12 ([долг](../../../docs/roadmap/debt.md)). Выпуск — минорная `0.26.0`: меняются порты `JobRunRepo`, `JobScheduler.stop`, `TestWorld.stop` (§ 4); пара `dmg-ui`: сейчас peer `<0.26.0` — нужен peer, допускающий `0.26.x` (`<0.27.0`), его делает трек `dmg-ui`; вызовов `TestWorld.stop()` и `JobScheduler.stop()` в `dmg-ui` нет (`grep`, 2026-12-18) — ждать через `await` там нечего, перечень — в «Что сломано» D-149.
 
 ## 0. Саммари
 
