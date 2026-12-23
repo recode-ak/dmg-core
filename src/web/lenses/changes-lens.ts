@@ -1,6 +1,6 @@
 import { type Changer, changers } from '../graph/changers';
 import { entries } from '../graph/entries';
-import { isQuery } from '../graph/kinds';
+import { EDGE, isQuery, NODE } from '../graph/kinds';
 import { uniqueBy } from '../graph/unique-by';
 import type { WebNode } from '../graph/web-graph.types';
 import { passages } from '../scene/passages';
@@ -23,13 +23,13 @@ export const changesLens: Lens = {
   question: 'Кто и как меняет',
   subjects: (g) =>
     g
-      .ofKind('module')
-      .map((m) => ({ title: m.label, nodes: g.children(m.id, 'aggregate') }))
+      .ofKind(NODE.module)
+      .map((m) => ({ title: m.label, nodes: g.children(m.id, NODE.aggregate) }))
       .filter((x) => x.nodes.length > 0),
   weight: (g, n) =>
-    g.sources(n.id, 'touches').filter((op) => !isQuery(op)).length,
+    g.sources(n.id, EDGE.touches).filter((op) => !isQuery(op)).length,
   jump: (_, node) =>
-    node.kind === 'aggregate'
+    node.kind === NODE.aggregate
       ? { id: node.id, text: 'Кто это меняет' }
       : undefined,
   build(ctx, id) {
@@ -70,7 +70,7 @@ export const changesLens: Lens = {
             ? {
                 dense,
                 sub:
-                  node.kind === 'job' || options.loose
+                  node.kind === NODE.job || options.loose
                     ? options.sub
                     : undefined,
               }
@@ -132,10 +132,10 @@ export const changesLens: Lens = {
       const op = c.operation;
       add(op, 1, {
         sub:
-          op.kind === 'job'
+          op.kind === NODE.job
             ? scheduleWords(op)
             : c.entries.length + c.calledBy.length === 0 &&
-                op.kind === 'useCase'
+                op.kind === NODE.useCase
               ? 'вызова в графе нет'
               : undefined,
       });
@@ -143,13 +143,15 @@ export const changesLens: Lens = {
       addEntries(op, 1, 1);
       const callers = c.calledBy;
       for (const by of callers) {
-        add(by, 2, { sub: by.kind === 'job' ? scheduleWords(by) : undefined });
+        add(by, 2, {
+          sub: by.kind === NODE.job ? scheduleWords(by) : undefined,
+        });
         link(by.id, op.id, lookOf(g, by).role);
       }
       for (const event of [op, ...(callers.length > 8 ? [] : callers)].flatMap(
         (x) =>
-          x.kind === 'eventReaction'
-            ? g.targets(x.id, 'subscribes').map((e) => [x, e] as const)
+          x.kind === NODE.eventReaction
+            ? g.targets(x.id, EDGE.subscribes).map((e) => [x, e] as const)
             : [],
       )) {
         add(event[1], (ranks.get(event[0].id) ?? 1) + 1);
@@ -202,7 +204,7 @@ export const changesLens: Lens = {
     const storyList = uniqueBy(
       all.flatMap((n) => {
         const x = g.node(n.key);
-        return x?.kind === 'story' ? [x] : [];
+        return x?.kind === NODE.story ? [x] : [];
       }),
       (n) => n.id,
     );
@@ -249,7 +251,7 @@ export const changesLens: Lens = {
             'Прямо из сообщений',
             all.flatMap((n) => {
               const x = g.node(n.key);
-              return x?.kind === 'notification' ? [item(x, opsOf(x))] : [];
+              return x?.kind === NODE.notification ? [item(x, opsOf(x))] : [];
             }),
             'message',
           ),

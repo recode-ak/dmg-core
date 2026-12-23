@@ -1,3 +1,4 @@
+import { EDGE } from './kinds';
 import type { WebGraph } from './web-graph';
 import type { StageGoal, WebNode } from './web-graph.types';
 
@@ -49,7 +50,7 @@ export function processModel(
     );
     const inner = (stage.props.nested ?? []).flatMap((nest) => {
       const nested = g
-        .targets(stage.id, 'nests')
+        .targets(stage.id, EDGE.nests)
         .find(
           (p) => p.id === nest.process || p.id.endsWith(`/${nest.process}`),
         );
@@ -83,7 +84,7 @@ export interface StagePlace {
 
 /** Где на путях людей стоит операция. */
 export function placesOf(g: WebGraph, operationId: string): StagePlace[] {
-  return g.sources(operationId, 'performs').flatMap((stage) => {
+  return g.sources(operationId, EDGE.performs).flatMap((stage) => {
     const process = stage.parent ? g.node(stage.parent) : undefined;
     return process ? [{ process, stage }] : [];
   });

@@ -1,4 +1,4 @@
-import { isCommand } from './kinds';
+import { isCommand, NODE } from './kinds';
 import type { WebGraph } from './web-graph';
 import type { PolicyProps, WebNode } from './web-graph.types';
 
@@ -23,7 +23,7 @@ export const NO_RULE = 'Правило не названо';
 /** Команды, которые вправе вызвать человек, — по ролям из правил допуска. */
 export function permissions(g: WebGraph): Permission[] {
   const groups = new Map<string, Permission & { operations: WebNode[] }>();
-  for (const operation of g.ofKind('useCase').filter(isCommand)) {
+  for (const operation of g.ofKind(NODE.useCase).filter(isCommand)) {
     const { callers = [], policy } = operation.props;
     if (!callers.some((who) => who !== 'system')) continue;
     const anyone = callers.includes('guest') ? EVEN_GUEST : ANYONE;

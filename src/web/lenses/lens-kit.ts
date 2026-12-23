@@ -1,4 +1,5 @@
 import { type Audience, audienceOf } from '../graph/audiences';
+import { NODE } from '../graph/kinds';
 import type { WebGraph } from '../graph/web-graph';
 import type { WebNode } from '../graph/web-graph.types';
 import type { Placed } from '../scene/layout';
@@ -110,17 +111,17 @@ export function hintOf(
   people: readonly Audience[],
 ): string | undefined {
   switch (node.kind) {
-    case 'action':
+    case NODE.action:
       return `экран «${label(g, node.parent ?? '')}»`;
-    case 'variant':
+    case NODE.variant:
       return `дело «${label(g, node.parent ?? '')}»`;
-    case 'notificationAction':
+    case NODE.notificationAction:
       return `сообщение «${label(g, node.parent ?? '')}»`;
-    case 'notification':
+    case NODE.notification:
       return `кому: ${audienceOf(people, node.id).toLowerCase()}`;
-    case 'chatSignal':
+    case NODE.chatSignal:
       return 'в мессенджере, без кнопки';
-    case 'job':
+    case NODE.job:
       return scheduleWords(node);
     default:
       return undefined;

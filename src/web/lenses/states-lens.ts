@@ -1,3 +1,4 @@
+import { NODE } from '../graph/kinds';
 import { freeGroups, stateMachine } from '../graph/state-machine';
 import type { SceneNode } from '../scene/scene.types';
 import { heightFor } from '../scene/text';
@@ -15,14 +16,14 @@ export const statesLens: Lens = {
       {
         title: 'Данные с переходами',
         nodes: g
-          .ofKind('aggregate')
+          .ofKind(NODE.aggregate)
           .filter((a) => stateMachine(a).moves.length > 0),
       },
     ].filter((x) => x.nodes.length > 0),
   more: true,
   weight: (_, n) => stateMachine(n).moves.length,
   jump: (_, node) =>
-    node.kind === 'aggregate' && stateMachine(node).moves.length > 0
+    node.kind === NODE.aggregate && stateMachine(node).moves.length > 0
       ? { id: node.id, text: 'Какие бывают состояния' }
       : undefined,
   build(ctx, id) {

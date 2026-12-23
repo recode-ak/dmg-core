@@ -1,3 +1,4 @@
+import { EDGE, NODE } from '../graph/kinds';
 import { type ModuleLink, moduleLinks } from '../graph/module-links';
 import type { WebGraph } from '../graph/web-graph';
 import type { Brief, SceneNode } from '../scene/scene.types';
@@ -7,12 +8,12 @@ import { rankedScene } from './ranked-scene';
 import { count, edgeWords } from './words';
 
 const LINK_WORDS: Record<string, [string, string, string]> = {
-  calls: ['вызов', 'вызова', 'вызовов'],
-  subscribes: ['подписка', 'подписки', 'подписок'],
-  failsWith: ['отказ', 'отказа', 'отказов'],
-  touches: ['обращение', 'обращения', 'обращений'],
-  emits: ['событие', 'события', 'событий'],
-  checks: ['правило', 'правила', 'правил'],
+  [EDGE.calls]: ['вызов', 'вызова', 'вызовов'],
+  [EDGE.subscribes]: ['подписка', 'подписки', 'подписок'],
+  [EDGE.failsWith]: ['отказ', 'отказа', 'отказов'],
+  [EDGE.touches]: ['обращение', 'обращения', 'обращений'],
+  [EDGE.emits]: ['событие', 'события', 'событий'],
+  [EDGE.checks]: ['правило', 'правила', 'правил'],
 };
 
 const linkKey = (l: ModuleLink): string => `mod:${l.from}>${l.to}`;
@@ -34,8 +35,8 @@ function how(g: WebGraph, l: ModuleLink): string {
 /** Чем часть занимается: данные, к которым обращаются чаще. */
 function contents(g: WebGraph, id: string): string {
   const data = g
-    .children(id, 'aggregate')
-    .map((a) => ({ a, used: g.sources(a.id, 'touches').length }))
+    .children(id, NODE.aggregate)
+    .map((a) => ({ a, used: g.sources(a.id, EDGE.touches).length }))
     .sort((x, y) => y.used - x.used)
     .map(({ a }) => a.label);
   if (data.length === 0) return 'своих данных нет';
@@ -48,12 +49,12 @@ export const modulesLens: Lens = {
   tab: 'Модули',
   question: 'Как связаны части программы и через что',
   more: true,
-  available: (g) => g.ofKind('module').length > 1,
+  available: (g) => g.ofKind(NODE.module).length > 1,
   detail: linkBrief,
   build(ctx) {
     const { g } = ctx;
     const links = moduleLinks(g);
-    const all = g.ofKind('module');
+    const all = g.ofKind(NODE.module);
     const n = all.length;
     const nodes = all.map((node): SceneNode => {
       const alone = !links.some((l) => l.from === node.id || l.to === node.id);
@@ -81,7 +82,7 @@ export const modulesLens: Lens = {
       scene: { ...scene, trace: 'near' },
       brief: {
         lead: `${count(n, 'часть', 'части', 'частей')}, ${count(links.length, 'связь', 'связи', 'связей')}. Стрелка — «опирается на»; чем толще, тем больше связей. Нажми на подпись, чтобы увидеть, через что.`,
-        sections: g.ofKind('module').flatMap((m) =>
+        sections: g.ofKind(NODE.module).flatMap((m) =>
           section(
             m.label,
             links

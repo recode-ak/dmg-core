@@ -1,4 +1,4 @@
-import { isCommand } from './kinds';
+import { EDGE, isCommand, NODE } from './kinds';
 import { uniqueBy } from './unique-by';
 import type { WebGraph } from './web-graph';
 import type { NodeProps, WebNode } from './web-graph.types';
@@ -29,7 +29,7 @@ const DAY = 86_400_000;
 /** Расписание: частые — первыми, ежедневные — по часу. */
 export function timetable(g: WebGraph): Timetable[] {
   const groups = new Map<string, Timetable & { jobs: ScheduledJob[] }>();
-  for (const job of g.ofKind('job')) {
+  for (const job of g.ofKind(NODE.job)) {
     const { schedule } = job.props;
     const { kind, intervalMs, hour, minute, runAtStart } = schedule ?? {};
     const parts = [kind, intervalMs, hour, minute, runAtStart];
@@ -50,11 +50,11 @@ function period(schedule: NodeProps['schedule']): number {
 }
 
 function outcomesOf(g: WebGraph, job: WebNode): Outcome[] {
-  const events = g.targets(job.id, 'emits');
-  const calls = g.targets(job.id, 'calls').filter(isCommand);
+  const events = g.targets(job.id, EDGE.emits);
+  const calls = g.targets(job.id, EDGE.calls).filter(isCommand);
   return [
     ...events.map((node) => outcome(g, node, [node])),
-    ...calls.map((node) => outcome(g, node, g.targets(node.id, 'emits'))),
+    ...calls.map((node) => outcome(g, node, g.targets(node.id, EDGE.emits))),
   ];
 }
 
@@ -63,15 +63,15 @@ function outcome(
   node: WebNode,
   events: readonly WebNode[],
 ): Outcome {
-  const heard = events.flatMap((e) => g.sources(e.id, 'notifiedBy'));
-  const programs = events.flatMap((e) => g.sources(e.id, 'subscribes'));
+  const heard = events.flatMap((e) => g.sources(e.id, EDGE.notifiedBy));
+  const programs = events.flatMap((e) => g.sources(e.id, EDGE.subscribes));
   const unique = (nodes: WebNode[]) => uniqueBy(nodes, (n) => n.id);
   return {
     node,
-    messages: unique(heard.filter((n) => n.kind === 'notification')),
+    messages: unique(heard.filter((n) => n.kind === NODE.notification)),
     reactions: unique([
       ...programs,
-      ...heard.filter((n) => n.kind !== 'notification'),
+      ...heard.filter((n) => n.kind !== NODE.notification),
     ]),
   };
 }

@@ -1,5 +1,5 @@
 import { type Entry, entries } from './entries';
-import { isQuery } from './kinds';
+import { EDGE, isQuery, NODE } from './kinds';
 import { type TouchMode, touchMode } from './touch-mode';
 import type { WebGraph } from './web-graph';
 import type { WebNode } from './web-graph.types';
@@ -21,18 +21,18 @@ export interface Changers {
 
 export function changers(g: WebGraph, aggregateId: string): Changers {
   const all = g
-    .sources(aggregateId, 'touches')
+    .sources(aggregateId, EDGE.touches)
     .filter((op) => !isQuery(op))
     .map(
       (operation): Changer => ({
         operation,
         mode: touchMode(g, operation, aggregateId),
         entries: entries(g, operation.id),
-        calledBy: g.sources(operation.id, 'calls'),
+        calledBy: g.sources(operation.id, EDGE.calls),
       }),
     );
   const byPerson = (c: Changer): boolean =>
-    c.operation.kind === 'useCase' &&
+    c.operation.kind === NODE.useCase &&
     (c.entries.length > 0 ||
       (c.operation.props.callers ?? []).some((who) => who !== 'system'));
   return {

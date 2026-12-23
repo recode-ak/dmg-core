@@ -1,4 +1,5 @@
 import { audiences } from '../graph/audiences';
+import { EDGE, NODE } from '../graph/kinds';
 import type { WebNode } from '../graph/web-graph.types';
 import type { Lens } from './lens.types';
 import { item, section } from './lens-kit';
@@ -9,16 +10,16 @@ export const messagesLens: Lens = {
   id: 'messages',
   tab: 'Сообщения',
   question: 'Кому программа пишет и по какому поводу',
-  available: (g) => g.ofKind('notification').length > 0,
+  available: (g) => g.ofKind(NODE.notification).length > 0,
   build(ctx) {
     const { g } = ctx;
     const people = audiences(g);
     const reason = (n: WebNode): string =>
       g
-        .targets(n.id, 'notifiedBy')
+        .targets(n.id, EDGE.notifiedBy)
         .map((e) => e.label)
         .join(', ');
-    const total = g.ofKind('notification').length;
+    const total = g.ofKind(NODE.notification).length;
     return {
       scene: recipientsScene(
         ctx,

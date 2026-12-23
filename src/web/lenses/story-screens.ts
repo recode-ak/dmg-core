@@ -1,3 +1,4 @@
+import { EDGE, NODE } from '../graph/kinds';
 import { uniqueBy } from '../graph/unique-by';
 import type { WebNode } from '../graph/web-graph.types';
 import { layered, longestRanks } from '../scene/layout';
@@ -8,21 +9,21 @@ import { card, item, put, section } from './lens-kit';
 export function storyScreens(ctx: LensContext, story: WebNode): View {
   const { g } = ctx;
   const screens = g
-    .targets(story.id, 'includes')
-    .filter((n) => n.kind === 'screen');
+    .targets(story.id, EDGE.includes)
+    .filter((n) => n.kind === NODE.screen);
   const known = new Set(screens.map((s) => s.id));
   const pairs = uniqueBy(
     screens.flatMap((s) =>
       g.children(s.id).flatMap((a) =>
         g
-          .targets(a.id, 'leadsTo')
+          .targets(a.id, EDGE.leadsTo)
           .filter((t) => known.has(t.id) && t.id !== s.id)
           .map((t) => ({ from: s.id, to: t.id, label: a.label })),
       ),
     ),
     (p) => `${p.from}>${p.to}`,
   );
-  const next = g.targets(story.id, 'leads');
+  const next = g.targets(story.id, EDGE.leads);
   const start =
     story.props.start && known.has(story.props.start)
       ? [story.props.start]

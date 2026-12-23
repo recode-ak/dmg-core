@@ -1,4 +1,5 @@
 import { type Audience, audiences, NO_AUDIENCE } from '../graph/audiences';
+import { EDGE, NODE } from '../graph/kinds';
 import { type Outcome, type Timetable, timetable } from '../graph/schedule';
 import { uniqueBy } from '../graph/unique-by';
 import type { WebGraph } from '../graph/web-graph';
@@ -33,7 +34,7 @@ export const scheduleLens: Lens = {
   tab: 'По расписанию',
   question: 'Что программа проверяет сама и что из этого выходит',
   more: true,
-  available: (g) => g.ofKind('job').length > 0,
+  available: (g) => g.ofKind(NODE.job).length > 0,
   build(ctx) {
     const { g } = ctx;
     const all = timetable(g);
@@ -342,7 +343,7 @@ function reactionsOf(outcomes: readonly Outcome[]): WebNode[] {
 
 function whenSection(g: WebGraph, t: Timetable): BriefSection[] {
   const items = t.jobs.map(({ job }) => {
-    const data = g.targets(job.id, 'touches').map((a) => `«${a.label}»`);
+    const data = g.targets(job.id, EDGE.touches).map((a) => `«${a.label}»`);
     const looks = data.length > 0 ? `Смотрит: ${data.join(', ')}. ` : '';
     return item(job, `${looks}${gist(job.description)}`);
   });

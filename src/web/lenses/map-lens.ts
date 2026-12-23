@@ -1,6 +1,6 @@
 import { changers } from '../graph/changers';
 import { operationsOfStory } from '../graph/entries';
-import { isCommand, isQuery } from '../graph/kinds';
+import { EDGE, isCommand, isQuery, NODE } from '../graph/kinds';
 import { uniqueBy } from '../graph/unique-by';
 import type { WebNode } from '../graph/web-graph.types';
 import { halves } from '../scene/layout';
@@ -17,13 +17,16 @@ export const mapLens: Lens = {
   build(ctx) {
     const { g } = ctx;
     const withStories = g
-      .ofKind('uiModule')
-      .filter((m) => g.children(m.id, 'story').length > 0);
+      .ofKind(NODE.uiModule)
+      .filter((m) => g.children(m.id, NODE.story).length > 0);
     const byStory = withStories.length > 0;
     const groups = byStory
-      ? withStories.map((m) => ({ node: m, items: g.children(m.id, 'story') }))
+      ? withStories.map((m) => ({
+          node: m,
+          items: g.children(m.id, NODE.story),
+        }))
       : g
-          .ofKind('module')
+          .ofKind(NODE.module)
           .map((m) => ({
             node: m,
             items: g
@@ -31,13 +34,13 @@ export const mapLens: Lens = {
               .filter(
                 (n) =>
                   isCommand(n) ||
-                  n.kind === 'job' ||
-                  n.kind === 'eventReaction',
+                  n.kind === NODE.job ||
+                  n.kind === NODE.eventReaction,
               ),
           }))
           .filter((x) => x.items.length > 0);
     const omitted = new Set(
-      g.doc.edges.filter((e) => e.kind === 'omits').map((e) => e.to),
+      g.doc.edges.filter((e) => e.kind === EDGE.omits).map((e) => e.to),
     );
     const W = 216;
     const nodes: SceneNode[] = [];
@@ -99,10 +102,13 @@ export const mapLens: Lens = {
     const sideOf = new Map(nodes.map((n) => [n.key, n]));
     for (const { items } of groups) {
       for (const s of items) {
-        const ops = s.kind === 'story' ? operationsOfStory(g, s.id) : [s];
+        const ops = s.kind === NODE.story ? operationsOfStory(g, s.id) : [s];
         const reached = ops
-          .flatMap((op) => [op, ...g.targets(op.id, 'calls').filter(isCommand)])
-          .flatMap((op) => (isQuery(op) ? [] : g.targets(op.id, 'touches')));
+          .flatMap((op) => [
+            op,
+            ...g.targets(op.id, EDGE.calls).filter(isCommand),
+          ])
+          .flatMap((op) => (isQuery(op) ? [] : g.targets(op.id, EDGE.touches)));
         for (const a of uniqueBy(reached, (n) => n.id)) {
           edges.push({
             key: `${s.id}>${a.id}`,
@@ -131,11 +137,11 @@ export const mapLens: Lens = {
       items.flatMap((a) => [...(users.get(a.id) ?? [])]);
     // Данные: модуль — рамка, агрегаты — круги внутри; самые нужные ближе к середине.
     const modules = g
-      .ofKind('module')
+      .ofKind(NODE.module)
       .map((m) => ({
         node: m,
         items: g
-          .children(m.id, 'aggregate')
+          .children(m.id, NODE.aggregate)
           .sort(
             (a, b) =>
               (users.get(b.id)?.size ?? 0) - (users.get(a.id)?.size ?? 0),

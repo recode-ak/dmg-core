@@ -1,6 +1,6 @@
 import { consequences } from './cascade';
 import { type Entry, entries } from './entries';
-import { isQuery } from './kinds';
+import { EDGE, isQuery, NODE } from './kinds';
 import { uniqueBy } from './unique-by';
 import type { WebGraph } from './web-graph';
 import type { WebNode } from './web-graph.types';
@@ -21,7 +21,7 @@ export interface StageAct {
 /** Что делают на этапе пути: люди — первыми. */
 export function stageWork(g: WebGraph, stageId: string): StageAct[] {
   const acts = g
-    .targets(stageId, 'performs')
+    .targets(stageId, EDGE.performs)
     .filter((op) => !isQuery(op))
     .map((operation): StageAct => {
       const found = entries(g, operation.id);
@@ -45,7 +45,7 @@ export function stageWork(g: WebGraph, stageId: string): StageAct[] {
         entries: found,
         byPerson:
           found.length > 0 ||
-          (operation.kind === 'useCase' &&
+          (operation.kind === NODE.useCase &&
             (operation.props.callers ?? []).some((who) => who !== 'system')),
         data: steps
           .filter((l) => l.role === 'touches')

@@ -1,5 +1,6 @@
 import { type Audience, audienceOf } from '../graph/audiences';
 import { entries } from '../graph/entries';
+import { NODE } from '../graph/kinds';
 import type { WebGraph } from '../graph/web-graph';
 import type { SchemaFields, WebNode } from '../graph/web-graph.types';
 import { scheduleWords } from './words';
@@ -48,7 +49,7 @@ function kindFacts(
 ): (readonly [string, string | undefined])[] {
   const p = node.props;
   switch (node.kind) {
-    case 'useCase': {
+    case NODE.useCase: {
       const names = entries(g, node.id).map((e) => `«${e.control.label}»`);
       const buttons = [...new Set(names)];
       const anyone =
@@ -62,11 +63,11 @@ function kindFacts(
         [buttons.length > 1 ? 'Кнопки' : 'Кнопка', buttons.join(', ')],
       ];
     }
-    case 'notification':
+    case NODE.notification:
       return [['Кому', audienceOf(people, node.id)]];
-    case 'story':
+    case NODE.story:
       return [['Зачем человеку', p.goal]];
-    case 'job': {
+    case NODE.job: {
       const { kind, hour, minute } = p.schedule ?? {};
       const zone = `${two(hour)}:${two(minute)} — часовой пояс не назван, с описанием может расходиться`;
       return [
@@ -74,7 +75,7 @@ function kindFacts(
         ['Час в графе', kind === 'dailyAt' ? zone : undefined],
       ];
     }
-    case 'processStage':
+    case NODE.stage:
       return [
         ['Кто участвует', (p.who ?? []).map((who) => who.label).join(', ')],
         ['Где', p.outside ? 'вне программы' : undefined],
@@ -88,7 +89,7 @@ function devFacts(node: WebNode): (readonly [string, string | undefined])[] {
   const p = node.props;
   return [
     ['Имя', p.name && `\`${p.name}\``],
-    ['Вид ошибки', node.kind === 'error' ? `\`${p.kind}\`` : undefined],
+    ['Вид ошибки', node.kind === NODE.error ? `\`${p.kind}\`` : undefined],
     ['Получатели', p.recipients && `\`${JSON.stringify(p.recipients)}\``],
     ['Вход', fieldsOf(p.input)],
     ['Данные события', fieldsOf(p.payload)],
