@@ -178,3 +178,5 @@ function remoteModule<M extends AnyModuleDef, U extends Identified>(
 
 Искали по именам «Реализаций транспорта», «HTTP-транспорт», «Готового адаптера», `OPERATION_NOT_FOUND`, `DEBT-5`. Устарели и оставлены Ф3: docs/guides/extract-module.md (шаг 5, «Чего нет», строка про `OPTIONS`), DEBT-5 в docs/roadmap/debt.md, docs/roadmap/direction.md и docs/concepts/transport.md — проверить там же.
 
+**Ревью** — принято с правками, внесены отдельным коммитом после сдачи Ф2: ответ 3xx — `SERVICE_UNAVAILABLE` «редирект» до чтения тела; в TSDoc `remoteModule` и `transport.md` § 4 — идемпотентность `v.transform` в выходе договора, отказ машиной — DISC-106; раздел «Клиент и вход пакета» — в конце § 2; короткий тайм-аут только у случаев тайм-аута (8 из 8 зелёных при 40 занятых процессах); вход и тело ответа в логе проверяются — мутант с `input: command.input` в meta красный (13 тестов). `bun run check` — зелёный, тестов 4531/0.
+

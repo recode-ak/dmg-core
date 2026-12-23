@@ -12,7 +12,10 @@ import { testAppContext } from '#core/testing/app-context';
 import { HttpCommandTransport } from './http-command-transport';
 import { ReadNoteUcDef } from './notebook.test-kit';
 
-const command = ReadNoteUcDef.command({ text: 'привет' });
+/** Метки, которых не должно быть в логе: вход команды и тело ответа. */
+const INPUT = 'метка-входа';
+const BODY = 'метка-ответа';
+const command = ReadNoteUcDef.command({ text: INPUT });
 const trace = Trace.fromRequest({ requestId: 'r-1' });
 const guest = new GuestCaller();
 
@@ -160,7 +163,7 @@ const hanging = () =>
   new Response(
     new ReadableStream({
       start(controller) {
-        controller.enqueue(new TextEncoder().encode('{"ok":'));
+        controller.enqueue(new TextEncoder().encode(`{"ok":"${BODY}`));
       },
     }),
   );
@@ -172,7 +175,8 @@ type Failure = [
   meta: Record<string, unknown>,
 ];
 
-const failures: Failure[] = [
+/** Случаи тайм-аута: короткий предел клиента — только им. */
+const timeouts: Failure[] = [
   [
     'тайм-аут до ответа',
     () => Bun.sleep(500).then(() => Response.json({ ok: true })),
@@ -180,22 +184,26 @@ const failures: Failure[] = [
     { name: 'TimeoutError' },
   ],
   ['тайм-аут посреди тела', hanging, 'нет ответа', { name: 'TimeoutError' }],
+];
+
+/** Остальные — с пределом по умолчанию: под нагрузкой ответ идёт долго. */
+const failures: Failure[] = [
   [
     'HTML с 502',
-    () => new Response('<html>', { status: 502 }),
+    () => new Response(`<html>${BODY}`, { status: 502 }),
     'не JSON',
     { status: 502 },
   ],
-  ['null', () => Response.json(null), 'ответ не по протоколу', { status: 200 }],
+  ['null', () => Response.json(BODY), 'ответ не по протоколу', { status: 200 }],
   [
     'отказ без ошибки',
-    () => Response.json({ ok: false }),
+    () => Response.json({ ok: false, junk: BODY }),
     'ответ не по протоколу',
     { status: 200 },
   ],
   [
     'тело больше предела',
-    () => Response.json({ ok: true, value: 'x'.repeat(4 * 1024 * 1024) }),
+    () => Response.json({ ok: true, value: BODY.repeat(1024 * 1024) }),
     'тело больше предела',
     { status: 200 },
   ],
@@ -204,7 +212,10 @@ const failures: Failure[] = [
       code,
       () =>
         Response.json(
-          { ok: false, error: { code, kind: 'internal' } },
+          {
+            ok: false,
+            error: { code, kind: 'internal', payload: BODY },
+          },
           { status: 500 },
         ),
       'сбой в сервисе',
@@ -227,11 +238,22 @@ function expectUnavailable(
     message: `Сервис недоступен: ${reason}`,
     meta,
   });
+  const written = JSON.stringify(logs);
+  expect(written).not.toContain(INPUT);
+  expect(written).not.toContain(BODY);
 }
 
 describe('HttpCommandTransport: сбои', () => {
-  test.each(failures)('%s', async (_name, handle, reason, meta) => {
+  test.each(timeouts)('%s', async (_name, handle, reason, meta) => {
     const { transport, logs } = client(serve(handle), 100);
+
+    const res = await send(transport);
+
+    expectUnavailable(res, logs, reason, meta);
+  });
+
+  test.each(failures)('%s', async (_name, handle, reason, meta) => {
+    const { transport, logs } = client(serve(handle));
 
     const res = await send(transport);
 
@@ -268,9 +290,23 @@ describe('HttpCommandTransport: сбои', () => {
 
     const res = await send(transport);
 
-    expectUnavailable(res, logs, 'не JSON', { status: 307 });
+    expectUnavailable(res, logs, 'редирект', { status: 307 });
     expect(requests).toBe(1);
   });
+
+  test.each([300, 302, 399])(
+    'статус %i с телом-Result — редирект, не ответ',
+    async (status) => {
+      const url = serve(() =>
+        Response.json({ ok: true, value: BODY }, { status }),
+      );
+      const { transport, logs } = client(url);
+
+      const res = await send(transport);
+
+      expectUnavailable(res, logs, 'редирект', { status });
+    },
+  );
 
   test('соединение не берётся из пула', async () => {
     let connections = 0;
@@ -307,6 +343,7 @@ describe('HttpCommandTransport: сбои', () => {
   });
 
   test.each([
+    [400, { code: 'NOTE_BAD', kind: 'validation', payload: { id: '1' } }],
     [409, { code: 'NOTE_TAKEN', kind: 'conflict', payload: { id: '1' } }],
     [500, unavailable.error],
   ])('отказ со статусом %i — как есть, лог пуст', async (status, error) => {

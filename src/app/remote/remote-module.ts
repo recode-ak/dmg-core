@@ -27,7 +27,8 @@ export type ModuleClient<
  * договор (`external: true` без ER и Job), иначе исключение сборки.
  *
  * Допуск и вход проверяются до сети, ответ — по схеме выхода: сервис может
- * быть другой версии.
+ * быть другой версии. Выход разбирают обе стороны одной схемой, поэтому
+ * `v.transform` в нём обязан быть идемпотентным: иначе ответ молча другой.
  */
 export function remoteModule<M extends AnyModuleDef, U extends Identified>(
   def: M,

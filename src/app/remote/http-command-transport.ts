@@ -86,6 +86,10 @@ export class HttpCommandTransport<U extends Identified = Identified>
         signal: AbortSignal.timeout(timeoutMs),
       });
       status = response.status;
+      // До чтения тела: и `Result` в ответе 3xx — не ответ сервиса.
+      if (status >= 300 && status < 400) {
+        return this.unavailable(module, command, 'редирект', { status });
+      }
       body = await readJson(response);
     } catch (error) {
       return this.unavailable(
