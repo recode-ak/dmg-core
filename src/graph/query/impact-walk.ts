@@ -1,3 +1,4 @@
+import { ExternalModule } from '../external-module';
 import type { Graph } from '../graph';
 import type { GraphNode } from '../graph.types';
 import { GraphId } from '../graph-id';
@@ -7,8 +8,10 @@ import type { QueryKinds } from './query-kinds';
 /**
  * Обход `impact` по пометкам видов (D-123), слоями в ширину: глубина —
  * минимальное число шагов от цели, цель и посещённые узлы в строки не
- * попадают. Предшественник узла — меньший `id` предыдущего слоя, при равенстве
+ * попадают; цель — `ExternalModule.scope` (у внешнего модуля — с потомками). Предшественник узла — меньший `id` предыдущего слоя, при равенстве
  * — меньший вид ребра, подъём к хозяину последним. Слой — по `GraphId.compare`.
+ * У цели из многих узлов шаг по вызову идёт раньше прочих: в `through` видна
+ * операция, а не ошибка, которую вызывающий тоже повторяет.
  * @see src/graph/query/graph-query.impact.test.ts
  */
 export class ImpactWalk {
@@ -38,16 +41,21 @@ export class ImpactWalk {
     skip: readonly string[],
     steps: (node: GraphNode) => readonly WalkStep[],
   ): WalkRow[] {
-    const visited = new Set([target.id, ...skip]);
+    let layer = ExternalModule.scope(this.graph, target);
+    const visited = new Set([...layer.map((node) => node.id), ...skip]);
+    const compare =
+      layer.length > 1
+        ? (a: WalkStep, b: WalkStep) =>
+            this.callRank(a) - this.callRank(b) || ImpactWalk.compareSteps(a, b)
+        : ImpactWalk.compareSteps;
     const rows: WalkRow[] = [];
-    let layer = [target];
     for (let depth = 1; layer.length > 0; depth++) {
       const best = new Map<string, WalkStep>();
       for (const node of layer) {
         for (const step of steps(node)) {
           if (visited.has(step.node.id)) continue;
           const known = best.get(step.node.id);
-          if (known === undefined || ImpactWalk.compareSteps(step, known) < 0) {
+          if (known === undefined || compare(step, known) < 0) {
             best.set(step.node.id, step);
           }
         }
@@ -62,6 +70,10 @@ export class ImpactWalk {
       layer = found.map((step) => step.node);
     }
     return rows;
+  }
+
+  private callRank({ edge }: WalkStep): number {
+    return edge !== undefined && this.kinds.impact(edge) === 'calls' ? 0 : 1;
   }
 
   private dependentSteps(node: GraphNode): WalkStep[] {

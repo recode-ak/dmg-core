@@ -101,6 +101,15 @@ export const CoreErrors = ErrorDef.define('', {
       ),
     }),
   },
+  SERVICE_UNAVAILABLE: {
+    kind: 'internal',
+    label: 'Сервис недоступен',
+    description:
+      'Другое приложение не ответило или сбоит. Исполнена ли команда — неизвестно; повторите позже.',
+    payload: v.object({
+      service: v.pipe(v.string(), v.description('Внешний модуль')),
+    }),
+  },
   SERVER_INTERNAL: {
     kind: 'internal',
     label: 'Внутренняя ошибка',

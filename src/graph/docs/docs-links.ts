@@ -1,3 +1,4 @@
+import { ExternalModule } from '../external-module';
 import type { Graph } from '../graph';
 import type { GraphEdge, GraphNode } from '../graph.types';
 import { GraphId } from '../graph-id';
@@ -34,7 +35,10 @@ export class DocsLinks {
     const node = this.graph.node(id);
     if (home === undefined || node === undefined) return `\`${id}\``;
     const fragment = home.fragment === undefined ? '' : `#${home.fragment}`;
-    return `[${MarkdownText.linkText(node.label)}](${this.to(home.path)}${fragment})`;
+    const mark = ExternalModule.holds(this.graph, node)
+      ? ` (${ExternalModule.LABEL})`
+      : '';
+    return `[${MarkdownText.linkText(node.label)}](${this.to(home.path)}${fragment})${mark}`;
   }
 
   /**

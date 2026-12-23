@@ -1,4 +1,5 @@
 import { PROCESS_PROVIDER } from '../domain/process-kinds';
+import { ExternalModule } from '../external-module';
 import type { Graph } from '../graph';
 import type { GraphNode } from '../graph.types';
 import { GraphId } from '../graph-id';
@@ -80,7 +81,10 @@ export class DocsLayout {
   /** Ключи `owns` вида узла; у корня и узла каталога не действуют — пусто. */
   owned(node: GraphNode): readonly string[] {
     if (this.isRoot(node) || this.catalogOf(node) !== undefined) return [];
-    return this.declared.get(node.kind)?.owns ?? [];
+    return [
+      ...(this.declared.get(node.kind)?.owns ?? []),
+      ...ExternalModule.said(node),
+    ];
   }
 
   /**
@@ -91,7 +95,7 @@ export class DocsLayout {
     const isProcess =
       node.kind === 'process' &&
       this.graph.providers.some((p) => p.name === PROCESS_PROVIDER);
-    return isProcess ? this.owned(node) : [];
+    return isProcess ? this.owned(node) : ExternalModule.said(node);
   }
 
   /** Узел со своим файлом: не корень, не строка, не строка каталога. */

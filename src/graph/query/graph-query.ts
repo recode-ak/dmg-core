@@ -1,4 +1,5 @@
 import type { NodeCodeResolver } from '../docs/node-code-resolver';
+import { ExternalModule } from '../external-module';
 import type { Graph } from '../graph';
 import type { GraphNode } from '../graph.types';
 import { GraphId } from '../graph-id';
@@ -11,6 +12,7 @@ import type {
   QueryNode,
   ShowOptions,
   ShowResult,
+  WhoCallsCaller,
   WhoCallsGroup,
   WhoCallsResult,
 } from './graph-query.types';
@@ -76,28 +78,51 @@ export class GraphQuery {
     };
   }
 
-  /** Начала входящих рёбер с пометкой `calls`. */
+  /**
+   * Начала входящих рёбер с пометкой `calls`. У внешнего модуля — в него и в
+   * любого потомка снаружи: вызывающий один раз, `calls` — кого он зовёт.
+   */
   whoCalls(node: GraphNode): WhoCallsResult {
-    const byKind = new Map<string, GraphNode[]>();
-    for (const edge of this.graph.incoming(node.id)) {
-      const caller = this.graph.node(edge.from);
-      if (caller === undefined || this.kinds.impact(edge.kind) !== 'calls') {
-        continue;
+    const scope = ExternalModule.scope(this.graph, node);
+    const inside = new Set(
+      scope.length > 1 ? scope.map((part) => part.id) : [],
+    );
+    const byKind = new Map<string, Map<GraphNode, string[]>>();
+    for (const called of scope) {
+      for (const edge of this.graph.incoming(called.id)) {
+        const caller = this.graph.node(edge.from);
+        if (
+          caller === undefined ||
+          inside.has(caller.id) ||
+          this.kinds.impact(edge.kind) !== 'calls'
+        ) {
+          continue;
+        }
+        const callers = byKind.get(edge.kind) ?? new Map();
+        byKind.set(edge.kind, callers);
+        const calls = callers.get(caller) ?? [];
+        callers.set(caller, called === node ? calls : [...calls, called.id]);
       }
-      byKind.set(edge.kind, [...(byKind.get(edge.kind) ?? []), caller]);
     }
     const groups: WhoCallsGroup[] = [...byKind.keys()]
       .sort(GraphId.compare)
       .map((kind) => ({
         edge: this.kinds.edge(kind),
-        callers: (byKind.get(kind) ?? [])
-          .sort((a, b) => GraphId.compare(a.id, b.id))
-          .map((caller) => this.queryNode(caller)),
+        callers: [...(byKind.get(kind) ?? [])]
+          .sort(([a], [b]) => GraphId.compare(a.id, b.id))
+          .map(([caller, calls]) => this.caller(caller, calls)),
       }));
     const callers = new Set(
       groups.flatMap((group) => group.callers.map((caller) => caller.id)),
     );
     return { target: this.queryNode(node), total: callers.size, groups };
+  }
+
+  private caller(node: GraphNode, calls: readonly string[]): WhoCallsCaller {
+    return {
+      ...this.queryNode(node),
+      ...(calls.length === 0 ? {} : { calls: calls.toSorted(GraphId.compare) }),
+    };
   }
 
   /** Зависящие от узла и то, что он запускает; узел из «зависят» в «запускает» не повторяется. */
