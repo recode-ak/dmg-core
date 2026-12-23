@@ -402,6 +402,33 @@ describe('TestWorld — uuid человека от продукта (personUuid)
     ).rejects.toThrow(/«olga».*«aliya»/);
   });
 
+  test('uuid заглавными — строчными: as() и rows() сходятся', async () => {
+    const lower = '5e3d1c2b-7a6f-4e8d-b9c0-a1f2e3d4c5b6';
+    const world = await TestWorld.create({
+      app: plain,
+      persons: { olga: persons.olga },
+      personUuid: () => lower.toUpperCase(),
+      caller,
+    });
+    const { uuid } = world.person('olga');
+    const [row] = world.rows(TaskArDef, [
+      { ...task(testUuid(3)), ownerId: lower.toUpperCase() },
+    ]);
+    expect(uuid).toBe(lower);
+    expect((await world.as('olga')).subject()?.uuid).toBe(row?.ownerId);
+  });
+
+  test('uuid, отличные только регистром, — один uuid у двух людей', async () => {
+    const lower = '5e3d1c2b-7a6f-4e8d-b9c0-a1f2e3d4c5b6';
+    await expect(
+      TestWorld.create({
+        app: plain,
+        persons,
+        personUuid: (key) => (key === 'olga' ? lower : lower.toUpperCase()),
+      }),
+    ).rejects.toThrow(/«olga».*«aliya»/);
+  });
+
   test('функция бросила — её ошибка из create(), сборки нет', async () => {
     const error = new Error('нет uuid');
     let built = false;

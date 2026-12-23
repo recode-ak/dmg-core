@@ -51,7 +51,8 @@ export type WorldSpec<A, P, U extends Identified, W> = {
   readonly persons?: Readonly<Record<string, P>>;
   /**
    * uuid человека, где его держит продукт; нет — `testUuid(key)`. Зовётся для
-   * всех `persons` один раз, до `app`; не uuid или повтор — исключение.
+   * всех `persons` один раз, до `app`, и приводится к строчным; не uuid или
+   * повтор — исключение.
    * Сигнатура метода: стрелочное поле сделало бы мир инвариантным по `P`.
    */
   personUuid?(key: string, data: P): string;
