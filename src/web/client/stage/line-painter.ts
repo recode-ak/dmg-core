@@ -1,7 +1,7 @@
+import { along, clamp } from '../../scene/curves';
 import { wrap } from '../../scene/layout';
+import type { Camera, Frame } from '../../scene/live.types';
 import type { Band, Point, SceneEdge } from '../../scene/scene.types';
-import { along, clamp } from './curves';
-import type { Camera, Frame } from './live.types';
 import type { Pen } from './pen';
 
 /** Где подпись ищет место: доли длины линии, потом сдвиги от середины. */

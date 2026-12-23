@@ -1,4 +1,4 @@
-import type { SceneNode } from '../../scene/scene.types';
+import type { SceneNode } from './scene.types';
 
 /** Место узла в кадре: центр, размер и непрозрачность. */
 export interface Frame {

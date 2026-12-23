@@ -1,113 +1,82 @@
+import { moveOf, Player, type PlayerEvents } from '../tour/player';
 import type { Tour, TourStep } from '../tour/tour.types';
 import { button, h } from './dom';
 
-export interface ShowEvents {
-  tour(lens: string, subject: string): Tour;
-  present(step: TourStep): void;
-  /** Показ окончен на этом шаге. */
-  stop(step: TourStep): void;
-}
-
-const FORWARD = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'];
-const BACK = ['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'];
-/** Сколько шаг стоит на экране, когда показ идёт сам: перелёт и чтение вслух, мс. */
-const PAUSE = 2600;
-const PER_LETTER = 48;
+export type ShowEvents = Omit<PlayerEvents, 'draw'>;
 
 /** Показ: полоса с фразой внизу страницы, шаги вперёд и назад. */
 export class Show {
-  private tour: Tour | undefined;
-  private at = 0;
-  private timer: ReturnType<typeof setTimeout> | undefined;
-  private isAuto = false;
+  private readonly player: Player;
+  private hands: readonly HTMLElement[] = [];
 
   constructor(
     private readonly el: HTMLElement,
-    private readonly events: ShowEvents,
-  ) {}
+    events: ShowEvents,
+  ) {
+    this.player = new Player({
+      tour: (lens, subject) => events.tour(lens, subject),
+      draw: (step) => this.draw(step),
+      present: (step) => events.present(step),
+      stop: (step) => {
+        this.el.hidden = true;
+        events.stop(step);
+      },
+    });
+  }
 
   get isOn(): boolean {
-    return this.tour !== undefined;
+    return this.player.tour !== undefined;
   }
 
   start(tour: Tour): void {
-    this.tour = tour;
     this.el.hidden = false;
-    this.go(0);
+    this.player.start(tour);
   }
 
-  key(key: string): boolean {
-    if (!this.isOn) return false;
-    if (key === 'Escape') this.stop();
-    else if (FORWARD.includes(key)) this.forward();
-    else if (BACK.includes(key)) this.go(this.at - 1);
-    else return false;
+  /** Заканчивает показ молча: страница уже идёт в другое место. */
+  close(): void {
+    this.player.close();
+    this.el.hidden = true;
+  }
+
+  key(e: KeyboardEvent): boolean {
+    const move = this.isOn ? moveOf(e) : undefined;
+    if (!move || pressesButton(e)) return false;
+    this.player.move(move);
     return true;
   }
 
-  private go(at: number): void {
-    const step = this.tour?.steps[at];
-    if (!step) return;
-    this.at = at;
-    this.draw(step);
-    this.events.present(step);
-    this.wait(step);
-  }
-
-  /** Вперёд; за последним шагом — следующий рассказ, если он назван. */
-  private forward(): void {
-    const { tour, at } = this;
-    if (!tour) return;
-    if (at < tour.steps.length - 1) this.go(at + 1);
-    else if (tour.next) {
-      this.start(this.events.tour(tour.next.lens, tour.next.subject));
-    }
-  }
-
-  private stop(): void {
-    const step = this.tour?.steps[this.at];
-    clearTimeout(this.timer);
-    this.isAuto = false;
-    this.tour = undefined;
-    this.el.hidden = true;
-    if (step) this.events.stop(step);
-  }
-
-  private wait({ title, text }: TourStep): void {
-    clearTimeout(this.timer);
-    if (!this.isAuto) return;
-    const ms = PAUSE + (title.length + text.length) * PER_LETTER;
-    this.timer = setTimeout(() => this.forward(), ms);
-  }
-
-  private toggleAuto(): void {
-    this.isAuto = !this.isAuto;
-    const step = this.tour?.steps[this.at];
-    if (!step) return;
-    this.draw(step);
-    this.wait(step);
-  }
-
   private draw(step: TourStep): void {
-    const { tour, at } = this;
+    const { player } = this;
+    const { tour, at } = player;
     if (!tour) return;
     const last = at === tour.steps.length - 1;
     const marks = tour.steps.map((s, i) => {
-      const mark = button('', () => this.go(i), i <= at ? 'done' : undefined);
+      const mark = button('', () => player.go(i), i <= at ? 'done' : undefined);
       mark.title = s.title;
       mark.setAttribute('aria-label', `Шаг ${i + 1}: ${s.title}`);
       return mark;
     });
-    const back = button('←', () => this.go(at - 1), 'step');
+    const back = button('←', () => player.move('back'), 'step');
     back.title = 'Назад';
     back.toggleAttribute('disabled', at === 0);
     const next = button(
       last && tour.next ? `${tour.next.text} →` : '→',
-      () => this.forward(),
+      () => player.move('forward'),
       'step next',
     );
     next.title = 'Дальше';
     next.toggleAttribute('disabled', last && !tour.next);
+    const auto = button(
+      player.isAuto ? 'Остановить' : 'Листать само',
+      () => player.toggleAuto(),
+      'quiet',
+    );
+    const stop = button('Выйти · Esc', () => player.move('stop'), 'quiet');
+    const hands = [back, next, auto, stop];
+    // Полоса рисуется заново — фокус клавиатуры остаётся на той же кнопке.
+    const held = this.hands.findIndex((el) => el.matches(':focus-visible'));
+    this.hands = hands;
     this.el.replaceChildren(
       h('div', { class: 'marks' }, marks),
       h(
@@ -121,17 +90,18 @@ export class Show {
         'div',
         { class: 'hands' },
         h('div', {}, back, next),
-        h(
-          'div',
-          {},
-          button(
-            this.isAuto ? 'Остановить' : 'Листать само',
-            () => this.toggleAuto(),
-            'quiet',
-          ),
-          button('Выйти · Esc', () => this.stop(), 'quiet'),
-        ),
+        h('div', {}, auto, stop),
       ),
     );
+    hands[held]?.focus();
   }
+}
+
+/** Enter и пробел на кнопке, выбранной с клавиатуры, нажимают её. */
+function pressesButton({ key, target }: KeyboardEvent): boolean {
+  return (
+    (key === 'Enter' || key === ' ') &&
+    target instanceof Element &&
+    target.matches('button:focus-visible')
+  );
 }

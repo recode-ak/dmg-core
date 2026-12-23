@@ -25,6 +25,7 @@ export function listenPointer(canvas: HTMLCanvasElement, hands: Hands): void {
     | { x: number; y: number; move: ReturnType<Hands['grab']>; moved: boolean }
     | undefined;
   canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
     canvas.setPointerCapture(e.pointerId);
     const { offsetX: x, offsetY: y } = e;
     down = { x, y, move: hands.grab(x, y), moved: false };
@@ -49,6 +50,12 @@ export function listenPointer(canvas: HTMLCanvasElement, hands: Hands): void {
     canvas.style.cursor = 'grab';
     if (still) hands.click(e.offsetX, e.offsetY);
   });
+  // Браузер забрал нажатие себе — `pointerup` уже не придёт.
+  const drop = (): void => {
+    down = undefined;
+  };
+  canvas.addEventListener('pointercancel', drop);
+  canvas.addEventListener('lostpointercapture', drop);
   canvas.addEventListener('pointerleave', () => hands.hover(undefined));
   canvas.addEventListener('dblclick', (e) =>
     hands.doubleClick(e.offsetX, e.offsetY),

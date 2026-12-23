@@ -1,6 +1,6 @@
-import type { Point, SceneEdge, SceneNode } from '../../scene/scene.types';
 import { between, clamp, rounded, sample, trim } from './curves';
 import type { Frame, Live } from './live.types';
+import type { Point, SceneEdge, SceneNode } from './scene.types';
 
 function isRound(node: SceneNode): boolean {
   return node.shape === 'hub' || node.shape === 'planet';

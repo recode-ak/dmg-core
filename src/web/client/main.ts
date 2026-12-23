@@ -36,13 +36,14 @@ find('.dark').addEventListener('click', () => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (viewer.showKey(e.key)) {
+  if (viewer.showKey(e)) {
     e.preventDefault();
     return;
   }
-  const letterK = e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey);
+  // Место клавиши, а не буква: в русской раскладке на ней «л».
+  const letterK = e.code === 'KeyK' && (e.ctrlKey || e.metaKey);
   if (e.key === 'Escape') viewer.escape();
-  else if (!viewer.isChoosing && (['/', '.'].includes(e.key) || letterK)) {
+  else if (viewer.canSearch && (['/', '.'].includes(e.key) || letterK)) {
     e.preventDefault();
     viewer.search();
   }

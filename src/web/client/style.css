@@ -116,6 +116,7 @@ nav .more summary[aria-current] {
   color: var(--ink);
   list-style: none;
   cursor: pointer;
+  margin: 0;
   padding: 7px 11px;
   border-radius: 9px;
   white-space: nowrap;

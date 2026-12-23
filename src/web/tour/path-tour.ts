@@ -1,10 +1,11 @@
-import { processModel, type Transition } from '../graph/process-model';
+import { processModel } from '../graph/process-model';
 import { type StageAct, stageWork } from '../graph/stage-work';
 import { uniqueBy } from '../graph/unique-by';
 import type { WebGraph } from '../graph/web-graph';
 import type { WebNode } from '../graph/web-graph.types';
 import { list } from '../lenses/lens-kit';
 import { endKey } from '../lenses/path-lens';
+import { turnsOf } from '../lenses/path-turns';
 import { count } from '../lenses/words';
 import { lightEnds, lightNear } from './shots';
 import { arrivals, join, lower, phrase } from './speech';
@@ -17,7 +18,8 @@ export function pathTour(g: WebGraph, id: string): Tour | undefined {
     node?.kind === 'processStage' && node.parent ? node.parent : id;
   const model = processModel(g, process);
   if (!model || model.stages.length === 0) return undefined;
-  const { stages, outcomes, transitions } = model;
+  const { stages, outcomes } = model;
+  const { turns } = turnsOf(model);
   const { label, description } = model.process;
   const steps: TourStep[] = [
     {
@@ -29,10 +31,7 @@ export function pathTour(g: WebGraph, id: string): Tour | undefined {
   ];
   for (const [i, stage] of stages.entries()) {
     const title = `${i + 1}. ${stage.label}`;
-    const next = stages[i + 1]?.id;
-    const forks = transitions.filter(
-      (t) => t.from === stage.id && t.to !== next && !t.nested,
-    );
+    const forks = turns.filter((turn) => turn.step.from === stage.id);
     steps.push({
       lens: 'path',
       subject: process,
@@ -41,7 +40,7 @@ export function pathTour(g: WebGraph, id: string): Tour | undefined {
         [
           whoIsHere(stage),
           phrase(stage.description, 150),
-          forkWords(forks),
+          turnWords(forks.length),
           nestWords(g.targets(stage.id, 'nests')),
         ]
           .filter(Boolean)
@@ -98,10 +97,8 @@ function onwards(next: WebNode | undefined): string {
   return next ? `Дальше — «${next.label}».` : 'Это последний этап.';
 }
 
-function forkWords(forks: readonly Transition[]): string {
-  return forks.length > 1
-    ? `Отсюда ${count(forks.length, 'поворот', 'поворота', 'поворотов')}.`
-    : '';
+function turnWords(n: number): string {
+  return n > 0 ? `Отсюда ${count(n, 'поворот', 'поворота', 'поворотов')}.` : '';
 }
 
 function nestWords(nested: readonly WebNode[]): string {

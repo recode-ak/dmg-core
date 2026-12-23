@@ -1,5 +1,6 @@
 import { audiences } from '../graph/audiences';
 import type { WebGraph } from '../graph/web-graph';
+import { addressOf, readAddress } from '../lenses/address';
 import type { Lens, View } from '../lenses/lens.types';
 import {
   defaultSubject,
@@ -91,14 +92,15 @@ export class Viewer {
         this.carriedTo(lens) ??
         defaultSubject(this.g, lens);
     }
-    const hash = `#${lens.id}${subject ? `=${subject}` : ''}`;
+    const hash = addressOf(lens.id, subject);
     if (location.hash === hash) this.open();
     else location.hash = hash;
   }
 
-  /** Показывает то, что в адресе страницы. */
+  /** Показывает то, что в адресе страницы; идёт показ — он кончается. */
   open(): void {
-    const [name, id] = decodeURIComponent(location.hash.slice(1)).split('=');
+    if (this.show.isOn) this.closeShow();
+    const { lens: name, subject: id } = readAddress(location.hash);
     const lens = this.lenses.find((l) => l.id === name) ?? this.lenses[0];
     if (!lens) return;
     const origin = id && this.stage.has(id) ? id : this.picked;
@@ -118,8 +120,8 @@ export class Viewer {
   }
 
   /** Клавиша показа; показ не идёт или клавиша не его — `false`. */
-  showKey(key: string): boolean {
-    return this.show.key(key);
+  showKey(e: KeyboardEvent): boolean {
+    return this.show.key(e);
   }
 
   search(): void {
@@ -136,8 +138,9 @@ export class Viewer {
     else this.pick(undefined);
   }
 
-  get isChoosing(): boolean {
-    return this.picker.isOpen;
+  /** Окно выбора уже открыто или идёт показ — искать не сейчас. */
+  get canSearch(): boolean {
+    return !this.picker.isOpen && !this.show.isOn;
   }
 
   setDev(dev: boolean): void {
@@ -162,7 +165,7 @@ export class Viewer {
     const lens = this.lenses.find((l) => l.id === step.lens);
     if (!lens) return;
     const { g, stage } = this;
-    const address = `${step.lens}=${step.subject}`;
+    const address = addressOf(step.lens, step.subject);
     const same = this.presented === address && this.view !== undefined;
     if (!same) {
       const ctx = { g, measure: stage.measure, dev: false, expanded: NOTHING };
@@ -180,10 +183,16 @@ export class Viewer {
 
   /** Конец показа: страница остаётся на том, что было на экране. */
   private leaveShow(step: TourStep): void {
-    document.body.toggleAttribute('data-show', false);
-    this.stage.resize();
+    this.closeShow();
     const lens = this.lenses.find((l) => l.id === step.lens);
     if (lens) this.go(lens, step.subject || undefined);
+  }
+
+  private closeShow(): void {
+    this.show.close();
+    this.presented = '';
+    document.body.toggleAttribute('data-show', false);
+    this.stage.resize();
   }
 
   private render(origin?: string): void {
@@ -211,9 +220,7 @@ export class Viewer {
     else if (only.length > 0) {
       this.panel.brief({ ...brief, sections: only }, true);
     } else if (node) {
-      const here = (l: LensLink) => l.lens === this.lens && l.id === this.id;
-      const links = this.linksFrom(node.id).filter((l) => !here(l));
-      this.panel.node(node, links, this.dev);
+      this.panel.node(node, this.linksFrom(node.id), this.dev);
     } else this.panel.brief(brief);
   }
 
@@ -227,9 +234,11 @@ export class Viewer {
     if (link) this.go(link.lens, link.id);
   }
 
+  /** Куда ведёт узел, кроме того, что уже открыто. */
   private linksFrom(id: string): LensLink[] {
     const node = this.g.node(id);
-    return node ? linksOf(this.g, this.lenses, node) : [];
+    const links = node ? linksOf(this.g, this.lenses, node) : [];
+    return links.filter((l) => l.lens !== this.lens || l.id !== this.id);
   }
 
   /** Предмет прежнего взгляда, если новый умеет о нём рассказать. */

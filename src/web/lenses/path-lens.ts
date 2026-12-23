@@ -5,6 +5,7 @@ import type { BriefItem, SceneEdge, SceneNode } from '../scene/scene.types';
 import { heightFor } from '../scene/text';
 import type { Lens } from './lens.types';
 import { EMPTY, label, section } from './lens-kit';
+import { turnsOf } from './path-turns';
 import { stageView } from './stage-scene';
 import { count } from './words';
 
@@ -40,6 +41,7 @@ export const pathLens: Lens = {
     const model = processModel(g, id);
     if (!model) return EMPTY;
     const { stages, outcomes, transitions } = model;
+    const { straight, turns } = turnsOf(model);
     const W = 236;
     const GAP = 42;
     const index = new Map(stages.map((s, i) => [s.id, i]));
@@ -57,27 +59,17 @@ export const pathLens: Lens = {
       side: -1 | 1;
       process?: WebNode;
     }
-    const exits: Exit[] = [];
-    const straight = new Map<string, string[]>();
-    transitions.forEach((t, n) => {
-      const from = index.get(t.from) ?? 0;
-      const to = t.to ? index.get(t.to) : undefined;
-      if (to === from && t.nested) return;
-      if (to === from + 1) {
-        straight.set(t.from, [...(straight.get(t.from) ?? []), words(t)]);
-        return;
-      }
-      const side = to === undefined || to > from ? 1 : -1;
-      exits.push({
-        key: `exit:${t.from}:${n}`,
-        text: to === from ? `↺ ${words(t)}` : words(t),
-        from: t.from,
-        self: to === from,
+    const exits = turns.map(
+      ({ key, step, self, side }): Exit => ({
+        key,
+        text: self ? `↺ ${words(step)}` : words(step),
+        from: step.from,
+        self,
         side,
-        ...(t.to && to !== from ? { to: t.to } : {}),
-        ...(t.outcome ? { outcome: t.outcome } : {}),
-      });
-    });
+        ...(step.to && !self ? { to: step.to } : {}),
+        ...(step.outcome ? { outcome: step.outcome } : {}),
+      }),
+    );
     for (const stage of stages) {
       for (const p of g.targets(stage.id, 'nests'))
         exits.unshift({
@@ -155,7 +147,7 @@ export const pathLens: Lens = {
       });
       rowTop.set(stage.id, y);
       nodes.push({ ...base, h, y: y + h / 2 });
-      const labels = straight.get(stage.id) ?? [];
+      const labels = straight.filter((t) => t.from === stage.id).map(words);
       const next = stages[i + 1];
       const gap = GAP + Math.max(0, labels.length - 1) * 16;
       const row = Math.max(h + gap, ...sides.map((s) => s + 14));

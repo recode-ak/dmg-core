@@ -1,20 +1,20 @@
+import { fitted, zoomed } from '../../scene/camera';
+import { clamp, ease, mix } from '../../scene/curves';
+import type { Camera, Frame, Insets, Live } from '../../scene/live.types';
+import { route } from '../../scene/route';
 import type {
   Point,
   Scene,
   SceneEdge,
   SceneNode,
 } from '../../scene/scene.types';
-import { SUB, TITLE } from '../../scene/text';
 import { isInside, type Trace, traceOf } from '../../scene/trace';
 import type { Shot } from '../../tour/tour.types';
 import type { Theme } from '../theme';
-import { clamp, ease, mix } from './curves';
 import { LinePainter } from './line-painter';
-import type { Camera, Frame, Insets, Live } from './live.types';
 import { NodePainter } from './node-painter';
 import { Pen } from './pen';
 import { type Hands, listenPointer, type Target } from './pointer';
-import { route } from './route';
 
 export interface StageEvents {
   /** Щелчок по узлу, связи или рамке; по пустому месту — `undefined`. */
@@ -30,25 +30,14 @@ interface Drawn {
   readonly alpha: number;
 }
 
-type Area = Omit<Frame, 'a'>;
-
 /** Перелёт узлов и камеры и шаг волны, мс. */
 const MOVE = 620;
 const WAVE = 330;
 /** Перелёт камеры и узлов в показе: медленнее, чтобы зал успел проследить. */
 const GLIDE = 1100;
-/** Крупнее этого камера не подъезжает: сцена целиком и кадр показа. */
-const CLOSE = { scene: 1.45, shot: 1.7 };
-/** При таком масштабе в кадр показа берётся всё освещённое. */
-const WIDE = 0.9;
-/** Мельче этого текст первого кадра не бывает, px экрана. */
-const LEAST = 11;
-/** Поле вокруг кадра показа, в единицах сцены: соседи видны краем. */
-const AIR = 44;
-/** Круг огонька по подсвеченной линии, мс. */
+/** Круг огонька по подсвеченной линии, мс; сколько их до покоя. */
 const LAP = 1300;
-/** Шаг подписи планеты под кругом. */
-const CAPTION = 36;
+const LAPS = 3;
 
 const FRAME_FIELDS = ['x', 'y', 'w', 'h', 'a'] as const;
 
@@ -72,6 +61,8 @@ export class Stage implements Hands {
   private revealFrom = 0;
   private revealing = false;
   private lit: Trace | undefined;
+  /** Чем зажжён свет: ключ или кадр показа — и когда. */
+  private litBy: string | Shot | undefined;
   private litAt = 0;
   private hovered: string | undefined;
   private picked: string | undefined;
@@ -80,6 +71,8 @@ export class Stage implements Hands {
   private readonly labels = new Map<string, Frame>();
   private frame = 0;
   private size = { w: 0, h: 0 };
+  /** Точек экрана в единице CSS — та, под которую сделан холст. */
+  private ratio = 0;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -91,6 +84,7 @@ export class Stage implements Hands {
     listenPointer(canvas, this);
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
+    this.watchRatio();
   }
 
   get measure() {
@@ -166,36 +160,9 @@ export class Stage implements Hands {
 
   /** Ставит камеру на сцену: целиком, а если текст станет мельче читаемого — на главное. */
   fit(animate = true, whole = this.shot !== undefined): void {
-    const { left, top, right, bottom } = this.insets;
-    const w = this.size.w - left - right - 48;
-    const h = this.size.h - top - bottom - 40;
-    const near = (b: Area): number => Math.min(w / b.w, h / b.h);
-    // Всё освещённое помещается крупно — в кадре оно всё, а не только новое.
-    const lit = this.shot?.frame && this.bounds(this.shot.lit?.nodes);
-    const box =
-      lit && near(lit) >= WIDE
-        ? lit
-        : (this.bounds(this.shot?.frame) ?? this.bounds());
-    if (!box || this.size.w === 0) return;
-    const close = this.shot ? CLOSE.shot : CLOSE.scene;
-    const all = clamp(near(box), 0.3, close);
-    const k = whole ? all : Math.max(all, LEAST / this.finest);
-    const main = this.scene.nodes.find((n) => n.key === this.scene.focus);
-    const at = (from: number, size: number, room: number, want: number) => {
-      const spare = Math.max(0, size - room / k) / 2;
-      return from + size / 2 + clamp(want - from - size / 2, -spare, spare);
-    };
-    const x = at(box.x, box.w, w, main?.x ?? box.x + box.w / 2);
-    const y = at(box.y, box.h, h, main?.y ?? box.y);
-    this.fly(
-      { k, x: left + 24 + w / 2 - x * k, y: top + 20 + h / 2 - y * k },
-      animate,
-    );
-  }
-
-  /** Самый мелкий текст сцены. */
-  private get finest(): number {
-    return this.scene.nodes.some((n) => n.sub) ? SUB : TITLE;
+    const { scene, shot, size, insets } = this;
+    const to = fitted({ scene, shot, size, insets, whole });
+    if (to) this.fly(to, animate);
   }
 
   zoom(factor: number): void {
@@ -272,16 +239,7 @@ export class Stage implements Hands {
   }
 
   zoomAt(factor: number, at: { x: number; y: number }, animate = false): void {
-    const c = this.aim?.to ?? this.camera;
-    const k = clamp(c.k * factor, 0.2, 3);
-    this.fly(
-      {
-        k,
-        x: at.x - ((at.x - c.x) / c.k) * k,
-        y: at.y - ((at.y - c.y) / c.k) * k,
-      },
-      animate,
-    );
+    this.fly(zoomed(this.aim?.to ?? this.camera, factor, at), animate);
   }
 
   private world(x: number, y: number): Point {
@@ -349,60 +307,39 @@ export class Stage implements Hands {
     this.wake();
   }
 
-  /** Рамка сцены или только названных ключей. */
-  private bounds(keys?: ReadonlySet<string>): Area | undefined {
-    const { nodes, bands, edges } = this.scene;
-    const seen = (key: string): boolean => keys?.has(key) ?? true;
-    const boxes = [
-      ...nodes
-        .filter((n) => seen(n.key))
-        .map((n) => ({
-          x: n.x - n.w / 2,
-          y: n.y - n.h / 2,
-          r: n.x + n.w / 2,
-          b: n.y + n.h / 2 + (n.shape === 'planet' ? CAPTION : 0),
-        })),
-      ...bands
-        .filter((b) => seen(b.key))
-        .map((b) => ({
-          x: b.x,
-          y: b.y,
-          r: b.x + b.w,
-          b: b.y + b.h,
-        })),
-      ...edges
-        .filter((e) => seen(e.from) && seen(e.to))
-        .flatMap((e) =>
-          (e.points ?? []).map(([x, y]) => ({ x, y, r: x, b: y })),
-        ),
-    ];
-    if (boxes.length === 0) return undefined;
-    const air = keys ? AIR : 0;
-    const x = Math.min(...boxes.map((b) => b.x)) - air;
-    const y = Math.min(...boxes.map((b) => b.y)) - air;
-    const w = Math.max(...boxes.map((b) => b.r)) + air - x;
-    const h = Math.max(...boxes.map((b) => b.b)) + air - y;
-    return { x, y, w, h };
-  }
-
-  /** Холст меняет размер вместе со страницей; тот же размер — ничего не сдвигается. */
+  /** Холст меняет размер вместе со страницей; сменилась только плотность экрана — камера на месте. */
   resize(): void {
     const { clientWidth: w, clientHeight: h } = this.canvas;
     const ratio = devicePixelRatio || 1;
-    const same = this.canvas.width === Math.round(w * ratio);
-    if (same && w === this.size.w && h === this.size.h) return;
+    const same = w === this.size.w && h === this.size.h;
+    if (same && ratio === this.ratio) return;
+    this.ratio = ratio;
     this.canvas.width = Math.round(w * ratio);
     this.canvas.height = Math.round(h * ratio);
     this.pen.even();
     this.size = { w, h };
-    this.fit(false);
+    if (same) this.wake();
+    else this.fit(false);
+  }
+
+  /** Окно перенесли на экран другой плотности: размер в CSS тот же, наблюдатель молчит. */
+  private watchRatio(): void {
+    matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener(
+      'change',
+      () => {
+        this.resize();
+        this.watchRatio();
+      },
+      { once: true },
+    );
   }
 
   private relight(): void {
     const key = this.hovered ?? this.pointed ?? this.picked;
-    const next = key ? traceOf(this.scene, key) : this.shot?.lit;
-    if (next && !this.lit) this.litAt = performance.now();
-    this.lit = next;
+    const by = key ?? this.shot;
+    if (by !== this.litBy) this.litAt = performance.now();
+    this.litBy = by;
+    this.lit = key ? traceOf(this.scene, key) : this.shot?.lit;
     this.wake();
   }
 
@@ -485,7 +422,7 @@ export class Stage implements Hands {
 
   private clear(): void {
     const { ctx, theme } = this.pen;
-    const ratio = devicePixelRatio || 1;
+    const { ratio } = this;
     const { x, y, k } = this.camera;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.fillStyle = theme.paper;
@@ -523,7 +460,7 @@ export class Stage implements Hands {
 
   private drawNodes(): void {
     const all = [...this.live.values()];
-    const shade = this.camera.k * (devicePixelRatio || 1);
+    const shade = this.camera.k * this.ratio;
     for (const live of all.sort(
       (a, b) => Number(b.leaving) - Number(a.leaving),
     )) {
@@ -551,7 +488,7 @@ export class Stage implements Hands {
     }
   }
 
-  /** Огоньки: по волне показа или по кругу на подсвеченных линиях. */
+  /** Огоньки: по волне показа или несколько кругов по подсвеченным линиям; `false` — стоят. */
   private drawComets(
     drawn: readonly Drawn[],
     now: number,
@@ -565,13 +502,15 @@ export class Stage implements Hands {
       return true;
     }
     if (!this.lit || this.calm) return false;
-    const at = ((now - this.litAt) / LAP) % 1;
+    const laps = (now - this.litAt) / LAP;
+    if (laps >= LAPS) return false;
     const { fresh } = this.lit === this.shot?.lit ? this.shot : {};
-    for (const { edge, points, lit } of drawn) {
-      if (lit && (fresh?.has(edge.key) ?? true)) {
-        this.lines.comet(edge, points, at, 0.9);
-      }
+    const running = drawn.filter(
+      ({ edge, lit }) => lit && (fresh?.has(edge.key) ?? true),
+    );
+    for (const { edge, points } of running) {
+      this.lines.comet(edge, points, Math.max(0, laps) % 1, 0.9);
     }
-    return true;
+    return running.length > 0;
   }
 }

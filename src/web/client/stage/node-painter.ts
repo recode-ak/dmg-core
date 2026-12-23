@@ -1,7 +1,7 @@
+import type { Frame, Live } from '../../scene/live.types';
 import type { SceneNode } from '../../scene/scene.types';
 import { GLYPH, type NodeText, nodeText, PAD, SUB } from '../../scene/text';
 import { GLYPHS } from '../theme';
-import type { Frame, Live } from './live.types';
 import type { Pen } from './pen';
 
 /** Как показать узел в этом кадре. */

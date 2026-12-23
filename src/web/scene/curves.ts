@@ -1,5 +1,5 @@
-import type { Point } from '../../scene/scene.types';
 import type { Frame } from './live.types';
+import type { Point } from './scene.types';
 
 export function ease(t: number): number {
   return t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
