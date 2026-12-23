@@ -145,7 +145,13 @@ export class DebtRegistry {
 
   /** Структура: чужой префикс, «Последний выданный ID», дубли, повторы полей. */
   checkHeadings(path: string): string[] {
-    const need = `неверный префикс, нужен ${this.series.map((one) => `${one}-<n>`).join(', ')}`;
+    const allowed = this.series.map((one) => `${one}-<n>`).join(', ');
+    // Серий несколько — реестры в одном файле: называется и раскладка.
+    const sections =
+      this.series.length > 1
+        ? ': каждой серии — свой раздел, образец — node_modules/dmg-core/docs/product/queues.md, «Долг»'
+        : '';
+    const need = `неверный префикс, нужен ${allowed}${sections}`;
     const out = this.foreign.map((id) => `${path}: заголовок ${id} — ${need}`);
     out.push(...this.checkLastIssued(path, need));
     out.push(...this.duplicates.map((id) => `${id}: дубль записи`));

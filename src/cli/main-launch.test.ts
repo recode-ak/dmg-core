@@ -200,6 +200,39 @@ describe('dmg-core launch --write', () => {
     },
   );
 
+  test('долг заведён, погашен и удалён — docs --check не красит лист долга (DOC-06, DOC-07)', async () => {
+    await put(temp().path, PACKAGE);
+    // Все пункты: без входа документации реестры не проверяются.
+    run('--write');
+    const DEBT = 'docs/roadmap/debt.md';
+    const sheet = await read(DEBT);
+    const issued = sheet.replaceAll(
+      /(\*\*Последний выданный ID:\*\* \S+-DEBT-)0/g,
+      '$11',
+    );
+    const entries = issued.replaceAll(
+      /(\*\*Последний выданный ID:\*\* (\S+-DEBT)-1\n)/g,
+      '$1\n### $2-1: запись\n- **Триггер:** повод\n',
+    );
+    const report = () => {
+      const { stderr } = Bun.spawnSync(['bun', MAIN, 'docs', '--check'], {
+        cwd: temp().path,
+      });
+      const out = stderr.toString();
+      // Ядра в `node_modules` нет — прочие нарушения есть, итог напечатан.
+      expect(out).toContain('docs --check: нарушений');
+      return out
+        .split('\n')
+        .filter((line) => /DOC-0[67]/.test(line) && line.includes(DEBT));
+    };
+
+    await put(temp().path, { [DEBT]: entries });
+    expect(report()).toEqual([]);
+    // Запись погашена и удалена, номер в шапке остаётся.
+    await put(temp().path, { [DEBT]: issued });
+    expect(report()).toEqual([]);
+  });
+
   test('создаёт недостающее, существующий файл не меняет; повтор ничего не создаёт', async () => {
     await put(temp().path, { ...PACKAGE, [PRODUCT]: '# Наш продукт\n' });
     const result = run('--write');

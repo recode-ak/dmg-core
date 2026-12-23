@@ -566,7 +566,8 @@ describe('DebtChecker: три реестра в одном файле (R-85)', (
         product: text,
       }),
     );
-  const NEED = 'неверный префикс, нужен C-DEBT-<n>, T-DEBT-<n>, D-DEBT-<n>';
+  const NEED =
+    'неверный префикс, нужен C-DEBT-<n>, T-DEBT-<n>, D-DEBT-<n>: каждой серии — свой раздел, образец — node_modules/dmg-core/docs/product/queues.md, «Долг»';
 
   test('записи трёх видов в своих разделах — без нарушений', () => {
     expect(runOne(sheet())).toEqual([]);

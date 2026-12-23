@@ -116,7 +116,7 @@ describe('LaunchCatalog: листы ядра', () => {
       ['Пробелы продукта', 'D'],
     ]) {
       expect(entry(catalog, 'debt').content).toContain(
-        `## ${title}\n\n**Серия:** \`${series}-DEBT-<n>\`\n\n**Последний выданный ID:** ${series}-DEBT-0\n`,
+        `## ${title}\n\n**Серия:** \`${series}-DEBT-<n>\`\n**Последний выданный ID:** ${series}-DEBT-0\n`,
       );
       expect(entry(catalog, 'numbering').content).toContain(
         `| \`${series}-DEBT-<n>\` |`,
