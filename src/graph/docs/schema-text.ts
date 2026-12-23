@@ -1,3 +1,4 @@
+import { FieldPrint } from './field-print';
 import { MarkText } from './mark-text';
 import { MarkdownText } from './markdown-text';
 import type { FieldRow, JsonObject } from './schema-text.types';
@@ -6,8 +7,9 @@ import type { FieldRow, JsonObject } from './schema-text.types';
  * Схема JSON в разделе «Свойства» (D-121): корень выбирается по форме —
  * объект с `properties` (таблица полей верхнего уровня), массив, варианты
  * `oneOf`/`anyOf`, словарь по `additionalProperties`; вложенные корни —
- * рекурсивно, каждая форма — свой класс. Поле-объект не раскрывается: его
- * поля — в Def, путь к нему в «Коде:» страницы. Корень распознан, только
+ * рекурсивно, каждая форма — свой класс. Поле с полями не раскрывается: его
+ * поля — в Def, путь к нему в «Коде:» страницы; у типа — отметка
+ * (`FieldPrint`). Корень распознан, только
  * если распознано всё внутри; иначе вывода нет — у вызывающего запасной путь.
  * @see src/graph/docs/schema-text.test.ts
  */
@@ -37,13 +39,14 @@ export abstract class SchemaText {
 
   /**
    * Поля верхнего уровня `поле: тип` — для строки таблицы; с `fieldNotes` —
-   * `поле: тип — описание` (поле без описания — без хвоста). Не объект с
+   * `поле: тип — описание` (поле без описания — без хвоста); отметка
+   * вложенных полей — та же, что в таблице. Не объект с
    * полями — `undefined`.
    */
   static summary(value: unknown, fieldNotes = false): string[] | undefined {
     if (!SchemaText.isObjectSchema(value)) return undefined;
     return Object.entries(SchemaText.properties(value)).map(([name, field]) => {
-      const type = `${name}: ${SchemaText.typeOf(field)}`;
+      const type = `${name}: ${SchemaText.typeOf(field)}${new FieldPrint(field).note()}`;
       const note = fieldNotes ? SchemaText.descriptionOf(field) : '';
       return note === '' ? type : `${type} — ${note}`;
     });
@@ -107,6 +110,7 @@ export abstract class SchemaText {
  * поля — второй таблицей под подписью, с той же раскладкой колонок.
  */
 class ObjectSchema extends SchemaText {
+  private static readonly STRICT_NOTE = 'Незнакомые поля — отказ.';
   private static readonly SERVICE_NOTE =
     'Служебные поля (нужны приложению, предмет не описывают):';
 
@@ -116,7 +120,9 @@ class ObjectSchema extends SchemaText {
 
   lines(): string[] {
     const fields = Object.entries(SchemaText.properties(this.schema));
-    if (fields.length === 0) return ['_Полей нет._'];
+    if (fields.length === 0) {
+      return MarkdownText.blocks([['_Полей нет._'], this.strictness()]);
+    }
     const main: FieldRow[] = [];
     const service: FieldRow[] = [];
     for (const [name, field] of fields) {
@@ -133,7 +139,20 @@ class ObjectSchema extends SchemaText {
     return MarkdownText.blocks([
       table(main),
       extra.length === 0 ? [] : [ObjectSchema.SERVICE_NOTE, '', ...extra],
+      this.strictness(),
     ]);
+  }
+
+  /**
+   * Строка о незнакомых полях — только про саму эту таблицу: вложенную
+   * строгость держит отпечаток. `objectWithRest(…, v.never())` отвергает
+   * их так же, как `strictObject`.
+   */
+  private strictness(): string[] {
+    const rest = this.schema.additionalProperties;
+    const strict =
+      rest === false || (SchemaText.isObject(rest) && 'not' in rest);
+    return strict ? [ObjectSchema.STRICT_NOTE] : [];
   }
 
   /** Поле, тип, обязательность, описание. */
@@ -143,9 +162,7 @@ class ObjectSchema extends SchemaText {
       : [];
     return [
       `\`${name}\``,
-      ObjectSchema.hasFields(field)
-        ? `${SchemaText.typeOf(field)} (поля — в Def)`
-        : SchemaText.typeOf(field),
+      `${SchemaText.typeOf(field)}${new FieldPrint(field).note()}`,
       required.includes(name) ? 'да' : 'нет',
       SchemaText.descriptionOf(field),
     ];
@@ -164,23 +181,6 @@ class ObjectSchema extends SchemaText {
       '|---|---|---|---|---|',
       ...rows.map((row) => MarkdownText.row([...row.cells, row.mark])),
     ];
-  }
-
-  /**
-   * Поле со своими полями — объект, массив объектов или объединение, где
-   * хоть один вариант такой (`object | null`): поля в Def, не здесь.
-   */
-  private static hasFields(field: JsonObject): boolean {
-    const variants = field.anyOf ?? field.oneOf;
-    return (
-      SchemaText.hasProperties(field) ||
-      SchemaText.isObjectSchema(field.items) ||
-      (Array.isArray(variants) &&
-        variants.some(
-          (variant) =>
-            SchemaText.isObject(variant) && ObjectSchema.hasFields(variant),
-        ))
-    );
   }
 }
 

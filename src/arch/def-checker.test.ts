@@ -216,6 +216,32 @@ describe('DefChecker', () => {
         'MAN-02: UC gamma.doIt input: поле rows[].n без description',
       ]);
     });
+
+    it('пустое и пробельное описание — как отсутствующее', () => {
+      const input = v.object({
+        a: F.string(''),
+        b: v.pipe(v.object({ c: F.int('  ') }), v.description('Б')),
+      });
+      expect(report(gamma({ input }))).toEqual([
+        'MAN-02: UC gamma.doIt input: поле a без description',
+        'MAN-02: UC gamma.doIt input: поле b.c без description',
+      ]);
+    });
+
+    const inner = v.object({ n: F.int(' ') });
+
+    it.each<[string, v.GenericSchema, string]>([
+      ['списка', v.array(inner), 'x[].n'],
+      ['кортежа', v.tuple([F.string('А'), inner]), 'x[].n'],
+      ['хвоста кортежа', v.tupleWithRest([F.string('А')], inner), 'x[].n'],
+      ['словаря', v.record(v.string(), inner), 'x{}.n'],
+      ['allOf', v.intersect([inner, v.object({ b: F.int('Б') })]), 'x.n'],
+    ])('пустое описание внутри %s', (_name, field, path) => {
+      const input = v.object({ x: v.pipe(field, v.description('Х')) });
+      expect(report(gamma({ input }))).toEqual([
+        `MAN-02: UC gamma.doIt input: поле ${path} без description`,
+      ]);
+    });
   });
 
   describe('MAN-03 — JSON Schema', () => {

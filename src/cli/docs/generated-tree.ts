@@ -7,6 +7,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
+import { FieldPrint } from '../../graph/docs/field-print';
 import type { DocsFile } from '../../graph/docs/graph-docs.types';
 import { StateDocs } from '../../graph/docs/state-docs';
 import { DirScan } from '../dir-scan';
@@ -35,7 +36,13 @@ export class GeneratedTree {
       if (found === undefined) diffs.push({ kind: 'нет файла', path });
       else if (!StateDocs.owns(found)) {
         diffs.push({ kind: 'чужой файл', path });
-      } else if (found !== text) diffs.push({ kind: 'изменён', path });
+      } else if (found !== text) {
+        diffs.push({
+          kind: 'изменён',
+          path,
+          ...(FieldPrint.changed(found, text) ? { reprinted: true } : {}),
+        });
+      }
     }
     for (const [path, text] of present) {
       if (!expected.has(path) && StateDocs.owns(text)) {
