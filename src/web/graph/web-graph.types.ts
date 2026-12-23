@@ -9,6 +9,13 @@ interface Named {
   readonly label: string;
 }
 
+/** Правило допуска: лист с подписью либо составное из `rules`. */
+export interface PolicyProps {
+  readonly label?: string;
+  readonly op?: string;
+  readonly rules?: readonly PolicyProps[];
+}
+
 /** Поля схемы: из неё странице нужны только имена и описания. */
 export interface SchemaFields {
   readonly properties?: Readonly<
@@ -25,13 +32,14 @@ export interface NodeProps {
   // useCase
   readonly type?: string;
   readonly callers?: readonly string[];
-  readonly policy?: { readonly label?: string; readonly op?: string };
+  readonly policy?: PolicyProps;
   // job
   readonly schedule?: {
     readonly kind?: string;
     readonly intervalMs?: number;
     readonly hour?: number;
     readonly minute?: number;
+    readonly runAtStart?: boolean;
   };
   // aggregate
   readonly statuses?: Readonly<Record<string, { readonly label?: string }>>;

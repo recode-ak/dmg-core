@@ -9,7 +9,7 @@ import { moduleLinks } from './module-links';
 import { neighbours } from './neighbours';
 import { placesOf, processModel } from './process-model';
 import { search } from './search';
-import { stateMachine } from './state-machine';
+import { freeGroups, stateMachine } from './state-machine';
 import { WebGraph } from './web-graph';
 
 const g = library();
@@ -229,4 +229,22 @@ test('поиск: часть id, другое окончание слова, л�
   expect(search(g.nodes, 'giveB')[0]?.id).toBe(BACK);
   expect(search(g.nodes, 'вернул книги').map((n) => n.id)).toContain(BACK);
   expect(search(g.nodes, 'вернуть жираф')).toEqual([]);
+});
+
+test('состояния, между которыми ходят свободно, — одна группа; пара — нет', () => {
+  const both = (a: string, b: string) => [
+    { from: a, to: b, names: [] },
+    { from: b, to: a, names: [] },
+  ];
+  const groups = freeGroups({
+    statuses: ['a', 'b', 'c', 'd', 'e'].map((name) => ({ name, label: name })),
+    moves: [
+      ...both('b', 'c'),
+      ...both('c', 'd'),
+      ...both('b', 'd'),
+      ...both('a', 'e'),
+      { from: 'a', to: 'b', names: [] },
+    ],
+  });
+  expect(groups).toEqual([['b', 'c', 'd']]);
 });

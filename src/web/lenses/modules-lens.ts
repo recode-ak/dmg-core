@@ -1,9 +1,9 @@
-import { moduleLinks } from '../graph/module-links';
+import { type ModuleLink, moduleLinks } from '../graph/module-links';
 import type { WebGraph } from '../graph/web-graph';
-import { ringOrder } from '../scene/layout';
-import type { Brief, SceneEdge, SceneNode } from '../scene/scene.types';
+import type { Brief, SceneNode } from '../scene/scene.types';
 import type { Lens } from './lens.types';
 import { card, label, section } from './lens-kit';
+import { rankedScene } from './ranked-scene';
 import { count, edgeWords } from './words';
 
 const LINK_WORDS: Record<string, [string, string, string]> = {
@@ -15,6 +15,34 @@ const LINK_WORDS: Record<string, [string, string, string]> = {
   checks: ['правило', 'правила', 'правил'],
 };
 
+const linkKey = (l: ModuleLink): string => `mod:${l.from}>${l.to}`;
+
+/** Через что связаны — счётом: «8 вызовов, 2 подписки». */
+function how(g: WebGraph, l: ModuleLink): string {
+  const kinds = [...new Set(l.via.map((v) => v.kind))];
+  return (
+    kinds
+      .map((k) => {
+        const c = l.via.filter((v) => v.kind === k).length;
+        const w = LINK_WORDS[k];
+        return w ? count(c, ...w) : `${g.edgeKind(k).label}: ${c}`;
+      })
+      .join(', ') || 'только объявлена'
+  );
+}
+
+/** Чем часть занимается: данные, к которым обращаются чаще. */
+function contents(g: WebGraph, id: string): string {
+  const data = g
+    .children(id, 'aggregate')
+    .map((a) => ({ a, used: g.sources(a.id, 'touches').length }))
+    .sort((x, y) => y.used - x.used)
+    .map(({ a }) => a.label);
+  if (data.length === 0) return 'своих данных нет';
+  const rest = data.length - 2;
+  return `${data.slice(0, 2).join(', ')}${rest > 0 ? ` и ещё ${rest}` : ''}`;
+}
+
 export const modulesLens: Lens = {
   id: 'modules',
   tab: 'Модули',
@@ -25,73 +53,43 @@ export const modulesLens: Lens = {
   build(ctx) {
     const { g } = ctx;
     const links = moduleLinks(g);
-    const order = ringOrder(
-      g.ofKind('module').map((m) => m.id),
-      links,
-    );
-    const n = order.length;
-    const rx = n < 4 ? 260 : 480;
-    const ry = n < 4 ? 150 : 330;
-    const nodes = order.flatMap((id, i): SceneNode[] => {
-      const node = g.node(id);
-      if (!node) return [];
-      const a = (i / n) * 2 * Math.PI - Math.PI / 2;
-      const data = g.children(id, 'aggregate').length;
-      const ops = g
-        .children(id)
-        .filter((c) =>
-          ['useCase', 'eventReaction', 'job'].includes(c.kind),
-        ).length;
+    const all = g.ofKind('module');
+    const n = all.length;
+    const nodes = all.map((node): SceneNode => {
+      const alone = !links.some((l) => l.from === node.id || l.to === node.id);
       const base = card(ctx, node, {
-        w: 230,
-        sub:
-          ops + data === 0
-            ? 'пока пусто'
-            : `${count(data, 'вид данных', 'вида данных', 'видов данных')}, ${count(ops, 'операция', 'операции', 'операций')}`,
+        w: 214,
+        sub: alone ? 'ни с кем не связана' : contents(g, node.id),
         loose: Boolean(node.props.external),
       });
-      return [
-        { ...base, h: base.h + 8, x: Math.cos(a) * rx, y: Math.sin(a) * ry },
-      ];
+      return { ...base, h: base.h + 6 };
     });
-    const how = (l: (typeof links)[number]): string => {
-      const kinds = [...new Set(l.via.map((v) => v.kind))];
-      return (
-        kinds
-          .map((k) => {
-            const c = l.via.filter((v) => v.kind === k).length;
-            const w = LINK_WORDS[k];
-            return w ? count(c, ...w) : `${g.edgeKind(k).label}: ${c}`;
-          })
-          .join(', ') || 'только объявлена'
-      );
-    };
-    const edges = links.map(
-      (l): SceneEdge => ({
-        key: `mod:${l.from}>${l.to}`,
+    const scene = rankedScene(
+      ctx.measure,
+      nodes,
+      links.map((l) => ({
+        key: linkKey(l),
         from: l.from,
         to: l.to,
         role: l.via.length > 0 ? 'data' : 'plain',
-        style: 'bend',
-        bend: 0.16,
-        arrow: true,
         width: 1.4 + Math.min(5, Math.sqrt(l.via.length) * 1.1),
-        ...(l.via.length === 0 ? { soft: true } : { label: how(l) }),
-      }),
+        ...(l.via.length === 0 ? { soft: true } : { label: how(g, l) }),
+      })),
+      { flow: 'down', gap: 44, rankGap: 92 },
     );
     return {
-      scene: { nodes, edges, bands: [], trace: 'near' },
+      scene: { ...scene, trace: 'near' },
       brief: {
-        lead: `${count(n, 'часть', 'части', 'частей')}, ${count(links.length, 'связь', 'связи', 'связей')}. Стрелка — «опирается на»; чем толще, тем больше связей. Нажми на линию, чтобы увидеть, через что.`,
+        lead: `${count(n, 'часть', 'части', 'частей')}, ${count(links.length, 'связь', 'связи', 'связей')}. Стрелка — «опирается на»; чем толще, тем больше связей. Нажми на подпись, чтобы увидеть, через что.`,
         sections: g.ofKind('module').flatMap((m) =>
           section(
             m.label,
             links
               .filter((l) => l.from === m.id)
               .map((l) => ({
-                key: `mod:${l.from}>${l.to}`,
+                key: linkKey(l),
                 text: `→ ${label(g, l.to)}`,
-                note: how(l),
+                note: how(g, l),
               })),
             'data',
           ),
@@ -116,7 +114,7 @@ export const modulesLens: Lens = {
 
 /** Через что связаны два модуля — для боковой панели. */
 function linkBrief(g: WebGraph, key: string): Brief | undefined {
-  const link = moduleLinks(g).find((l) => `mod:${l.from}>${l.to}` === key);
+  const link = moduleLinks(g).find((l) => linkKey(l) === key);
   if (!link) return undefined;
   const kinds = [...new Set(link.via.map((v) => v.kind))];
   return {

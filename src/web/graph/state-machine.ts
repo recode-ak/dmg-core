@@ -30,3 +30,27 @@ export function stateMachine(aggregate: WebNode): StateMachine {
   }
   return { statuses, moves: [...moves.values()] };
 }
+
+/** Состояния, между которыми можно ходить в любую сторону: по три и больше. */
+export function freeGroups({ statuses, moves }: StateMachine): string[][] {
+  const pairs = new Set(moves.map((m) => `${m.from}>${m.to}`));
+  const mutual = (a: string, b: string): boolean =>
+    pairs.has(`${a}>${b}`) && pairs.has(`${b}>${a}`);
+  const groups: string[][] = [];
+  const taken = new Set<string>();
+  for (const { name } of statuses) {
+    if (taken.has(name)) continue;
+    const group = [name];
+    for (const other of statuses)
+      if (
+        other.name !== name &&
+        !taken.has(other.name) &&
+        group.every((x) => mutual(x, other.name))
+      )
+        group.push(other.name);
+    if (group.length < 3) continue;
+    groups.push(group);
+    for (const x of group) taken.add(x);
+  }
+  return groups;
+}
