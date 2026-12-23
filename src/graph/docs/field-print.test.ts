@@ -71,6 +71,34 @@ describe('FieldPrint.note: отпечаток', () => {
     expect(note(item({ count: BASE.count, id: BASE.id }))).toBe(base);
   });
 
+  test('обязательность поля самого объекта — другой', () => {
+    const at = (count: v.GenericSchema) => v.object({ id: BASE.id, count });
+    expect(note(at(v.optional(BASE.count)))).not.toBe(note(at(BASE.count)));
+  });
+
+  test('порядок полей внутри вариантов и кортежа не важен', () => {
+    const one = v.object({ a: F.string('А'), b: F.int('Б') });
+    const two = v.object({ b: F.int('Б'), a: F.string('А') });
+    expect(note(v.union([two, v.object({})]))).toBe(
+      note(v.union([one, v.object({})])),
+    );
+    expect(note(v.tuple([two]))).toBe(note(v.tuple([one])));
+  });
+
+  test('порядок элементов кортежа — часть формы', () => {
+    const one = v.object({ a: F.string('А') });
+    const two = v.object({ b: F.int('Б') });
+    expect(note(v.tuple([two, one]))).not.toBe(note(v.tuple([one, two])));
+  });
+
+  test('поле по имени properties — поле: его умолчание тоже не входит', () => {
+    let now = 0;
+    const field = v.object({
+      properties: v.optional(F.int('Миг'), () => ++now),
+    });
+    expect(note(field)).toBe(note(field));
+  });
+
   test('описание самого поля не входит: оно в своей колонке', () => {
     const renamed = v.pipe(
       v.array(v.strictObject(BASE)),

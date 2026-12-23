@@ -20,7 +20,7 @@ export class FieldPrint {
     'oneOf',
     'allOf',
   ];
-  private static readonly PRINT = /поля — в Def, отпечаток ([0-9a-f]{4})/g;
+  private static readonly PRINT = /поля — в Def, отпечаток ([0-9a-f]{4})\)/g;
 
   constructor(private readonly field: JsonObject) {}
 
@@ -62,7 +62,7 @@ export class FieldPrint {
   // Объект с `properties` — сама схема или где угодно под ней.
   private static hasFields(value: unknown): boolean {
     if (Array.isArray(value)) return value.some(FieldPrint.hasFields);
-    if (typeof value !== 'object' || value === null) return false;
+    if (typeof value !== 'object') return false;
     const schema = value as JsonObject;
     return (
       typeof schema.properties === 'object' ||
@@ -79,16 +79,21 @@ export class FieldPrint {
       return value.map((item) => FieldPrint.canonical(item));
     }
     if (typeof value !== 'object' || value === null) return value;
+    const schema = value as JsonObject;
     return Object.fromEntries(
-      Object.entries(value)
-        .filter(([key]) => names || key !== 'default')
-        .sort(([a], [b]) => (a < b ? -1 : 1))
-        .map(([key, inner]) => [
-          key,
-          !names && key === 'required' && Array.isArray(inner)
-            ? [...inner].sort()
-            : FieldPrint.canonical(inner, !names && key === 'properties'),
-        ]),
+      Object.keys(schema)
+        .filter((key) => names || key !== 'default')
+        .sort()
+        .map((key) => {
+          const inner = schema[key];
+          // Поле по имени `required` — объект, а не список.
+          return [
+            key,
+            key === 'required' && Array.isArray(inner)
+              ? [...inner].sort()
+              : FieldPrint.canonical(inner, !names && key === 'properties'),
+          ];
+        }),
     );
   }
 }
