@@ -18,6 +18,20 @@ describe('CoreErrors', () => {
     ]);
   });
 
+  it.each([
+    ['UNAUTHORIZED', 'Вызов не разрешён'],
+    ['INPUT_VALIDATION', 'Некорректные данные'],
+    ['ACCESS_DENIED', 'Доступ запрещён'],
+  ] as const)(
+    '%s читает вызвавший: без слов об устройстве, label прежний',
+    (code, label) => {
+      expect(CoreErrors[code].label).toBe(label);
+      expect(CoreErrors[code].description).not.toMatch(
+        /полит|схем|callers|`personal`/i,
+      );
+    },
+  );
+
   it('ACCESS_DENIED несёт правило и denyMessage', () => {
     const error = CoreErrors.ACCESS_DENIED.make({
       rule: 'todo.owner',

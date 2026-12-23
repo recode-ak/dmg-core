@@ -1125,10 +1125,11 @@ describe('UseCaseFromDef — помеченные поля в логе опер�
   });
 });
 
-describe('UseCaseFromDef — нейтральный текст валидации у закрытых полей (D-86, D-116)', () => {
-  // Сам формат текста — в issue-text.test.ts; здесь только проводка: текст
-  // нейтрален в payload, в записи лога операций и в тексте отказа.
-  const PREFIX = 'Значение не подходит';
+describe('UseCaseFromDef — текст проблем входа и ответа (D-86, D-116)', () => {
+  // Сами слова — в issue-text.test.ts; здесь только проводка: вход — текст для
+  // человека, ответ — для разработчика; значения закрытого поля нет ни в
+  // payload, ни в записи лога операций, ни в тексте отказа.
+  const CLOSED = 'Символов должно быть не меньше 8';
   const PASSWORD = 'pw-bad';
   const PHONE = 'not-a-mail-77';
 
@@ -1143,7 +1144,12 @@ describe('UseCaseFromDef — нейтральный текст валидаци�
     input: v.object({
       taskId: v.string(),
       title: v.pipe(v.string(), v.minLength(3)),
-      password: F.secret(v.pipe(v.string(), v.minLength(8))),
+      password: F.secret(
+        v.pipe(
+          v.string(),
+          v.minLength(8, (i) => `плохо: ${i.input}`),
+        ),
+      ),
       phone: F.sensitive(v.pipe(v.string(), v.email())),
     }),
     output: v.object({}),
@@ -1196,25 +1202,20 @@ describe('UseCaseFromDef — нейтральный текст валидаци�
     }
   }
 
-  test('F.secret и F.sensitive: текст нейтральный в payload, записи и тексте отказа; открытое поле — текст valibot', async () => {
+  test('вход: русский текст в payload, записи и тексте отказа; у закрытого поля — не текст автора', async () => {
     const input = { ...valid, title: 'ab', password: PASSWORD, phone: PHONE };
     const seen = await rejected(input);
-    const [title, ...closed] = seen.issues;
-    expect(seen.issues.map((i) => i.path)).toEqual([
-      'title',
-      'password',
-      'phone',
+    expect(seen.issues).toEqual([
+      { path: 'title', message: 'Символов должно быть не меньше 3' },
+      { path: 'password', message: CLOSED },
+      { path: 'phone', message: 'Нужен адрес электронной почты' },
     ]);
-    const [opened] = v.safeParse(GuardedUcDef.input, input).issues ?? [];
-    expect(title?.message).toBe(opened?.message);
-    for (const issue of closed) {
-      expect(issue.message.startsWith(PREFIX)).toBe(true);
-    }
     expectNoLeak(seen, [PASSWORD, PHONE]);
-    expect(seen.text).toContain(PREFIX);
+    expect(seen.logged).toContain(CLOSED);
+    expect(seen.text).toContain(`- password: ${CLOSED}`);
   });
 
-  test('OUTPUT_VALIDATION: закрытое поле выхода неверного вида — нейтральный текст в payload и записи', async () => {
+  test('OUTPUT_VALIDATION: открытое поле — текст valibot с полученным значением, закрытое — без него', async () => {
     const WRONG = 'zq-sec';
     const ClosedOutUcDef = UseCaseDef.define({
       ...GuardedUcDef,
@@ -1222,6 +1223,7 @@ describe('UseCaseFromDef — нейтральный текст валидаци�
       input: v.object({ taskId: v.string() }),
       output: v.object({
         echo: F.sensitive(v.pipe(v.string(), v.minLength(8))),
+        count: v.number(),
       }),
     });
     class ClosedOut extends UseCaseFromDef<
@@ -1240,7 +1242,7 @@ describe('UseCaseFromDef — нейтральный текст валидаци�
         return loadTask(tasks, i);
       }
       protected async execute() {
-        return ok({ echo: WRONG });
+        return ok({ echo: WRONG, count: 'много' as never });
       }
     }
     const res = await new ClosedOut().handle(
@@ -1249,8 +1251,13 @@ describe('UseCaseFromDef — нейтральный текст валидаци�
       REQ,
     );
     const error = expectErr(res, 'OUTPUT_VALIDATION');
-    expect(error.payload.issues.map((i) => i.path)).toEqual(['echo']);
-    expect(error.payload.issues[0]?.message.startsWith(PREFIX)).toBe(true);
+    expect(error.payload.issues).toEqual([
+      { path: 'echo', message: CLOSED },
+      {
+        path: 'count',
+        message: 'Invalid type: Expected number but received "много"',
+      },
+    ]);
     expect(JSON.stringify(error.payload)).not.toContain(WRONG);
     expect(JSON.stringify(ctx.oplog.records)).not.toContain(WRONG);
     expect(ErrorText.of(error).toString()).not.toContain(WRONG);
@@ -1303,6 +1310,56 @@ describe('UseCaseFromDef — заместитель (D-89)', () => {
     }
     return new Custom();
   }
+
+  test.each<
+    [
+      string,
+      Parameters<typeof ucWith>[0],
+      () => Caller<User>,
+      { callerKind: string; reason?: string },
+    ]
+  >([
+    [
+      'гость, операция для людей',
+      { callers: ['user'] },
+      () => new GuestCaller(),
+      { callerKind: 'guest' },
+    ],
+    [
+      'гость, служебная операция',
+      { callers: ['system'] },
+      () => new GuestCaller(),
+      { callerKind: 'guest' },
+    ],
+    [
+      'человек, служебная операция',
+      { callers: ['system'] },
+      () => user(OWNER),
+      { callerKind: 'user' },
+    ],
+    [
+      'заместитель, личная операция',
+      { callers: ['user'], personal: true },
+      () => delegate(),
+      { callerKind: 'delegate', reason: 'personal' },
+    ],
+    [
+      'заместитель с доступом только на чтение, изменение',
+      { callers: ['user'] },
+      () => delegate(true),
+      { callerKind: 'delegate', reason: 'readOnly' },
+    ],
+  ])(
+    'отказ «%s»: один совет, различие — в payload',
+    async (_name, extra, caller, payload) => {
+      const res = await ucWith(extra).handle({ taskId: TASK }, caller(), REQ);
+      const error = expectErr(res, 'UNAUTHORIZED');
+      expect(error.payload).toEqual(payload as never);
+      expect(error.description).toBe(
+        'Операция закрыта для того, кто её вызвал. Гостю нужно назвать себя и повторить; отказ тот же — операция служебная, людям закрыта. Заместителю закрыты личные операции, а с доступом только на чтение — и все изменения.',
+      );
+    },
+  );
 
   test('callers: [user] допускает заместителя; лог — оба идентификатора', async () => {
     expectOk(

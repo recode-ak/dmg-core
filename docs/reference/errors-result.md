@@ -47,9 +47,9 @@
 |---|---|---|---|
 | `UNAUTHORIZED` | `unauthorized` | вид вызывающего не в `callers` или операция недоступна заместителю (`personal`, `readOnly`, D-89) | `{ callerKind, reason? }` |
 | `DELEGATION_DENIED` | `unauthorized` | заявка на делегирование не прошла `DelegationCheck`: нет записи или чужая пара, отозвана, истекла, порт не подключён (D-89) | `{ reason: 'invalid' \| 'revoked' \| 'expired' \| 'disabled' }` |
-| `INPUT_VALIDATION` | `validation` | вход не прошёл схему UC | замечания схемы; у помеченных полей (`F.secret`, `F.sensitive`) текст нейтральный `IssueText` (D-124) |
+| `INPUT_VALIDATION` | `validation` | вход не прошёл схему UC | замечания схемы для вызвавшего (`IssueText.of`): текст автора проверки, без него — русский текст ядра; у помеченных полей (`F.secret`, `F.sensitive`) — всегда ядра, без значения (D-124) |
 | `ACCESS_DENIED` | `access` | Policy отказала | `{ rule, denyMessage }` |
-| `OUTPUT_VALIDATION` | `internal` | выход UC не прошёл схему | замечания схемы |
+| `OUTPUT_VALIDATION` | `internal` | выход UC не прошёл схему | замечания схемы для разработчика (`IssueText.diagnostic`): у открытого поля — текст проверки с полученным значением, у помеченного — ядра |
 | `VERSION_CONFLICT` | `conflict` | версия агрегата в хранилище или ожидаемая версия клиента расходится с текущей (D-36, D-57) | `{ aggregate, uuid }` |
 | `OPERATION_NOT_FOUND` | `not_found` | по адресу нет модуля или UC с именем из команды (D-49) | `{ module, uc }` |
 | `REQUEST_CONFLICT` | `conflict` | повтор command UC с тем же `requestId` клиента (D-56, [transport.md](./transport.md) §2) | `{ requestId, reason: 'input' \| 'in_progress' \| 'executed' }` |

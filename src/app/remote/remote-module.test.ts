@@ -147,7 +147,7 @@ describe('remoteModule: вызов', () => {
     );
   });
 
-  test('ответ не по схеме — SERVER_INTERNAL; значения закрытого поля в логе нет', async () => {
+  test('ответ не по схеме — SERVER_INTERNAL; в логе текст для разработчика, значения закрытого поля нет', async () => {
     const WhoUcDef = UseCaseDef.define({
       name: 'who',
       label: 'Кто',
@@ -161,6 +161,7 @@ describe('remoteModule: вызов', () => {
         phone: F.sensitive(
           v.pipe(v.string(), v.regex(/^\+7/), v.description('Телефон')),
         ),
+        count: F.int('Число'),
       }),
       errors: [],
     });
@@ -179,7 +180,7 @@ describe('remoteModule: вызов', () => {
     const remote = remoteModule<typeof PhonesDef, Identified>(
       PhonesDef,
       {
-        dispatch: async () => ok({ phone: '87011234567' }),
+        dispatch: async () => ok({ phone: '87011234567', count: 'zq' }),
       } as unknown as ModuleClient<typeof PhonesDef, Identified>,
       { app, facades: new ModuleFacades() },
     );
@@ -196,7 +197,15 @@ describe('remoteModule: вызов', () => {
         level: 'error',
         source: 'phones.who',
         message: 'Ответ сервиса не по договору',
-        meta: { issues: [{ path: 'phone', message: expect.any(String) }] },
+        meta: {
+          issues: [
+            { path: 'phone', message: 'Значение не подходит' },
+            {
+              path: 'count',
+              message: 'Invalid type: Expected number but received "zq"',
+            },
+          ],
+        },
       }),
     );
     expect(JSON.stringify(logs)).not.toContain('87011234567');
