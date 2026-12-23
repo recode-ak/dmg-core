@@ -108,8 +108,8 @@ export class IssueWords {
     }
     const [only] = kinds;
     if (kinds.length === 1 && only) {
-      const got = typeof input === 'string' && tokens[0] !== 'string';
-      return got ? `${only.need}, а не текст` : only.need;
+      // Ждали текст и получили не тот текст — это объединение, оно выше.
+      return typeof input === 'string' ? `${only.need}, а не текст` : only.need;
     }
     const names = kinds.map((kind) => kind.fit);
     return `Подходит ${names.slice(0, -1).join(', ')} или ${names.at(-1)}`;
@@ -118,11 +118,9 @@ export class IssueWords {
   private static check(issue: Issue): string {
     const { type, input, requirement } = issue;
     const list = Array.isArray(input);
-    const text = typeof input === 'string';
-    const empty = list ? 'Список пуст: нужно хотя бы одно значение' : EMPTY;
-    if (type === 'non_empty') return text || list ? empty : NO_FIT;
-    if (type === 'min_length' && requirement === 1 && (text || list)) {
-      return empty;
+    // Длину valibot проверяет только у строки и списка.
+    if (type === 'non_empty' || (type === 'min_length' && requirement === 1)) {
+      return list ? 'Список пуст: нужно хотя бы одно значение' : EMPTY;
     }
     if (type === 'safe_integer') {
       return Number.isInteger(input)
@@ -135,8 +133,7 @@ export class IssueWords {
       return FORMATS.get(type) ?? NO_FIT;
     }
     if (type.endsWith('_value')) return `Нужно число ${limit} ${requirement}`;
-    if (!text && !list) return NO_FIT;
-    const what = text ? 'Символов' : 'Значений';
+    const what = list ? 'Значений' : 'Символов';
     return `${what} должно быть ${limit} ${requirement}`;
   }
 

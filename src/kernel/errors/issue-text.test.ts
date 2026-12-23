@@ -238,11 +238,50 @@ const ROWS: Row[] = [
   ['v.date', v.date(), 'x', 'Нужна дата, а не текст'],
   ['instance(Date)', v.instance(Date), 5, 'Нужна дата'],
   ['never', v.never(), 1, NO_FIT],
+  ['literal(true)', v.literal(true), 'z', 'Подходит только значение true'],
+  ['literal(false)', v.literal(false), 'z', 'Подходит только значение false'],
+  // Пустые варианты объединения словами не называются.
+  ['текст | null', v.union([v.string(), v.null()]), 5, 'Нужен текст'],
+  [
+    'число | undefined',
+    v.union([num, v.undefined()]),
+    'z',
+    'Нужно число, а не текст',
+  ],
+  ['только null', v.null(), 1, NO_FIT],
+  ['значение или вид', v.union([v.literal('auto'), num]), 'z', NO_FIT],
+  ['maxBytes — не в таблице', v.pipe(v.string(), v.maxBytes(1)), 'ab', NO_FIT],
+  // Не объединение: вид совпал, а значение вида не годится.
+  ['number NaN', num, Number.NaN, 'Нужно число'],
   // Вид поданного есть среди ожидаемых объединением: «Нужен текст, а не
   // текст» было бы бессмыслицей.
   ['uuid | email', v.union([uuid, email]), 'q', NO_FIT],
   ['email | url', v.union([email, v.pipe(v.string(), v.url())]), 'q', NO_FIT],
   ['uuid | F.string ""', v.union([uuid, text]), '', NO_FIT],
+  [
+    'два объекта',
+    v.union([v.object({ a: text }), v.object({ b: text })]),
+    {},
+    NO_FIT,
+  ],
+  [
+    'два списка',
+    v.union([
+      v.pipe(v.array(num), v.minLength(2)),
+      v.pipe(v.array(num), v.maxLength(0)),
+    ]),
+    [1],
+    NO_FIT,
+  ],
+  [
+    'две даты',
+    v.union([
+      v.pipe(v.date(), v.minValue(new Date(10))),
+      v.pipe(v.date(), v.maxValue(new Date(1))),
+    ]),
+    new Date(5),
+    NO_FIT,
+  ],
   [
     'число от 5 | число до 1',
     v.union([v.pipe(num, v.minValue(5)), v.pipe(num, v.maxValue(1))]),
@@ -367,6 +406,12 @@ describe('IssueText.of — текст автора', () => {
     expect(read(v.object({ f: F.secret(schema) }), { f: value })[1]).toBe(
       expected,
     );
+  });
+
+  test('с хвостом как у valibot, но не с «Invalid» — без изменений', () => {
+    const own = 'Мало: Expected >=3 but received 1';
+    const schema = v.pipe(v.string(), v.minLength(3, own));
+    expect(read(schema, 'a')[1]).toBe(own);
   });
 
   // Принятый предел: такой текст неотличим от стандартного.
