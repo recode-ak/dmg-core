@@ -187,8 +187,10 @@ describe('ProjectScaffold single: package.json', () => {
 });
 
 describe('ProjectScaffold single: прочие конфиги', () => {
-  it('.gitignore — зависимости, каталог данных и .dmg/graph.json (артефакт сборки)', () => {
-    expect(file('.gitignore')).toBe('node_modules/\ndata/\n.dmg/graph.json\n');
+  it('.gitignore — зависимости, каталог данных, документ и страница графа (артефакты)', () => {
+    expect(file('.gitignore')).toBe(
+      'node_modules/\ndata/\n.dmg/graph.json\n.dmg/graph.html\n',
+    );
   });
 
   it('acme.graph.ts — вход dmg-core graph: GraphApp с AppDef, без поставщиков', () => {
@@ -332,10 +334,10 @@ describe('ProjectScaffold single: прочие конфиги', () => {
     expect(file('src/runners/cli/main.ts')).toContain("from '../assembly/app'");
   });
 
-  it('biome.json — каталог данных вне проверки: запуск раннера не ломает check', () => {
+  it('biome.json — каталог данных и файлы графа вне проверки: запуск раннера и команд не ломает check', () => {
     expect(json('biome.json').files).toEqual({
       ignoreUnknown: true,
-      includes: ['**', '!!data'],
+      includes: ['**', '!!data', '!!.dmg/graph.json', '!!.dmg/graph.html'],
     });
   });
 

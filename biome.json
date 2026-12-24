@@ -83,6 +83,35 @@
       }
     },
     {
+      "includes": ["src/web/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**",
+                      "!@dagrejs/dagre",
+                      "!node:*",
+                      "!node:*/**",
+                      "!bun:*",
+                      "!#core/**",
+                      "!./**",
+                      "!../**"
+                    ],
+                    "message": "ARC-10: страница графа импортирует свои модули, встроенные и раскладку слоями (@dagrejs/dagre) — не код приложения"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": [
         "src/kernel/**",
         "src/domain/**",

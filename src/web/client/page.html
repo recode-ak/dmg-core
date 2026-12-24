@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Граф приложения</title>
+<!--style-->
+</head>
+<body>
+<header>
+  <div class="app"></div>
+  <nav aria-label="Взгляды на приложение"></nav>
+  <button class="find" type="button"><span>Найти</span><kbd>/</kbd></button>
+  <label class="dev" title="Точные id, виды узлов и связей, отказы"><input type="checkbox"><span>Для разработчика</span></label>
+  <button class="dark" type="button" title="Светлый или тёмный фон" aria-label="Светлый или тёмный фон"></button>
+</header>
+<main>
+  <canvas tabindex="0" aria-label="Граф. Те же ответы словами — на панели справа."></canvas>
+  <div class="ask"></div>
+  <ul class="legend"></ul>
+  <div class="zoom"></div>
+</main>
+<aside aria-live="polite"></aside>
+<section class="show" aria-label="Показ" aria-live="polite" hidden></section>
+<div class="picker" hidden></div>
+<!--script-->
+</body>
+</html>
