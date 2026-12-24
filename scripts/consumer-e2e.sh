@@ -113,6 +113,7 @@ import { ExampleApp } from 'dmg-core/testing/example';
 import {
   AgentExampleApp,
   AgentExampleAppDef,
+  ClaudeModel,
 } from 'dmg-core/testing/example-agent';
 import { AgentExampleArch } from 'dmg-core/testing/example/agent/agent-example.arch';
 import { ScreenArch } from 'dmg-core/testing/example/screen.arch';
@@ -145,6 +146,10 @@ if (typeof GraphTools !== 'function' || typeof StateTools !== 'function') {
 }
 if (typeof AgentExampleApp !== 'function') {
   console.error('consumer: dmg-core/testing/example-agent не отдаёт AgentExampleApp');
+  process.exit(1);
+}
+if (typeof ClaudeModel !== 'function') {
+  console.error('consumer: dmg-core/testing/example-agent не отдаёт ClaudeModel');
   process.exit(1);
 }
 if (!AgentExampleAppDef.modules.includes(AgentModuleDef)) {

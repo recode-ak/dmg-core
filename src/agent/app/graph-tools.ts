@@ -8,6 +8,7 @@ import { QueryText } from '#core/graph/query/query-text';
 import type { Caller, Identified } from '#core/kernel/caller/caller';
 import type { AgentTool } from './agent-model';
 import { MAP_BOUNDARY } from './map-boundary';
+import { once } from './once';
 import type { ToolCall, ToolResult, ToolSet } from './tool-set';
 
 export type GraphToolsDeps<U extends Identified = Identified> = {
@@ -87,11 +88,14 @@ export class GraphTools<U extends Identified = Identified>
 {
   readonly name = 'graph';
   private readonly text = new QueryText(MAP_BOUNDARY);
-  private built?: {
-    readonly resolver: GraphIdResolver;
-    readonly search: GraphSearch;
-    readonly query: GraphQuery;
-  };
+  private readonly graph = once(() => {
+    const graph = new AppGraph(this.deps.graph).build();
+    return {
+      resolver: new GraphIdResolver(graph),
+      search: new GraphSearch(graph),
+      query: new GraphQuery(graph),
+    };
+  });
 
   constructor(private readonly deps: GraphToolsDeps<U>) {}
 
@@ -137,17 +141,5 @@ export class GraphTools<U extends Identified = Identified>
     return {
       text: this.text.search(this.graph().search.find(words)).join('\n'),
     };
-  }
-
-  private graph() {
-    if (this.built === undefined) {
-      const graph = new AppGraph(this.deps.graph).build();
-      this.built = {
-        resolver: new GraphIdResolver(graph),
-        search: new GraphSearch(graph),
-        query: new GraphQuery(graph),
-      };
-    }
-    return this.built;
   }
 }

@@ -308,6 +308,72 @@ describe('обмен: части длинного ответа', () => {
     expect(seen).toHaveLength(2);
   });
 
+  it('за предел ответы не раздаются, хотя вызовы уже исполнены', async () => {
+    const { set, seen } = sized();
+    const model = await talk(set, round(...EIGHT), round(...EIGHT));
+    const given = results(model, 2);
+
+    expect(seen).toHaveLength(16);
+    expect(given.slice(0, 7).map((r) => r.text.length)).toEqual(
+      Array<number>(7).fill(8000),
+    );
+    expect(given[7]).toEqual({ id: 'c8', text: EXHAUSTED, refused: true });
+  });
+
+  it('дочитанные части за предел не раздаются', async () => {
+    const reread = asked(...Array<[string, unknown]>(8).fill(more('r1', 1)));
+    const model = await talk(sized().set, round(8001), reread, reread);
+    const given = results(model, 3).map((r) => r.text);
+    const total = [1, 2, 3]
+      .flatMap((at) => results(model, at))
+      .filter((r) => r.text !== EXHAUSTED)
+      .reduce((sum, r) => sum + r.text.length, 0);
+
+    expect(given.at(-1)).toBe(EXHAUSTED);
+    expect(total).toBeLessThan(129_000);
+  });
+
+  it.each<[string, unknown]>([
+    ['пустой объект', {}],
+    ['text не строка', { text: 5 }],
+    ['строка вместо ответа', 'ок'],
+    ['ничего', undefined],
+  ])(
+    'ответ набора без текста: %s — «Инструмент не ответил»',
+    async (_, out) => {
+      const { set } = source(() => out as ToolResult);
+      const model = new ScriptedAgentModel(asked(['get', {}]), text('ok'));
+      const app = agentApp(dir(), { model, sets: [set] });
+
+      expect(await operations(app).ask('?')).toEqual({ outcome: 'answered' });
+      expect(results(model)).toEqual([
+        { id: 'c1', text: 'Инструмент не ответил.', refused: true },
+      ]);
+      expect(app.logs.filter((l) => l.level === 'error')).toEqual([
+        expect.objectContaining({
+          message: 'Набор инструментов не сработал',
+          meta: expect.objectContaining({ set: 'source', step: 'call' }),
+        }),
+      ]);
+    },
+  );
+
+  it.each<[unknown, boolean]>([
+    [true, true],
+    [false, false],
+    [{ ok: false }, false],
+    [{}, false],
+    ['false', false],
+    ['true', false],
+    [1, false],
+  ])('open ответил %p — набор открыт: %p', async (said, opened) => {
+    const { set } = source(() => ({ text: '' }), {
+      open: () => said as boolean,
+    });
+    const model = await talk(set);
+    expect(model.requests[0]?.tools.some((t) => t.name === 'get')).toBe(opened);
+  });
+
   it('read_more у набора — отказ сборки', () => {
     const { set } = source(() => ({ text: '' }), {
       tools: () => [

@@ -179,6 +179,40 @@ describe('OperationTools: инструменты по описанию', () => {
     );
   });
 
+  test.each([
+    ['полем', v.object({ since: F.timestamp('начала') })],
+    [
+      'в глубине',
+      v.object({
+        filter: v.optional(
+          v.object({
+            list: v.array(v.nullable(F.sensitive(F.timestamp('начала')))),
+          }),
+        ),
+      }),
+    ],
+    [
+      'в ветке intersect',
+      v.object({
+        both: v.intersect([
+          v.object({}),
+          v.object({ at: F.timestamp('начала') }),
+        ]),
+      }),
+    ],
+  ])('момент во входе %s — отказ сборки', (_, input) => {
+    expect(() => toolsOf(query('since', input))).toThrow(
+      new Error(
+        'OperationTools: операция since — во входе момент времени, модель его не сосчитает: возьми F.day',
+      ),
+    );
+  });
+
+  test('день и число во входе — не отказ', () => {
+    const input = v.object({ from: F.day('начало'), limit: v.number() });
+    expect(toolsOf(query('since', input)).tools()).toHaveLength(1);
+  });
+
   test('вход не объект — отказ сборки', () => {
     const variant = query(
       'pick',
@@ -223,18 +257,20 @@ function call(
   tools: OperationTools<AppUser>,
   input: unknown,
   tool = 'users__getUser',
+  timeZone = 'Asia/Almaty',
 ) {
   return tools.call({
     tool,
     input,
     caller: new UserCaller(MARINA),
     trace: testTrace(),
+    timeZone,
     signal: new AbortController().signal,
   });
 }
 
 /** Набор из одного чтения, за которым отвечает подделка. */
-function answering(output: v.GenericSchema, value: unknown) {
+function answering(output: v.GenericSchema, value: unknown, timeZone?: string) {
   const operation = UseCaseDef.define({
     ...GetUserUcDef,
     name: 'peek',
@@ -247,7 +283,7 @@ function answering(output: v.GenericSchema, value: unknown) {
     manifest: AgentManifest.define({ operations: [operation] }),
     api: () => ({ dispatchByName: async () => ok(value) as never }),
   });
-  return call(tools, {}, 'probe__peek');
+  return call(tools, {}, 'probe__peek', timeZone);
 }
 
 describe('OperationTools: вызов', () => {
@@ -281,12 +317,57 @@ describe('OperationTools: вызов', () => {
     ).toEqual({ text: 'null' });
   });
 
+  test('момент — словами в поясе вызова, помеченный — [redacted]', async () => {
+    const output = v.object({
+      lastAt: F.timestamp('последнего занятия'),
+      bornAt: F.sensitive(F.timestamp('рождения')),
+      day: F.day('день'),
+    });
+    const at = Date.UTC(2026, 11, 12, 19, 30);
+    const value = { lastAt: at, bornAt: at, day: '2026-12-13' };
+    const text = (words: string) =>
+      JSON.stringify({
+        lastAt: words,
+        bornAt: '[redacted]',
+        day: '2026-12-13',
+      });
+    expect(await answering(output, value)).toEqual({
+      text: text('вс, 13 декабря 2026 г. в 00:30'),
+    });
+    expect(await answering(output, value, 'Europe/Moscow')).toEqual({
+      text: text('сб, 12 декабря 2026 г. в 22:30'),
+    });
+  });
+
+  test('ветка variant выбирается до маски', async () => {
+    const output = v.variant('kind', [
+      v.object({
+        kind: v.literal('seen'),
+        phone: F.sensitive(F.string('Телефон')),
+        at: F.timestamp('занятия'),
+      }),
+    ]);
+    const res = await answering(output, {
+      kind: 'seen',
+      phone: '+7',
+      at: Date.UTC(2026, 11, 12, 19, 30),
+    });
+    expect(res.text).toBe(
+      JSON.stringify({
+        kind: 'seen',
+        phone: '[redacted]',
+        at: 'вс, 13 декабря 2026 г. в 00:30',
+      }),
+    );
+  });
+
   test('отказ операции — её слова', async () => {
     const res = await usersTools().call({
       tool: 'users__getUser',
       input: { userId: testUuid(9) },
       caller: new UserCaller({ ...MARINA, hasRole: () => true }),
       trace: testTrace(),
+      timeZone: 'Asia/Almaty',
       signal: new AbortController().signal,
     });
     expect(res).toEqual({ text: 'Пользователь не найден', refused: true });

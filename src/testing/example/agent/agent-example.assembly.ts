@@ -27,6 +27,7 @@ import type { AppEnv, AppPorts } from '../runners/assembly/app.types';
 import { AppCallerResolver } from '../runners/assembly/app-caller-resolver';
 import { AgentExampleAppDef } from './agent-example.app';
 import { AgentExampleManifest } from './agent-example.manifest';
+import { AGENT_EXAMPLE_PROMPT } from './agent-example.prompt';
 
 export type AgentExamplePorts = AppPorts & {
   readonly model: AgentModel;
@@ -81,7 +82,7 @@ export class AgentExampleApp {
           createAgentModule<AppUser>({
             ...deps,
             model: ports.model,
-            prompt: 'Ты помощник по списку задач. Отвечай коротко.',
+            prompt: AGENT_EXAMPLE_PROMPT,
             manifest: AgentExampleManifest,
             sets: [operations, ...(ports.sets ?? [])],
             asker: () => ({ name: 'Участник', timeZone: TIME_ZONE }),

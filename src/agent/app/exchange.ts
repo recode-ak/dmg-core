@@ -83,13 +83,11 @@ async function converse<U extends Identified>(
   const { signal } = deadline;
 
   let system: string;
+  let timeZone: string;
   try {
-    system = agentSystem(
-      deps.prompt,
-      deps.app.clock(),
-      await deadline.wait(() => deps.asker(caller, trace)),
-      forgotten,
-    );
+    const asker = await deadline.wait(() => deps.asker(caller, trace));
+    system = agentSystem(deps.prompt, deps.app.clock(), asker, forgotten);
+    timeZone = asker.timeZone;
   } catch (error) {
     if (error instanceof Expired) return timedOut('asker');
     return failed('asker', errorMeta(error));
@@ -103,6 +101,7 @@ async function converse<U extends Identified>(
         logger: deps.app.logger,
         caller,
         trace,
+        timeZone,
         signal,
       }),
     );

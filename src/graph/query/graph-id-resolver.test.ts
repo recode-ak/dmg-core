@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { GraphId } from '../graph-id';
 import { GraphIdResolver } from './graph-id-resolver';
 import { exampleGraph, HUB_SIZE, queryGraph } from './query.fixture';
@@ -158,5 +158,36 @@ describe('GraphIdResolver: невалидный ввод', () => {
     expect(found.status).toBe('invalid');
     if (found.status === 'invalid')
       expect(found.reason.length).toBeGreaterThan(0);
+  });
+});
+
+describe('GraphIdResolver: расстояние на длинном вводе', () => {
+  const distance = () => spyOn(GraphIdResolver as never, 'distance');
+
+  it('разница длин больше предела — не считается', () => {
+    const spy = distance();
+    try {
+      expect(unknown('a'.repeat(200)).nearest).toEqual([]);
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('опечатка — считается и находится', () => {
+    const spy = distance();
+    try {
+      expect(unknown('names/alpha').nearest.map((ref) => ref.id)).toContain(
+        'names/alphz',
+      );
+      expect(spy).toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('ввод целиком содержит id — он в ближайших при любой разнице длин', () => {
+    const input = `${'a'.repeat(50)}svc${'a'.repeat(50)}`;
+    expect(unknown(input).nearest.map((ref) => ref.id)).toContain('core/svc');
   });
 });

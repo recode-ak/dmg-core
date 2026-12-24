@@ -5,6 +5,7 @@ import type { GraphApp } from '#core/graph/domain/graph-app.types';
 import type { Caller, Identified } from '#core/kernel/caller/caller';
 import type { AgentTool } from './agent-model';
 import { MAP_BOUNDARY } from './map-boundary';
+import { once } from './once';
 import type { ToolCall, ToolResult, ToolSet } from './tool-set';
 
 export type StateToolsDeps<U extends Identified = Identified> = {
@@ -27,8 +28,12 @@ export type StateToolsDeps<U extends Identified = Identified> = {
 const INPUT_LIMIT = 200;
 /** Похожих путей в отказе. */
 const SIMILAR = 10;
-/** Ссылка на страницу относительно своей: путь и фрагмент. */
-const LINK = /\]\(((?:\.\.\/)*[^()\s#:]+\.md)(#[^()\s]*)?\)/g;
+/**
+ * Ссылка на `.md` без схемы: подпись (скобки в ней — экранированные или парой),
+ * путь и фрагмент.
+ */
+const LINK =
+  /\[((?:\\.|[^[\]\\]|\[[^[\]]*\])*)\]\(([^()\s#:]+\.md)(#[^()\s]*)?\)/g;
 
 const TOOLS: readonly AgentTool[] = [
   {
@@ -66,10 +71,17 @@ export class StateTools<U extends Identified = Identified>
   implements ToolSet<U>
 {
   readonly name = 'state';
-  private built?: {
-    readonly docs: StateDocs;
-    readonly pages: ReadonlyMap<string, string>;
-  };
+  private readonly state = once(() => {
+    const docs = new StateDocs(this.deps.graph, this.deps.codePaths);
+    const files = docs.files();
+    const paths = new Set(files.map(({ path }) => path));
+    return {
+      docs,
+      pages: new Map(
+        files.map(({ path, text }) => [path, this.shown(path, text, paths)]),
+      ),
+    };
+  });
 
   constructor(private readonly deps: StateToolsDeps<U>) {}
 
@@ -117,21 +129,15 @@ export class StateTools<U extends Identified = Identified>
     );
   }
 
-  private state() {
-    if (this.built === undefined) {
-      const docs = new StateDocs(this.deps.graph, this.deps.codePaths);
-      this.built = {
-        docs,
-        pages: new Map(
-          docs.files().map(({ path, text }) => [path, this.shown(path, text)]),
-        ),
-      };
-    }
-    return this.built;
-  }
-
-  /** Без маркера, ссылки — от корня; без путей к коду — своя граница. */
-  private shown(path: string, text: string): string {
+  /**
+   * Без маркера, ссылки на страницы — от корня; ссылка из описания, за которой
+   * страницы нет, остаётся подписью. Без путей к коду — своя граница.
+   */
+  private shown(
+    path: string,
+    text: string,
+    paths: ReadonlySet<string>,
+  ): string {
     const body = text.replace(`${StateDocs.MARKER}\n\n`, '');
     const bounded =
       this.deps.codePaths === undefined
@@ -140,8 +146,10 @@ export class StateTools<U extends Identified = Identified>
     const dir = posix.dirname(path);
     return bounded.replace(
       LINK,
-      (_, link: string, fragment = '') =>
-        `](${posix.join(dir, link)}${fragment})`,
+      (_, label: string, link: string, fragment = '') => {
+        const target = posix.join(dir, link);
+        return paths.has(target) ? `[${label}](${target}${fragment})` : label;
+      },
     );
   }
 }

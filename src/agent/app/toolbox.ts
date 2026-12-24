@@ -19,11 +19,15 @@ const PART = 8000;
 const BREAK_WINDOW = 1000;
 /** Знаков ответов на вопрос, после которых инструменты не исполняются. */
 const TOTAL = 120_000;
+const EXHAUSTED =
+  'Больше данных на этот вопрос нет: ответь по тому, что есть, и скажи, чего не хватило.';
 
 export type ToolboxSpec<U extends Identified> = {
   readonly sets: readonly ToolSet<U>[];
   readonly caller: Caller<U>;
   readonly trace: Trace;
+  /** Пояс спросившего: наборы пишут в нём время. */
+  readonly timeZone: string;
   readonly signal: AbortSignal;
   readonly logger: Logger;
   /** Места приложения из `AgentManifest`: ключ → слова для модели. */
@@ -130,7 +134,8 @@ export class Toolbox<U extends Identified> {
     const opened = await Promise.all(
       spec.sets.map(async (set) => {
         try {
-          return (await set.open(spec.caller)) ? set : undefined;
+          // Только `true`: `{ ok: false }` и `'false'` мимо типов — не доступ.
+          return (await set.open(spec.caller)) === true ? set : undefined;
         } catch (error) {
           broken(spec, set, 'open', error);
           return undefined;
@@ -179,6 +184,8 @@ export class Toolbox<U extends Identified> {
       const answer = answers[i] as ToolResult;
       // Кнопка в счёт не идёт; дочитанная часть уже нарезана.
       if (tool === OFFER_PLACE) return { id, ...answer };
+      // Исполненное за пределом вопроса модели не раздаётся.
+      if (this.given >= TOTAL) return { id, ...refused(EXHAUSTED) };
       const shown = tool === READ_MORE ? answer : this.long.cut(answer);
       this.given += shown.text.length;
       return { id, ...shown };
@@ -191,9 +198,7 @@ export class Toolbox<U extends Identified> {
     spent: boolean,
   ): Promise<ToolResult> {
     if (spent && call.tool !== OFFER_PLACE) {
-      return refused(
-        'Больше данных на этот вопрос нет: ответь по тому, что есть, и скажи, чего не хватило.',
-      );
+      return refused(EXHAUSTED);
     }
     if (i >= CALL_LIMIT) {
       return refused(
@@ -204,7 +209,7 @@ export class Toolbox<U extends Identified> {
   }
 
   private async one({ tool, input }: AgentCall): Promise<ToolResult> {
-    const { caller, trace, signal } = this.spec;
+    const { caller, trace, timeZone, signal } = this.spec;
     if (tool === OFFER_PLACE && Object.keys(this.spec.places).length > 0) {
       return this.offer(input);
     }
@@ -214,7 +219,18 @@ export class Toolbox<U extends Identified> {
     const set = this.owners.get(tool);
     if (set === undefined) return refused('Такого инструмента нет.');
     try {
-      const result = await set.call({ tool, input, caller, trace, signal });
+      const result = await set.call({
+        tool,
+        input,
+        caller,
+        trace,
+        timeZone,
+        signal,
+      });
+      // Свой набор мимо типов: без текста ответ не нарезать и не посчитать.
+      if (typeof result.text !== 'string') {
+        throw new TypeError('ответ инструмента без текста');
+      }
       return result.refused ? refused(result.text) : { text: result.text };
     } catch (error) {
       broken(this.spec, set, 'call', error);

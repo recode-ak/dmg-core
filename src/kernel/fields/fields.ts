@@ -7,11 +7,20 @@ import { SchemaMark } from '../schema/schema-mark';
 /** Метка персональных данных; экземпляр на процесс — кэш обхода в нём. */
 const SENSITIVE = new SchemaMark('sensitive');
 
+/** Признак момента времени в `pipe`: один экземпляр на процесс. */
+const MOMENT = v.integer<number>();
+
+/** Узел схемы — `F.timestamp`; вход пакета не отдаёт. */
+export function isMoment(node: object): boolean {
+  const { pipe } = node as { readonly pipe?: readonly unknown[] };
+  return pipe?.includes(MOMENT) === true;
+}
+
 /** Момент времени (D-16): целые миллисекунды Unix, не меньше нуля. */
 function timestamp(label: string, meaning?: FieldMeaningJson) {
   return v.pipe(
     v.number(),
-    v.integer(),
+    MOMENT,
     v.minValue(0),
     v.description(`Время ${label}`),
     new FieldMeaningWriter(meaning).action(),

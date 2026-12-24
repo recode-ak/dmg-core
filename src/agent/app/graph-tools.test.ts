@@ -10,7 +10,7 @@ import { GraphTools } from './graph-tools';
 
 const MARINA = new UserCaller({ uuid: testUuid(1) });
 const BOUNDARY =
-  'Это карта: что есть и кто с кем связан. Порядка проверок, сроков, пределов и данных людей в ней нет.';
+  'Это карта: что есть и кто с кем связан. Порядка проверок и данных людей в ней нет; сроки и пределы — только те, что названы в описаниях.';
 const LIST = 'example-agent/todo/listTasks';
 const ASK = 'example-agent/agent/ask — UC «Спросить агента»';
 
@@ -22,6 +22,7 @@ const callOn = (set: GraphTools, tool: string, input: unknown) =>
     input,
     caller: MARINA,
     trace: testTrace(),
+    timeZone: 'Asia/Almaty',
     signal: new AbortController().signal,
   });
 const call = (tool: string, input: unknown) => callOn(tools, tool, input);
@@ -264,6 +265,29 @@ describe('GraphTools: построение', () => {
     expect(built).toBe(0);
     await callOn(set, 'graph_find', { words: 'задачи' });
     await callOn(set, 'graph_show', { id: 'todo/listTasks' });
+    expect(built).toBe(1);
+  });
+
+  it('негодный граф строится один раз, дальше — та же ошибка', async () => {
+    let built = 0;
+    const broken: GraphProvider = {
+      name: 'broken',
+      version: '1',
+      kinds: () => ({ nodes: [], edges: [] }),
+      contribute: () => {
+        built++;
+        throw new Error('негодный граф');
+      },
+    };
+    const set = new GraphTools({
+      graph: { def: AgentExampleAppDef, providers: [broken] },
+      open: () => true,
+    });
+    for (const words of ['задачи', 'агент']) {
+      await expect(callOn(set, 'graph_find', { words })).rejects.toThrow(
+        'негодный граф',
+      );
+    }
     expect(built).toBe(1);
   });
 });

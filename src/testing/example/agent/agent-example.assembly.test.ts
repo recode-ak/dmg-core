@@ -21,6 +21,10 @@ import type { AppUser } from '../platform/kernel/app-user';
 import { AgentExampleApp } from './agent-example.assembly';
 import { AgentExampleGraph } from './agent-example.graph';
 import { AgentExampleHelpTools } from './agent-example.help-tools';
+import {
+  AGENT_EXAMPLE_PROMPT,
+  AGENT_EXAMPLE_RULES,
+} from './agent-example.prompt';
 
 const MARINA = testUuid(1);
 const OLEG = testUuid(2);
@@ -226,6 +230,11 @@ describe('example-agent: доступ — что куда попадает', () 
     const { model } = await talked();
     const seen = JSON.stringify(model.requests);
 
+    expect(AGENT_EXAMPLE_PROMPT).toBe(
+      `Ты — помощник по списку задач.\n\n${AGENT_EXAMPLE_RULES}`,
+    );
+    expect(AGENT_EXAMPLE_RULES).toStartWith('Отвечай по данным приложения');
+    expect(model.requests[0]?.system).toStartWith(`${AGENT_EXAMPLE_PROMPT}\n`);
     expect(model.requests[0]?.system).toContain('Спрашивает: Участник.');
     expect(model.requests[0]?.system).toContain('24 декабря 2026 г. в 18:05');
     expect(seen).toContain(QUESTION);

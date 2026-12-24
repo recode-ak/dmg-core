@@ -51,11 +51,14 @@ describe('учебный пример агента', () => {
   it('вход dmg-core/testing/example-agent импортируется', async () => {
     const entry = await import('dmg-core/testing/example-agent');
     expect(Object.keys(entry).sort()).toEqual([
+      'AGENT_EXAMPLE_PROMPT',
+      'AGENT_EXAMPLE_RULES',
       'AgentExampleApp',
       'AgentExampleAppDef',
       'AgentExampleGraph',
       'AgentExampleHelpTools',
       'AgentExampleManifest',
+      'ClaudeModel',
     ]);
   });
 

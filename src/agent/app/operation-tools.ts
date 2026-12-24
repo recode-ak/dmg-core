@@ -5,9 +5,12 @@ import type { AnyAppDef } from '#core/domain/contracts/app-def';
 import type { AnyUseCaseDef } from '#core/domain/contracts/use-case-def';
 import type { Identified } from '#core/kernel/caller/caller';
 import { ErrorText } from '#core/kernel/errors/error-text';
+import { isMoment } from '#core/kernel/fields/fields';
 import { type JsonSchema, toJsonSchema } from '#core/kernel/schema/json-schema';
+import { childSchemas, type Node } from '#core/kernel/schema/schema-nodes';
 import { SensitiveMask } from '#core/kernel/schema/sensitive-mask';
 import type { AgentTool } from './agent-model';
+import { MomentWords } from './moment-words';
 import type { ToolCall, ToolResult, ToolSet } from './tool-set';
 
 export type OperationToolsDeps<U extends Identified = Identified> = {
@@ -80,8 +83,17 @@ export class OperationTools<U extends Identified = Identified>
     return [...this.operations.values()].map(({ tool }) => tool);
   }
 
-  /** Успех — ответ под маской выхода; отказ операции — её слова. */
-  async call({ tool, input, caller, trace }: ToolCall<U>): Promise<ToolResult> {
+  /**
+   * Успех — ответ под маской выхода, моменты — словами в поясе спросившего;
+   * отказ операции — её слова.
+   */
+  async call({
+    tool,
+    input,
+    caller,
+    trace,
+    timeZone,
+  }: ToolCall<U>): Promise<ToolResult> {
     const operation = this.operations.get(tool);
     if (operation === undefined) {
       return { text: 'Такого инструмента нет.', refused: true };
@@ -100,12 +112,19 @@ export class OperationTools<U extends Identified = Identified>
       return { text: ErrorText.of(error).toString(), refused: true };
     }
     if (res.value === undefined) return { text: 'null' };
-    return { text: JSON.stringify(MASK.apply(def.output, res.value)) };
+    // Слова — до маски: после неё ветку `variant` не выбрать.
+    const worded = new MomentWords(timeZone).apply(def.output, res.value);
+    return { text: JSON.stringify(MASK.apply(def.output, worded)) };
   }
 }
 
-/** JSON Schema входа для модели; вход — только объект. */
+/** JSON Schema входа для модели; вход — только объект и без моментов. */
 function inputOf(def: AnyUseCaseDef): JsonSchema {
+  if (hasMoment(def.input as Node)) {
+    refuse(
+      `операция ${def.name} — во входе момент времени, модель его не сосчитает: возьми F.day`,
+    );
+  }
   let schema: JsonSchema;
   try {
     schema = toJsonSchema(def.input);
@@ -121,6 +140,15 @@ function inputOf(def: AnyUseCaseDef): JsonSchema {
     );
   }
   return stripped(schema) as JsonSchema;
+}
+
+/** Есть ли `F.timestamp` в схеме на любой глубине. */
+function hasMoment(node: Node): boolean {
+  if (isMoment(node)) return true;
+  // `intersect` обход схем не разбирает, а ветки у него — те же `options`.
+  const children =
+    childSchemas(node) ?? (node.options as readonly Node[] | undefined);
+  return children?.some(hasMoment) ?? false;
 }
 
 /** Схема без `DROPPED` на любой глубине; имена полей и значения целы. */

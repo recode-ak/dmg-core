@@ -8,6 +8,8 @@ export type ToolCall<U extends Identified = Identified> = {
   readonly caller: Caller<U>;
   /** Причина и цепочка вопроса, канал `agent`. */
   readonly trace: Trace;
+  /** Пояс спросившего — из ответа `asker`. */
+  readonly timeZone: string;
   readonly signal: AbortSignal;
 };
 
@@ -15,7 +17,8 @@ export type ToolResult = { readonly text: string; readonly refused?: true };
 
 /**
  * Набор инструментов агента. Набор только читает. Маски у своего набора нет:
- * вход уходит тому, к кому он ходит, — отвечает за это продукт.
+ * вход уходит тому, к кому он ходит, — отвечает за это продукт. Ответ длиннее
+ * 8000 знаков режется на части; `refused` — только `true` или нет поля.
  */
 export type ToolSet<U extends Identified = Identified> = {
   readonly name: string;

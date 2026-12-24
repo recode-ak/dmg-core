@@ -63,6 +63,14 @@ describe('обмен: вызовы инструментов', () => {
     });
   });
 
+  it('пояс вызова — из ответа asker', async () => {
+    const { set, seen } = toolSet('a', ['list']);
+    const model = new ScriptedAgentModel(calls('list'), text('Всё.'));
+    const asker = () => ({ timeZone: 'Europe/Moscow' });
+    await operations(agentApp(dir(), { model, sets: [set], asker })).ask('?');
+    expect(seen[0]?.timeZone).toBe('Europe/Moscow');
+  });
+
   it('вызовы идут разом, ответы — в порядке вызовов', async () => {
     const second = Promise.withResolvers<void>();
     const done: string[] = [];

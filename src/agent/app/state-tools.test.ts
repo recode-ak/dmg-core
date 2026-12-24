@@ -3,6 +3,7 @@ import { CodePaths } from '#core/graph/docs/code-paths';
 import { defaultLayout, TODO_CODE } from '#core/graph/docs/docs.test-kit';
 import { StateDocs } from '#core/graph/docs/state-docs';
 import type { Graph } from '#core/graph/graph';
+import type { GraphProvider } from '#core/graph/graph-provider';
 import { UserCaller } from '#core/kernel/caller/caller';
 import { AgentExampleAppDef } from '#core/testing/example/agent/agent-example.app';
 import { AgentExampleGraph } from '#core/testing/example/agent/agent-example.graph';
@@ -11,7 +12,7 @@ import { StateTools } from './state-tools';
 
 const MARINA = new UserCaller({ uuid: testUuid(1) });
 const MAP =
-  'Это карта: что есть и кто с кем связан. Порядка проверок, сроков, пределов и данных людей в ней нет.';
+  'Это карта: что есть и кто с кем связан. Порядка проверок и данных людей в ней нет; сроки и пределы — только те, что названы в описаниях.';
 
 const tools = new StateTools({ graph: AgentExampleGraph, open: () => true });
 
@@ -21,6 +22,7 @@ const callOn = (set: StateTools, tool: string, input: unknown) =>
     input,
     caller: MARINA,
     trace: testTrace(),
+    timeZone: 'Asia/Almaty',
     signal: new AbortController().signal,
   });
 const call = (tool: string, input: unknown) => callOn(tools, tool, input);
@@ -223,5 +225,69 @@ describe('StateTools: построение', () => {
     } finally {
       files.mockRestore();
     }
+  });
+
+  it('негодный граф строится один раз, дальше — та же ошибка', async () => {
+    let built = 0;
+    const broken: GraphProvider = {
+      name: 'broken',
+      version: '1',
+      kinds: () => ({ nodes: [], edges: [] }),
+      contribute: () => {
+        built++;
+        throw new Error('негодный граф');
+      },
+    };
+    const set = new StateTools({
+      graph: { def: AgentExampleAppDef, providers: [broken] },
+      open: () => true,
+    });
+    for (const tool of ['state_index', 'state_index']) {
+      await expect(callOn(set, tool, {})).rejects.toThrow('негодный граф');
+    }
+    expect(built).toBe(1);
+  });
+});
+
+describe('StateTools: ссылки из описаний', () => {
+  const note: GraphProvider = {
+    name: 'notes',
+    version: '1',
+    kinds: () => ({
+      nodes: [{ kind: 'note', label: 'Заметка', description: '-' }],
+      edges: [],
+    }),
+    contribute: () => ({
+      nodes: [
+        {
+          kind: 'note',
+          id: 'example-agent/todo/note',
+          label: 'Заметка',
+          description: [
+            '[док](../../docs/x.md#a)',
+            '[вложенный [1] текст](nope.md)',
+            '[сайт](https://a.kz/p.md)',
+            '[сосед](createTask.md)',
+          ].join(', '),
+        },
+      ],
+      edges: [],
+    }),
+  };
+  const set = new StateTools({
+    graph: {
+      def: AgentExampleAppDef,
+      providers: [...(AgentExampleGraph.providers ?? []), note],
+    },
+    open: () => true,
+  });
+
+  it('на страницу — от корня, в никуда — одна подпись, https цел', async () => {
+    const { text } = await callOn(set, 'state_page', {
+      page: 'example-agent/todo/note',
+    });
+    expect(text).toContain(
+      'док, вложенный [1] текст, [сайт](https://a.kz/p.md), [сосед](example-agent/todo/createTask.md)',
+    );
   });
 });
