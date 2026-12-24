@@ -13,7 +13,14 @@ import { AGENT_EXAMPLE_RULES } from '#core/testing/example/agent/agent-example.p
 import { TempDir } from '#core/testing/index';
 import { Budget } from './budget';
 import { asker, MANIFEST, studyTools, TIME_ZONE, type World } from './study';
-import { QUESTIONS, type Question, TALKS, type Turn, unmet } from './talks';
+import {
+  QUESTIONS,
+  type Question,
+  suspects,
+  TALKS,
+  type Turn,
+  unmet,
+} from './talks';
 
 const MODELS: Readonly<Record<string, string>> = {
   haiku: 'claude-haiku-5-5',
@@ -107,13 +114,13 @@ async function turn(
   };
 }
 
-/** Печатает вопрос с проверками; `true` — всё сошлось. */
+/** Печатает вопрос с проверками: сошлись ли факты и сколько пометок. */
 function show(
   print: RunSpec['print'],
   world: World,
   question: Question,
   result: Result,
-): boolean {
+): { readonly met: boolean; readonly notes: number } {
   print(`\n=== ${question.id} (${asker(world).name}) ===`);
   print(`Вопрос: ${question.text}`);
   print(`Ответ: ${result.why ? `нет — ${result.why}` : result.answer}`);
@@ -125,11 +132,13 @@ function show(
   for (const { label } of question.expect) {
     print(`  ${missed.includes(label) ? 'нет' : 'да'} — ${label}`);
   }
+  const doubts = suspects(question, result);
+  for (const reason of doubts) print(`  проверь глазом: ${reason}`);
   print(`Глазом: ${question.look}`);
-  return missed.length === 0;
+  return { met: missed.length === 0, notes: doubts.length };
 }
 
-/** Код выхода: 0 — всё сошлось, 1 — нет или стоп, 2 — запускать нечем. */
+/** Код выхода: 0 — факты сошлись, 1 — нет или стоп, 2 — запускать нечем. */
 export async function runTalks({
   apiKey,
   name,
@@ -163,6 +172,7 @@ export async function runTalks({
   const model = new Recorder(budget);
 
   let met = 0;
+  let notes = 0;
   for (const { world, questions } of TALKS) {
     if (budget.stop !== undefined) break;
     using dir = TempDir.create('agent-talks-');
@@ -178,7 +188,9 @@ export async function runTalks({
       if (budget.stop !== undefined) break;
       const before = { tokens, spent: budget.spent };
       const result = await turn(app, model, question.text, i === 0);
-      if (show(print, world, question, result)) met++;
+      const shown = show(print, world, question, result);
+      if (shown.met) met++;
+      notes += shown.notes;
       const used = added(tokens, before.tokens, -1);
       for (const line of spentLines(used, budget.spent - before.spent)) {
         print(line);
@@ -189,7 +201,7 @@ export async function runTalks({
   for (const line of spentLines(tokens, budget.spent)) print(line);
   if (budget.stop !== undefined) print(`Остановлен: ${budget.stop}.`);
   print(
-    `Сошлось по коду ${met} из ${QUESTIONS.length}. Прочти ответы глазами: код не судит тон и смысл`,
+    `Факты: ${met} из ${QUESTIONS.length}. Пометок глазом: ${notes}. Прочти все ответы: код не судит тон и смысл`,
   );
   return met === QUESTIONS.length && budget.stop === undefined ? 0 : 1;
 }
