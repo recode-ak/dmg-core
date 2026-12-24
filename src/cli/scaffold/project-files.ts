@@ -65,7 +65,7 @@ export class ProjectFiles {
     return [
       {
         path: '.gitignore',
-        content: `node_modules/\ndata/\n${ProjectConfig.graphFile}\n`,
+        content: `node_modules/\ndata/\n${ProjectConfig.graphFile}\n${ProjectConfig.webFile}\n`,
       },
       { path: 'package.json', content: this.manifest(this.packageJson()) },
       { path: 'tsconfig.json', content: this.json(this.tsconfig()) },
@@ -283,8 +283,16 @@ export class ProjectFiles {
       root: true,
       vcs: { enabled: false },
       // Каталог данных (`APP_DATA_DIR=data`, как в `.gitignore`) пишет
-      // приложение — не исходники проекта.
-      files: { ignoreUnknown: true, includes: ['**', '!!data'] },
+      // приложение, документ и страницу графа — команды: не исходники.
+      files: {
+        ignoreUnknown: true,
+        includes: [
+          '**',
+          '!!data',
+          `!!${ProjectConfig.graphFile}`,
+          `!!${ProjectConfig.webFile}`,
+        ],
+      },
       formatter: { enabled: true, indentStyle: 'space', indentWidth: 2 },
       linter: { enabled: true, rules: { preset: 'recommended' } },
       javascript: { formatter: { quoteStyle: 'single' } },

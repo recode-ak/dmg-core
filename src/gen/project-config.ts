@@ -78,6 +78,8 @@ export class ProjectConfig {
   static readonly file = '.dmg/config.json';
   /** Документ графа `dmg-core graph` без `--out` */
   static readonly graphFile = '.dmg/graph.json';
+  /** Страница графа `dmg-core web` без `--out` */
+  static readonly webFile = '.dmg/graph.html';
   /** Прежнее имя конфига: переименован в `file`, найден — отказ */
   static readonly legacyFile = 'dmg-core.json';
 

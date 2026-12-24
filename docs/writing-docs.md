@@ -36,7 +36,7 @@
 - `docs:check` — `dmg-core docs --check`: дерево, подписи, ссылки, реестры;
 - `docs:covers` — `covers:` без файлов или неразобранный — ошибка; отставание документа от исходника — только в гейте релиза (`--strict`, D-134).
 
-Шаги идут параллельно и без остановки на первом красном (`bun run --parallel --no-exit-on-error`), тесты — `bun test --parallel=4`. Длина JSDoc (CODE-04) — ревью до JS-плагина biome (DISC-48).
+Шаги идут параллельно и без остановки на первом красном (`bun run --parallel --no-exit-on-error`), тесты — `bun test --parallel=4 --timeout 30000` (предел 5 с под загрузкой ронял тесты с процессами); пробы работ (`work/works/*/probes`) не берут ни они, ни линтер. Длина JSDoc (CODE-04) — ревью до JS-плагина biome (DISC-48).
 
 В `check` проекта с `docs.generated` добавляется `docs gen --check` — состояние равно пересборке из графа (DOC-11).
 
@@ -60,6 +60,7 @@
 | поток или жизненный цикл | `concepts/` |
 | контракт или компромисс | `decisions.md` — новый `D-NN` или уточнение |
 | формат графа (документ, виды и id домена, команда graph) | `reference/graph.md` |
+| страница графа (команда `web`, взгляды, показ) | `reference/web.md` |
 | состояние из графа (`docs gen`, порт `docs?` поставщика) | `reference/state.md` |
 | раскладка учебного модуля | `reference/example.md` |
 | генератор, секция `gen` конфига | `reference/gen.md` |
