@@ -20,7 +20,7 @@
 | Слой (имя в `arch:check`) | Видит | Нарушение |
 |---|---|---|
 | `kernel` | корень `dmg-core`, valibot | ARC-02 |
-| домен (`domain`) | `kernel`, корень `dmg-core` (не `/app`, `/graph`, `/arch`), valibot; чужой модуль — `contract` и только из `dependsOn` | ARC-02, ARC-04 |
+| домен (`domain`) | `kernel`, корень `dmg-core` и `dmg-core/agent` (не `/app`, `/graph`, `/arch`, `/agent/app`), valibot; чужой модуль — `contract` и только из `dependsOn` | ARC-02, ARC-04 |
 | общее реализаций (`backend-app`) | `kernel`, контракты домена, `dmg-core/app` | ARC-06 |
 | пакет реализации модуля (`backend`) | `kernel`, `backend/app`, свой модуль домена — `index` и `contract`, чужой — `contract` и только из `dependsOn`, `dmg-core/app`; другие реализации — только фасады через `deps` | ARC-06, ARC-04 |
 | сборка (`assembly`) | `kernel`, контракты домена, `backend/app`, входы (`index`) пакетов реализации — для фабрик модулей, фреймворк | ARC-07 |

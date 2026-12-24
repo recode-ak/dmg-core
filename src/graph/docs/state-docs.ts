@@ -73,6 +73,11 @@ export class StateDocs {
     );
   }
 
+  /** Файл, где живёт узел: его страница или файл со строкой о нём. */
+  pathOf(id: string): string | undefined {
+    return this.layout.homeOf(id)?.path;
+  }
+
   /** Покрытие путями к коду узлов графа — `NodeCodeResolver.coverage`. */
   codeCoverage(): CodeCoverage {
     return this.codes.coverage(this.graph.nodes());

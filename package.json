@@ -1,6 +1,6 @@
 {
   "name": "dmg-core",
-  "version": "0.30.3",
+  "version": "0.31.0",
   "description": "Фреймворк DMG (Domain Manifest Graph): манифесты, агрегаты, use-case, события, фасады и проверка архитектуры.",
   "license": "MIT",
   "author": "Nur",
@@ -11,8 +11,8 @@
   },
   "files": [
     "src",
-    "!src/{app,arch,cli,domain,gen,graph,kernel,web}/**/*.test.ts",
-    "!src/{app,arch,cli,domain,gen,graph,kernel,web}/**/*.test-kit.ts",
+    "!src/{agent,app,arch,cli,domain,gen,graph,kernel,web}/**/*.test.ts",
+    "!src/{agent,app,arch,cli,domain,gen,graph,kernel,web}/**/*.test-kit.ts",
     "!src/testing/*.test.ts",
     "!src/*.test.ts",
     "docs",
@@ -30,9 +30,12 @@
     "./arch": "./src/arch/index.ts",
     "./gen": "./src/gen/index.ts",
     "./cli": "./src/cli/index.ts",
+    "./agent": "./src/agent/index.ts",
+    "./agent/app": "./src/agent/app/index.ts",
     "./testing": "./src/testing/index.ts",
     "./testing/example": "./src/testing/example/index.ts",
-    "./testing/example/*": "./src/testing/example/*.ts"
+    "./testing/example/*": "./src/testing/example/*.ts",
+    "./testing/example-agent": "./src/testing/example/agent/index.ts"
   },
   "imports": {
     "#core/*": "./src/*.ts"

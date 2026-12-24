@@ -1,6 +1,7 @@
 import { ExternalModule } from '../external-module';
 import type { Graph } from '../graph';
 import type { GraphNode } from '../graph.types';
+import { SuppliedModule } from '../supplied-module';
 import type { DocsLinks } from './docs-links';
 import { MarkdownText } from './markdown-text';
 import type { NodeRowOptions } from './node-text.types';
@@ -51,6 +52,7 @@ export class NodeText {
     const facts = [
       `Вид: ${this.kindLabel(node.kind)} (\`${node.kind}\`)`,
       `id: \`${node.id}\``,
+      ...SuppliedModule.words(node),
       ...(node.visible ? ['открыт человеку'] : []),
       ...(ExternalModule.holds(this.graph, node) ? [ExternalModule.LABEL] : []),
     ];

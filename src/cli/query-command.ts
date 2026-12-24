@@ -7,12 +7,12 @@ import type { GraphNode } from '../graph/graph.types';
 import { GraphError } from '../graph/graph-error';
 import { GraphIdResolver } from '../graph/query/graph-id-resolver';
 import { GraphQuery } from '../graph/query/graph-query';
+import { QueryText } from '../graph/query/query-text';
 import { AppFile, AppFileError } from './app-file';
 import { AppLoadError, AppLoader } from './app-loader';
 import { CodeScan } from './docs/code-scan';
 import type { DocsResult } from './docs-command.types';
 import type { QueryArgs, QueryName } from './query-command.types';
-import { QueryText } from './query-text';
 
 /** Ошибка ввода запроса: сообщение — пользователю, код 2. */
 class QueryArgsError extends Error {}

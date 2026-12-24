@@ -19,6 +19,8 @@ export class ModuleDef<const S extends ModuleSpec = ModuleSpec> extends Def<
   readonly dmg = 'module';
   /** Реализован вне приложения — только контракт (D-37); по умолчанию нет. */
   readonly external: boolean;
+  /** Пакет, поставляющий модуль: файлов в проекте у него нет; не задано — свой модуль. */
+  readonly suppliedBy: string | undefined;
   readonly dependsOn: S['dependsOn'];
   readonly aggregates: S['aggregates'];
   readonly useCases: S['useCases'];
@@ -28,6 +30,7 @@ export class ModuleDef<const S extends ModuleSpec = ModuleSpec> extends Def<
   constructor(spec: S) {
     super(spec);
     this.external = spec.external ?? false;
+    this.suppliedBy = spec.suppliedBy;
     this.dependsOn = spec.dependsOn;
     this.aggregates = spec.aggregates;
     this.useCases = spec.useCases;
@@ -55,6 +58,7 @@ export class ModuleDef<const S extends ModuleSpec = ModuleSpec> extends Def<
       ...this.texts(),
       visible: this.visible,
       external: this.external,
+      ...(this.suppliedBy === undefined ? {} : { suppliedBy: this.suppliedBy }),
       dependsOn: this.dependsOn.map((m) => m.name),
       aggregates: this.aggregates.map((a) => a.name),
       useCases: this.useCases.map((u) => u.name),

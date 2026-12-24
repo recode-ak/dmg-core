@@ -72,10 +72,14 @@ export class GraphIdResolver {
     const near: Near[] = this.graph.nodes().flatMap((node) => {
       if (node.id.split('/').length < size) return [];
       const tail = GraphIdResolver.tail(node, size).toLowerCase();
-      const distance = GraphIdResolver.distance(wanted, tail);
+      const gap = Math.abs(wanted.length - tail.length);
+      // У подстроки расстояние равно разнице длин; у прочих оно не меньше её —
+      // квадратичный подсчёт нужен, только пока разница в пределе.
       if (tail.includes(wanted) || wanted.includes(tail)) {
-        return [{ node, tier: 0, distance }];
+        return [{ node, tier: 0, distance: gap }];
       }
+      if (gap > limit) return [];
+      const distance = GraphIdResolver.distance(wanted, tail);
       return distance <= limit ? [{ node, tier: 1, distance }] : [];
     });
     return near

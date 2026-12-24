@@ -1,7 +1,7 @@
 ---
 covers:
   - src/kernel/fields/**
-verified: 032ed5d
+verified: ad6e83a
 ---
 
 # Манифесты
@@ -16,7 +16,7 @@ verified: 032ed5d
 |---|---|---|
 | `AppDef.define` | domain | доменное приложение (D-93): `name`, `label`, `description`, `visible?`, `modules` — полный состав (ссылки на `ModuleDef`, в форме — имена), `processes?` — процессы приложения (ссылки на `ProcessDef`, в форме — имена; нет их — нет и ключа), `scale?` — метка масштаба (слово словаря проекта); размещения, раскладки и версии нет |
 | `ProcessDef.define` | domain | процесс — путь людей через модули: `name`, `label`, `description`, `visible?`, `actors`, `outcomes`, `stages` (по порядку, начало — первый). Этап: `label`, `description`, `who`, `next?` (`when` и ровно одно из `to`, `outcome`) и одно из: `operations` (Def UC, ER, Job; можно с `nested`), `nested` (вложенный процесс и продолжение каждого его исхода), `outside: true` |
-| `ModuleDef.define` | domain | `name`, `label`, `description`, `dependsOn`, состав (агрегаты, UC, ER, Job); `external: true` — модуль вне приложения (ещё не переведённый код, другой сервис): только контракт (события, Def UC без реализации), события публикует внешняя сторона |
+| `ModuleDef.define` | domain | `name`, `label`, `description`, `dependsOn`, состав (агрегаты, UC, ER, Job); `external: true` — модуль вне приложения (ещё не переведённый код, другой сервис): только контракт (события, Def UC без реализации), события публикует внешняя сторона. `suppliedBy` — имя пакета, который поставляет модуль вместе с реализацией: файлов модуля в проекте нет (ARC-06); с `external` не совмещается (MAN-06); не задан — ключа нет и в нормализованной форме |
 | `AggregateDef.define` | domain | схема entity, статусы и переходы (`from`, `to`, `rejects` — отказ для каждого статуса вне `from`; `idempotent` — повтор из `to` без изменений), группы событий и ошибок; класс `Aggregate` — база для Ar |
 | `EventDef.define` | domain | группа событий агрегата (словарь `EventDef`): FQN-префикс `module.aggregate`, на событие — `label`, `description`, схема payload |
 | `ErrorDef.define` | domain | группа ошибок агрегата (словарь `ErrorDef`): `code`, `kind`, `label`, `description`, схема payload |
@@ -25,6 +25,7 @@ verified: 032ed5d
 | `UseCaseDef.define` | domain (контракт) | `type` (command/query), агрегат, `policy`, `rules` (доменные правила; их ошибки — в `errors`), `callers` и `personal` ([caller.md](./caller.md)), `calls` (Def UC других модулей с `'system'` в `callers`, D-42/D-43), `input`, `output`, `errors`, `emits`. Клиенту: `command(input)` — команда (D-49), `serializeResult`/`restoreResult` — ответ для транспорта |
 | `EventReactionDef.define` | domain (контракт) | `on` (события), `touches` (агрегаты), `calls` (Def UC других модулей, D-43), `emits` |
 | `JobDef.define` | domain (контракт) | `schedule`, `scans`, `calls` (Def UC других модулей, D-43), `emits` |
+| `AgentManifest.define` (`dmg-core/agent`) | описание приложения | что открыто агенту: `operations` — Def UC-чтений (AGT-01), `places?` — места приложения, куда ведёт ответ: ключ (латиница и цифры, первая буква строчная) → слова для модели |
 
 Реализации подключают Def через базовые классы (`UseCaseFromDef`, `ReactionFromDef`, `JobFromDef` — наследники `OperationFromDef` с типизированным `call`, D-43; `ModuleFromDef` — единственная точка входа модуля, `handle`/`runJob` — карта `Def → класс`, типизированная Def: пропуск реализации — ошибка компиляции). Фасад — рантайм-граница без манифеста (`Facade<M>`/`ModuleFacade<M>`, D-42, D-43). Свойства Def в классах **не дублируются**.
 

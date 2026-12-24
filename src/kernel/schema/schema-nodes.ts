@@ -113,6 +113,24 @@ export function childSchemas(node: Node): readonly Node[] | undefined {
   return hasNestedSchemas(node) ? undefined : [];
 }
 
+/** Преобразования, после которых значение той же формы. */
+const SAME_SHAPE = new Set(['brand', 'flavor', 'readonly']);
+
+/** Меняет ли элемент `pipe` само значение. */
+export function reshaping(item: Node): boolean {
+  return (
+    (item.kind as string) === 'transformation' && !SAME_SHAPE.has(item.type)
+  );
+}
+
+/** Есть ли такое преобразование в схеме; неразбираемый вид — да. */
+export function reshapes(node: Node): boolean {
+  const pipe = node.pipe as readonly Node[] | undefined;
+  if (pipe?.some(reshaping)) return true;
+  const children = childSchemas(node);
+  return children === undefined || children.some(reshapes);
+}
+
 const TRANSFORMS = new WeakMap<object, boolean>();
 
 /**

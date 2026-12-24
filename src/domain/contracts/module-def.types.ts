@@ -13,6 +13,11 @@ export type ModuleSpec = DefSpec & {
    * сторона; ER и Job не объявляются.
    */
   readonly external?: boolean;
+  /**
+   * Имя пакета, который поставляет модуль вместе с реализацией (D-37 — другое:
+   * там реализация вне приложения): файлов модуля в проекте нет.
+   */
+  readonly suppliedBy?: string;
   /** Модули, от которых этот зависит (ARC: DAG, проверяет `arch:check`). */
   readonly dependsOn: readonly AnyModuleDef[];
   readonly aggregates: readonly AnyAggregateDef[];
@@ -30,6 +35,8 @@ export type NormalizedModule = DefTexts & {
   readonly visible: boolean;
   /** Реализован вне приложения — только контракт (D-37). */
   readonly external: boolean;
+  /** Пакет-поставщик; нет ключа — свой модуль. */
+  readonly suppliedBy?: string;
   readonly dependsOn: readonly string[];
   readonly aggregates: readonly string[];
   readonly useCases: readonly string[];
