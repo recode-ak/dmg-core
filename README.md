@@ -107,10 +107,12 @@ bunx dmg-core init
 | `dmg-core` | ядро и Def-классы (`XxxDef.define`), база `Def` для своего вида, текст отказа `ErrorText`, след `Trace` и его JSON `TraceJson` (D-102) — единственное, что импортирует домен |
 | `dmg-core/app` | прикладной слой: UC/ER/Job по Def, модуль, UoW, фасады, репозитории; подписка внешнего слоя `EventSubscriber`, сверка `DeclaredSet` |
 | `dmg-core/graph` | ядро графа, поставщик домена и граф приложения, нормализация Def, `DefIndex`, `StateDocs` и `GraphDocsKind` — состояние из графа ([граф приложения](docs/reference/graph.md)) |
+| `dmg-core/agent` | модуль «Агент»: `AgentModuleDef` и Def его операций, `AgentManifest` — что открыто агенту, поставщик графа `AgentProvider` |
 | `dmg-core/arch` | `ArchChecker` (с правилами поставщиков графа), `Violation`, `reportArchCheck` |
 | `dmg-core/gen` | `ProjectConfig` (читалка `.dmg/config.json`) и `GenLayout`: раскладка проекта — один источник для `gen` и `ArchApp.layout`; контракты поставщика: вид `gen` — `GenProvider`, `GenProviderKind`, `GenError`, типы плана; листы контура `launch` — `LaunchProvider`, `LaunchSheet`, `LaunchPart`, `LaunchLink`, `LaunchMention` ([расширение поставщиком](docs/guides/provider-extension.md)) |
 | `dmg-core/testing` | хелперы тестов, мини-монорепо `Monorepo` для проверок единиц выноса и учебное приложение (`ExampleAppDef`, `ExampleGraph`, `ExampleArch`); образец расширения графа — исходники `src/testing/example/screen/` и `src/testing/example/screen-code/` (читаются как образец, стабильным входом не являются) |
 | `dmg-core/testing/example` | учебное приложение для тестов внешних пакетов; состав и стабильность — [example.md](docs/reference/example.md) |
+| `dmg-core/testing/example-agent` | учебное приложение с агентом — [example.md](docs/reference/example.md) |
 | `dmg-core/cli` | `DmgCoreCli`: `init`, `gen`, `launch` как API; `CliResult`, `LaunchResult` (итог `launch`), `PackageSource` и тип `ProviderPackage`; команды CLI `bunx dmg-core` — `init`, `gen`, `oplog`, `graph`, `web`, `docs --check`, `docs gen <файл> [--check]`, `docs show <ID…>` |
 
 ## Документация

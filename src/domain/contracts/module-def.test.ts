@@ -52,6 +52,14 @@ describe('ModuleDef', () => {
     expect(Todo.external).toBe(false);
   });
 
+  it('suppliedBy — имя пакета, которым поставлен модуль; без отметки — undefined и без ключа', () => {
+    const Supplied = ModuleDef.define({ ...Todo, suppliedBy: 'dmg-core' });
+    expect(Supplied.suppliedBy).toBe('dmg-core');
+    expect(Supplied.normalize().suppliedBy).toBe('dmg-core');
+    expect(Todo.suppliedBy).toBeUndefined();
+    expect('suppliedBy' in Todo.normalize()).toBe(false);
+  });
+
   it('литеральные типы состава', () => {
     expectTypeOf(Todo.name).toEqualTypeOf<'todo'>();
   });

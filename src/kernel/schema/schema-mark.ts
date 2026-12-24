@@ -11,6 +11,9 @@ import {
 
 export type { MarkKey };
 
+/** Преобразования, после которых значение той же формы. */
+const SAME_SHAPE = new Set(['brand', 'flavor', 'readonly']);
+
 /**
  * Обход метки в схеме по ключу `metadata` (D-116), без списков путей.
  * Неразбираемый вид (`lazy`…) считается помеченным — fail-closed для
@@ -35,6 +38,30 @@ export class SchemaMark {
     const found = this.search(schema as Node);
     this.found.set(schema, found);
     return found;
+  }
+
+  /**
+   * Меняет ли преобразование форму помеченного — тогда значение после разбора
+   * маска по схеме не найдёт. Помеченное целиком и без метки — нет;
+   * неразбираемый вид без преобразования поверх — тоже нет: маска скрывает его
+   * целиком.
+   */
+  reshaped(schema: v.GenericSchema): boolean {
+    const node = schema as Node;
+    if (isMarked(node, this.key) || !this.contains(node)) return false;
+    let held = false;
+    for (const item of (node.pipe as readonly Node[] | undefined) ?? []) {
+      if (item.kind === 'schema') {
+        held ||= this.contains(item);
+      } else if (
+        held &&
+        (item.kind as string) === 'transformation' &&
+        !SAME_SHAPE.has(item.type)
+      ) {
+        return true;
+      }
+    }
+    return (childSchemas(node) ?? []).some((child) => this.reshaped(child));
   }
 
   /**

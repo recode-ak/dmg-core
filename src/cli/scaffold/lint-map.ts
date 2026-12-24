@@ -32,6 +32,12 @@ const PLATFORM_ONLY = [
 ];
 
 /**
+ * Единственный подпуть, открытый домену: вход модуля агента — его Def стоит в
+ * `modules` `AppDef`. Глубже (`dmg-core/agent/app`) — запрещено, как и прочее.
+ */
+const DOMAIN_PACKAGE_ENTRIES = ['!dmg-core/agent'];
+
+/**
  * Карта «правило → каталоги» проекта: по ней каркас строит `overrides`
  * biome.json, по ней же пишется раздел карты в `rules.md`. Одна таблица
  * правил на все профили: каталоги слоёв профиля (`LintDirs`) — параметр,
@@ -96,10 +102,11 @@ export class LintMap {
             // Выход домена по пути, как и у kernel, — `arch:check` (D-107).
             group: [
               ...PLATFORM_ONLY,
+              ...DOMAIN_PACKAGE_ENTRIES,
               ...dirs.kernelImports.map((name) => `!${name}`),
             ],
             message:
-              'ARC-02: домен импортирует только корень dmg-core (ядро и Def-классы), valibot и kernel приложения',
+              'ARC-02: домен импортирует только корень dmg-core (ядро и Def-классы), dmg-core/agent, valibot и kernel приложения',
           },
         ],
       },

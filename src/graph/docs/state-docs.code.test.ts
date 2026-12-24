@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { LegacyAppDef } from '../domain/domain-provider.fixture';
+import { shopWithStock } from '../external.test-kit';
 import type { GraphNode } from '../graph.types';
 import { CodePaths } from './code-paths';
 import { shopApp } from './docs.fixture';
@@ -130,6 +131,20 @@ describe('StateDocs: «Код:» на странице узла', () => {
     const missIds = misses.map((miss) => miss.id);
     expect(missIds).toEqual(['legacy-app/legacy', 'legacy-app/legacy/thing']);
     expect(total).toBe(2);
+  });
+
+  test('модуль из пакета и его потомки не ищутся: ни в «всего», ни в промахах', () => {
+    const docs = new StateDocs(
+      { def: shopWithStock(false, 'dmg-stock') },
+      CodePaths.empty(),
+    );
+    const { total, misses } = docs.codeCoverage();
+    expect(misses.map((miss) => miss.id)).toEqual([
+      'shop/orders',
+      'shop/orders/order',
+      'shop/orders/place',
+    ]);
+    expect(total).toBe(3);
   });
 
   test('агрегат: `<имя>.ar.ts` на странице агрегата', () => {

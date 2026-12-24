@@ -6,8 +6,8 @@ import type { DomainSlot } from './domain-code.types';
 /**
  * Пути к коду узлов домена по раскладке MAN-10: Def — в каталоге модуля
  * домена, реализация — по тому же пути в каталоге реализации. Модуль —
- * сегмент 1 `id`, имя — последний сегмент. Внешний модуль реализован вне
- * приложения: ни он, ни его потомки не ищутся.
+ * сегмент 1 `id`, имя — последний сегмент. Кода внешнего модуля и модуля из
+ * пакета в проекте нет: ни они, ни их потомки не ищутся.
  * @see src/graph/docs/state-docs.code.test.ts
  */
 export class DomainCode {
@@ -28,7 +28,7 @@ export class DomainCode {
     ];
   }
 
-  /** `externals` — `id` внешних модулей. */
+  /** `externals` — `id` модулей, чьего кода в проекте нет: внешних и из пакета. */
   constructor(private readonly externals: ReadonlySet<string>) {}
 
   of(node: GraphNode, lookup: GraphDocsCode): readonly string[] | undefined {

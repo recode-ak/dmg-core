@@ -103,3 +103,80 @@ describe('SchemaMark(service) (D-125)', () => {
     expect(service.at(schema, 'nick')).toBe(false);
   });
 });
+
+describe('SchemaMark(sensitive).reshaped — преобразование меняет форму помеченного', () => {
+  const personal = v.object({ nick: F.string('Ник'), phone: Personal });
+  const rename = v.transform((raw: unknown) => ({ renamed: raw }));
+  const after = <T extends v.GenericSchema>(schema: T) =>
+    v.pipe(schema, rename);
+
+  test('transform после объекта с меткой — да', () => {
+    expect(sensitive.reshaped(after(personal))).toBe(true);
+  });
+
+  test('то же в поле объекта, в списке и в ветке variant — да', () => {
+    expect(sensitive.reshaped(v.object({ user: after(personal) }))).toBe(true);
+    expect(sensitive.reshaped(v.array(after(personal)))).toBe(true);
+    const variant = v.variant('kind', [
+      v.object({ kind: v.literal('a'), user: after(personal) }),
+      v.object({ kind: v.literal('b') }),
+    ]);
+    expect(sensitive.reshaped(variant)).toBe(true);
+  });
+
+  test('lazy под transform — да: что внутри, не разобрать', () => {
+    expect(sensitive.reshaped(after(v.lazy(() => personal)))).toBe(true);
+  });
+
+  test('transform помеченного строкового поля — да', () => {
+    expect(sensitive.reshaped(v.pipe(Personal, v.trim()))).toBe(true);
+  });
+
+  test('без преобразования — нет', () => {
+    expect(sensitive.reshaped(personal)).toBe(false);
+    expect(sensitive.reshaped(Personal)).toBe(false);
+    expect(sensitive.reshaped(v.array(personal))).toBe(false);
+  });
+
+  test('проверка и описание после помеченного формы не меняют — нет', () => {
+    const schema = v.pipe(
+      personal,
+      v.check(() => true),
+      v.description('Пользователь'),
+    );
+    expect(sensitive.reshaped(schema)).toBe(false);
+  });
+
+  test('transform соседнего поля — нет: маска справляется', () => {
+    const schema = v.object({ nick: after(F.string('Ник')), phone: Personal });
+    expect(sensitive.reshaped(schema)).toBe(false);
+  });
+
+  test('transform до помеченной схемы в pipe — нет', () => {
+    const schema = v.pipe(
+      v.string(),
+      v.transform((raw) => ({ renamed: raw })),
+      v.object({ renamed: Personal }),
+    );
+    expect(sensitive.reshaped(schema)).toBe(false);
+  });
+
+  test('помечено целиком снаружи преобразованного — нет', () => {
+    expect(sensitive.reshaped(F.sensitive(after(personal)))).toBe(false);
+    expect(sensitive.reshaped(v.array(F.secret(after(personal))))).toBe(false);
+  });
+
+  test('brand, flavor и readonly формы не меняют — нет', () => {
+    expect(sensitive.reshaped(v.pipe(personal, v.brand('User')))).toBe(false);
+    expect(sensitive.reshaped(v.pipe(personal, v.flavor('User')))).toBe(false);
+    expect(sensitive.reshaped(v.pipe(personal, v.readonly()))).toBe(false);
+  });
+
+  test('просто lazy — нет: неразбираемое маска скрывает целиком', () => {
+    expect(sensitive.reshaped(v.lazy(() => personal))).toBe(false);
+  });
+
+  test('transform без метки под ним — нет', () => {
+    expect(sensitive.reshaped(after(v.object({ a: v.string() })))).toBe(false);
+  });
+});

@@ -152,4 +152,146 @@ type AnyAgentManifest; // структурный: operations, places
 
 ## Сдача
 
-Пишет исполнитель.
+**Статус:** готово; не закоммичено, `bun run e2e` — за координатором. Линтер каркаса открыт для `dmg-core/agent` по решению координатора.
+
+**Сделано:** случаи 1–11 закреплены тестами, код по «Контрактам» 1–6, документы.
+
+**Отступления:**
+
+- ритм: случаи 1–3 и 6 — тест, красный, код; 4 и 5 — тесты вместе, затем код; 7–9 — тесты пачкой, затем `src/agent`; тест случая 11 написан после кода и зелёный сразу;
+- `AgentProvider`: к операции вне приложения ребра нет (бриф молчит), о ней говорит `AGT-02`;
+- случай 8 проверяет правило через `ProviderRuleChecker`, не `ArchChecker`;
+- `src/agent` вне `graph/` импортирует ядро через `#core/…` — иначе запрет `ARC-11` (по `#core/app/**`) не видит импорта;
+- вход `testing/example-agent` отдаёт `AgentExampleAppDef`, `AgentExampleManifest`, `AgentExampleGraph`; arch — глубоким путём;
+- `shopWithStock` (`external.test-kit.ts`) получил параметр `suppliedBy`;
+- сверх брифа (решение координатора): `lint-map.ts` пускает в домен вход `dmg-core/agent` (не глубже); тесты — `lint-map.test.ts`, `project-scaffold.e2e.test.ts`; `rules.md`, `layers.md`, `CHANGELOG.md`; корень `dmg-core` не менялся;
+- абзац о поставщике агента в `graph.md` дописан в строку поставщика процессов: бюджет листа 150 строк.
+
+**Проверки:**
+
+- `bun run check` — код 0: 5077 тестов, 0 падений (базовая линия 5003); линтер, типы, `docs:check`, `docs:covers` зелёные;
+- `bun run e2e` — не запущено: ставит закоммиченный `HEAD`; `smoke.ts` из скрипта прогнан в рабочей копии — код 0;
+- `who-calls listTasks …/agent-example.graph.ts` — `example-agent/agent/ask`, `agentReads`, вызывающих 1;
+- `graph example.graph.ts` на `38e1d4b` и на рабочей копии — `cmp` равны (43 узла, 56 рёбер);
+- мутации: `bun src/cli/main.ts mutate --base 38e1d4b src/kernel/schema/schema-mark.ts src/agent/agent-manifest.ts src/arch/file-checker.ts` — 61 мутант: убито 56, выжил 1, отсеяно типами 3, не разобрано 1. Выживший `schema-mark.ts:51` (снят `!this.contains(node)`) — шум: эквивалентен, без метки ниже всё равно `false`. Ложных — 1.
+
+**Пробелы:** первый прогон мутаций — три по делу, закрыты тестами: проверка и описание после помеченного (`schema-mark.ts`), цифра 9 в ключе места (`agent-manifest.ts`), `external` вместе с `suppliedBy` в `file-checker.ts`.
+
+**Крайние случаи / лишние тесты:** случаи брифа закрыты; сверх него — `transform` строкового поля и до помеченной схемы, общий каталог домена и реализации, `flavor`/`readonly`. Лишних не нашёл: каждый держит свою ветку или строку таблицы.
+
+**Места — признаком** (`git grep -nE "external|suppliedByPackage|из пакета" -- src docs README.md`): правлены `file-checker.ts`, `def-checker.ts`, `domain-provider.ts`, `domain-code.ts`, `domain-kinds.ts`, `docs-layout.ts`, `node-text.ts`. Оставлены: `remote/`, `app-def-checker.ts` (MAN-15), `process-checker.ts` (MAN-17), `layer-checker.ts`, `layer-map*`, `external-module.ts`, `graph/query/*`, `query-text.ts`, `web/*` — о внешнем модуле, модуль из пакета там обычный.
+
+Все совпадения поиска (сверка `docs:impact --check`); кроме названных правленых — оставлены: о внешнем модуле, внешней ссылке или словах «из пакета» в другом смысле, `docs/decisions.md` и `docs/roadmap/` — история и очереди:
+
+- `README.md:29`
+- `docs/concepts/layers.md:101`
+- `docs/decisions.md:48,63,111,180,397,423,485,721,835,838,854,881,884,1213,1222,1225`
+- `docs/guides/call.md:52`
+- `docs/guides/external-service.md:36`
+- `docs/guides/extract-module.md:47-49,58-59`
+- `docs/guides/facade.md:25`
+- `docs/guides/index.md:32`
+- `docs/guides/module.md:20,54`
+- `docs/guides/project.md:37`
+- `docs/product/extending.md:18`
+- `docs/product/processes/launch.md:45`
+- `docs/reference/example.md:48`
+- `docs/reference/graph-query.md:43,60,85`
+- `docs/reference/graph.md:22-23,40,49,82,107`
+- `docs/reference/manifests.md:19`
+- `docs/reference/rules.md:83,85,131,135,140,142`
+- `docs/reference/state.md:36,59-60`
+- `docs/reference/transport.md:74,118`
+- `docs/roadmap/discussion.md:253,340,405`
+- `src/agent/agent-monorepo.test.ts:10,61`
+- `src/agent/agent.module.test.ts:18`
+- `src/app/remote/command-endpoint.test.ts:276`
+- `src/app/remote/command-endpoint.ts:51,54`
+- `src/app/remote/notebook.test-kit.ts:91`
+- `src/app/remote/remote-module.test.ts:63,65-66,68,78,177`
+- `src/app/remote/remote-module.ts:27,38,40`
+- `src/arch/app-def-checker.test.ts:95,129,134`
+- `src/arch/app-def-checker.ts:74,80`
+- `src/arch/def-checker.test.ts:123-125,131,133,800`
+- `src/arch/def-checker.ts:173,175,181`
+- `src/arch/file-checker.test.ts:135,145-147,162,168,171,184,187,197,203,270,275`
+- `src/arch/file-checker.ts:76-78,87,90,97,151,153`
+- `src/arch/layer-checker.test.ts:157-158,160,582,584,587,589,592,594,600,613,619,625,633,644,1274`
+- `src/arch/layer-checker.ts:183`
+- `src/arch/layer-map.ts:388,431`
+- `src/arch/layer-map.types.ts:5,9`
+- `src/arch/process-checker.test.ts:76,81,338`
+- `src/arch/process-checker.ts:219`
+- `src/arch/unit-checker.test.ts:243`
+- `src/cli/graph-command.ts:47-48`
+- `src/cli/main-graph.test.ts:83`
+- `src/cli/query-text.test.ts:7`
+- `src/cli/query-text.ts:2,116-117`
+- `src/cli/scaffold/project-scaffold.types.ts:44`
+- `src/domain/contracts/contracts.test.ts:199-200`
+- `src/domain/contracts/module-def.test.ts:18,50-52,82`
+- `src/domain/contracts/module-def.ts:21,32,60`
+- `src/domain/contracts/module-def.types.ts:15,37`
+- `src/gen/kinds/app-wiring.test.ts:78`
+- `src/gen/kinds/module-package.test.ts:13`
+- `src/graph/docs/docs-layout.ts:2`
+- `src/graph/docs/docs-links.ts:1`
+- `src/graph/docs/node-text.ts:1`
+- `src/graph/docs/state-docs.code.test.ts:3,128,136`
+- `src/graph/docs/state-docs.external.test.ts:4,46,48`
+- `src/graph/docs/state-docs.supplied.test.ts:2,8`
+- `src/graph/domain/domain-code.ts:31-32,36`
+- `src/graph/domain/domain-kinds.ts:28,30`
+- `src/graph/domain/domain-provider.externals.test.ts:19,36,64`
+- `src/graph/domain/domain-provider.fixture.ts:486`
+- `src/graph/domain/domain-provider.test.ts:4,150,155,157,161,164,167,169,217`
+- `src/graph/domain/domain-provider.ts:53,107`
+- `src/graph/external-module.test.ts:4-5,11-12,30,39,49,61,83,87`
+- `src/graph/external-module.ts:5,7-8,35,38,40`
+- `src/graph/external.test-kit.ts:81,84,87,143,147`
+- `src/graph/graph-document.test.ts:21,26,34`
+- `src/graph/graph-document.ts:70`
+- `src/graph/graph-document.types.ts:12`
+- `src/graph/graph.mount.test.ts:40,45,84,87,137,144`
+- `src/graph/graph.test.ts:275,285,288-289,292,297`
+- `src/graph/graph.ts:33,42,45,293-294`
+- `src/graph/normalize.test.ts:59`
+- `src/graph/query/graph-query.external.test.ts:5,11,13,27,46,57`
+- `src/graph/query/graph-query.show.test.ts:3,197,205,211,232,237-238`
+- `src/graph/query/graph-query.ts:2`
+- `src/graph/query/graph-query.types.ts:12`
+- `src/graph/query/impact-walk.ts:1`
+- `src/graph/query/query-kinds.ts:1,59`
+- `src/graph/supplied-module.ts:4`
+- `src/testing/example/screen.test.ts:140`
+- `src/web/graph/graph.test.ts:224`
+- `src/web/graph/neighbours.ts:24`
+- `src/web/graph/web-graph.types.ts:57`
+- `src/web/lenses/modules-lens.ts:67`
+
+**Документы** (`bun run docs:impact`; искал ещё `external`, `suppliedBy`, `SchemaMark`, `ARC-06`, `ARC-11`, «подпут», `dmg-core/testing`):
+
+- `docs/guides/module.md` — обновлён
+- `docs/reference/example.md` — обновлён
+- `docs/reference/graph.md` — обновлён
+- `docs/reference/state.md` — обновлён
+- `docs/concepts/domain.md` — не затронут, потому что состав паспорта модуля не перечисляет
+- `docs/concepts/layers.md` — не затронут, потому что слои приложения не менялись
+- `docs/concepts/manifests.md` — не затронут, потому что поля `ModuleDef` не перечисляет
+- `docs/guides/layer-code.md` — не затронут, потому что правила для кода слоя прежние
+- `docs/guides/layer-review.md` — не затронут, потому что порядок ревью прежний
+- `docs/guides/project.md` — не затронут, потому что карту линтера не пересказывает, а ссылается на `rules.md`
+- `docs/guides/state.md` — не затронут, потому что работа агрегата со state прежняя
+- `docs/reference/naming.md` — не затронут, потому что имена и раскладка прежние
+- `docs/reference/oplog.md` — не затронут, потому что маска лога не менялась; `reshaped` описан в `AGT-01`
+- `docs/reference/testing.md` — не затронут, потому что способы тестировать прежние
+
+Кроме них обновлены `rules.md`, `manifests.md`, `README.md`, `CHANGELOG.md`. Незатронутым из `covers:` после коммита может понадобиться `verified:` для `docs:covers --strict`.
+
+**Сомнения для ревью:**
+
+1. Вопрос о линтере продукта (`ARC-02` каркаса не пускал `dmg-core/agent` в домен) снят решением координатора: вариант A.
+2. `AgentModuleDef` без `AgentProvider` — граф без рёбер и без предупреждения («Риск» брифа).
+3. `reshaped` не видит разбора, подменяющего значение не преобразованием (свой `~run`, как у `F.uuid`): в `F.*` такой разбор форму не меняет.
+
+**Хвосты:** бриф перечислил поставку, но не линтер продукта; `graph.md` у потолка бюджета.

@@ -26,7 +26,10 @@ export const DOMAIN_KINDS: GraphKinds = {
       kind: 'module',
       label: 'Модуль',
       description: 'Модуль домена; `external` — реализован вне приложения.',
-      props: v.strictObject({ external: v.boolean() }),
+      props: v.strictObject({
+        external: v.boolean(),
+        suppliedBy: v.optional(v.string()),
+      }),
     },
     {
       kind: 'aggregate',

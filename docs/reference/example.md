@@ -4,6 +4,7 @@ covers:
   - src/testing/example/example.arch.ts
   - src/testing/example/example.graph.ts
   - src/testing/example/screen.arch.ts
+  - src/testing/example/agent/**
   - src/testing/example-provider/dmg-core.ts
 verified: 64e695d
 ---
@@ -35,12 +36,16 @@ verified: 64e695d
 | раннер | `runners/cli/` |
 | расширение графа и проверок: описание | `screen/` |
 | расширение графа и проверок: исполнение | `screen-code/` |
+| приложение с агентом: `AppDef`, открытое агенту, вход графа, `ArchApp` | `agent/agent-example.{app,manifest,graph,arch}.ts` |
+| вход `dmg-core/testing/example-agent` | `agent/index.ts` |
 
 Расширение графа и проверок (`screen/`, `screen-code/`) читается как образец, стабильным входом не является; как его писать — `guides/graph-extension.md`. Правило `SCR-01` («экран без UC») объявляет `debt` и возвращает `GraphFinding` — образец отступления по узлу (D-120).
 
 ## 2. Вход для внешних пакетов
 
 `dmg-core/testing/example` — учебное приложение для тестов пакетов-потребителей: `ExampleApp`, `ExampleAppDef`, типы `ExampleAppEnv`, `ExampleAppPorts`, `ExampleUser` (внутри примера — `App`, `AppEnv`, `AppPorts`, `AppUser` по правилу 3 «Принципа» [naming.md](./naming.md): на входе пример встречается с приложением потребителя), контракты модулей todo и users (D-101). Контракт todo отдаёт и `TaskAr`, `TaskPolicy`, `TaskRules`, `OPEN_TASKS_LIMIT` (D-104), и Def ER и Job, стоящих на этапах процессов: `ReleaseRemovedUserTasksErDef`, `ArchiveDoneTasksJobDef`, `ReleaseInactiveAssigneesJobDef`. Стабилен только этот вход: глубокие пути `dmg-core/testing/example/*` — нет. Исходники читаются как образец, зависеть от них нельзя. Остальные подпути пакета — `README.md`, «Подпути».
+
+`dmg-core/testing/example-agent` — приложение с агентом `example-agent`: `AgentExampleAppDef` (модули `todo`, `users` и `agent` из пакета, процессы учебного), `AgentExampleManifest` (открыты `listTasks`, `listAssignedTasks`, `getUser`; место `tasks`), `AgentExampleGraph`. `ArchApp` — глубоким путём `dmg-core/testing/example/agent/agent-example.arch`. Модуля `agent` в раскладке приложения нет: он из пакета.
 
 ## 3. Фикстура поставщика `example-provider`
 

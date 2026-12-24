@@ -76,9 +76,9 @@ describe('LintMap: ARC-02 kernel приложения', () => {
       includes: ['src/platform/domain/**'],
       imports: [
         {
-          group: KERNEL_ONLY,
+          group: [...KERNEL_ONLY, '!dmg-core/agent'],
           message:
-            'ARC-02: домен импортирует только корень dmg-core (ядро и Def-классы), valibot и kernel приложения',
+            'ARC-02: домен импортирует только корень dmg-core (ядро и Def-классы), dmg-core/agent, valibot и kernel приложения',
         },
       ],
     });
