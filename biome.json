@@ -116,6 +116,9 @@
         "src/kernel/**",
         "src/domain/**",
         "src/testing/example/platform/**",
+        "src/agent/**",
+        "!src/agent/graph/**",
+        "!src/agent/app/**",
         "!**/*.test.ts"
       ],
       "linter": {
@@ -255,6 +258,9 @@
         "src/kernel/**",
         "src/domain/**",
         "src/testing/example/platform/**",
+        "src/agent/**",
+        "!src/agent/graph/**",
+        "!src/agent/app/**",
         "!**/*.test.ts"
       ],
       "plugins": ["./biome-plugins/dom-14-no-clock.grit"]
@@ -295,11 +301,14 @@
       "plugins": ["./biome-plugins/dom-12-no-iso-dates.grit"]
     },
     {
-      "includes": ["src/testing/example/**/*.state.ts"],
+      "includes": [
+        "src/testing/example/**/*.state.ts",
+        "src/agent/**/*.state.ts"
+      ],
       "plugins": ["./biome-plugins/dom-11-base-fields.grit"]
     },
     {
-      "includes": ["src/testing/example/**/*.ar.ts"],
+      "includes": ["src/testing/example/**/*.ar.ts", "src/agent/**/*.ar.ts"],
       "plugins": ["./biome-plugins/dom-19-ar-static-factories.grit"]
     },
     {

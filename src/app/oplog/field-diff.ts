@@ -83,11 +83,21 @@ export class FieldDiff {
     }
   }
 
+  /**
+   * Схемы поля в кандидатах. Кандидат не объект, а помеченное в нём есть
+   * (ветка или state под меткой целиком, метка в хвосте `pipe`), — сам за
+   * поле: оно под меткой. Общая схема веток — один раз.
+   */
   private fieldOf(
     schemas: readonly v.GenericSchema[],
     key: string,
   ): v.GenericSchema[] {
-    return schemas.flatMap((s) => this.mask.field(s, key) ?? []);
+    const found = schemas.flatMap((s) =>
+      !this.mask.isObject(s) && this.mask.containsSensitive(s)
+        ? [s]
+        : (this.mask.field(s, key) ?? []),
+    );
+    return [...new Set(found)];
   }
 
   private leaf(

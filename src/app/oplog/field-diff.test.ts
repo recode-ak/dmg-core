@@ -408,3 +408,92 @@ describe('FieldDiff.between — служебное поле (D-125)', () => {
     ]);
   });
 });
+
+describe('FieldDiff.between — помеченное целиком и общие схемы веток', () => {
+  const head = {
+    uuid: '7b0c1f5e-4a5b-4c8e-9a51-2f6d3e8b9c10',
+    createdAt: T0,
+    updatedAt: T0,
+    version: 1,
+  };
+  const Phone = F.sensitive(v.string());
+  const a = v.literal('a');
+  const b = v.literal('b');
+  const Plain = v.object({ ...BaseEntityFields, phone: v.string() });
+  const Marked = v.object({ ...BaseEntityFields, phone: Phone });
+
+  test.each<[string, v.GenericSchema, Record<string, unknown>]>([
+    [
+      'ветка помечена целиком, у соседней поле под меткой',
+      v.variant('k', [
+        F.sensitive(v.object({ k: a, phone: v.string() })),
+        v.object({ k: b, phone: Phone }),
+      ]),
+      { k: 'a' },
+    ],
+    [
+      'ветка помечена целиком, у соседней поле открыто',
+      v.variant('k', [
+        F.sensitive(v.object({ k: a, phone: v.string() })),
+        v.object({ k: b, phone: v.string() }),
+      ]),
+      { k: 'a' },
+    ],
+    ['state помечен целиком', F.sensitive(Plain), {}],
+    [
+      'метка в хвостовой схеме pipe у state',
+      v.pipe(Plain as v.GenericSchema, Marked),
+      {},
+    ],
+  ])('%s — значения в патче нет', (_name, schema, extra) => {
+    const diff = new FieldDiff(schema);
+    const before = { ...head, ...extra, phone: '+7001' };
+    const after = { ...head, ...extra, phone: '+7002' };
+
+    expect(diff.between(before, after)).toEqual([
+      { path: 'phone', redacted: true },
+    ]);
+    const created = diff.between(undefined, after);
+    expect(created).toContainEqual({ path: 'phone', redacted: true });
+    expect(JSON.stringify(created)).not.toContain('+7002');
+  });
+
+  test('ветка не объект и без меток — поле объекта разбирается по частям', () => {
+    const diff = new FieldDiff(
+      v.union([
+        v.record(v.string(), v.unknown()),
+        v.object({ profile: v.object({ nick: v.string() }), phone: Phone }),
+      ]),
+    );
+
+    expect(
+      diff.between(
+        { ...head, profile: { nick: 'x' } },
+        { ...head, profile: { nick: 'y' } },
+      ),
+    ).toEqual([{ path: 'profile.nick', from: 'x', to: 'y' }]);
+  });
+
+  test('две ветки с одним ключом и общим массивом — массив поэлементно', () => {
+    const Items = v.array(v.object({ open: v.string(), phone: Phone }));
+    const diff = new FieldDiff(
+      v.variant('k', [
+        v.object({ k: a, items: Items }),
+        v.object({ k: a, items: Items, note: v.string() }),
+      ]),
+    );
+
+    expect(
+      diff.between(
+        { ...head, k: 'a', items: [{ open: 'x', phone: '+7001' }] },
+        { ...head, k: 'a', items: [{ open: 'y', phone: '+7001' }] },
+      ),
+    ).toEqual([
+      {
+        path: 'items',
+        from: [{ open: 'x', phone: '[redacted]' }],
+        to: [{ open: 'y', phone: '[redacted]' }],
+      },
+    ]);
+  });
+});

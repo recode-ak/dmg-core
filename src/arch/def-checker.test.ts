@@ -120,6 +120,33 @@ describe('DefChecker', () => {
     });
   });
 
+  describe('модуль из пакета (suppliedBy)', () => {
+    const supplied = (suppliedBy: string, external = false): AnyModuleDef =>
+      ModuleDef.define({ ...gamma(), suppliedBy, external });
+
+    it('имя пакета задано — без нарушений', () => {
+      expect(report(supplied('dmg-core'))).toEqual([]);
+    });
+
+    it('вместе с external — MAN-06', () => {
+      expect(report(supplied('dmg-core', true))).toEqual([
+        'MAN-06: модуль gamma: suppliedBy вместе с external — модуль либо поставляет пакет, либо реализован вне приложения',
+      ]);
+    });
+
+    it('пустая строка — MAN-01', () => {
+      expect(report(supplied(''))).toEqual([
+        'MAN-01: модуль gamma: пустой suppliedBy',
+      ]);
+    });
+
+    it('одни пробелы — MAN-01', () => {
+      expect(report(supplied('  '))).toEqual([
+        'MAN-01: модуль gamma: пустой suppliedBy',
+      ]);
+    });
+  });
+
   describe('MAN-01 — незаполненные TODO (предупреждения)', () => {
     const todos = (...roots: AnyModuleDef[]): string[] =>
       new DefChecker(DefIndex.from(roots)).todos().map((v) => v.format());

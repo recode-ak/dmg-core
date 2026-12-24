@@ -199,4 +199,93 @@ describe('FileChecker', () => {
       ]);
     });
   });
+
+  describe('модуль из пакета (suppliedBy)', () => {
+    const supplied = (): string[] => {
+      const beta = ModuleDef.define({
+        ...BetaModuleDef,
+        suppliedBy: 'dmg-core',
+      });
+      const alpha = ModuleDef.define({ ...AlphaModuleDef, dependsOn: [beta] });
+      return new FileChecker(DefIndex.from([alpha]), layout)
+        .check()
+        .map((v) => v.format());
+    };
+    const without = (): void => {
+      cleanTree();
+      for (const side of ['domain', 'app']) {
+        rmSync(join(root, side, 'beta'), { recursive: true });
+      }
+    };
+    const refusal = (path: string): string =>
+      `ARC-06: модуль beta: поставляет пакет dmg-core, а в проекте есть ${join(root, path)}`;
+
+    it('файлов модуля в проекте нет — чисто', () => {
+      without();
+      expect(supplied()).toEqual([]);
+    });
+
+    it('паспорт в домене — ARC-06 на файл', () => {
+      without();
+      write('domain/beta/beta.module.ts');
+      expect(supplied()).toEqual([refusal('domain/beta/beta.module.ts')]);
+    });
+
+    it('операция только в реализации — ARC-06 на файл', () => {
+      without();
+      write('app/beta/item/uc/get-item.uc.ts');
+      expect(supplied()).toEqual([refusal('app/beta/item/uc/get-item.uc.ts')]);
+    });
+
+    it('паспорт и операции обеих сторон — по отказу на файл', () => {
+      cleanTree();
+      expect(supplied()).toEqual(
+        ['domain', 'app'].flatMap((side) =>
+          [
+            'beta.module.ts',
+            'item/uc/create-item.uc.ts',
+            'item/uc/get-item.uc.ts',
+          ].map((file) => refusal(`${side}/beta/${file}`)),
+        ),
+      );
+    });
+
+    it('домен и реализация в одном каталоге — файл назван один раз', () => {
+      write('beta/beta.module.ts');
+      const beta = ModuleDef.define({
+        ...BetaModuleDef,
+        suppliedBy: 'dmg-core',
+      });
+      const one = (m: string): ModuleLayout => ({
+        domain: join(root, m),
+        backend: join(root, m),
+      });
+      expect(
+        new FileChecker(DefIndex.from([beta]), one)
+          .check()
+          .map((v) => v.format()),
+      ).toEqual([refusal('beta/beta.module.ts')]);
+    });
+
+    it('вместе с external файлы — как у внешнего: отказ даёт DefChecker', () => {
+      cleanTree();
+      rmSync(join(root, 'app/beta'), { recursive: true });
+      const beta = ModuleDef.define({
+        ...BetaModuleDef,
+        external: true,
+        suppliedBy: 'dmg-core',
+      });
+      const alpha = ModuleDef.define({ ...AlphaModuleDef, dependsOn: [beta] });
+      expect(new FileChecker(DefIndex.from([alpha]), layout).check()).toEqual(
+        [],
+      );
+    });
+
+    it('contract.ts и infra/ продукта — чисто', () => {
+      without();
+      write('domain/beta/contract.ts');
+      write('app/beta/infra/item.json-repo.ts');
+      expect(supplied()).toEqual([]);
+    });
+  });
 });

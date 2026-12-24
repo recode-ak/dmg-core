@@ -38,6 +38,10 @@ export {
   type RepoQuery,
   type RepoScenario,
 } from './repo-contract';
+export {
+  ScriptedAgentModel,
+  type ScriptedReply,
+} from './scripted-agent-model';
 export { SettlingBus } from './settling-bus';
 export { type StubCall, StubFacade } from './stub-facade';
 export { TempDir, useTempDir } from './temp-dir';

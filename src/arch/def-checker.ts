@@ -92,6 +92,13 @@ export class DefChecker {
         out.push(new Violation('MAN-01', `${d.title}: пустой description`));
       }
     }
+    for (const m of this.index.modules) {
+      if (m.suppliedBy !== undefined && m.suppliedBy.trim() === '') {
+        out.push(
+          new Violation('MAN-01', `модуль ${m.name}: пустой suppliedBy`),
+        );
+      }
+    }
     return out;
   }
 
@@ -161,6 +168,13 @@ export class DefChecker {
     const published = new Set<AnyEventDef>();
     for (const op of this.index.operations()) {
       for (const e of op.emits) published.add(e);
+    }
+    for (const m of this.index.modules) {
+      if (m.external && m.suppliedBy !== undefined) {
+        add(
+          `модуль ${m.name}: suppliedBy вместе с external — модуль либо поставляет пакет, либо реализован вне приложения`,
+        );
+      }
     }
     // События внешнего модуля публикует внешняя сторона; его UC — контракт
     // без реализации, цель `calls` других модулей.

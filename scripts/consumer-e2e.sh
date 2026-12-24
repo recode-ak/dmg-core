@@ -101,14 +101,27 @@ cat >package.json <<JSON
 JSON
 bun add "$TARBALL" valibot @valibot/to-json-schema >/dev/null
 cat >smoke.ts <<'TS'
+import { AgentModuleDef } from 'dmg-core/agent';
+import {
+  createAgentModule,
+  GraphTools,
+  StateTools,
+} from 'dmg-core/agent/app';
 import { ArchChecker } from 'dmg-core/arch';
 import { ExampleArch, Monorepo } from 'dmg-core/testing';
 import { ExampleApp } from 'dmg-core/testing/example';
+import {
+  AgentExampleApp,
+  AgentExampleAppDef,
+  ClaudeModel,
+} from 'dmg-core/testing/example-agent';
+import { AgentExampleArch } from 'dmg-core/testing/example/agent/agent-example.arch';
 import { ScreenArch } from 'dmg-core/testing/example/screen.arch';
 
 const violations = [
   ...ArchChecker.of(ExampleArch).check(),
   ...ArchChecker.of(ScreenArch).check(),
+  ...ArchChecker.of(AgentExampleArch).check(),
 ];
 if (violations.length > 0) {
   console.error(violations);
@@ -121,6 +134,26 @@ if (typeof ExampleApp !== 'function') {
 }
 if (typeof Monorepo !== 'function') {
   console.error('consumer: dmg-core/testing не отдаёт Monorepo');
+  process.exit(1);
+}
+if (typeof createAgentModule !== 'function') {
+  console.error('consumer: dmg-core/agent/app не отдаёт createAgentModule');
+  process.exit(1);
+}
+if (typeof GraphTools !== 'function' || typeof StateTools !== 'function') {
+  console.error('consumer: dmg-core/agent/app не отдаёт GraphTools и StateTools');
+  process.exit(1);
+}
+if (typeof AgentExampleApp !== 'function') {
+  console.error('consumer: dmg-core/testing/example-agent не отдаёт AgentExampleApp');
+  process.exit(1);
+}
+if (typeof ClaudeModel !== 'function') {
+  console.error('consumer: dmg-core/testing/example-agent не отдаёт ClaudeModel');
+  process.exit(1);
+}
+if (!AgentExampleAppDef.modules.includes(AgentModuleDef)) {
+  console.error('consumer: в примере агента не тот модуль agent, что в dmg-core/agent');
   process.exit(1);
 }
 console.log('consumer: dmg-core импортируется, ArchChecker чист');

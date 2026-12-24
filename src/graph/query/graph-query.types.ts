@@ -12,6 +12,12 @@ export type QueryRef = {
   readonly external?: true;
 };
 
+/** Ответ поиска: сколько подошло всего и первые из них. */
+export type SearchResult = {
+  readonly total: number;
+  readonly nodes: readonly (QueryRef & { readonly description: string })[];
+};
+
 /** Узел с хозяином; `code` — только у запроса с `NodeCodeResolver`. */
 export type QueryNode = QueryRef & {
   readonly parent?: QueryRef;

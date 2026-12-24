@@ -19,8 +19,9 @@ export type ModuleLayout = {
 /**
  * Проверки по файлам модулей: файл модуля (ARC-06), файлы операций (MAN-06,
  * MAN-10), тексты Policy (MAN-01, предупреждения). У внешнего модуля
- * реализации в приложении нет (D-37) — проверяется только домен. Импорты
- * между слоями — `LayerChecker`.
+ * реализации в приложении нет (D-37) — проверяется только домен; у модуля из
+ * пакета (`suppliedBy`) файлов модуля в проекте быть не должно. Импорты между
+ * слоями — `LayerChecker`.
  * @see src/arch/file-checker.test.ts
  */
 export class FileChecker {
@@ -72,7 +73,18 @@ export class FileChecker {
     };
 
     for (const [m, dir] of dirs) {
-      if (this.suppliedByPackage(m, dir.domain)) continue;
+      // Модуль из пакета: всё его — в пакете, в проекте таких файлов нет.
+      // Вместе с `external` — отказ `DefChecker` (MAN-06), файлы — как у него.
+      if (m.suppliedBy !== undefined && !m.external) {
+        for (const file of this.moduleFiles(m, dir)) {
+          add(
+            'ARC-06',
+            `модуль ${m.name}: поставляет пакет ${m.suppliedBy}, а в проекте есть ${file}`,
+          );
+        }
+        continue;
+      }
+      if (this.externalFromPackage(m, dir.domain)) continue;
       // Внешний модуль реализован вне приложения: пакета реализации у него
       // нет, в домене — только контракт.
       const sides = m.external ? [dir.domain] : [dir.domain, dir.backend];
@@ -123,11 +135,20 @@ export class FileChecker {
     return out;
   }
 
+  /** Паспорт и файлы операций модуля в обеих сторонах; общий каталог — раз. */
+  private moduleFiles(m: AnyModuleDef, dir: ModuleLayout): string[] {
+    const found = [dir.domain, dir.backend].flatMap((base) => [
+      ...[join(base, `${m.name}.module.ts`)].filter((f) => existsSync(f)),
+      ...this.operationFiles(base).map((f) => join(base, f)),
+    ]);
+    return [...new Set(found)];
+  }
+
   /**
    * Контракт внешнего модуля пришёл пакетом сервиса: в домене нет ни паспорта
    * `<m>.module.ts`, ни файлов операций. Прочие файлы каталога не смотрятся.
    */
-  private suppliedByPackage(m: AnyModuleDef, domain: string): boolean {
+  private externalFromPackage(m: AnyModuleDef, domain: string): boolean {
     return (
       m.external &&
       !existsSync(join(domain, `${m.name}.module.ts`)) &&

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import manifest from '../../../package.json' with { type: 'json' };
 import { ExampleAppDef } from '../../testing/example/platform/domain/example.app';
+import { shopWithStock } from '../external.test-kit';
 import { DomainProvider } from './domain-provider';
 import {
   CartAppDef,
@@ -155,6 +156,18 @@ describe('DomainProvider: состав', () => {
     });
     expect(graph.node('legacy-app/legacy')?.props).toEqual({ external: false });
     expect(graph.node('legacy-app/vendor/part')?.kind).toBe('aggregate');
+  });
+
+  it('модуль из пакета — suppliedBy в свойствах его узла; у прочих — только external', () => {
+    const graph = domainGraph(shopWithStock(false, 'dmg-stock'));
+    expect(graph.node('shop/stock')?.props).toEqual({
+      external: false,
+      suppliedBy: 'dmg-stock',
+    });
+    expect(graph.node('shop/orders')?.props).toStrictEqual({ external: false });
+    expect(Object.keys(graph.node('shop/orders')?.props ?? {})).toEqual([
+      'external',
+    ]);
   });
 
   it('правило чужого модуля — один узел у владельца ошибки', () => {

@@ -5,7 +5,7 @@ covers:
   - src/app/operation/**
   - src/app/oplog/**
   - src/app/events/event-envelope.ts
-verified: b801e4a
+verified: ad6e83a
 ---
 
 # Кто вызывает и откуда пришла операция

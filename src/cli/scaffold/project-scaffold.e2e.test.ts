@@ -150,6 +150,24 @@ const SINGLE_VIOLATIONS: Violations = {
     code: "import { ApiApp } from 'dmg-core/app';\nexport const api = ApiApp;\n",
     ids: ['ARC-02'],
   },
+  // Из подпутей домену открыт один вход: модуль агента для `AppDef`.
+  'src/platform/domain/v/agent.ts': {
+    code: "import { AgentModuleDef } from 'dmg-core/agent';\nexport const agent = AgentModuleDef;\n",
+    ids: [],
+  },
+  'src/platform/domain/v/agent-app.ts': {
+    code: "import { AgentApp } from 'dmg-core/agent/app';\nexport const agent = AgentApp;\n",
+    ids: ['ARC-02'],
+  },
+  // Policy повторяет запреты домена — и его исключения.
+  'src/platform/domain/v/a/agent.policy.ts': {
+    code: "import { AgentModuleDef } from 'dmg-core/agent';\nexport const agent = AgentModuleDef;\n",
+    ids: [],
+  },
+  'src/platform/kernel/agent.ts': {
+    code: "import { AgentModuleDef } from 'dmg-core/agent';\nexport const agent = AgentModuleDef;\n",
+    ids: ['ARC-02'],
+  },
   'src/platform/domain/v/dates.ts': {
     code: "import * as v from 'valibot';\nexport const D = v.pipe(v.string(), v.isoDateTime());\n",
     ids: ['DOM-12'],
@@ -280,6 +298,18 @@ const MONOREPO_VIOLATIONS: Violations = {
   },
   'platform/domain/src/v/io.ts': {
     code: "import { readFileSync } from 'node:fs';\nexport const read = readFileSync;\n",
+    ids: ['ARC-02'],
+  },
+  'platform/domain/src/v/agent.ts': {
+    code: "import { AgentModuleDef } from 'dmg-core/agent';\nexport const agent = AgentModuleDef;\n",
+    ids: [],
+  },
+  'platform/domain/src/v/agent-app.ts': {
+    code: "import { AgentApp } from 'dmg-core/agent/app';\nexport const agent = AgentApp;\n",
+    ids: ['ARC-02'],
+  },
+  'platform/domain/src/v/platform.ts': {
+    code: "import { ApiApp } from 'dmg-core/app';\nexport const api = ApiApp;\n",
     ids: ['ARC-02'],
   },
   // Пакеты приложения — не в белом списке домена.

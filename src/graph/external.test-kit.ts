@@ -77,9 +77,16 @@ const PlaceUcDef = UseCaseDef.define({
   errors: [ItemErrors.OUT_OF_STOCK],
 });
 
-/** Приложение `shop`; `external` — значение признака у модуля `stock`. */
-export function shopWithStock(external = true) {
-  const StockModuleDef = ModuleDef.define({ ...stock, external });
+/**
+ * Приложение `shop`; `external` и `suppliedBy` — значения признаков у модуля
+ * `stock`.
+ */
+export function shopWithStock(external = true, suppliedBy?: string) {
+  const StockModuleDef = ModuleDef.define({
+    ...stock,
+    external,
+    ...(suppliedBy === undefined ? {} : { suppliedBy }),
+  });
   const OrdersModuleDef = ModuleDef.define({
     name: 'orders',
     label: 'Заказы',

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Command } from '#core/domain/contracts/command';
 import type { AnyUseCaseDef } from '#core/domain/contracts/use-case-def';
 import type { Caller } from '#core/kernel/caller/caller';
@@ -16,10 +17,13 @@ import type { ReplayClaim } from './replay-store';
  */
 const SECRET = new SchemaMark('secret');
 
+/** Метка личного во входе; `F.secret` и неразбираемое — тоже. */
+const SENSITIVE = new SchemaMark('sensitive');
+
 /**
  * Отсев повторов command UC модуля по `requestId` клиента (D-56) поверх
  * порта `app.replay`. Ключ — модуль, вызывающий и `requestId`; вход —
- * канонический JSON `{ uc, input }`; `requestId` в логе — только в `meta`.
+ * канонический JSON `{ uc, input }`, у входа с меткой — его отпечаток; `requestId` в логе — только в `meta`.
  * Кого отсеивает и что при сбоях —
  * @see docs/concepts/uc-path.md
  * @see src/app/module/module-from-def.test.ts
@@ -56,10 +60,11 @@ export class CommandReplay {
     }
     const source = `${this.module}.${command.uc}`;
     const key = JSON.stringify([this.module, ...who, requestId]);
-    const input = CommandReplay.canonical({
-      uc: command.uc,
-      input: command.input,
-    });
+    const input = CommandReplay.fingerprint(
+      def,
+      key,
+      CommandReplay.canonical({ uc: command.uc, input: command.input }),
+    );
     let claim: ReplayClaim;
     try {
       claim = await this.app.replay.claim(key, input);
@@ -170,6 +175,21 @@ export class CommandReplay {
       case 'system':
         return undefined;
     }
+  }
+
+  /**
+   * Что лежит в хранилище отсева как вход: у операции с меткой — отпечаток,
+   * сами данные там не оседают. Ключ внутри — чтобы одинаковый вход разных
+   * людей не совпадал.
+   */
+  private static fingerprint(
+    def: AnyUseCaseDef,
+    key: string,
+    input: string,
+  ): string {
+    if (!SENSITIVE.contains(def.input)) return input;
+    const hash = createHash('sha256').update(`${key}\n${input}`);
+    return `sha256:${hash.digest('hex')}`;
   }
 
   /** JSON с отсортированными ключами объектов: порядок ключей — не вход. */

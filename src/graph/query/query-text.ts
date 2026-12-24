@@ -1,6 +1,6 @@
-import type { NodeCode } from '../graph/docs/node-code-resolver.types';
-import { ExternalModule } from '../graph/external-module';
-import type { IdResolution } from '../graph/query/graph-id-resolver.types';
+import type { NodeCode } from '../docs/node-code-resolver.types';
+import { ExternalModule } from '../external-module';
+import type { IdResolution } from './graph-id-resolver.types';
 import type {
   EdgeEnd,
   EdgeGroup,
@@ -9,9 +9,10 @@ import type {
   QueryEdge,
   QueryNode,
   QueryRef,
+  SearchResult,
   ShowResult,
   WhoCallsResult,
-} from '../graph/query/graph-query.types';
+} from './graph-query.types';
 
 /** Отказ разрешения `id`, который печатается текстом (код 1). */
 type Refusal = Extract<IdResolution, { status: 'unknown' | 'ambiguous' }>;
@@ -21,12 +22,32 @@ type Refusal = Extract<IdResolution, { status: 'unknown' | 'ambiguous' }>;
  * результате, без пересортировки. Строка узла — `id`, вид, подпись и хвосты
  * через « · »; путь к коду — в хвосте, причины промаха — только в шапке цели.
  * Последняя строка — граница карты.
- * @see src/cli/query-text.test.ts
+ * @see src/graph/query/query-text.test.ts
  */
 export class QueryText {
   /** Граница карты (D-123): чего в ответе нет и где это искать. */
   static readonly BOUNDARY =
     'Карта графа: что есть и кто с кем связан. Логики внутри узлов (ветвления, порядок проверок), значений (сроки, лимиты), текстов интерфейса, вызовов вне графа (скрипты) и тестов здесь нет — они в коде, путь — после «Код:» в строке узла.';
+
+  private static readonly DESCRIPTION_LIMIT = 160;
+
+  /** `boundary` — последняя строка ответа. */
+  constructor(private readonly boundary: string = QueryText.BOUNDARY) {}
+
+  search({ total, nodes }: SearchResult): string[] {
+    if (total === 0) return ['Ничего не нашлось. Возьми другое слово.'];
+    const found =
+      nodes.length < total
+        ? `Найдено — ${total}, показано ${nodes.length}: добавь слово.`
+        : `Найдено — ${total}`;
+    return this.bounded([
+      found,
+      ...nodes.map(({ description, ...node }) => {
+        const short = this.short(description);
+        return `  ${this.ref(node)}${short === '' ? '' : ` · ${short}`}`;
+      }),
+    ]);
+  }
 
   show(result: ShowResult): string[] {
     const { node, outgoing, incoming } = result;
@@ -109,8 +130,16 @@ export class QueryText {
     ];
   }
 
+  /** Одна строка не длиннее `DESCRIPTION_LIMIT`; суррогатную пару не рвёт. */
+  private short(description: string): string {
+    const line = description.replace(/\r?\n/g, ' ');
+    if (line.length <= QueryText.DESCRIPTION_LIMIT) return line;
+    const head = line.slice(0, QueryText.DESCRIPTION_LIMIT);
+    return `${head.replace(/[\uD800-\uDBFF]$/, '')}…`;
+  }
+
   private bounded(lines: string[]): string[] {
-    return [...lines, '', QueryText.BOUNDARY];
+    return [...lines, '', this.boundary];
   }
 
   private ref({ id, kindLabel, label, external }: QueryRef): string {

@@ -3,6 +3,7 @@ import { ExternalModule } from '../external-module';
 import type { Graph } from '../graph';
 import type { GraphNode } from '../graph.types';
 import { GraphId } from '../graph-id';
+import { SuppliedModule } from '../supplied-module';
 import { DocsCatalog } from './docs-catalog';
 import type { DocsDeclarations } from './docs-declarations';
 import { DocsGenError } from './docs-gen-error';
@@ -84,6 +85,7 @@ export class DocsLayout {
     return [
       ...(this.declared.get(node.kind)?.owns ?? []),
       ...ExternalModule.said(node),
+      ...SuppliedModule.said(node),
     ];
   }
 

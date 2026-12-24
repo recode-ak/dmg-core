@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { QueryText } from '../../cli/query-text';
 import { ScreenGraph } from '../../testing/example/screen/screen.graph';
 import { shopWithStock } from '../external.test-kit';
 import type { GraphProvider } from '../graph-provider';
 import { GraphQuery } from '../query/graph-query';
 import { exampleGraph } from '../query/query.fixture';
+import { QueryText } from '../query/query-text';
 import { lineWith, page, render, rowWith, sections } from './docs.test-kit';
 
 const files = render({ def: shopWithStock() });

@@ -4,7 +4,7 @@ covers:
   - src/arch/layer-checker.ts
   - src/gen/naming.ts
   - src/gen/kinds/**
-verified: 758a540
+verified: ad6e83a
 ---
 
 # Структура и именование
@@ -74,6 +74,8 @@ verified: 758a540
 <domain>/processes/<имя>.process.ts
                            процесс (D-168): `<Имя>ProcessDef`, `<имя>` = `name`; только здесь; в папке — лишь файлы процессов и их тесты, без подпапок; имя модуля `processes` занято
 ```
+
+У модуля с `suppliedBy` (поставляет пакет, образец — `agent`) этих файлов в проекте нет: ни паспорта, ни операций ([manifests.md](./manifests.md)).
 
 Подпути экспорта пакета домена: `<domain>/<m>/contract` — для другого кода; `<domain>/<m>/testing` — для тестового кода других (TST-07); `<domain>/<m>` — для своего пакета реализации. Подпути state нет: схемы entity наружу не выходят, форма данных — из контракта (D-45). Вход модуля, который проверяет ARC-04, задаёт `ArchApp` (`entry: 'contract'`), вход фикстур — `testing` (по умолчанию `'testing'`).
 

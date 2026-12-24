@@ -50,7 +50,7 @@ export class DomainProvider implements GraphProvider {
     const domainCode = new DomainCode(
       new Set(
         this.index.modules
-          .filter((m) => m.external)
+          .filter((m) => m.external || m.suppliedBy !== undefined)
           .map((m) => this.ids.module(m)),
       ),
     );
@@ -101,7 +101,11 @@ export class DomainProvider implements GraphProvider {
   private moduleNodes(m: AnyModuleDef): GraphNodeInput[] {
     const { node, pick } = DomainProvider;
     return [
-      node(m, this.ids.module(m), pick(m.normalize(), ['external'])),
+      node(
+        m,
+        this.ids.module(m),
+        pick(m.normalize(), ['external', 'suppliedBy']),
+      ),
       ...m.aggregates.flatMap((a) => this.aggregateNodes(a)),
       ...m.useCases.map((uc) =>
         node(
