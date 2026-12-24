@@ -46,6 +46,18 @@ describe('обмен: offer_place', () => {
     );
   });
 
+  it('точка в конце слов места не удваивается', async () => {
+    const dotted = AgentManifest.define({
+      operations: [],
+      places: { tasks: 'Список задач.', people: 'Люди. ' },
+    });
+    const model = new ScriptedAgentModel(text('а'));
+    await operations(agentApp(dir(), { model, manifest: dotted })).ask('?');
+    expect(model.requests[0]?.tools[0]?.description).toBe(
+      'Показать под ответом кнопку в место приложения. Места: tasks — Список задач; people — Люди.',
+    );
+  });
+
   it('верный ключ — место под ответом', async () => {
     const model = new ScriptedAgentModel(offer('tasks'), text('Вот.'));
     const marina = operations(agentApp(dir(), { model }));

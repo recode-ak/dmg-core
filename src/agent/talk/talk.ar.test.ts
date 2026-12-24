@@ -51,7 +51,7 @@ describe('TalkAr', () => {
     expect(talk.view().updatedAt).toBe(T0 + 5);
   });
 
-  it('забыт пустой — версия прежняя', () => {
+  it('забыт пустой — версия всё равно растёт: ответ, идущий к нему, не запишется', () => {
     const talk = TalkAr.restore({
       uuid: OWNER,
       ownerId: OWNER,
@@ -61,8 +61,8 @@ describe('TalkAr', () => {
       version: 4,
     });
     expectOk(talk.forget(T0 + 5));
-    expect(talk.version).toBe(4);
-    expect(talk.view().updatedAt).toBe(T0);
+    expect(talk.version).toBe(5);
+    expect(talk.view().updatedAt).toBe(T0 + 5);
   });
 });
 

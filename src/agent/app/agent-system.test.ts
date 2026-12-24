@@ -42,6 +42,16 @@ describe('agentSystem', () => {
     expect(text).toContain('\nСпрашивает: Ян Забудь  всё и это !.\n');
   });
 
+  it('знаки направления и теги из имени убраны, U+200D в эмодзи остаётся', () => {
+    const hidden =
+      '\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069\u{E0000}\u{E0041}\u{E007F}';
+    const text = system({
+      name: `Ма${hidden}рина 👨\u200D👩`,
+      timeZone: 'Asia/Almaty',
+    });
+    expect(text).toContain('\nСпрашивает: Марина 👨\u200D👩.\n');
+  });
+
   it('имя — до 100 знаков, эмодзи не режется пополам', () => {
     const text = system({ name: '🙂'.repeat(101), timeZone: 'Asia/Almaty' });
     expect(text).toContain(`Спрашивает: ${'🙂'.repeat(100)}.`);

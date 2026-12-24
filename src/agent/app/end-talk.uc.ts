@@ -3,7 +3,7 @@ import { UseCaseFromDef } from '#core/app/use-case/use-case-from-def';
 import type { Caller, Identified } from '#core/kernel/caller/caller';
 import { ok } from '#core/kernel/result/result';
 import type { AgentModuleDef } from '../agent.module';
-import type { TalkAr } from '../talk/talk.ar';
+import { TalkAr } from '../talk/talk.ar';
 import { EndTalkUcDef } from '../talk/uc/end-talk.uc';
 import type { AgentModuleDeps } from './create-agent-module';
 
@@ -24,10 +24,27 @@ export class EndTalkUc<U extends Identified> extends UseCaseFromDef<
     return ok({ talk: await this.resolve.talks.findById(owner) });
   }
 
-  protected async execute(_: unknown, { talk }: Loaded, uow: UnitOfWork) {
-    if (talk === undefined) return ok({});
-    talk.forget(this.now());
-    uow.register(talk, this.resolve.talks);
+  /**
+   * Разговора нет — создаётся пустой: первый в жизни вопрос, ответ на который
+   * ещё идёт, получит `VERSION_CONFLICT`.
+   */
+  protected async execute(
+    _: unknown,
+    { talk }: Loaded,
+    uow: UnitOfWork,
+    caller: Caller<U>,
+  ) {
+    const at = this.now();
+    let ended = talk;
+    if (ended === undefined) {
+      const ownerId = this.subject(caller).uuid;
+      const created = TalkAr.create({ ownerId }, at);
+      if (!created.ok) return created;
+      ended = created.value;
+    } else {
+      ended.forget(at);
+    }
+    uow.register(ended, this.resolve.talks);
     return ok({});
   }
 }

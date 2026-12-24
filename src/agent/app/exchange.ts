@@ -1,10 +1,13 @@
+import * as v from 'valibot';
 import type { Caller, Identified } from '#core/kernel/caller/caller';
 import type { Trace } from '#core/kernel/trace/trace';
 import type { Turn } from '../talk/talk.ar';
 import type { AgentCall, AgentMessage, AgentReply } from './agent-model';
 import { agentSystem } from './agent-system';
 import type { AgentModuleDeps } from './create-agent-module';
+import { cleanLinks } from './link-cleaner';
 import { errorMeta, safeCode } from './log-meta';
+import { ReplySchema } from './reply-schema';
 import { Toolbox } from './toolbox';
 
 export type Question<U extends Identified> = {
@@ -80,23 +83,28 @@ export async function exchange<U extends Identified>(
   for (let request = 1; request <= REQUEST_LIMIT; request++) {
     let reply: AgentReply;
     try {
-      reply = await deps.model.reply(
+      const given: unknown = await deps.model.reply(
         { system, messages: [...messages], tools: toolbox.tools },
         signal,
       );
+      // Цена своя и у ответа не по форме: обращение оплачено.
+      cost = sum(cost, (given as { cost?: unknown } | null | undefined)?.cost);
+      if (!v.is(ReplySchema, given)) return failed('model');
+      reply = given as AgentReply;
     } catch (error) {
       cost = undefined;
       return failed('model', errorMeta(error));
     }
-    cost = sum(cost, reply.cost);
     if (reply.kind === 'failed') {
       return failed('model', { reason: safeCode(reply.reason) });
     }
     if (reply.kind === 'text') {
-      if (reply.text.trim() === '') return failed('model');
+      // Чистка — до записи: очищенное видят и человек, и модель в истории.
+      const text = cleanLinks(reply.text);
+      if (text.trim() === '') return failed('model');
       const { place } = toolbox;
       const answer = {
-        text: reply.text,
+        text,
         ...(place === undefined ? {} : { place }),
       };
       return priced({ answer }, cost);
@@ -121,8 +129,8 @@ function called(calls: readonly AgentCall[], carry: unknown): AgentMessage {
 }
 
 /** Неизвестная, не конечная и отрицательная цена делают сумму неизвестной. */
-function sum(total: number | undefined, cost: number | undefined) {
-  if (total === undefined || cost === undefined || !(cost >= 0)) {
+function sum(total: number | undefined, cost: unknown) {
+  if (total === undefined || typeof cost !== 'number' || !(cost >= 0)) {
     return undefined;
   }
   return Number.isFinite(total + cost) ? total + cost : undefined;

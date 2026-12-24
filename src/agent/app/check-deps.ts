@@ -1,4 +1,5 @@
 import type { Identified } from '#core/kernel/caller/caller';
+import type { AgentTool } from './agent-model';
 import type { AgentModuleDeps } from './create-agent-module';
 
 const TOOL_NAME = /^[A-Za-z0-9_-]{1,128}$/;
@@ -42,18 +43,33 @@ function checkNames<U extends Identified>(
     if (names.has(name)) refuse(`набор ${name} подключён дважды`);
     names.add(name);
   }
+  const refusal = toolNameRefusal(
+    sets.map((set) => ({ set: set.name, tools: set.tools() })),
+  );
+  if (refusal !== undefined) refuse(refusal);
+}
+
+/**
+ * Что не так с именами инструментов: проверяется при сборке и на каждом
+ * вопросе — набор вправе менять свой список.
+ */
+export function toolNameRefusal(
+  listed: readonly {
+    readonly set: string;
+    readonly tools: readonly AgentTool[];
+  }[],
+): string | undefined {
   const taken = new Set([OFFER_PLACE]);
-  for (const set of sets) {
-    for (const { name } of set.tools()) {
+  for (const { set, tools } of listed) {
+    for (const { name } of tools) {
       if (!TOOL_NAME.test(name)) {
-        refuse(
-          `инструмент «${name}» набора ${set.name} — нужны латиница, цифры, «_» и «-», до 128 знаков`,
-        );
+        return `инструмент «${name}» набора ${set} — нужны латиница, цифры, «_» и «-», до 128 знаков`;
       }
-      if (taken.has(name)) refuse(`имя инструмента ${name} занято`);
+      if (taken.has(name)) return `имя инструмента ${name} занято`;
       taken.add(name);
     }
   }
+  return undefined;
 }
 
 function refuse(reason: string): never {

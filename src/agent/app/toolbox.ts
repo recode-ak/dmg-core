@@ -2,7 +2,7 @@ import type { Logger } from '#core/app/context';
 import type { Caller, Identified } from '#core/kernel/caller/caller';
 import { Trace } from '#core/kernel/trace/trace';
 import type { AgentCall, AgentMessage, AgentTool } from './agent-model';
-import { OFFER_PLACE } from './check-deps';
+import { OFFER_PLACE, toolNameRefusal } from './check-deps';
 import { errorMeta } from './log-meta';
 import type { ToolResult, ToolSet } from './tool-set';
 
@@ -48,10 +48,16 @@ export class Toolbox<U extends Identified> {
         }
       }),
     );
-    for (const set of opened) {
-      if (set === undefined) continue;
-      for (const tool of set.tools()) {
-        owners.set(tool.name, set);
+    const listed = opened.flatMap((set) =>
+      set === undefined ? [] : [{ owner: set, tools: set.tools() }],
+    );
+    const refusal = toolNameRefusal(
+      listed.map(({ owner, tools }) => ({ set: owner.name, tools })),
+    );
+    if (refusal !== undefined) throw new Error(refusal);
+    for (const { owner, tools: own } of listed) {
+      for (const tool of own) {
+        owners.set(tool.name, owner);
         tools.push(tool);
       }
     }
@@ -116,7 +122,8 @@ function offerPlace<U extends Identified>({
   places,
 }: ToolboxSpec<U>): AgentTool {
   const listed = Object.entries(places)
-    .map(([key, words]) => `${key} — ${words}`)
+    // Точку в конце ставит описание инструмента — своя её удвоила бы.
+    .map(([key, words]) => `${key} — ${words.trim().replace(/\.+$/, '')}`)
     .join('; ');
   return {
     name: OFFER_PLACE,

@@ -52,9 +52,11 @@ export class TalkAr extends Aggregate<typeof TalkArDef> {
     });
   }
 
-  /** Стирает тексты разговора; пустой разговор не меняется. */
+  /**
+   * Стирает тексты разговора. Версия растёт и у пустого: ответ, который ещё
+   * идёт в законченный разговор, не запишется.
+   */
   forget(at: Timestamp): Result<void, never> {
-    if (this.state.turns.length === 0) return ok();
     return this.change(at, (draft) => {
       draft.turns = [];
       return ok();

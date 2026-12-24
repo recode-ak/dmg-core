@@ -46,6 +46,58 @@ function breaking() {
   }).set;
 }
 
+const gives =
+  (reply: unknown): ScriptedReply =>
+  () =>
+    reply as never;
+
+/** Ответы не по форме порта: цена — своя у ответа, если есть и верна. */
+const broken: [string, unknown, number | undefined][] = [
+  ['нет ответа', undefined, undefined],
+  ['null вместо ответа', null, undefined],
+  ['text без текста', { kind: 'text', cost: 3 }, 3],
+  ['text — null', { kind: 'text', text: null, cost: 3 }, 3],
+  ['text — число', { kind: 'text', text: 5, cost: 3 }, 3],
+  ['calls — null', { kind: 'calls', calls: null, cost: 3 }, 3],
+  ['вызов — null', { kind: 'calls', calls: [null], cost: 3 }, 3],
+  [
+    'вызов без id',
+    { kind: 'calls', calls: [{ tool: 'list', input: {} }], cost: 3 },
+    3,
+  ],
+  [
+    'вызов без tool',
+    { kind: 'calls', calls: [{ id: 'c1', input: {} }], cost: 3 },
+    3,
+  ],
+  ['чужой kind', { kind: 'audio', text: 'а', cost: 3 }, 3],
+  ['failed без reason', { kind: 'failed', cost: 3 }, 3],
+  ['цена null', { kind: 'audio', cost: null }, undefined],
+  [
+    'геттер бросает',
+    {
+      get kind() {
+        throw new Error(KEY);
+      },
+      cost: 3,
+    },
+    undefined,
+  ],
+];
+
+/** Набор, чей список после сборки меняется на названный. */
+function changing(...names: string[]) {
+  let asked = 0;
+  return toolSet('a', [], {
+    tools: () =>
+      (asked++ > 0 ? names : ['list']).map((name) => ({
+        name,
+        description: name,
+        input: { type: 'object' },
+      })),
+  }).set;
+}
+
 type Case = {
   readonly replies: readonly ScriptedReply[];
   readonly over?: Parameters<typeof agentApp>[1];
@@ -110,6 +162,32 @@ const cases: [string, () => Case][] = [
       cost: undefined,
     }),
   ],
+  ...broken.map(([name, reply, cost]): [string, () => Case] => [
+    `не по форме: ${name}`,
+    () => ({
+      replies: [gives(reply)],
+      meta:
+        name === 'геттер бросает'
+          ? { step: 'model', name: 'Error' }
+          : { step: 'model' },
+      cost,
+    }),
+  ]),
+  [
+    'code без прототипа, name — бросающий геттер',
+    () => ({
+      replies: [
+        throws({
+          get name() {
+            throw new Error(KEY);
+          },
+          code: Object.create(null),
+        }),
+      ],
+      meta: { step: 'model', name: '[скрыто]', code: '[скрыто]' },
+      cost: undefined,
+    }),
+  ],
   [
     'пустой ответ',
     () => ({
@@ -156,6 +234,25 @@ const cases: [string, () => Case][] = [
       cost: 0,
     }),
   ],
+  ...(
+    [
+      ['имя дважды в наборе', () => [changing('a', 'a')]],
+      [
+        'имя занято соседним набором',
+        () => [toolSet('b', ['other']).set, changing('other')],
+      ],
+      ['негодное имя', () => [changing('из списка')]],
+      ['offer_place из набора', () => [changing('offer_place')]],
+    ] as const
+  ).map(([name, sets]): [string, () => Case] => [
+    `список набора на вопросе: ${name}`,
+    () => ({
+      replies: [],
+      over: { sets: sets() },
+      meta: { step: 'tools', name: 'Error' },
+      cost: 0,
+    }),
+  ]),
   [
     'tools бросил',
     () => ({
@@ -196,6 +293,7 @@ describe('ask: неудача', () => {
     ['NaN', Number.NaN],
     ['бесконечна', Number.POSITIVE_INFINITY],
     ['меньше нуля', -1],
+    ['null', null as never],
   ])('цена одного обращения %s — у вопроса цены нет', async (_, cost) => {
     const model = new ScriptedAgentModel(calls('list'), {
       kind: 'text',

@@ -106,7 +106,10 @@ import { createAgentModule } from 'dmg-core/agent/app';
 import { ArchChecker } from 'dmg-core/arch';
 import { ExampleArch, Monorepo } from 'dmg-core/testing';
 import { ExampleApp } from 'dmg-core/testing/example';
-import { AgentExampleAppDef } from 'dmg-core/testing/example-agent';
+import {
+  AgentExampleApp,
+  AgentExampleAppDef,
+} from 'dmg-core/testing/example-agent';
 import { AgentExampleArch } from 'dmg-core/testing/example/agent/agent-example.arch';
 import { ScreenArch } from 'dmg-core/testing/example/screen.arch';
 
@@ -130,6 +133,10 @@ if (typeof Monorepo !== 'function') {
 }
 if (typeof createAgentModule !== 'function') {
   console.error('consumer: dmg-core/agent/app не отдаёт createAgentModule');
+  process.exit(1);
+}
+if (typeof AgentExampleApp !== 'function') {
+  console.error('consumer: dmg-core/testing/example-agent не отдаёт AgentExampleApp');
   process.exit(1);
 }
 if (!AgentExampleAppDef.modules.includes(AgentModuleDef)) {

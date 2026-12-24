@@ -1,6 +1,10 @@
 // Вход dmg-core/testing/example-agent: учебное приложение с агентом — состав,
-// описание открытого агенту и вход графа. Пути глубже стабильными не считаются.
+// сборка, описание открытого агенту и вход графа. Пути глубже стабильными не считаются.
 
 export { AgentExampleAppDef } from './agent-example.app';
+export {
+  AgentExampleApp,
+  type AgentExamplePorts,
+} from './agent-example.assembly';
 export { AgentExampleGraph } from './agent-example.graph';
 export { AgentExampleManifest } from './agent-example.manifest';

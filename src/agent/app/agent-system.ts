@@ -10,6 +10,9 @@ export type AgentAsker = {
 /** Переводы строк и управляющие знаки: имя вводит человек. */
 const BREAKS = /[\p{Cc}\p{Zl}\p{Zp}]/gu;
 
+/** Знаки направления письма и теги: невидимы, а текст переворачивают и прячут. */
+const HIDDEN = /[\u202A-\u202E\u2066-\u2069\u{E0000}-\u{E007F}]/gu;
+
 const NAME_LIMIT = 100;
 
 /** `system` обращения к модели: слова продукта первыми, затем свои. */
@@ -23,10 +26,8 @@ export function agentSystem(
     timeStyle: 'short',
     timeZone,
   }).format(now);
-  const shown = Array.from((name ?? '').replace(BREAKS, ' '))
-    .slice(0, NAME_LIMIT)
-    .join('')
-    .trim();
+  const visible = (name ?? '').replace(HIDDEN, '').replace(BREAKS, ' ');
+  const shown = Array.from(visible).slice(0, NAME_LIMIT).join('').trim();
   return [
     prompt,
     '',

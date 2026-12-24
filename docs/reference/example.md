@@ -37,6 +37,7 @@ verified: 64e695d
 | расширение графа и проверок: описание | `screen/` |
 | расширение графа и проверок: исполнение | `screen-code/` |
 | приложение с агентом: `AppDef`, открытое агенту, вход графа, `ArchApp` | `agent/agent-example.{app,manifest,graph,arch}.ts` |
+| приложение с агентом: сборка (`AgentExampleApp`) | `agent/agent-example.assembly.ts` |
 | вход `dmg-core/testing/example-agent` | `agent/index.ts` |
 
 Расширение графа и проверок (`screen/`, `screen-code/`) читается как образец, стабильным входом не является; как его писать — `guides/graph-extension.md`. Правило `SCR-01` («экран без UC») объявляет `debt` и возвращает `GraphFinding` — образец отступления по узлу (D-120).
@@ -45,7 +46,7 @@ verified: 64e695d
 
 `dmg-core/testing/example` — учебное приложение для тестов пакетов-потребителей: `ExampleApp`, `ExampleAppDef`, типы `ExampleAppEnv`, `ExampleAppPorts`, `ExampleUser` (внутри примера — `App`, `AppEnv`, `AppPorts`, `AppUser` по правилу 3 «Принципа» [naming.md](./naming.md): на входе пример встречается с приложением потребителя), контракты модулей todo и users (D-101). Контракт todo отдаёт и `TaskAr`, `TaskPolicy`, `TaskRules`, `OPEN_TASKS_LIMIT` (D-104), и Def ER и Job, стоящих на этапах процессов: `ReleaseRemovedUserTasksErDef`, `ArchiveDoneTasksJobDef`, `ReleaseInactiveAssigneesJobDef`. Стабилен только этот вход: глубокие пути `dmg-core/testing/example/*` — нет. Исходники читаются как образец, зависеть от них нельзя. Остальные подпути пакета — `README.md`, «Подпути».
 
-`dmg-core/testing/example-agent` — приложение с агентом `example-agent`: `AgentExampleAppDef` (модули `todo`, `users` и `agent` из пакета, процессы учебного), `AgentExampleManifest` (открыты `listTasks`, `listAssignedTasks`, `getUser`; место `tasks`), `AgentExampleGraph`. `ArchApp` — глубоким путём `dmg-core/testing/example/agent/agent-example.arch`. Модуля `agent` в раскладке приложения нет: он из пакета.
+`dmg-core/testing/example-agent` — приложение с агентом `example-agent`: `AgentExampleAppDef` (модули `todo`, `users` и `agent` из пакета, процессы учебного), `AgentExampleManifest` (открыты `listTasks`, `listAssignedTasks`, `getUser`; место `tasks`), `AgentExampleGraph` и сборка `AgentExampleApp` (тип `AgentExamplePorts`): `new AgentExampleApp(env, ports)`, где `env` — как у учебного, `ports` — порты учебного и `model` (`AgentModel`, обязательна), `sets` — наборы вдобавок к операциям, `limits` (по умолчанию `perMonth: 1000`, пояс `Asia/Almaty`); снаружи `api`, `callers`, `start()`. Разговоры — в памяти, «Вопросы» — `<dataDir>/agent-questions.json`. `ArchApp` — глубоким путём `dmg-core/testing/example/agent/agent-example.arch`. Модуля `agent` в раскладке приложения нет: он из пакета.
 
 ## 3. Фикстура поставщика `example-provider`
 

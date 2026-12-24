@@ -22,6 +22,7 @@ export {
 } from './create-agent-module';
 export { QuestionJsonRepo } from './infra/question.json-repo';
 export { TalkMemoryRepo } from './infra/talk.memory-repo';
+export { OperationTools, type OperationToolsDeps } from './operation-tools';
 export type { QuestionRepo } from './question.repo';
 export type { TalkRepo } from './talk.repo';
 export type { ToolCall, ToolResult, ToolSet } from './tool-set';

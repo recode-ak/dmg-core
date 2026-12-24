@@ -2,17 +2,32 @@
 const SAFE = /^[\w.-]{1,30}$/;
 
 export function safeCode(value: unknown): string {
-  const text = String(value);
-  return SAFE.test(text) ? text : '[скрыто]';
+  try {
+    const text = String(value);
+    return SAFE.test(text) ? text : '[скрыто]';
+  } catch {
+    return '[скрыто]';
+  }
 }
 
-/** `name` и `code` (или `status`) ошибки; текста, `stack` и `cause` нет. */
+/**
+ * `name` и `code` (или `status`) ошибки; текста, `stack` и `cause` нет. Не
+ * бросает: бросившее чтение — `[скрыто]`.
+ */
 export function errorMeta(error: unknown): Record<string, string> {
   if (typeof error !== 'object' || error === null) return {};
-  const { name, code, status } = error as Record<string, unknown>;
-  const given = code ?? status;
+  const fields = error as Record<string, unknown>;
   return {
-    ...(name === undefined ? {} : { name: safeCode(name) }),
-    ...(given === undefined ? {} : { code: safeCode(given) }),
+    ...coded('name', () => fields.name),
+    ...coded('code', () => fields.code ?? fields.status),
   };
+}
+
+function coded(key: string, read: () => unknown): Record<string, string> {
+  try {
+    const value = read();
+    return value === undefined ? {} : { [key]: safeCode(value) };
+  } catch {
+    return { [key]: '[скрыто]' };
+  }
 }
