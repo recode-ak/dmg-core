@@ -73,7 +73,7 @@
 - `ask`: вход `{ text, fresh }`, `text` — `F.sensitive`, до 2000 знаков; выход — вариант `answered | dayLimit | monthLimit(until) | failed | paused(until)`, текста ответа в нём нет.
 - `getAnswer`: `{ answer?: { text, place? } }`, `text` — `F.sensitive`.
 - `AgentManifest.define({ operations, places })` — описание продукта: операции ссылками на Def, места `ключ → слова для модели`. Тип принимает только query; команду, `personal`, операцию без `user` в `callers`, свою операцию агента и ответ с меткой под преобразованием отвергает конструктор.
-- `AgentProvider(appDef, manifest)` — рёбра `agentReads` от `agent.ask` к операциям и правила `AGT-01` (цель — query, открытая человеку, не `personal`) и `AGT-02` (операция есть в приложении).
+- `AgentProvider(appDef, manifest)` — рёбра `agentReads` от `agent.ask` к операциям и правило `AGT-02` (модуль и операции есть в приложении). `AGT-01` — отказ конструктора `AgentManifest`, строкой выше: описания с нарушением не бывает, правилу графа нечего ловить (бриф 1).
 
 **Исполнение (`dmg-core/agent/app`):**
 
@@ -119,7 +119,7 @@
 
 ### Примеры
 
-Учебное приложение не трогаем: оно же доказывает критерий 15. Рядом — `testing/example-agent` в ядре (учебные модули и агент) и бот поверх него в `dmg-ui`.
+Учебное приложение не трогаем: оно же доказывает критерий 15. Рядом — `src/testing/example/agent/` в ядре, вход пакета `dmg-core/testing/example-agent` (учебные модули и агент) и бот поверх него в `dmg-ui`.
 
 ### Отвергнуто
 
