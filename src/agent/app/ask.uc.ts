@@ -80,6 +80,15 @@ export class AskUc<U extends Identified> extends UseCaseFromDef<
       forgotten: !fresh && history.length === 0,
       caller,
       trace,
+    }).catch((error: unknown) => {
+      // Без итога вопрос держал бы предел суток и месяца.
+      this.limits.note({
+        uuid,
+        askedBy: owner,
+        createdAt: at,
+        outcome: 'failed',
+      });
+      throw error;
     });
     const outcome = answer === undefined ? 'failed' : 'answered';
     this.limits.note({ uuid, askedBy: owner, createdAt: at, outcome });
@@ -116,7 +125,7 @@ export class AskUc<U extends Identified> extends UseCaseFromDef<
     if (kept !== undefined) uow.register(kept, this.resolve.talks);
     if (outcome === 'failed') {
       // Третья неудача подряд сама объявляет перерыв.
-      const until = this.limits.pause(stored, owner, at);
+      const until = this.limits.pause(stored, owner, at, this.now());
       if (until !== undefined) return ok({ outcome: 'paused', until } as const);
     }
     return ok({ outcome } as const);

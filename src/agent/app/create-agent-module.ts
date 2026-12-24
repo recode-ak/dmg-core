@@ -23,7 +23,7 @@ export type AgentLimits = {
   readonly perMonth: number;
   /** Пояс, в котором считаются сутки и месяц. */
   readonly timeZone: string;
-  /** Вопросов человека в сутки; по умолчанию 20. */
+  /** Отвеченных вопросов человека в сутки; по умолчанию 20. */
   readonly perDay?: number;
   /** Ходов разговора, которые помнит агент; по умолчанию 10. */
   readonly history?: number;

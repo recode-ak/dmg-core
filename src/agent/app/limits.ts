@@ -86,13 +86,18 @@ export class Limits {
     return undefined;
   }
 
-  /** До какого перерыв, если вопрос, заданный в `at`, кончился неудачей. */
+  /**
+   * До какого перерыв, если вопрос, заданный в `at`, кончился неудачей в
+   * `now`: заданные следом и уже отвеченные — не из будущего.
+   */
   pause(
     stored: readonly Asked[],
     askedBy: string,
     at: Timestamp,
+    now: Timestamp,
   ): Timestamp | undefined {
-    return this.pauseAfter(this.known(stored, at), askedBy, at);
+    const known = this.known(stored, Math.max(at, now));
+    return this.pauseAfter(known, askedBy, at);
   }
 
   /** Три последних за сутки — все неудачи: час после начала последнего. */
@@ -108,7 +113,13 @@ export class Limits {
           q.outcome !== undefined &&
           at - q.createdAt <= DAY,
       )
-      .sort((a, b) => b.createdAt - a.createdAt)
+      // При равном времени ответ считается раньше неудач — от порядка
+      // выборки перерыв не зависит.
+      .sort(
+        (a, b) =>
+          b.createdAt - a.createdAt ||
+          String(b.outcome).localeCompare(String(a.outcome)),
+      )
       .slice(0, FAILURES_IN_ROW);
     const [latest] = last;
     const failed =
@@ -117,7 +128,11 @@ export class Limits {
     return failed && latest ? latest.createdAt + PAUSE_MS : undefined;
   }
 
-  /** Записанные и свои, без повторов; свои старше `since` выбрасываются. */
+  /**
+   * Записанные и свои, без повторов; свои старше `since` выбрасываются.
+   * Заданное позже `at` — след ушедших вперёд часов — не считается, кроме
+   * вопросов, на которые ещё отвечают: иначе часы открыли бы обход предела.
+   */
   private known(stored: readonly Asked[], at: Timestamp): Asked[] {
     const since = this.since(at);
     const all = new Map(stored.map((q) => [q.uuid, q]));
@@ -125,6 +140,8 @@ export class Limits {
       if (asked.createdAt < since) this.own.delete(uuid);
       else all.set(uuid, asked);
     }
-    return [...all.values()];
+    return [...all.values()].filter(
+      (q) => q.createdAt <= at || q.outcome === undefined,
+    );
   }
 }

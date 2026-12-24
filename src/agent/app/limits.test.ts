@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import {
   expectOk,
   ScriptedAgentModel,
@@ -18,6 +18,7 @@ import {
   text,
 } from './agent.test-kit';
 import type { AgentLimits } from './create-agent-module';
+import { QuestionJsonRepo } from './infra/question.json-repo';
 
 const ZONE = 'Asia/Almaty';
 /** Полночь в Алматы после `NOW` — 25 декабря, 00:00. */
@@ -352,6 +353,167 @@ describe('ask: перезапуск', () => {
     expect(await operations(start()).ask('ещё')).toEqual({
       outcome: 'paused',
       until: NOW + HOUR,
+      again: true,
+    });
+  });
+});
+
+describe('ask: вопрос, чья запись не удалась', () => {
+  const dir = useTempDir('agent-lost-');
+
+  /** Предел суток 1: отвеченный в счёте — следующий отказан. */
+  const one = limits({ perDay: 1 });
+
+  it('VERSION_CONFLICT идёт в предел суток — и после перезапуска', async () => {
+    const gate = Promise.withResolvers<void>();
+    const slow: ScriptedReply = () =>
+      gate.promise.then(() => text('да') as never);
+    const model = new ScriptedAgentModel(slow, answer);
+    const app = agentApp(dir(), { model, limits: one });
+    const marina = operations(app);
+    const first = marina.askRaw('1');
+    await Bun.sleep(20);
+    await marina.end();
+    gate.resolve();
+    expect(await first).toMatchObject({
+      ok: false,
+      error: { code: 'VERSION_CONFLICT' },
+    });
+    expect(await marina.ask('2')).toEqual({ outcome: 'dayLimit' });
+    const restarted = agentApp(dir(), { model, limits: one });
+    expect(await operations(restarted).ask('3')).toEqual({
+      outcome: 'dayLimit',
+    });
+  });
+
+  it('запись «Вопроса» упала — вопрос остаётся в счёте', async () => {
+    const questions = new QuestionJsonRepo(dir().file('questions.json'));
+    spyOn(questions, 'save').mockRejectedValue(new Error('диск'));
+    const model = new ScriptedAgentModel(answer, answer);
+    const app = agentApp(dir(), { model, limits: one, questions });
+    const marina = operations(app);
+    expect(await marina.askRaw('1')).toMatchObject({ ok: false });
+    expect(await marina.ask('2')).toEqual({ outcome: 'dayLimit' });
+    expect(model.requests).toHaveLength(1);
+  });
+
+  it('обмен бросил — вопрос в счёте как неудача, а не без итога', async () => {
+    const model = new ScriptedAgentModel(failure, answer);
+    const app = agentApp(dir(), { model, limits: one });
+    // Бросает сам лог неудачи: `exchange` не возвращается.
+    const warn = spyOn(app.app.logger, 'warn').mockImplementation(() => {
+      throw new Error('лог');
+    });
+    const marina = operations(app);
+    expect(await marina.askRaw('1')).toMatchObject({
+      ok: false,
+      error: { code: 'SERVER_INTERNAL' },
+    });
+    warn.mockRestore();
+    expect(await marina.ask('2')).toEqual({ outcome: 'answered' });
+  });
+});
+
+describe('ask: часы ушли вперёд и вернулись', () => {
+  const dir = useTempDir('agent-clock-');
+  const AHEAD = NOW + 40 * 24 * HOUR;
+
+  /** Спрошенное впереди на 40 дней, часы затем вернулись в `NOW`. */
+  async function returned(
+    over: Partial<AgentLimits>,
+    replies: readonly ScriptedReply[],
+  ) {
+    const model = new ScriptedAgentModel(...replies, answer);
+    const app = agentApp(dir(), { model, limits: limits(over) });
+    const marina = operations(app);
+    app.setNow(AHEAD);
+    for (let n = 0; n < replies.length; n++) await marina.ask(`${n}`);
+    app.setNow(NOW);
+    return marina;
+  }
+
+  it.each<[string, Partial<AgentLimits>, readonly ScriptedReply[]]>([
+    ['перерыв до далёкой даты', {}, [failure, failure, failure]],
+    ['предел месяца', { perMonth: 1 }, [answer]],
+    ['предел суток', { perDay: 1 }, [answer]],
+  ])('записанное из будущего не держит: %s', async (_, over, replies) => {
+    const marina = await returned(over, replies);
+    expect(await marina.ask('сейчас')).toEqual({ outcome: 'answered' });
+  });
+
+  it.each<[string, Partial<AgentLimits>]>([
+    ['monthLimit', { perMonth: 1 }],
+    ['dayLimit', { perDay: 1 }],
+  ])('вопрос без итога из будущего в счёте: %s', async (outcome, over) => {
+    const gate = Promise.withResolvers<void>();
+    const slow: ScriptedReply = () =>
+      gate.promise.then(() => text('да') as never);
+    const model = new ScriptedAgentModel(slow, answer);
+    const app = agentApp(dir(), { model, limits: limits(over) });
+    const marina = operations(app);
+    app.setNow(AHEAD);
+    const first = marina.ask('1');
+    await Bun.sleep(20);
+    app.setNow(NOW);
+    expect(await marina.ask('2')).toMatchObject({ outcome });
+    gate.resolve();
+    await first;
+  });
+
+  it('три разом, отвечают в обратном порядке: последний ответивший объявляет перерыв', async () => {
+    const gates = [0, 1, 2].map(() => Promise.withResolvers<void>());
+    const model = new ScriptedAgentModel(
+      ...gates.map(
+        (gate): ScriptedReply =>
+          () =>
+            gate.promise.then(() => ({ kind: 'failed', reason: 'x' }) as never),
+      ),
+    );
+    const app = agentApp(dir(), { model });
+    const marina = operations(app);
+    const asked: ReturnType<typeof marina.ask>[] = [];
+    for (let n = 0; n < 3; n++) {
+      app.setNow(NOW + n);
+      asked.push(marina.ask(`${n}`));
+      await Bun.sleep(20);
+    }
+    const got: unknown[] = [];
+    for (const n of [2, 1, 0]) {
+      gates[n]?.resolve();
+      got.push(await asked[n]);
+    }
+    expect(got).toEqual([
+      { outcome: 'failed' },
+      { outcome: 'failed' },
+      { outcome: 'paused', until: NOW + 2 + HOUR },
+    ]);
+  });
+});
+
+describe('ask: три последних при равном createdAt', () => {
+  const dir = useTempDir('agent-tie-');
+
+  it.each([
+    ['ответ записан первым', [0, 1, 2, 3]],
+    ['ответ записан последним', [3, 2, 1, 0]],
+  ])('ответ считается раньше неудач, %s', async (_, order) => {
+    const rows = order.map((n) =>
+      expectOk(
+        QuestionAr.create(
+          {
+            uuid: testUuid(10 + n),
+            askedBy: MARINA.uuid,
+            outcome: n === 0 ? 'answered' : 'failed',
+          },
+          NOW,
+        ),
+      ),
+    );
+    const questions = new QuestionJsonRepo(dir().file('questions.json'));
+    for (const row of rows) await questions.save(row);
+    const app = agentApp(dir(), { questions });
+    expect(await operations(app).ask('?')).toMatchObject({
+      outcome: 'paused',
       again: true,
     });
   });
