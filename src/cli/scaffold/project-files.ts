@@ -222,7 +222,7 @@ export class ProjectFiles {
         check: `bun run --parallel --no-exit-on-error ${gate.join(' ')}`,
         lint: 'biome check .',
         tslint: 'tsc --noEmit',
-        test: 'bun test',
+        test: `bun test ${GenLayout.testTimeoutFlag}`,
         format: 'biome check . --write',
       },
       ...(workspaces === undefined
