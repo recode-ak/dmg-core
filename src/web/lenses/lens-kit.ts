@@ -201,7 +201,7 @@ export function hintOf(
 
 /** «кому: студенту», но «в общий чат». */
 function toWhom(who: string): string {
-  const words = who.toLowerCase();
+  const words = lowerFirst(who);
   return who === PLACE_AUDIENCE || who === NO_AUDIENCE
     ? words
     : `кому: ${words}`;

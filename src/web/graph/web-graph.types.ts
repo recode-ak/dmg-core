@@ -69,6 +69,8 @@ export interface NodeProps {
   readonly goal?: string;
   readonly start?: string;
   readonly recipients?: { readonly from?: string };
+  /** Кому — словами автора: «Студенту», «Ментору потока». */
+  readonly audience?: readonly string[];
   readonly confirm?: unknown;
   readonly confirmDescription?: unknown;
   readonly effect?: unknown;

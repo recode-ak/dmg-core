@@ -1,4 +1,9 @@
-import { type Audience, audiences, sharedNotes } from '../graph/audiences';
+import {
+  type Audience,
+  audiences,
+  isGuessed,
+  sharedNotes,
+} from '../graph/audiences';
 import { EDGE, NODE } from '../graph/kinds';
 import type { WebNode } from '../graph/web-graph.types';
 import type { Lens } from './lens.types';
@@ -36,7 +41,8 @@ export const messagesLens: Lens = {
         ? reasonWords(n.label, causes)
         : 'повод не назван';
     };
-    const total = g.ofKind(NODE.notification).length;
+    const notes = g.ofKind(NODE.notification);
+    const total = notes.length;
     return {
       scene: recipientsScene(ctx, people, reason),
       brief: {
@@ -49,7 +55,9 @@ export const messagesLens: Lens = {
           ).map((s) => ({ ...s, key: recipientKey(a) })),
         ),
         caveats: [
-          'Получатель назван словами из описания сообщения.',
+          ...(isGuessed(notes)
+            ? ['Получатель назван словами из описания сообщения.']
+            : []),
           ...(sharedNotes(people).length > 0
             ? ['Сообщение нескольким людям стоит у каждого из них.']
             : []),

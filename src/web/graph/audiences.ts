@@ -15,13 +15,50 @@ function wordStem(word: string): string {
   return word.toLowerCase().replace(/(ому|ему|ам|ям|у|ю|е|и|ы|а|я|ь)$/, '');
 }
 
+/** Автор назвал получателя полем `audience`. */
+function isNamed(note: WebNode): boolean {
+  return (note.props.audience ?? []).length > 0;
+}
+
+/** Хоть один получатель взят из слов описания, а не назван автором. */
+export function isGuessed(notes: readonly WebNode[]): boolean {
+  return notes.some(
+    (note) => !isNamed(note) && note.props.recipients?.from !== 'place',
+  );
+}
+
+/** Кому приходят сообщения: словами автора, без них — догадкой по описанию. */
+export function audiences(g: WebGraph): Audience[] {
+  const notes = g.ofKind(NODE.notification);
+  const groups = new Map(
+    guessed(notes.filter((note) => !isNamed(note))).map((a) => [
+      a.label.toLowerCase(),
+      a,
+    ]),
+  );
+  for (const note of notes) {
+    for (const label of new Set(note.props.audience)) {
+      const key = label.toLowerCase();
+      const group = groups.get(key) ?? { key, label, notifications: [] };
+      groups.set(key, {
+        ...group,
+        notifications: [...group.notifications, note],
+      });
+    }
+  }
+  return [...groups.values()].sort(
+    (a, b) =>
+      Number(a.key === NO_AUDIENCE) - Number(b.key === NO_AUDIENCE) ||
+      b.notifications.length - a.notifications.length,
+  );
+}
+
 /**
- * Получателей граф хранит полем события, а не ролью, поэтому роль берётся из описания сообщения:
+ * Без `audience` граф хранит получателя полем события, а не ролью, поэтому роль берётся из описания:
  * «Читателю сообщают…» → «Читателю». Описание без такого слова в начале разбирается по словам соседей;
  * не нашлось — получатель не назван.
  */
-export function audiences(g: WebGraph): Audience[] {
-  const notes = g.ofKind(NODE.notification);
+function guessed(notes: readonly WebNode[]): Audience[] {
   const lead = (note: WebNode): string =>
     note.description.split(/[\s,:—]+/)[0] ?? '';
   const labels = new Map<string, Map<string, number>>();
@@ -38,18 +75,12 @@ export function audiences(g: WebGraph): Audience[] {
     for (const key of audienceKeys(note, labels))
       groups.set(key, [...(groups.get(key) ?? []), note]);
   }
-  return [...groups]
-    .map(([key, notifications]): Audience => {
-      const forms = [...(labels.get(key) ?? new Map<string, number>())].sort(
-        (a, b) => b[1] - a[1],
-      );
-      return { key, label: forms[0]?.[0] ?? key, notifications };
-    })
-    .sort(
-      (a, b) =>
-        Number(a.key === NO_AUDIENCE) - Number(b.key === NO_AUDIENCE) ||
-        b.notifications.length - a.notifications.length,
+  return [...groups].map(([key, notifications]): Audience => {
+    const forms = [...(labels.get(key) ?? new Map<string, number>())].sort(
+      (a, b) => b[1] - a[1],
     );
+    return { key, label: forms[0]?.[0] ?? key, notifications };
+  });
 }
 
 function audienceKeys(

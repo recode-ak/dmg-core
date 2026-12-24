@@ -1,5 +1,5 @@
 /** Фразы показа: собираются из подписей графа, поэтому подписи стоят в кавычках и не склоняются. */
-import { audienceOf, audiences, NO_AUDIENCE } from '../graph/audiences';
+import { audiences, NO_AUDIENCE } from '../graph/audiences';
 import { namedRoles } from '../graph/permissions';
 import { uniqueBy } from '../graph/unique-by';
 import type { WebGraph } from '../graph/web-graph';
@@ -78,12 +78,11 @@ export function lower(text: string): string {
 /** «Может прийти 4 сообщения: студенту и ментору.» */
 export function arrivals(g: WebGraph, notes: readonly WebNode[]): string {
   if (notes.length === 0) return '';
-  const people = audiences(g);
-  const names = new Set(
-    notes.flatMap((n) => audienceOf(people, n.id).split(', ')),
+  const people = audiences(g).filter((a) => a.key !== NO_AUDIENCE);
+  const names = notes.flatMap((n) =>
+    people.filter((a) => a.notifications.includes(n)).map((a) => a.label),
   );
-  names.delete(NO_AUDIENCE);
-  const who = addressees([...names]);
+  const who = addressees([...new Set(names)]);
   const first = notes[0];
   const what =
     notes.length === 1 && first

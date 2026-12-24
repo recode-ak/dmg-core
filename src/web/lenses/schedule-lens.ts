@@ -1,4 +1,9 @@
-import { type Audience, audiences, NO_AUDIENCE } from '../graph/audiences';
+import {
+  type Audience,
+  audiences,
+  isGuessed,
+  NO_AUDIENCE,
+} from '../graph/audiences';
 import { EDGE, NODE } from '../graph/kinds';
 import { type Outcome, type Timetable, timetable } from '../graph/schedule';
 import { uniqueBy } from '../graph/unique-by';
@@ -80,7 +85,7 @@ export const scheduleLens: Lens = {
                 'Проверка без стрелки: ни событие, ни вызов после неё не объявлены, что она делает — в описании.',
               ]
             : []),
-          ...(outcomes.some((o) => o.messages.length > 0)
+          ...(isGuessed(outcomes.flatMap((o) => o.messages))
             ? ['Получатель назван словами из описания сообщения.']
             : []),
           'Показан один шаг. Что программа сделает дальше — двойной щелчок по проверке или событию.',

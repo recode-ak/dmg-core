@@ -110,6 +110,14 @@ function idleWords(g: WebGraph, op: WebNode): string | undefined {
     : 'кнопки в приложении нет';
 }
 
+/** То же — подписью на карточке: пунктир без слов читают как «работает». */
+function idleSub(g: WebGraph, op: WebNode): string | undefined {
+  if (!isIdle(g, op)) return undefined;
+  return g.sources(op.id, EDGE.calls).length > 0
+    ? 'следом за другим действием'
+    : 'кнопки пока нет';
+}
+
 function caveatsOf(g: WebGraph, all: readonly Permission[]): string[] {
   const idle = all.some((p) => p.operations.some((op) => isIdle(g, op)));
   return idle
@@ -280,6 +288,7 @@ function blockOf(ctx: LensContext, permission: Permission): Block {
       w: CARD_W,
       dense: true,
       loose: isIdle(ctx.g, op),
+      sub: idleSub(ctx.g, op),
     });
     // Вид у всех один — разработчику хватит имени.
     const named = ctx.dev ? { ...c, sub: op.id.split('/').at(-1) ?? op.id } : c;
