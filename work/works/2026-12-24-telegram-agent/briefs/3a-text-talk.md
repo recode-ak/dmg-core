@@ -1,6 +1,6 @@
 # Фаза 3а. Команда с текстом и экран-разговор
 
-Репо — `dmg-ui`, копия `/home/nur/dev/worktrees/dmg-ui/telegram-agent`. Строки сверены на `7259034`. Порядок: 3а, затем [3б](./phase-3b.md) — обе меняют `conversation.ts`. Сокращения: `core/` — `packages/core/src`, `conv/` — `packages/chat-ui/src/conversation`, `view/` — `packages/chat-ui/src/view`, `tg/` — `packages/tg-bot/src`.
+Репо — `dmg-ui`, копия `/home/nur/dev/worktrees/dmg-ui/telegram-agent`. Строки сверены на `7259034`. Порядок: 3а, затем [3б](./3b-busy-polling.md) — обе меняют `conversation.ts`. Сокращения: `core/` — `packages/core/src`, `conv/` — `packages/chat-ui/src/conversation`, `view/` — `packages/chat-ui/src/view`, `tg/` — `packages/tg-bot/src`.
 
 ## 1. Цель и режим
 

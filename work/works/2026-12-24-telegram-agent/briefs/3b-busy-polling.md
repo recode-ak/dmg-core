@@ -1,6 +1,6 @@
 # Фаза 3б. «Занят», опрос без ожидания, уведомления не по одному
 
-Репо — `dmg-ui`, копия `/home/nur/dev/worktrees/dmg-ui/telegram-agent`. Строки сверены на `7259034`; после [3а](./phase-3a.md) в `conversation.ts` они сдвинутся. Сокращения: `core/` — `packages/core/src`, `chat/` — `packages/chat-ui/src`, `tg/` — `packages/tg-bot/src`, `ex/` — `packages/example/src/runners/tg-bot`.
+Репо — `dmg-ui`, копия `/home/nur/dev/worktrees/dmg-ui/telegram-agent`. Строки сверены на `7259034`; после [3а](./3a-text-talk.md) в `conversation.ts` они сдвинутся. Сокращения: `core/` — `packages/core/src`, `chat/` — `packages/chat-ui/src`, `tg/` — `packages/tg-bot/src`, `ex/` — `packages/example/src/runners/tg-bot`.
 
 ## 1. Цель и режим
 
