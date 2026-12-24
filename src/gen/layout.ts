@@ -67,9 +67,12 @@ export class GenLayout {
   /** Kernel по умолчанию — как сборка, только при раскладке по умолчанию */
   static readonly defaultKernel = 'src/platform/kernel';
 
+  /** Флаг `bun test` в скриптах каркаса: своих 5 с под загрузкой не хватает */
+  static readonly testTimeoutFlag = '--timeout 30000';
+
   /** Скрипты пакета единицы без `gen.packageScripts`: пакет без тестов — не ошибка */
   static readonly defaultPackageScripts: Readonly<{ test: string }> = {
-    test: 'bun test --pass-with-no-tests',
+    test: `bun test --pass-with-no-tests ${GenLayout.testTimeoutFlag}`,
   };
 
   /** Раскладка из `.dmg/config.json`; нет файла — по умолчанию; бросает `ProjectConfigError` */

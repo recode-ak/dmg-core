@@ -382,7 +382,7 @@ test('describeLayers — без слоёв', () => {
 
 test('packageScripts — для видов поставщиков: из конфига с {m}, без ключа — test', () => {
   expect(layout().packageScripts('stream')).toEqual({
-    test: 'bun test --pass-with-no-tests',
+    test: 'bun test --pass-with-no-tests --timeout 30000',
   });
   const own = GenLayout.from(
     ProjectConfig.parse({

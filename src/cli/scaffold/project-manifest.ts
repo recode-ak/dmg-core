@@ -22,6 +22,9 @@ const LOCAL_SPEC = /[:/]|\.(tgz|tar\.gz)$/;
 /** Ключи каркаса-умолчания: значение проекта сохраняется без конфликта. */
 const DEFAULTS = ['version'];
 
+/** Прежние значения каркаса: проект с таким оставляет своё, это не конфликт. */
+const ACCEPTED: Record<string, string> = { 'scripts.test': 'bun test' };
+
 const isObject = (value: unknown): value is JsonObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -172,6 +175,7 @@ export class ProjectManifest {
       return;
     }
     const current = target[key];
+    if (ACCEPTED[path] !== undefined && current === ACCEPTED[path]) return;
     if (isObject(current) && isObject(value)) {
       for (const [k, v] of Object.entries(value))
         this.addValue(current, k, v, `${path}.${k}`, conflicts);

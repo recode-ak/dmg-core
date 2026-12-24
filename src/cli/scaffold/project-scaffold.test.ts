@@ -161,7 +161,7 @@ describe('ProjectScaffold single: package.json', () => {
         'bun run --parallel --no-exit-on-error docs:check docs:gen:check lint tslint arch:check test',
       lint: 'biome check .',
       tslint: 'tsc --noEmit',
-      test: 'bun test',
+      test: 'bun test --timeout 30000',
       format: 'biome check . --write',
       'docs:check': 'dmg-core docs --check',
       'docs:gen': 'dmg-core docs gen',

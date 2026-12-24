@@ -147,7 +147,7 @@ describe('ProjectScaffold monorepo: package.json', () => {
           'bun run --parallel --no-exit-on-error docs:check docs:gen:check lint tslint arch:check test',
         lint: 'biome check .',
         tslint: 'tsc --noEmit',
-        test: 'bun test',
+        test: 'bun test --timeout 30000',
         format: 'biome check . --write',
         'docs:check': 'dmg-core docs --check',
         'docs:gen': 'dmg-core docs gen',
@@ -180,7 +180,7 @@ describe('ProjectScaffold monorepo: package.json', () => {
       private: true,
       type: 'module',
       exports: { '.': './src/index.ts' },
-      scripts: { test: 'bun test --pass-with-no-tests' },
+      scripts: { test: 'bun test --pass-with-no-tests --timeout 30000' },
       dependencies: {
         'dmg-core': `^${pkg.version}`,
         valibot: pkg.peerDependencies.valibot,
@@ -199,7 +199,7 @@ describe('ProjectScaffold monorepo: package.json', () => {
         './*/testing': './src/*/testing.ts',
         './*': './src/*/index.ts',
       },
-      scripts: { test: 'bun test --pass-with-no-tests' },
+      scripts: { test: 'bun test --pass-with-no-tests --timeout 30000' },
       dependencies: {
         'dmg-core': `^${pkg.version}`,
         valibot: pkg.peerDependencies.valibot,
@@ -213,7 +213,7 @@ describe('ProjectScaffold monorepo: package.json', () => {
       private: true,
       type: 'module',
       exports: { '.': './src/index.ts' },
-      scripts: { test: 'bun test --pass-with-no-tests' },
+      scripts: { test: 'bun test --pass-with-no-tests --timeout 30000' },
       dependencies: {
         'dmg-core': `^${pkg.version}`,
         '@acme/domain': 'workspace:*',
@@ -237,7 +237,7 @@ describe('ProjectScaffold monorepo: package.json', () => {
       name: '@acme/cli',
       private: true,
       type: 'module',
-      scripts: { test: 'bun test --pass-with-no-tests' },
+      scripts: { test: 'bun test --pass-with-no-tests --timeout 30000' },
       dependencies: {
         'dmg-core': `^${pkg.version}`,
         valibot: pkg.peerDependencies.valibot,

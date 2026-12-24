@@ -119,6 +119,18 @@ describe('ProjectManifest: слияние', () => {
     expect(message).toContain('ничего не записано');
   });
 
+  it('свой scripts.test «bun test» остаётся без конфликта и без переписывания', () => {
+    const scaffold = { scripts: { test: 'bun test --timeout 30000' } };
+    const own = ProjectManifest.parse(text({ scripts: { test: 'bun test' } }));
+
+    expect(own.merge(text(scaffold))).toBeUndefined();
+    expect(() =>
+      ProjectManifest.parse(text({ scripts: { test: 'jest' } })).merge(
+        text(scaffold),
+      ),
+    ).toThrow('«scripts.test»');
+  });
+
   it('секция зависимостей не объект — конфликт', () => {
     expect(() => merge({ dependencies: 'dmg-core' })).toThrow('«dependencies»');
   });
