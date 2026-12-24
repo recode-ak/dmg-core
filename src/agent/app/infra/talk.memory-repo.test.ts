@@ -48,3 +48,26 @@ describe('TalkMemoryRepo', () => {
     expect((await repo.findById(OWNER))?.turns).toEqual([turn]);
   });
 });
+
+describe('TalkMemoryRepo.findIdle', () => {
+  const talkOf = (n: number, ...at: number[]) => {
+    const talk = expectOk(TalkAr.create({ ownerId: testUuid(n) }, T0));
+    for (const moment of at) expectOk(talk.add({ ...turn, at: moment }, 10));
+    return talk;
+  };
+
+  it('последний ход не позже момента: граница входит; пустой и свежий — нет', async () => {
+    const repo = new TalkMemoryRepo();
+    await repo.save(talkOf(1, T0 - 1));
+    await repo.save(talkOf(2, T0));
+    await repo.save(talkOf(3, T0 + 1));
+    await repo.save(talkOf(4));
+    await repo.save(talkOf(5, T0 - 5, T0 + 1));
+    const found = await repo.findIdle(T0);
+    expect(found.map((t) => t.uuid).sort()).toEqual([testUuid(1), testUuid(2)]);
+  });
+
+  it('пустое хранилище — пусто', async () => {
+    expect(await new TalkMemoryRepo().findIdle(T0)).toEqual([]);
+  });
+});

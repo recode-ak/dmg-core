@@ -149,11 +149,13 @@ function offerPlace<U extends Identified>({
 
 /** Сбой набора обмен не рвёт; в лог — без текста ошибки. */
 function broken<U extends Identified>(
-  { logger, trace }: ToolboxSpec<U>,
+  { logger, trace, signal }: ToolboxSpec<U>,
   set: ToolSet<U>,
   step: 'open' | 'call',
   error: unknown,
 ): void {
+  // Прерванный по сроку набор не сломан.
+  if (signal.aborted) return;
   logger.error('ask', 'Набор инструментов не сработал', {
     set: set.name,
     step,

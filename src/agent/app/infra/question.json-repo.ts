@@ -4,6 +4,7 @@ import {
   type StoredRecord,
   VersionedRepository,
 } from '#core/app/uow/repository';
+import type { Timestamp } from '#core/kernel/time/timestamp';
 import { QuestionAr, QuestionArDef } from '../../question/question.ar';
 import { QuestionState } from '../../question/question.state';
 import type { QuestionRepo } from '../question.repo';
@@ -26,6 +27,12 @@ export class QuestionJsonRepo
   async findById(uuid: string): Promise<QuestionAr | undefined> {
     const row = (await this.rows()).find((r) => r.uuid === uuid);
     return row && QuestionAr.restore(row);
+  }
+
+  async findSince(from: Timestamp): Promise<QuestionAr[]> {
+    return (await this.rows())
+      .filter((r) => r.createdAt >= from)
+      .map((r) => QuestionAr.restore(r));
   }
 
   protected async stored(uuid: string): Promise<StoredRecord | undefined> {

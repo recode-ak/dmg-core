@@ -6,6 +6,7 @@ import type { AgentModuleDef } from '../agent.module';
 import { TalkAr } from '../talk/talk.ar';
 import { EndTalkUcDef } from '../talk/uc/end-talk.uc';
 import type { AgentModuleDeps } from './create-agent-module';
+import { ownerId } from './owner';
 
 type Loaded = { readonly talk: TalkAr | undefined };
 
@@ -20,7 +21,7 @@ export class EndTalkUc<U extends Identified> extends UseCaseFromDef<
   }
 
   protected async load(_: unknown, caller: Caller<U>) {
-    const owner = this.subject(caller).uuid;
+    const owner = ownerId(this.subject(caller).uuid);
     return ok({ talk: await this.resolve.talks.findById(owner) });
   }
 
@@ -37,8 +38,8 @@ export class EndTalkUc<U extends Identified> extends UseCaseFromDef<
     const at = this.now();
     let ended = talk;
     if (ended === undefined) {
-      const ownerId = this.subject(caller).uuid;
-      const created = TalkAr.create({ ownerId }, at);
+      const owner = ownerId(this.subject(caller).uuid);
+      const created = TalkAr.create({ ownerId: owner }, at);
       if (!created.ok) return created;
       ended = created.value;
     } else {

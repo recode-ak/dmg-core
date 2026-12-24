@@ -15,11 +15,15 @@ const HIDDEN = /[\u202A-\u202E\u2066-\u2069\u{E0000}-\u{E007F}]/gu;
 
 const NAME_LIMIT = 100;
 
+const FORGOTTEN =
+  'Прежних сообщений разговора у тебя нет. Опирается вопрос на них — скажи, что прежний разговор уже забыт, и переспроси.';
+
 /** `system` обращения к модели: слова продукта первыми, затем свои. */
 export function agentSystem(
   prompt: string,
   now: Timestamp,
   { name, timeZone }: AgentAsker,
+  forgotten = false,
 ): string {
   const at = new Intl.DateTimeFormat('ru-RU', {
     dateStyle: 'full',
@@ -34,5 +38,6 @@ export function agentSystem(
     `Сейчас: ${at} (${timeZone}).`,
     ...(shown === '' ? [] : [`Спрашивает: ${shown}.`]),
     `${REDACTED} в данных — скрытое значение: скажи, что его не видишь, и не угадывай.`,
+    ...(forgotten ? [FORGOTTEN] : []),
   ].join('\n');
 }

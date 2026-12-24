@@ -44,10 +44,10 @@ describe('AgentModuleDef', () => {
     ).toEqual({ answer: { text: REDACTED, place: 'tasks' } });
   });
 
-  it('итоги ask: until — только у monthLimit и paused', () => {
+  it('итоги ask: until — только у monthLimit и paused, again — только у paused', () => {
     const parse = (value: unknown) => v.safeParse(AskUcDef.output, value);
     for (const outcome of ['answered', 'dayLimit', 'failed']) {
-      expect(parse({ outcome }).output).toEqual({ outcome });
+      expect(parse({ outcome, again: true }).output).toEqual({ outcome });
     }
     for (const outcome of ['monthLimit', 'paused']) {
       expect(parse({ outcome }).success).toBe(false);
@@ -56,6 +56,18 @@ describe('AgentModuleDef', () => {
         until: 1,
       });
     }
+    const again = { until: 1, again: true };
+    expect(parse({ outcome: 'paused', ...again }).output).toEqual({
+      outcome: 'paused',
+      ...again,
+    });
+    expect(parse({ outcome: 'monthLimit', ...again }).output).toEqual({
+      outcome: 'monthLimit',
+      until: 1,
+    });
+    expect(parse({ outcome: 'paused', until: 1, again: false }).success).toBe(
+      false,
+    );
   });
 
   it('расход вопроса — конечное число не меньше нуля', () => {

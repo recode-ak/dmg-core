@@ -66,6 +66,30 @@ describe('TalkAr', () => {
   });
 });
 
+describe('TalkAr.expired', () => {
+  const DAY = 86_400_000;
+  const talk = () => {
+    const created = expectOk(TalkAr.create({ ownerId: OWNER }, T0));
+    expectOk(created.add({ ...turn(1), at: T0 }, 10));
+    expectOk(created.add({ ...turn(2), at: T0 + 10 }, 10));
+    return created;
+  };
+
+  it('сутки без миллисекунды после последнего хода — не забыт', () => {
+    expect(talk().expired(T0 + 10 + DAY - 1)).toBe(false);
+  });
+
+  it('ровно сутки после последнего хода и позже — забыт', () => {
+    expect(talk().expired(T0 + 10 + DAY)).toBe(true);
+    expect(talk().expired(T0 + 10 + DAY + 1)).toBe(true);
+  });
+
+  it('пустой разговор не протухает', () => {
+    const empty = expectOk(TalkAr.create({ ownerId: OWNER }, T0));
+    expect(empty.expired(T0 + 10 * DAY)).toBe(false);
+  });
+});
+
 describe('QuestionAr', () => {
   it('создан с ценой и без неё', () => {
     const base = { uuid: testUuid(2), askedBy: OWNER };

@@ -5,6 +5,8 @@ import type { Turn } from '../talk/talk.ar';
 import type { AgentCall, AgentMessage, AgentReply } from './agent-model';
 import { agentSystem } from './agent-system';
 import type { AgentModuleDeps } from './create-agent-module';
+import { Deadline, Expired } from './deadline';
+import { ANSWER_MS } from './limits';
 import { cleanLinks } from './link-cleaner';
 import { errorMeta, safeCode } from './log-meta';
 import { ReplySchema } from './reply-schema';
@@ -14,6 +16,8 @@ export type Question<U extends Identified> = {
   readonly text: string;
   /** Ходы, которые помнит разговор. */
   readonly history: readonly Turn[];
+  /** Прежнего разговора нет, а начать заново человек не просил. */
+  readonly forgotten: boolean;
   readonly caller: Caller<U>;
   readonly trace: Trace;
 };
@@ -28,16 +32,33 @@ export type Exchanged = {
 };
 
 /** Где обмен не получился — для лога. */
-type Step = 'asker' | 'tools' | 'model' | 'limit';
+type Step = 'asker' | 'tools' | 'model' | 'limit' | 'timeout';
+
+/** Чего ждали, когда вышел срок, — для лога. */
+type Awaited = 'asker' | 'tools' | 'model' | 'calls';
 
 /**
  * Обмен с моделью по одному вопросу. Не бросает: сбой любой стороны — неудача
- * со строкой в лог, где нет текстов ошибки: там бывают ключ и вопрос.
+ * со строкой в лог, где нет текстов ошибки: там бывают ключ и вопрос. Дольше
+ * `ANSWER_MS` не ждёт.
  * @see src/agent/app/failures.test.ts
  */
 export async function exchange<U extends Identified>(
   deps: AgentModuleDeps<U>,
-  { text, history, caller, trace }: Question<U>,
+  question: Question<U>,
+): Promise<Exchanged> {
+  const deadline = new Deadline(ANSWER_MS);
+  try {
+    return await converse(deps, question, deadline);
+  } finally {
+    deadline.done();
+  }
+}
+
+async function converse<U extends Identified>(
+  deps: AgentModuleDeps<U>,
+  { text, history, forgotten, caller, trace }: Question<U>,
+  deadline: Deadline,
 ): Promise<Exchanged> {
   /** Сумма цен обращений; `undefined` — хоть одна неизвестна. */
   let cost: number | undefined = 0;
@@ -49,29 +70,44 @@ export async function exchange<U extends Identified>(
     });
     return priced({}, cost);
   };
-  const signal = new AbortController().signal;
+  const timedOut = (at: Awaited) => failed('timeout', { at });
+  /** Ответ модели после срока: человеку он не нужен, но оплачен. */
+  const late = (reply: unknown) => {
+    if (!deadline.expired) return;
+    const spent = sum(0, (reply as { cost?: unknown } | null)?.cost);
+    deps.app.logger.warn('ask', 'Ответ модели пришёл после срока', {
+      correlationId: trace.correlationId,
+      ...(spent === undefined ? {} : { cost: spent }),
+    });
+  };
+  const { signal } = deadline;
 
   let system: string;
   try {
     system = agentSystem(
       deps.prompt,
       deps.app.clock(),
-      await deps.asker(caller, trace),
+      await deadline.wait(() => deps.asker(caller, trace)),
+      forgotten,
     );
   } catch (error) {
+    if (error instanceof Expired) return timedOut('asker');
     return failed('asker', errorMeta(error));
   }
   let toolbox: Toolbox<U>;
   try {
-    toolbox = await Toolbox.open({
-      sets: deps.sets,
-      places: deps.manifest.places,
-      logger: deps.app.logger,
-      caller,
-      trace,
-      signal,
-    });
+    toolbox = await deadline.wait(() =>
+      Toolbox.open({
+        sets: deps.sets,
+        places: deps.manifest.places,
+        logger: deps.app.logger,
+        caller,
+        trace,
+        signal,
+      }),
+    );
   } catch (error) {
+    if (error instanceof Expired) return timedOut('tools');
     if (!(error instanceof BadToolList)) {
       return failed('tools', errorMeta(error));
     }
@@ -88,16 +124,25 @@ export async function exchange<U extends Identified>(
   for (let request = 1; request <= REQUEST_LIMIT; request++) {
     let reply: AgentReply;
     try {
-      const given: unknown = await deps.model.reply(
-        { system, messages: [...messages], tools: toolbox.tools },
-        signal,
-      );
+      const given: unknown = await deadline.wait(() => {
+        const pending = Promise.resolve(
+          deps.model.reply(
+            { system, messages: [...messages], tools: toolbox.tools },
+            signal,
+          ),
+        );
+        // Бросок после срока и сбой самой записи — молча.
+        pending.then(late).catch(() => {});
+        return pending;
+      });
       // Цена своя и у ответа не по форме: обращение оплачено.
       cost = sum(cost, (given as { cost?: unknown } | null | undefined)?.cost);
       if (!v.is(ReplySchema, given)) return failed('model');
       reply = given as AgentReply;
     } catch (error) {
+      // Обращение, возможно, оплачено — цена неизвестна.
       cost = undefined;
+      if (error instanceof Expired) return timedOut('model');
       return failed('model', errorMeta(error));
     }
     if (reply.kind === 'failed') {
@@ -116,10 +161,14 @@ export async function exchange<U extends Identified>(
     }
     if (reply.calls.length === 0) return failed('model');
     if (request < REQUEST_LIMIT) {
-      messages.push(called(reply.calls, reply.carry), {
-        role: 'tools',
-        results: await toolbox.run(reply.calls),
-      });
+      const { calls, carry } = reply;
+      try {
+        const results = await deadline.wait(() => toolbox.run(calls));
+        messages.push(called(calls, carry), { role: 'tools', results });
+      } catch (error) {
+        if (error instanceof Expired) return timedOut('calls');
+        throw error;
+      }
     }
   }
   return failed('limit');

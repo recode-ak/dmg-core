@@ -43,4 +43,16 @@ export class QuestionAr extends Aggregate<typeof QuestionArDef> {
   static restore(snapshot: QuestionState): QuestionAr {
     return new QuestionAr(snapshot);
   }
+
+  get askedBy() {
+    return this.state.askedBy;
+  }
+
+  get outcome() {
+    return this.state.outcome;
+  }
+
+  get createdAt() {
+    return this.state.createdAt;
+  }
 }

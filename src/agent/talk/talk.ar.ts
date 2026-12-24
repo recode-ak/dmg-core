@@ -17,6 +17,9 @@ export const TalkArDef = AggregateDef.define({
 /** Один вопрос разговора с ответом. */
 export type Turn = TalkState['turns'][number];
 
+/** Через сколько после последнего хода разговор забыт. */
+export const TALK_TTL_MS = 86_400_000;
+
 /** Разговор человека с агентом; он у человека один, поэтому `uuid` — владелец. */
 export class TalkAr extends Aggregate<typeof TalkArDef> {
   private constructor(state: TalkState) {
@@ -42,6 +45,12 @@ export class TalkAr extends Aggregate<typeof TalkArDef> {
 
   get turns(): readonly Turn[] {
     return structuredClone(this.state.turns);
+  }
+
+  /** Срок разговора вышел: последний ход — `TALK_TTL_MS` назад или раньше. */
+  expired(at: Timestamp): boolean {
+    const last = this.state.turns.at(-1);
+    return last !== undefined && at - last.at >= TALK_TTL_MS;
   }
 
   /** Новый ход; остаются последние `keep`. */

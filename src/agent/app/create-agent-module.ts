@@ -19,7 +19,7 @@ import type { TalkRepo } from './talk.repo';
 import type { ToolSet } from './tool-set';
 
 export type AgentLimits = {
-  /** Расход в месяц на всех, в единицах `cost` модели. */
+  /** Вопросов в месяц на всех, вместе с неудачами. */
   readonly perMonth: number;
   /** Пояс, в котором считаются сутки и месяц. */
   readonly timeZone: string;

@@ -32,13 +32,19 @@ export const AskUcDef = UseCaseDef.define({
     v.object({ outcome: outcome('answered', 'Ответ готов') }),
     v.object({ outcome: outcome('dayLimit', 'Вопросы на сегодня кончились') }),
     v.object({
-      outcome: outcome('monthLimit', 'Исчерпан месячный предел расхода'),
+      outcome: outcome('monthLimit', 'Вопросы на этот месяц кончились'),
       until,
     }),
     v.object({ outcome: outcome('failed', 'Ответить не получилось') }),
     v.object({
       outcome: outcome('paused', 'Агент приостановлен'),
       until,
+      again: v.optional(
+        v.pipe(
+          v.literal(true),
+          v.description('Перерыв уже шёл: модель не спрашивали'),
+        ),
+      ),
     }),
   ]),
   errors: [],
