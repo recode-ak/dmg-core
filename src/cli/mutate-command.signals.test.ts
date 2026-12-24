@@ -81,6 +81,5 @@ describe('dmg-core mutate: сигнал', () => {
       await Bun.sleep(1000);
       expect(existsSync(`${mark}.done`)).toBe(false);
     },
-    20_000,
   );
 });

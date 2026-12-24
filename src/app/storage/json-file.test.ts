@@ -22,9 +22,6 @@ const BLOB = 4 * 1024 * 1024;
  */
 const RACE_WINDOW_MS = 2_000;
 
-/** Срок теста: окно гонки, старт Worker и последний разбор с запасом */
-const RACE_TIMEOUT = 15_000;
-
 /** Значение ≥ 1 МБ (одна длинная строка — дёшево разбирать); `n` отличает записи. */
 const big = (n: number) => ({ n, blob: 'x'.repeat(BLOB) });
 
@@ -101,55 +98,51 @@ test('брошенный временный файл не мешает чтен�
   expect(await file.read()).toEqual({ v: 2 });
 });
 
-test(
-  'чтение во время записи видит прежнее или новое значение целиком',
-  async () => {
-    const file = new JsonFile(join(dir, 'a.json'));
-    await file.write(big(0));
-    const url = URL.createObjectURL(
-      new Blob([READER(file.path, join(import.meta.dir, 'json-file'))]),
-    );
-    const worker = new Worker(url);
-    let started = (): void => {};
-    const ready = new Promise<void>((resolve) => {
-      started = resolve;
-    });
-    const done = new Promise<{ reads: number; error?: string }>(
-      (resolve, reject) => {
-        worker.onmessage = (event) =>
-          event.data === 'ready' ? started() : resolve(event.data);
-        worker.onerror = (event) =>
-          reject(new Error(`Worker чтения упал: ${event.message}`));
-        worker.onmessageerror = () =>
-          reject(new Error('сообщение Worker не разобрано'));
-      },
-    );
-    let finished = false;
-    const finish = () => {
-      finished = true;
-    };
-    done.then(finish, finish);
-    const writes = (async () => {
-      await Promise.race([ready, done]);
-      const deadline = Date.now() + RACE_WINDOW_MS;
-      for (let n = 1; Date.now() < deadline && !finished; n++) {
-        await file.write(big(n));
-      }
-      worker.postMessage('stop');
-    })();
-    try {
-      const [, result] = await Promise.all([writes, done]);
-      expect(result.error).toBeUndefined();
-      expect(result.reads).toBeGreaterThan(0);
-    } finally {
-      worker.terminate();
-      URL.revokeObjectURL(url);
-      // Незавершённая запись не создаст каталог заново после afterEach.
-      await Promise.allSettled([writes]);
+test('чтение во время записи видит прежнее или новое значение целиком', async () => {
+  const file = new JsonFile(join(dir, 'a.json'));
+  await file.write(big(0));
+  const url = URL.createObjectURL(
+    new Blob([READER(file.path, join(import.meta.dir, 'json-file'))]),
+  );
+  const worker = new Worker(url);
+  let started = (): void => {};
+  const ready = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  const done = new Promise<{ reads: number; error?: string }>(
+    (resolve, reject) => {
+      worker.onmessage = (event) =>
+        event.data === 'ready' ? started() : resolve(event.data);
+      worker.onerror = (event) =>
+        reject(new Error(`Worker чтения упал: ${event.message}`));
+      worker.onmessageerror = () =>
+        reject(new Error('сообщение Worker не разобрано'));
+    },
+  );
+  let finished = false;
+  const finish = () => {
+    finished = true;
+  };
+  done.then(finish, finish);
+  const writes = (async () => {
+    await Promise.race([ready, done]);
+    const deadline = Date.now() + RACE_WINDOW_MS;
+    for (let n = 1; Date.now() < deadline && !finished; n++) {
+      await file.write(big(n));
     }
-  },
-  RACE_TIMEOUT,
-);
+    worker.postMessage('stop');
+  })();
+  try {
+    const [, result] = await Promise.all([writes, done]);
+    expect(result.error).toBeUndefined();
+    expect(result.reads).toBeGreaterThan(0);
+  } finally {
+    worker.terminate();
+    URL.revokeObjectURL(url);
+    // Незавершённая запись не создаст каталог заново после afterEach.
+    await Promise.allSettled([writes]);
+  }
+});
 
 test('параллельные записи в одном процессе: без ошибок, итог — одно из значений, временных файлов нет', async () => {
   const file = new JsonFile(join(dir, 'a.json'));
