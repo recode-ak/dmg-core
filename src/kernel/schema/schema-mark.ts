@@ -42,9 +42,10 @@ export class SchemaMark {
 
   /**
    * Меняет ли преобразование форму помеченного — тогда значение после разбора
-   * маска по схеме не найдёт. Помеченное целиком и без метки — нет;
-   * неразбираемый вид без преобразования поверх — тоже нет: маска скрывает его
-   * целиком.
+   * маска по схеме не найдёт: преобразование или схема с ним после помеченного
+   * в `pipe`, преобразованный ключ `variant`. Помеченное целиком и без метки —
+   * нет; неразбираемый вид без преобразования поверх — тоже нет: маска
+   * скрывает его целиком.
    */
   reshaped(schema: v.GenericSchema): boolean {
     const node = schema as Node;
@@ -52,16 +53,48 @@ export class SchemaMark {
     let held = false;
     for (const item of (node.pipe as readonly Node[] | undefined) ?? []) {
       if (item.kind === 'schema') {
+        // Хвостовая схема с преобразованием внутри меняет уже помеченное.
+        if (held && this.changes(item)) return true;
         held ||= this.contains(item);
-      } else if (
-        held &&
-        (item.kind as string) === 'transformation' &&
-        !SAME_SHAPE.has(item.type)
-      ) {
+      } else if (held && this.reshaping(item)) {
         return true;
       }
     }
+    if (node.type === 'variant' && this.keysChange(node)) return true;
     return (childSchemas(node) ?? []).some((child) => this.reshaped(child));
+  }
+
+  private reshaping(item: Node): boolean {
+    return (
+      (item.kind as string) === 'transformation' && !SAME_SHAPE.has(item.type)
+    );
+  }
+
+  /** Есть ли в схеме преобразование формы; неразбираемый вид — да. */
+  private changes(node: Node): boolean {
+    const pipe = node.pipe as readonly Node[] | undefined;
+    if (pipe?.some((item) => this.reshaping(item))) return true;
+    const children = childSchemas(node);
+    return (
+      children === undefined || children.some((child) => this.changes(child))
+    );
+  }
+
+  /**
+   * Преобразован ли ключ `variant`, свой или вложенного: маска выбирает ветку
+   * по значению ключа после разбора и ошибётся веткой.
+   */
+  private keysChange(node: Node, keys = [node.key as string]): boolean {
+    return (node.options as readonly Node[]).some((option) => {
+      if (option.type === 'variant') {
+        return this.keysChange(option, [...keys, option.key as string]);
+      }
+      const entries = option.entries as Readonly<Record<string, Node>>;
+      return keys.some((key) => {
+        const entry = entries[key];
+        return entry !== undefined && this.changes(entry);
+      });
+    });
   }
 
   /**
@@ -109,7 +142,7 @@ export class SchemaMark {
     return [...new Set(options.flatMap((o) => this.branches(o, ...values)))];
   }
 
-  /** Ветки `variant` по значениям; хоть одна не нашлась — `undefined`. */
+  /** Ветки `variant` по значениям; хоть для одного нет ни одной — `undefined`. */
   private chosen(
     node: Node,
     values: readonly unknown[],
@@ -117,9 +150,9 @@ export class SchemaMark {
     if (node.type !== 'variant' || values.length === 0) return undefined;
     const options: Node[] = [];
     for (const value of values) {
-      const option = this.variantOption(node, value);
-      if (option === undefined) return undefined;
-      options.push(option);
+      const found = this.candidates(node, value);
+      if (found.length === 0) return undefined;
+      options.push(...found);
     }
     return options;
   }
@@ -141,29 +174,62 @@ export class SchemaMark {
     return node.rest as v.GenericSchema | undefined;
   }
 
-  /** Ветка `variant` по значению; хоть одна не нашлась — `undefined`. */
+  /**
+   * Первая ветка `variant`, чьи ключи подходят значению; нет — `undefined`.
+   * Подойти могут несколько — все даёт `options`.
+   */
   option(schema: v.GenericSchema, value: unknown): v.GenericSchema | undefined {
-    return this.variantOption(schema as Node, value);
+    return this.candidates(schema as Node, value)[0];
   }
 
-  private variantOption(node: Node, value: unknown): Node | undefined {
-    if (!isPlainObject(value)) return undefined;
-    const key = node.key as string;
-    for (const option of node.options as readonly Node[]) {
+  /**
+   * Все ветки `variant`, чьи ключи подходят значению: разбор берёт первую, у
+   * которой сошлась вся схема, по значению это не видно.
+   */
+  options(schema: v.GenericSchema, value: unknown): readonly v.GenericSchema[] {
+    return this.candidates(schema as Node, value);
+  }
+
+  /** `keys` — ключи всех `variant` по пути: ветка отвечает каждому. */
+  private candidates(
+    node: Node,
+    value: unknown,
+    keys = [node.key as string],
+  ): readonly Node[] {
+    if (!isPlainObject(value)) return [];
+    return (node.options as readonly Node[]).flatMap((option) => {
       if (option.type === 'variant') {
-        const nested = this.variantOption(option, value);
-        if (nested !== undefined) return nested;
-        continue;
+        const nested = this.candidates(option, value, [
+          ...keys,
+          option.key as string,
+        ]);
+        // Помеченный целиком вложенный `variant` скрывает и свои ветки.
+        return nested.length > 0 && isMarked(option, this.key)
+          ? [option]
+          : nested;
       }
-      const discriminator = this.field(option, key);
-      if (discriminator === undefined) continue;
-      const parsed = discriminator['~run'](
-        { value: value[key] },
-        { abortEarly: true },
-      );
-      if (parsed.issues === undefined) return option;
-    }
-    return undefined;
+      // `entries`, а не `field`: у помеченной целиком ветки ключи те же.
+      const entries = option.entries as Readonly<Record<string, Node>>;
+      return keys.every((key) => this.accepts(entries[key], value, key))
+        ? [option]
+        : [];
+    });
+  }
+
+  /** Подходит ли ключу ветки значение; отсутствие — как у `v.variant`. */
+  private accepts(
+    entry: Node | undefined,
+    value: Record<string, unknown>,
+    key: string,
+  ): boolean {
+    if (entry === undefined) return false;
+    // `exactOptional` не принимает `undefined`, а отсутствие `v.variant`
+    // принимает; `optional` и `nullish` принимают и то и другое.
+    if (!(key in value) && entry.type === 'exact_optional') return true;
+    return (
+      entry['~run']({ value: value[key] }, { abortEarly: true }).issues ===
+      undefined
+    );
   }
 
   private search(node: Node): boolean {

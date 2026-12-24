@@ -3,8 +3,11 @@ import type { GraphRule } from '../../graph/graph-rule.types';
 /** Чего не хватает приложению, чтобы описание агента работало. */
 export type AgentGaps = {
   readonly app: string;
-  /** Есть ли `AgentModuleDef` в составе приложения. */
-  readonly module: boolean;
+  /**
+   * `AgentModuleDef` в составе приложения; `taken` — под именем `agent` там
+   * другой модуль.
+   */
+  readonly module: 'present' | 'absent' | 'taken';
   /** Имена открытых операций, которых в приложении нет. */
   readonly missing: readonly string[];
 };
@@ -21,7 +24,12 @@ export class AgentAppRule implements GraphRule {
 
   check(): readonly string[] {
     const { app, module, missing } = this.gaps;
-    if (!module) {
+    if (module === 'taken') {
+      return [
+        `имя agent в приложении ${app} занято своим модулем: модуль агента берётся из dmg-core/agent как есть (AgentModuleDef), свой переименуй`,
+      ];
+    }
+    if (module === 'absent') {
       return [
         `модуля agent нет в приложении ${app}: добавь AgentModuleDef в modules`,
       ];

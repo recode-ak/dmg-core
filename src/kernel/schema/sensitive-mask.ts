@@ -168,9 +168,16 @@ export class SensitiveMask {
     return out;
   }
 
-  /** Ветка — по ключу варианта; не нашлась — значение скрыто целиком. */
+  /**
+   * Ветки — по ключу варианта; не нашлась — значение скрыто целиком. Подходят
+   * несколько — маска каждой подряд.
+   */
   private maskVariant(node: Node, value: unknown): unknown {
-    const option = MARK.option(node, value);
-    return option === undefined ? REDACTED : this.mask(option as Node, value);
+    const options = MARK.options(node, value);
+    if (options.length === 0) return REDACTED;
+    return options.reduce(
+      (out, option) => this.mask(option as Node, out),
+      value,
+    );
   }
 }

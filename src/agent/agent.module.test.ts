@@ -58,6 +58,17 @@ describe('AgentModuleDef', () => {
     }
   });
 
+  it('расход вопроса — конечное число не меньше нуля', () => {
+    const [, question] = AgentModuleDef.aggregates;
+    const cost = (value: number) =>
+      v.safeParse(question.state.entries.cost, value).success;
+    expect(cost(0)).toBe(true);
+    expect(cost(1.5)).toBe(true);
+    expect(cost(-1)).toBe(false);
+    expect(cost(Number.POSITIVE_INFINITY)).toBe(false);
+    expect(cost(Number.NaN)).toBe(false);
+  });
+
   it('forgetTalks — раз в час по разговорам', () => {
     const [job] = AgentModuleDef.jobs;
     expect(job?.schedule).toEqual({ kind: 'interval', intervalMs: 3_600_000 });

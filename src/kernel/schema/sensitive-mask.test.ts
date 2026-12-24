@@ -432,3 +432,81 @@ describe('F.service (D-125): маска метку не видит', () => {
     expect(mask.isSensitive(Counter(), 'n')).toBe(false);
   });
 });
+
+describe('SensitiveMask — значение подходит нескольким веткам variant', () => {
+  const Twice = v.variant('kind', [
+    v.object({ kind: v.literal('a'), one: F.sensitive(v.string()) }),
+    v.object({ kind: v.literal('a'), two: F.sensitive(v.string()) }),
+  ]);
+
+  test('скрыто помеченное каждой из них', () => {
+    expect(mask.apply(Twice, { kind: 'a', one: SECRET, two: SECRET })).toEqual({
+      kind: 'a',
+      one: '[redacted]',
+      two: '[redacted]',
+    });
+  });
+
+  test('branches по значению отдаёт обе', () => {
+    expect(mask.branches(Twice, { kind: 'a' })).toEqual([...Twice.options]);
+  });
+});
+
+describe('SensitiveMask — лишние ветки variant не скрывают', () => {
+  const a = v.literal('a');
+  const b = v.literal('b');
+  const Three = v.variant('kind', [
+    v.object({ kind: a, one: F.sensitive(v.string()) }),
+    v.object({ kind: a, two: F.sensitive(v.string()) }),
+    v.object({ kind: b, nick: v.string() }),
+  ]);
+
+  test('branches — только подходящие значению', () => {
+    expect(mask.branches(Three, { kind: 'a' })).toEqual(
+      Three.options.slice(0, 2),
+    );
+  });
+
+  test('branches — значению не подошла ни одна: все', () => {
+    expect(mask.branches(Three, { kind: 'a' }, { kind: 'z' })).toEqual([
+      ...Three.options,
+    ]);
+  });
+
+  test('помеченный целиком вложенный variant, не подошедший значению', () => {
+    const schema = v.variant('t', [
+      F.sensitive(v.variant('k', [v.object({ t: a, k: a, n: v.string() })])),
+      v.object({ t: b, k: a, n: v.string() }),
+    ]);
+    expect(mask.apply(schema, { t: 'b', k: 'a', n: 'видно' })).toEqual({
+      t: 'b',
+      k: 'a',
+      n: 'видно',
+    });
+  });
+
+  test('ветки вложенного variant различает и внешний ключ', () => {
+    const schema = v.variant('t', [
+      v.variant('k', [
+        v.object({ t: a, k: a, n: v.string() }),
+        v.object({ t: b, k: a, n: F.sensitive(v.string()) }),
+      ]),
+    ]);
+    expect(mask.apply(schema, { t: 'a', k: 'a', n: 'видно' })).toEqual({
+      t: 'a',
+      k: 'a',
+      n: 'видно',
+    });
+  });
+
+  test('ключ exactOptional с чужим значением — ветка не та', () => {
+    const schema = v.variant('k', [
+      v.object({ k: v.exactOptional(a), n: F.sensitive(v.string()) }),
+      v.object({ k: b, n: v.string() }),
+    ]);
+    expect(mask.apply(schema, { k: 'b', n: 'видно' })).toEqual({
+      k: 'b',
+      n: 'видно',
+    });
+  });
+});

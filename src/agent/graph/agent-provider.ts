@@ -12,7 +12,7 @@ import { AgentModuleDef } from '../agent.module';
 import type { AnyAgentManifest } from '../agent-manifest';
 import { AskUcDef } from '../talk/uc/ask.uc';
 import { AGENT_KINDS, AGENT_PROVIDER, AGENT_READS } from './agent-kinds';
-import { AgentAppRule } from './agent-rule';
+import { AgentAppRule, type AgentGaps } from './agent-rule';
 
 /**
  * Поставщик агента: рёбра `agentReads` от `ask` к открытым операциям — по ним
@@ -52,12 +52,19 @@ export class AgentProvider implements GraphProvider {
     };
   }
 
+  private static moduleState(index: DefIndex): AgentGaps['module'] {
+    if (index.modules.includes(AgentModuleDef)) return 'present';
+    return index.modules.some((m) => m.name === AgentModuleDef.name)
+      ? 'taken'
+      : 'absent';
+  }
+
   rules(): readonly GraphRule[] {
     const index = DefIndex.from(this.app.modules);
     return [
       new AgentAppRule({
         app: this.app.name,
-        module: index.modules.includes(AgentModuleDef),
+        module: AgentProvider.moduleState(index),
         missing: this.manifest.operations
           .filter((operation) => index.moduleOf(operation) === undefined)
           .map((operation) => operation.name),

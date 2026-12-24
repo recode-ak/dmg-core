@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { ProviderRuleChecker } from '../arch/provider-rule-checker';
 import { AppDef } from '../domain/contracts/app-def';
-import type { AnyModuleDef } from '../domain/contracts/module-def';
+import { type AnyModuleDef, ModuleDef } from '../domain/contracts/module-def';
 import { AppGraph } from '../graph/domain/app-graph';
 import {
   GetUserUcDef,
@@ -70,6 +70,29 @@ describe('AgentProvider', () => {
     expect(edges(modules)).toEqual([]);
     expect(findings(modules)).toEqual([
       'AGT-02: модуля agent нет в приложении shop: добавь AgentModuleDef в modules',
+    ]);
+  });
+
+  it.each([
+    [
+      'свой модуль с именем agent',
+      ModuleDef.define({
+        name: 'agent',
+        label: 'Агент по продажам',
+        description: 'Свой модуль продукта.',
+        dependsOn: [],
+        aggregates: [],
+        useCases: [],
+        reactions: [],
+        jobs: [],
+      }),
+    ],
+    ['копия AgentModuleDef', ModuleDef.define({ ...AgentModuleDef })],
+  ])('%s — AGT-02 говорит, что имя занято, а не «добавь»', (_name, own) => {
+    const modules = [TodoModuleDef, UsersModuleDef, own];
+    expect(edges(modules)).toEqual([]);
+    expect(findings(modules)).toEqual([
+      'AGT-02: имя agent в приложении shop занято своим модулем: модуль агента берётся из dmg-core/agent как есть (AgentModuleDef), свой переименуй',
     ]);
   });
 

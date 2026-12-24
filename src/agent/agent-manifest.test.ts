@@ -167,6 +167,16 @@ describe('AgentManifest.define — места приложения', () => {
     expect(manifest.places.users).toBeUndefined();
   });
 
+  it('описание копируется: дополненное после define проверку не обходит', () => {
+    const list = [ListTasksUcDef];
+    const places = { tasks: 'Список задач' };
+    const manifest = AgentManifest.define({ operations: list, places });
+    list.push(ListTasksUcDef);
+    Object.assign(places, { 'Не ключ': '' });
+    expect(manifest.operations).toEqual([ListTasksUcDef]);
+    expect(manifest.places).toEqual({ tasks: 'Список задач' });
+  });
+
   it('без places — пусто и в значении, и в типе', () => {
     const manifest = AgentManifest.define({ operations });
     expect(manifest.places).toEqual({});

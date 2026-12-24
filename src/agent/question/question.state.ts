@@ -9,6 +9,8 @@ export const QuestionState = v.object({
   cost: v.optional(
     v.pipe(
       v.number(),
+      // Не `v.finite()`: его нет в JSON Schema (MAN-03).
+      v.check((cost) => Number.isFinite(cost)),
       v.minValue(0),
       v.description('Расход на вопрос; нет — неизвестен'),
     ),

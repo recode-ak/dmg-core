@@ -40,9 +40,10 @@ export class AgentManifest<
   readonly places: PlacesOf<S>;
 
   private constructor(spec: S) {
-    this.operations = spec.operations;
+    // Копии: дополнить проверенное описание через объект продукта нельзя.
+    this.operations = [...spec.operations];
     // Не заданы — объект без ключей, как и тип.
-    this.places = (spec.places ?? {}) as PlacesOf<S>;
+    this.places = { ...spec.places } as PlacesOf<S>;
   }
 
   /** Отказ — по первой негодной операции, затем по местам. */
