@@ -22,7 +22,7 @@ const LOCAL_SPEC = /[:/]|\.(tgz|tar\.gz)$/;
 /** Ключи каркаса-умолчания: значение проекта сохраняется без конфликта. */
 const DEFAULTS = ['version'];
 
-/** Прежние значения каркаса: проект с таким оставляет своё, это не конфликт. */
+/** Прежние значения каркаса: проект с таким оставляет своё, это не конфликт. Сменил значение каркаса — прежнее сюда. */
 const ACCEPTED: Record<string, string> = { 'scripts.test': 'bun test' };
 
 const isObject = (value: unknown): value is JsonObject =>
