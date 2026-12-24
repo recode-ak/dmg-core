@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { useTempDir } from '#core/testing/index';
+import { QueryText } from '../graph/query/query-text';
 import { put } from './cli.test-kit';
-import { QueryText } from './query-text';
 
 const MAIN = join(import.meta.dir, 'main.ts');
 const EXAMPLE = join(import.meta.dir, '../testing/example/example.graph.ts');

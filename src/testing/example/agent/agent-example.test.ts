@@ -54,6 +54,7 @@ describe('учебный пример агента', () => {
       'AgentExampleApp',
       'AgentExampleAppDef',
       'AgentExampleGraph',
+      'AgentExampleHelpTools',
       'AgentExampleManifest',
     ]);
   });

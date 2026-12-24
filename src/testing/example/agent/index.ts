@@ -7,4 +7,5 @@ export {
   type AgentExamplePorts,
 } from './agent-example.assembly';
 export { AgentExampleGraph } from './agent-example.graph';
+export { AgentExampleHelpTools } from './agent-example.help-tools';
 export { AgentExampleManifest } from './agent-example.manifest';

@@ -4,6 +4,7 @@ import { Trace } from '#core/kernel/trace/trace';
 import type { AgentCall, AgentMessage, AgentTool } from './agent-model';
 import {
   OFFER_PLACE,
+  READ_MORE,
   type ToolNameRefusal,
   toolNameRefusal,
 } from './check-deps';
@@ -12,6 +13,12 @@ import type { ToolResult, ToolSet } from './tool-set';
 
 /** Вызовов инструментов, исполняемых за одно обращение к модели. */
 const CALL_LIMIT = 8;
+/** Знаков в одной части ответа, без пометки. */
+const PART = 8000;
+/** Где ищется перевод строки: столько знаков в конце части. */
+const BREAK_WINDOW = 1000;
+/** Знаков ответов на вопрос, после которых инструменты не исполняются. */
+const TOTAL = 120_000;
 
 export type ToolboxSpec<U extends Identified> = {
   readonly sets: readonly ToolSet<U>[];
@@ -34,9 +41,80 @@ export class BadToolList extends Error {
   }
 }
 
-/** Инструменты одного вопроса: кому какой вызов и что ответить модели. */
+type Long = { readonly texts: readonly string[]; readonly refused: boolean };
+
+/** Длинные ответы вопроса: имя `rN` → части и признак отказа. */
+class LongResults {
+  private readonly parts = new Map<string, Long>();
+
+  /** Короткий ответ — как есть; длинный — первая часть, имя — по порядку. */
+  cut(result: ToolResult): ToolResult {
+    if (result.text.length <= PART) return result;
+    const name = `r${this.parts.size + 1}`;
+    this.parts.set(name, {
+      texts: split(result.text),
+      refused: result.refused === true,
+    });
+    return this.part(name, 1);
+  }
+
+  read(input: unknown): ToolResult {
+    const { result, part } = (input ?? {}) as {
+      result?: unknown;
+      part?: unknown;
+    };
+    const known =
+      typeof result === 'string' ? this.parts.get(result) : undefined;
+    if (known === undefined) {
+      return refused('Такого ответа нет: вызови инструмент заново.');
+    }
+    const name = result as string;
+    const { length } = known.texts;
+    const found =
+      Number.isInteger(part) && Number(part) >= 1 && Number(part) <= length;
+    return found
+      ? this.part(name, Number(part))
+      : refused(`У ответа ${name} частей: ${length}.`);
+  }
+
+  private part(name: string, part: number): ToolResult {
+    const { texts, refused: denied } = this.parts.get(name) as Long;
+    const count = texts.length;
+    const next =
+      part === 1
+        ? ` Дальше — read_more, part от 2 до ${count}. Пока не прочитано всё, не считай и не говори за весь ответ.`
+        : '';
+    const text = `${texts[part - 1]}\n\n[Часть ${part} из ${count} ответа ${name}.${next}]`;
+    return denied ? refused(text) : { text };
+  }
+}
+
+/** Склейка частей равна тексту; граница — по строке, если она близко. */
+function split(text: string): string[] {
+  const parts: string[] = [];
+  let at = 0;
+  while (text.length - at > PART) {
+    let end = at + PART;
+    const newline = text.lastIndexOf('\n', end - 1);
+    if (newline >= end - BREAK_WINDOW) end = newline + 1;
+    // Старшая половина суррогатной пары уходит в следующую часть.
+    else if (/[\uD800-\uDBFF]/.test(text.charAt(end - 1))) end -= 1;
+    parts.push(text.slice(at, end));
+    at = end;
+  }
+  return [...parts, text.slice(at)];
+}
+
+/**
+ * Инструменты одного вопроса: кому какой вызов и что ответить модели. Длинный
+ * ответ идёт частями, всего на вопрос — не больше `TOTAL` знаков.
+ * @see src/agent/app/parts.test.ts
+ */
 export class Toolbox<U extends Identified> {
   private offered: string | undefined;
+  private readonly long = new LongResults();
+  /** Знаков ответов отдано модели. */
+  private given = 0;
 
   private constructor(
     private readonly spec: ToolboxSpec<U>,
@@ -72,6 +150,7 @@ export class Toolbox<U extends Identified> {
         tools.push(tool);
       }
     }
+    if (tools.length > 0) tools.push(readMore());
     if (Object.keys(spec.places).length > 0) tools.push(offerPlace(spec));
     // След чтений: та же причина и цепочка, канал `agent`.
     const trace = Trace.fromJSON({
@@ -86,24 +165,51 @@ export class Toolbox<U extends Identified> {
     return this.offered;
   }
 
-  /** Вызовы одного обращения идут разом, ответы — в их порядке. */
-  run(calls: readonly AgentCall[]): Promise<Result[]> {
-    return Promise.all(
-      calls.map(async (call, i) => ({
-        id: call.id,
-        ...(i < CALL_LIMIT
-          ? await this.one(call)
-          : refused(
-              `Не больше ${CALL_LIMIT} вызовов за одно обращение: повтори этот следующим.`,
-            )),
-      })),
+  /**
+   * Вызовы одного обращения идут разом, ответы — в их порядке. Исчерпан ли
+   * предел вопроса, решается до обращения; имена частям даются после всех
+   * ответов — по порядку вызовов.
+   */
+  async run(calls: readonly AgentCall[]): Promise<Result[]> {
+    const spent = this.given >= TOTAL;
+    const answers = await Promise.all(
+      calls.map((call, i) => this.answer(call, i, spent)),
     );
+    return calls.map(({ id, tool }, i) => {
+      const answer = answers[i] as ToolResult;
+      // Кнопка в счёт не идёт; дочитанная часть уже нарезана.
+      if (tool === OFFER_PLACE) return { id, ...answer };
+      const shown = tool === READ_MORE ? answer : this.long.cut(answer);
+      this.given += shown.text.length;
+      return { id, ...shown };
+    });
+  }
+
+  private async answer(
+    call: AgentCall,
+    i: number,
+    spent: boolean,
+  ): Promise<ToolResult> {
+    if (spent && call.tool !== OFFER_PLACE) {
+      return refused(
+        'Больше данных на этот вопрос нет: ответь по тому, что есть, и скажи, чего не хватило.',
+      );
+    }
+    if (i >= CALL_LIMIT) {
+      return refused(
+        `Не больше ${CALL_LIMIT} вызовов за одно обращение: повтори этот следующим.`,
+      );
+    }
+    return this.one(call);
   }
 
   private async one({ tool, input }: AgentCall): Promise<ToolResult> {
     const { caller, trace, signal } = this.spec;
     if (tool === OFFER_PLACE && Object.keys(this.spec.places).length > 0) {
       return this.offer(input);
+    }
+    if (tool === READ_MORE && this.tools.some((t) => t.name === READ_MORE)) {
+      return this.long.read(input);
     }
     const set = this.owners.get(tool);
     if (set === undefined) return refused('Такого инструмента нет.');
@@ -127,6 +233,19 @@ export class Toolbox<U extends Identified> {
     this.offered = place;
     return { text: 'Кнопка появится под ответом.' };
   }
+}
+
+function readMore(): AgentTool {
+  return {
+    name: READ_MORE,
+    description:
+      'Дочитать длинный ответ инструмента. Имя ответа и число частей — в пометке под первой частью.',
+    input: {
+      type: 'object',
+      properties: { result: { type: 'string' }, part: { type: 'integer' } },
+      required: ['result', 'part'],
+    },
+  };
 }
 
 function offerPlace<U extends Identified>({

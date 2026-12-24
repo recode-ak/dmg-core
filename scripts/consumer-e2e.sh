@@ -102,7 +102,11 @@ JSON
 bun add "$TARBALL" valibot @valibot/to-json-schema >/dev/null
 cat >smoke.ts <<'TS'
 import { AgentModuleDef } from 'dmg-core/agent';
-import { createAgentModule } from 'dmg-core/agent/app';
+import {
+  createAgentModule,
+  GraphTools,
+  StateTools,
+} from 'dmg-core/agent/app';
 import { ArchChecker } from 'dmg-core/arch';
 import { ExampleArch, Monorepo } from 'dmg-core/testing';
 import { ExampleApp } from 'dmg-core/testing/example';
@@ -133,6 +137,10 @@ if (typeof Monorepo !== 'function') {
 }
 if (typeof createAgentModule !== 'function') {
   console.error('consumer: dmg-core/agent/app не отдаёт createAgentModule');
+  process.exit(1);
+}
+if (typeof GraphTools !== 'function' || typeof StateTools !== 'function') {
+  console.error('consumer: dmg-core/agent/app не отдаёт GraphTools и StateTools');
   process.exit(1);
 }
 if (typeof AgentExampleApp !== 'function') {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { AgentManifest } from '#core/agent/agent-manifest';
+import { ListTasksUcDef } from '#core/testing/example/platform/domain/todo/contract';
 import { useTempDir } from '#core/testing/index';
 import { agentApp } from './agent.test-kit';
 import type { AgentTool } from './agent-model';
@@ -90,6 +91,29 @@ describe('createAgentModule: отказы сборки', () => {
     expect(build({ sets, manifest })).toThrow(
       new Error(`createAgentModule: имя инструмента ${name} занято`),
     );
+  });
+
+  describe('паспорт с операциями', () => {
+    const manifest = AgentManifest.define({ operations: [ListTasksUcDef] });
+    const refusal = new Error(
+      'createAgentModule: в паспорте есть операции, а набора operations нет: добавь new OperationTools(…) или убери операции',
+    );
+
+    it.each([
+      ['наборов нет', []],
+      ['есть только чужой', [set('a', 'x')]],
+    ])('без набора operations — отказ: %s', (_, sets) => {
+      expect(build({ manifest, sets })).toThrow(refusal);
+    });
+
+    it('свой набор с тем же именем годится', () => {
+      expect(build({ manifest, sets: [set('operations', 'x')] })).not.toThrow();
+    });
+
+    it('без операций набор не нужен', () => {
+      const empty = AgentManifest.define({ operations: [] });
+      expect(build({ manifest: empty, sets: [] })).not.toThrow();
+    });
   });
 
   it('без обязательного поля — ошибка типов и отказ сборки', () => {

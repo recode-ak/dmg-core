@@ -166,3 +166,47 @@
 **Комната** — одна, Sonnet medium; после Ф5а.
 
 ## Сдача
+
+**Статус: готово.** Ответ инструмента частями и `read_more` (`toolbox.ts`); `QueryText` переехал в `src/graph/query/`, получил свою границу и `search`; `GraphSearch`; наборы `GraphTools` и `StateTools` (`StateDocs.pathOf`); отказ сборки «операции без набора `operations`»; `AgentExampleHelpTools`; `smoke.ts` проверяет оба набора. Случаи 1–6: `src/graph/query/{query-text,graph-search}.test.ts`, `src/agent/app/{parts,graph-tools,state-tools,check-deps}.test.ts`, `src/testing/example/agent/agent-example{,.assembly}.test.ts`.
+
+**Отступления:**
+- ритм: по случаям, а не по одному `it`; тесты каждого случая видел красными до кода. Проверки наборов на собранном примере (случай 6) написаны после самих наборов и зелёные сразу;
+- ответ `search` с находками кончается границей, как остальные ответы `QueryText`; пустой — одной строкой, без неё;
+- `graph_find` с `words` длиннее 200 знаков — свой отказ `graph_find: нужны words — строка до 200 знаков.`: в брифе предел назван только у `id` и `page`, а поиск по длинному вводу тоже держал бы процесс;
+- `read_more`: ответа нет, `result` не строка или вход не объект — `Такого ответа нет…`; у известного ответа любой негодный `part` (и строка `"2"`, и отсутствие) — `У ответа r1 частей: N.`;
+- `TOTAL` считает отданные тексты вместе с пометками и дочитанными частями; сверяется раз на обращение модели, до всех его вызовов, поэтому одно обращение может выйти за предел (до восьми частей); `offer_place` не считается и работает дальше;
+- все части длинного отказа идут с `refused`;
+- части держит `LongResults` в `toolbox.ts`; `exchange.ts` не тронут;
+- тип ответа поиска — `SearchResult` в `graph-query.types.ts`, из `dmg-core/graph` не отдаётся;
+- тексты и темы учебной справки (`tasks`, `assignees`) и описание `help_topic` выбраны здесь.
+
+**Проверки** (поверх `08d45b6`; изменения не закоммичены):
+- `bun run check` — код 0: 5772 теста, 0 упавших (lint, tslint, docs:check, docs:covers);
+- `bun run e2e` — не запущено: прогоняет координатор после коммита;
+- `bun run docs:covers --strict` — не запущено: гейт выпуска;
+- `bun build src/agent/app/index.ts --target=bun --metafile` — в `inputs` 117 файлов, `src/cli` нет;
+- `show`, `who-calls`, `impact` на `example.graph.ts` и `agent-example.graph.ts` до и после переноса — 54 вывода с кодом выхода, `cmp` равны.
+
+**Места:** `git grep --untracked -nE "query-text|QueryText|OperationTools" -- src docs README.md scripts`. Правлены `README.md`, `docs/reference/graph-query.md`, импорты и тесты `QueryText`, код фазы; `docs/decisions.md` не правим (решение пишет Ф8), `OperationTools` и его тесты не менялись. Все найденное: `README.md:111`, `docs/decisions.md:176`, `docs/reference/graph-query.md:64`, `docs/reference/graph-query.md:65`, `src/agent/app/check-deps.test.ts:99`, `src/agent/app/check-deps.ts:42`, `src/agent/app/graph-tools.ts:7`, `src/agent/app/graph-tools.ts:70`, `src/agent/app/graph-tools.ts:89`, `src/agent/app/index.ts:26`, `src/agent/app/operation-tools.test.ts:25`, `src/agent/app/operation-tools.test.ts:62`, `src/agent/app/operation-tools.test.ts:69`, `src/agent/app/operation-tools.test.ts:97`, `src/agent/app/operation-tools.test.ts:164`, `src/agent/app/operation-tools.test.ts:170`, `src/agent/app/operation-tools.test.ts:177`, `src/agent/app/operation-tools.test.ts:189`, `src/agent/app/operation-tools.test.ts:215`, `src/agent/app/operation-tools.test.ts:223`, `src/agent/app/operation-tools.test.ts:245`, `src/agent/app/operation-tools.test.ts:253`, `src/agent/app/operation-tools.test.ts:344`, `src/agent/app/operation-tools.test.ts:352`, `src/agent/app/operation-tools.ts:13`, `src/agent/app/operation-tools.ts:48`, `src/agent/app/operation-tools.ts:53`, `src/agent/app/operation-tools.ts:55`, `src/agent/app/operation-tools.ts:146`, `src/cli/main-query.test.ts:4`, `src/cli/main-query.test.ts:29`, `src/cli/query-command.test.ts:11`, `src/cli/query-command.test.ts:98`, `src/cli/query-command.ts:10`, `src/cli/query-command.ts:71`, `src/cli/query-command.ts:93`, `src/graph/docs/state-docs.external.test.ts:7`, `src/graph/docs/state-docs.external.test.ts:107`, `src/graph/query/graph-query.external.test.ts:9`, `src/graph/query/graph-query.external.test.ts:108`, `src/graph/query/graph-query.external.test.ts:122`, `src/graph/query/graph-search.test.ts:6`, `src/graph/query/graph-search.test.ts:150`, `src/graph/query/graph-search.test.ts:151`, `src/graph/query/query-text.test.ts:20`, `src/graph/query/query-text.test.ts:22`, `src/graph/query/query-text.test.ts:71`, `src/graph/query/query-text.test.ts:98`, `src/graph/query/query-text.test.ts:117`, `src/graph/query/query-text.test.ts:150`, `src/graph/query/query-text.test.ts:156`, `src/graph/query/query-text.test.ts:208`, `src/graph/query/query-text.test.ts:248`, `src/graph/query/query-text.test.ts:290`, `src/graph/query/query-text.test.ts:338`, `src/graph/query/query-text.test.ts:339`, `src/graph/query/query-text.test.ts:353`, `src/graph/query/query-text.ts:25`, `src/graph/query/query-text.ts:27`, `src/graph/query/query-text.ts:35`, `src/graph/query/query-text.ts:136`, `src/graph/query/query-text.ts:137`, `src/testing/example/agent/agent-example.assembly.ts:6`, `src/testing/example/agent/agent-example.assembly.ts:64`.
+
+**Документы** (`docs:impact`):
+- `docs/reference/example.md` — обновлён;
+- `docs/reference/graph-query.md` — обновлён (§ 6 «Запросы агента», `QueryText`);
+- `docs/reference/state.md` — обновлён («Из памяти»);
+- `docs/concepts/manifests.md` — не затронут, потому что Def, их схемы и метки не менялись;
+- `docs/guides/layer-code.md` — не затронут, потому что учебные `todo`, `users` и виды `gen` не менялись;
+- `docs/guides/layer-review.md` — не затронут, по той же причине;
+- `docs/reference/graph.md` — не затронут, потому что формат графа, виды и `id` прежние;
+- `docs/reference/testing.md` — не затронут, потому что подделки и уровни проверки не менялись;
+- `README.md`, `CHANGELOG.md` — обновлены.
+
+**Мутации:** [mutations-phase-6.md](../mutations-phase-6.md): по четырём файлам брифа — 165, убито 162, выжило 0, отсеяно типами 3; по остальным изменённым — 134, убито 119, выжило 7 (все в перенесённом без изменения коде `query-text.ts`), отсеяно типами 6, не разобрано 2. Руками мутанты не снимал.
+
+**Крайние случаи и лишние тесты:** сверх брифа — 16 000 знаков ровно двумя частями, сколько букв отбрасывает поиск на 3–6, пара на границе описания, `words` длиннее 200, `open` мимо типов, имя из прототипа в `read_more` и `help_topic`. Дублей не нашёл.
+
+**Пробелы:** по коду фазы выживших по делу нет (два найденных первым прогоном закрыты тестами). У перенесённого `query-text.ts` есть пробелы прежних тестов (`show` со связями в одну сторону, `impact` без итогов, группа `show` без «ещё», внешняя ссылка из части) — не закрывал, это долг тестов.
+
+**Сомнения для ревью:**
+- негодный граф не запоминается: каждый вызов строит заново и отвечает `Инструмент не ответил.`;
+- `StateTools` переписывает на «от корня» любую ссылку на `.md` в тексте страницы, в том числе из описания Def;
+- пауза первого построения на сервере не замерена.

@@ -38,6 +38,7 @@ describe('обмен: вызовы инструментов', () => {
 
     expect(model.requests[0]?.tools.map((t) => t.name)).toEqual([
       'list',
+      'read_more',
       'offer_place',
     ]);
     expect(model.requests[1]?.messages).toEqual([

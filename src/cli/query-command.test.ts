@@ -8,12 +8,12 @@ import { NodeCodeResolver } from '../graph/docs/node-code-resolver';
 import { AppGraph } from '../graph/domain/app-graph';
 import { GraphQuery } from '../graph/query/graph-query';
 import { nodeOf } from '../graph/query/query.fixture';
+import { QueryText } from '../graph/query/query-text';
 import ExampleGraph from '../testing/example/example.graph';
 import { put } from './cli.test-kit';
 import type { DocsResult } from './docs-command.types';
 import { QueryCommand } from './query-command';
 import type { QueryName } from './query-command.types';
-import { QueryText } from './query-text';
 
 const EXAMPLE = join(import.meta.dir, '../testing/example/example.graph.ts');
 const VALIBOT = join(import.meta.dir, '../../node_modules/valibot');

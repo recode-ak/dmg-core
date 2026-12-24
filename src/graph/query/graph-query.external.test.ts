@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import * as v from 'valibot';
-import { QueryText } from '../../cli/query-text';
 import { AppGraph } from '../domain/app-graph';
 import { shopWithTwoStockOperations } from '../external.test-kit';
 import { GraphBuilder } from '../graph-builder';
 import type { GraphProvider } from '../graph-provider';
 import { GraphQuery } from './graph-query';
 import { nodeOf } from './query.fixture';
+import { QueryText } from './query-text';
 
 const run = (external = true) => {
   const graph = new AppGraph({

@@ -1,22 +1,22 @@
 import { describe, expect, test } from 'bun:test';
-import { CodePaths } from '../graph/docs/code-paths';
-import { defaultLayout, TODO_CODE } from '../graph/docs/docs.test-kit';
-import { NodeCodeResolver } from '../graph/docs/node-code-resolver';
-import type { NodeCode } from '../graph/docs/node-code-resolver.types';
-import { AppGraph } from '../graph/domain/app-graph';
-import { shopWithStock } from '../graph/external.test-kit';
-import { GraphQuery } from '../graph/query/graph-query';
+import { CodePaths } from '../docs/code-paths';
+import { defaultLayout, TODO_CODE } from '../docs/docs.test-kit';
+import { NodeCodeResolver } from '../docs/node-code-resolver';
+import type { NodeCode } from '../docs/node-code-resolver.types';
+import { AppGraph } from '../domain/app-graph';
+import { shopWithStock } from '../external.test-kit';
+import { GraphQuery } from './graph-query';
 import type {
   QueryNode,
   ShowResult,
   WhoCallsResult,
-} from '../graph/query/graph-query.types';
+} from './graph-query.types';
 import {
   exampleGraph,
   exampleProviders,
   nodeOf,
   queryGraph,
-} from '../graph/query/query.fixture';
+} from './query.fixture';
 import { QueryText } from './query-text';
 
 const text = new QueryText();
@@ -332,5 +332,24 @@ describe('QueryText: внешний модуль', () => {
       'Узел shop/stock/reserve — UC «Занять» · внешний модуль',
       'Описание: Занимает позицию.',
     ]);
+  });
+});
+
+describe('QueryText: своя граница', () => {
+  const own = new QueryText('Своя граница.');
+  const results = {
+    show: () => own.show(plain.show(exampleNode('example/todo/createTask'))),
+    whoCalls: () =>
+      own.whoCalls(plain.whoCalls(exampleNode('example/users/getUser'))),
+    'whoCalls без вызывающих': () =>
+      own.whoCalls(whoCallsOf(withPaths('a', NO_CODE))),
+    impact: () =>
+      own.impact(plain.impact(exampleNode('example/todo/createTask'))),
+  };
+
+  test.each(Object.entries(results))('%s кончается ей', (_, print) => {
+    const lines = print();
+    expect(lines.slice(-2)).toEqual(['', 'Своя граница.']);
+    expect(lines).not.toContain(QueryText.BOUNDARY);
   });
 });

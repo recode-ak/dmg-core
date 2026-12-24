@@ -7,11 +7,15 @@ const TOOL_NAME = /^[A-Za-z0-9_-]{1,128}$/;
 /** Свой инструмент пакета: кнопка в место приложения. */
 export const OFFER_PLACE = 'offer_place';
 
+/** Свой инструмент пакета: следующая часть длинного ответа. */
+export const READ_MORE = 'read_more';
+
 /** Негодная настройка агента — отказ сборки с советом. */
 export function checkDeps<U extends Identified>({
   prompt,
   limits,
   sets,
+  manifest,
 }: AgentModuleDeps<U>): void {
   if (prompt.trim() === '') {
     refuse('пустой prompt — опиши роль и манеру агента');
@@ -25,6 +29,19 @@ export function checkDeps<U extends Identified>({
   }
   checkTimeZone(limits.timeZone);
   checkNames(sets);
+  checkOperations(manifest.operations.length, sets);
+}
+
+/** Иначе приложение соберётся, а агент будет отвечать без данных. */
+function checkOperations<U extends Identified>(
+  declared: number,
+  sets: AgentModuleDeps<U>['sets'],
+): void {
+  if (declared > 0 && !sets.some(({ name }) => name === 'operations')) {
+    refuse(
+      'в паспорте есть операции, а набора operations нет: добавь new OperationTools(…) или убери операции',
+    );
+  }
 }
 
 function checkTimeZone(timeZone: string): void {
@@ -75,7 +92,9 @@ export function toolNameRefusal(
   for (const { set, tools } of listed) {
     for (const { name: tool } of tools) {
       if (!TOOL_NAME.test(tool)) return { set, tool, kind: 'негодное' };
-      if (tool === OFFER_PLACE) return { set, tool, kind: 'зарезервировано' };
+      if (tool === OFFER_PLACE || tool === READ_MORE) {
+        return { set, tool, kind: 'зарезервировано' };
+      }
       if (taken.has(tool)) return { set, tool, kind: 'занято' };
       taken.add(tool);
     }
