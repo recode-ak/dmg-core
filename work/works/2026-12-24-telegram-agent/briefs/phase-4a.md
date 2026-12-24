@@ -142,3 +142,42 @@ README «Входы» и «Разработка пакета»; `docs/reference/
 - **Комната** одна: код и тесты связаны.
 
 ## Сдача
+
+**Статус:** готово, не закоммичено. `dmg-ui`, `work/2026-12-24-telegram-agent` поверх `909c83f`; ядро — копия `c5d95f5` в `node_modules` (`.branch-commit`: `c5d95f5`).
+
+**Сделано.**
+- Код модуля и описание: `packages/agent/src/` — `agent-ui.ts` (Def экрана, сторис, модуля, вход, `AgentUi`, `agentCodes`), `agent-ui.types.ts`, `agent-ui.const.ts`, `agent.scode.ts`, `agent.view.ts` (`AgentView`, `agentChatViews`), `index.ts`; набор тестов — `packages/agent/testing/agent-ui.fixture.ts`.
+- Отметка пакета: `manifest/ui-module-def*.ts`, `graph/ui-props*.ts`, `ui-nodes.ts`, `ui-code.ts`, `ui-coded-docs.ts`, `ui-docs.ts`, `ui-graph-provider.ts`.
+- Поставка и проверки: `package.json` (`./agent`), `checks/package-directions.ts`, `core-import-scanner.ts`, `repo-file-names.test.ts`, `package-manifest.test.ts`, `scripts/consumer-smoke.sh` («шестнадцати»).
+- Документы: README («Входы», «Разработка пакета»), `docs/reference/rules.md` (`PackageDirections`, `CoreImportScanner`), `D-UI-226`.
+- Случаи 1–8 закреплены; из таблицы § 6 тестами — типы, UI-03, UI-22, пустая отметка (остальное держат тесты своих правил, как в брифе). UI-24 отдельной строкой не проверен.
+
+**Для 4б (контракт).** `AgentUi.define({ agent, places, texts? })` → `screen`, `story`, `module`, `entry`, `places`, `texts`; `agentCodes(ui)`, `agentChatViews(ui)` — из `dmg-ui/agent`. Действия экрана: `ask`, `to<Ключ>`, `finish`.
+
+**Отступления:**
+- порядок действий — `ask`, места, `finish` (в таблице § 4 `finish` стоит раньше мест): иначе кнопки шли бы «Выйти», «Мои задачи», а 4б § 5 ждёт обратное;
+- общий набор тестов — в `packages/agent/testing/`, которого в § 4 нет; из-за него у сканера зона `agent/testing`, в `NM-01` — каталог, в `TEST_TABLE` — `agent: ['example']`;
+- `UiGraphProvider.docs()` строит раскладку при первом вызове, а не в конструкторе: `UiIds` в конструкторе бросил бы на повторе `id` раньше, чем `contribute` даст `GraphError`;
+- `AgentView` — функция `AgentView(ui)`, а не константа: экран свой у каждого объявления;
+- в существующем `ui-code.test.ts` у помощника `codeOf` тип `paths` расширен до `| undefined` (проверки прежние);
+- ритм — группами случаев (1; 2 и 5; 3 и 4; 6; 7 и таблица; 8), не по одному тесту; случаи 4 и 7 и таблица § 6 (кроме отметки) позеленели без отдельного красного: поведение уже дал код случаев 1–3.
+
+**Проверки.**
+- `bun run check` — код 0: тесты 9977 pass, 0 fail (было 9915), покрытие уведомлений «exampleDialog» 2 из 2; `tsc` чист; `docs --check` — 72 документа, нарушений нет; biome — 2 предупреждения в файлах, которых фаза не касалась (`notification-targets.ts`, `ui-notifier.ts`).
+- Снимки прежних приложений не менялись (`git status` — ни одного `.snap`).
+- `consumer-smoke.sh` — не запущен: до выпуска ядра не показателен. `bun run browser` — не запущен: страничный канал не тронут. `docs:impact` — в `dmg-ui` такой команды нет.
+- Числа узлов и рёбер графа — не сняты: учебный пример фаза не трогает.
+
+**Места правки.** Вызовы `new UiCode`, `new UiDocs` (`git grep`) — кроме тестов только `ui-docs.ts` и поставщик. «пятнадцать входов» остались в записях прежних выпусков `docs/decisions.md` — история.
+
+**Крайние случаи и лишние тесты.** Крайние случаи § 7 есть; не покрыто тестом: `clamp` ответа длиннее 4096 (режет канал — 4б). Лишних не вижу: `agent-ui.test.ts` держит объявление и граф, `agent.scode.test.ts` — поведение экрана, `agent.view.test.ts` — тексты и кнопки, тесты `core` — отметку.
+
+**Мутации** — [отчёт](../mutations-phase-4a.md): 131 мутант, выжило 18; в `agent.scode.ts` и `ui-code.ts` выживших нет.
+
+**Пробелы:** по делу 7 (подписи примеров экрана не держал ни один тест) — закрыты тестом «пример на каждое, что показывает экран». `agent` в направлениях `example` станет нужен и проверяем с 4б.
+
+**Сомнения для ревью.**
+- Примеры экрана несут пустые `params` и для исходов: представление берёт `data.say`, но альбом показывает адрес без `outcome`. Альтернатива — `params: { outcome }` у этих пяти; цена — пять строк.
+- Описания вариантов `data.say` и `until` ничем не держатся (8 выживших); это тексты.
+- Тексты `changed` человеком не утверждён (§ 11) — без изменений.
+
