@@ -78,14 +78,17 @@ const ADDRESSES: readonly RegExp[] = [
 ];
 
 /**
- * Похожее на домен, что в речи не адрес: `ASP.NET` и зона-слово с заглавной
- * или после одной-двух букв.
+ * Похожее на домен, что в речи не адрес: `ASP.NET`, зона-слово с заглавной
+ * после одного слова (`Готово.Сайт`) и после сокращения (`т.к.дети`).
  */
 function isProse(domain: string): boolean {
   if (domain.toLowerCase() === 'asp.net') return true;
-  const [before = '', zone = ''] = domain.split('.').slice(-2);
+  const words = domain.split('.');
+  const zone = words.pop() ?? '';
   if (!WORD_ZONE.test(zone)) return false;
-  return before.length <= 2 || zone.charAt(0) !== zone.charAt(0).toLowerCase();
+  // Поддомен уносит данные, а регистр в адресе не важен: `тайна.evil.Сайт`.
+  if (words.every((word) => word.length <= 2)) return true;
+  return words.length === 1 && zone.charAt(0) !== zone.charAt(0).toLowerCase();
 }
 
 /**
