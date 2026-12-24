@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { along, clamp, ease, rounded, sample, trim } from './curves';
 import type { Live } from './live.types';
-import { route } from './route';
+import { follow, route, stopsOf } from './route';
 import type { Point, SceneEdge, SceneNode } from './scene.types';
 
 const live = (x: number, y: number, shape: SceneNode['shape'] = 'card') => {
@@ -146,5 +146,121 @@ describe('линия между узлами', () => {
     };
     expect(middle(0.2)).toBeGreaterThan(5);
     expect(middle(-0.2)).toBeLessThan(-5);
+  });
+
+  describe('ломаная идёт за узлом, который перетащили', () => {
+    /** Узел сцены на своём месте; `dx`, `dy` — куда его утащили. */
+    const dragged = (x: number, y: number, dx = 0, dy = 0): Live => {
+      const { node, now, ...rest } = live(x, y);
+      return { ...rest, node, now: { ...now, x: x + dx, y: y + dy } };
+    };
+    const lane = (points: readonly Point[]) =>
+      line({ style: 'lane', points: [...points] });
+    const isSquare = (points: readonly Point[]): boolean =>
+      points
+        .slice(1)
+        .every((q, i) => q[0] === points[i]?.[0] || q[1] === points[i]?.[1]);
+    const elbow: Point[] = [
+      [50, 0],
+      [100, 0],
+      [100, 200],
+      [250, 200],
+    ];
+
+    test('никто не сдвинут — точки те же', () => {
+      expect(follow(elbow, [0, 0], [0, 0])).toEqual(elbow);
+    });
+
+    test('сдвинут конец — ствол на месте, ветка пришла к узлу', () => {
+      expect(follow(elbow, [0, 0], [40, 70])).toEqual([
+        [50, 0],
+        [100, 0],
+        [100, 270],
+        [290, 270],
+      ]);
+    });
+
+    test('сдвинуто начало — конец на месте', () => {
+      expect(follow(elbow, [-30, -20], [0, 0])).toEqual([
+        [20, -20],
+        [100, -20],
+        [100, 200],
+        [250, 200],
+      ]);
+    });
+
+    test('один угол и прямая в две точки остаются прямоугольными', () => {
+      const corner: Point[] = [
+        [0, 0],
+        [0, 90],
+        [60, 90],
+      ];
+      expect(follow(corner, [10, 5], [7, 30])).toEqual([
+        [10, 5],
+        [10, 120],
+        [67, 120],
+      ]);
+      const straight = follow(
+        [
+          [0, 0],
+          [0, 100],
+        ],
+        [0, 0],
+        [40, 20],
+      );
+      expect(ends(straight)).toEqual([
+        [0, 0],
+        [40, 120],
+      ]);
+      expect(isSquare(straight)).toBe(true);
+    });
+
+    test('узел утащен за ствол — ствол отодвигается, вход с прежней стороны', () => {
+      const points = follow(elbow, [0, 0], [-200, 40]);
+      expect(points).toEqual([
+        [50, 0],
+        [36, 0],
+        [36, 240],
+        [50, 240],
+      ]);
+      const back = follow(elbow, [90, 0], [0, 0]);
+      expect(back).toEqual([
+        [140, 0],
+        [154, 0],
+        [154, 200],
+        [250, 200],
+      ]);
+    });
+
+    test('ствол отодвигается без скачка', () => {
+      const stemAt = (dx: number) => follow(elbow, [0, 0], [dx, 0])[1]?.[0];
+      expect([-100, -136, -137, -150].map(stemAt)).toEqual([100, 100, 99, 86]);
+    });
+
+    test('плавная линия тянется вся, без излома у конца', () => {
+      const smooth: Point[] = [
+        [0, 0],
+        [10, 5],
+        [20, 15],
+        [30, 30],
+      ];
+      expect(follow(smooth, [0, 0], [30, 60])).toEqual([
+        [0, 0],
+        [20, 25],
+        [40, 55],
+        [60, 90],
+      ]);
+    });
+
+    test('маршрут берёт сдвиг с узлов', () => {
+      const points = route(lane(elbow), dragged(0, 0), dragged(300, 200, 5, 9));
+      expect(ends(points)).toEqual([
+        [50, 0],
+        [255, 209],
+      ]);
+      expect(
+        stopsOf(lane(elbow), dragged(0, 0), dragged(300, 200, 5, 9))[2],
+      ).toEqual([100, 209]);
+    });
   });
 });

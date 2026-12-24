@@ -62,7 +62,7 @@ export class LinePainter {
   }
 
   /** Просвет под стволом: видно, что он проходит над линиями, а не сходится с ними. */
-  bridge({ points = [] }: SceneEdge, alpha: number): void {
+  bridge(points: readonly Point[], alpha: number): void {
     const { ctx, theme } = this.pen;
     ctx.globalAlpha = Math.min(1, alpha * 1.4);
     ctx.strokeStyle = theme.paper;

@@ -10,9 +10,102 @@ function isRound(node: SceneNode): boolean {
 export function route(edge: SceneEdge, from: Live, to: Live): readonly Point[] {
   const a = from.now;
   const b = to.now;
-  if (edge.style === 'lane' && edge.points) return rounded(edge.points, 12);
+  if (edge.style === 'lane' && edge.points) {
+    return rounded(stopsOf(edge, from, to), 12);
+  }
   if (edge.style === 'bend') return bend(a, b, edge.bend ?? 0);
   return edge.points ? through(from, to, edge.points) : flow(from, to);
+}
+
+/** Углы ломаной там, где сейчас её узлы. */
+export function stopsOf(
+  edge: SceneEdge,
+  from: Live,
+  to: Live,
+): readonly Point[] {
+  return follow(edge.points ?? [], shift(from), shift(to));
+}
+
+/** Насколько узел сейчас не на своём месте в сцене. */
+function shift({ node, now }: Live): Point {
+  return [now.x - node.x, now.y - node.y];
+}
+
+/**
+ * Ломаная за сдвинутыми концами. Прямоугольная остаётся прямоугольной: угол у
+ * конца едет поперёк своего отрезка, середина стоит, пока узел до неё не
+ * дотащили, — дальше отодвигается. Плавная тянется вся.
+ */
+export function follow(
+  points: readonly Point[],
+  a: Point,
+  b: Point,
+): readonly Point[] {
+  if (points.length < 2 || [...a, ...b].every((d) => d === 0)) return points;
+  const stops = points.length === 2 ? withMiddle(points) : points;
+  const last = stops.length - 1;
+  if (!isSquare(stops)) {
+    return stops.map(([x, y], i): Point => {
+      const [dx, dy] = between(a, b, i / last);
+      return [x + dx, y + dy];
+    });
+  }
+  const start = pull(stops[0], stops[1], a);
+  const end = pull(stops[last], stops[last - 1], b);
+  // У линии с одним углом отодвигать нечего: за углом сразу другой узел.
+  const push = last > 2 ? [start.push, end.push] : [NONE, NONE];
+  return stops.map((stop, i): Point => {
+    if (i === 0) return sum(stop, a);
+    if (i === last) return sum(stop, b);
+    return sum(
+      stop,
+      i === 1 ? start.across : NONE,
+      i === last - 1 ? end.across : NONE,
+      i <= 2 ? (push[0] ?? NONE) : NONE,
+      i >= last - 2 ? (push[1] ?? NONE) : NONE,
+    );
+  });
+}
+
+const NONE: Point = [0, 0];
+
+/** Короче этого крайний отрезок не бывает: стрелке нужно место. */
+const LEAST = 14;
+
+function sum(...points: readonly Point[]): Point {
+  return points.reduce(([x, y], [dx, dy]): Point => [x + dx, y + dy], NONE);
+}
+
+/**
+ * Как угол едет за узлом: `across` — поперёк крайнего отрезка, `push` — вдоль
+ * него, когда узел дотащили до угла.
+ */
+function pull(
+  end: Point = NONE,
+  corner: Point = NONE,
+  [dx, dy]: Point,
+): { across: Point; push: Point } {
+  const isFlat = end[1] === corner[1];
+  const length = isFlat ? end[0] - corner[0] : end[1] - corner[1];
+  const least = Math.min(LEAST, Math.abs(length));
+  const left = Math.abs(length) + Math.sign(length) * (isFlat ? dx : dy);
+  const push = Math.sign(length) * Math.min(0, left - least);
+  return isFlat
+    ? { across: [0, dy], push: [push, 0] }
+    : { across: [dx, 0], push: [0, push] };
+}
+
+/** Прямой в две точки нужен излом посередине: иначе она пойдёт наискось. */
+function withMiddle(points: readonly Point[]): readonly Point[] {
+  const [start = NONE, end = NONE] = points;
+  const middle = between(start, end, 0.5);
+  return [start, middle, middle, end];
+}
+
+function isSquare(points: readonly Point[]): boolean {
+  return points
+    .slice(1)
+    .every((q, i) => q[0] === points[i]?.[0] || q[1] === points[i]?.[1]);
 }
 
 function bend(a: Frame, b: Frame, lean: number): readonly Point[] {

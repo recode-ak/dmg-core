@@ -1,7 +1,7 @@
 import { fitted, held, zoomed } from '../../scene/camera';
 import { clamp, ease, mix } from '../../scene/curves';
 import type { Camera, Frame, Insets, Live } from '../../scene/live.types';
-import { route } from '../../scene/route';
+import { route, stopsOf } from '../../scene/route';
 import type {
   Point,
   Scene,
@@ -218,6 +218,9 @@ export class Stage implements Hands {
     }
     const start = { x: live.now.x, y: live.now.y };
     return (dx, dy) => {
+      // Последний в списке рисуется поверх остальных.
+      this.live.delete(live.node.key);
+      this.live.set(live.node.key, live);
       for (const at of [live.from, live.to, live.now]) {
         at.x = start.x + dx / camera.k;
         at.y = start.y + dy / camera.k;
@@ -352,6 +355,12 @@ export class Stage implements Hands {
     return from && to ? route(edge, from, to) : undefined;
   }
 
+  private bridge({ edge, alpha }: Drawn): void {
+    const from = this.live.get(edge.from);
+    const to = this.live.get(edge.to);
+    if (from && to) this.lines.bridge(stopsOf(edge, from, to), alpha);
+  }
+
   // ─── Кадр ───
 
   private wake(): void {
@@ -376,7 +385,7 @@ export class Stage implements Hands {
     const draw = (d: Drawn): void =>
       this.lines.edge(d.edge, d.points, d.alpha, d.lit);
     for (const d of drawn) if (!isTrunk(d)) draw(d);
-    for (const d of drawn) if (isTrunk(d)) this.lines.bridge(d.edge, d.alpha);
+    for (const d of drawn) if (isTrunk(d)) this.bridge(d);
     for (const d of drawn) if (isTrunk(d)) draw(d);
     // Огоньки — под карточками и подписями: поверх текста не бежит ничего.
     const running = this.drawComets(drawn, now, wave);
