@@ -1,0 +1,27 @@
+// dmg-core/agent/app — исполнение модуля «Агент»: сборка модуля, порты модели,
+// наборов инструментов и хранилищ, агрегаты и готовые репозитории. Подделка
+// модели для тестов — в dmg-core/testing.
+
+export { QuestionAr, QuestionArDef } from '../question/question.ar';
+export { QuestionState } from '../question/question.state';
+export { TalkAr, TalkArDef, type Turn } from '../talk/talk.ar';
+export { TalkState } from '../talk/talk.state';
+export type {
+  AgentCall,
+  AgentMessage,
+  AgentModel,
+  AgentReply,
+  AgentRequest,
+  AgentTool,
+} from './agent-model';
+export type { AgentAsker } from './agent-system';
+export {
+  type AgentLimits,
+  type AgentModuleDeps,
+  createAgentModule,
+} from './create-agent-module';
+export { QuestionJsonRepo } from './infra/question.json-repo';
+export { TalkMemoryRepo } from './infra/talk.memory-repo';
+export type { QuestionRepo } from './question.repo';
+export type { TalkRepo } from './talk.repo';
+export type { ToolCall, ToolResult, ToolSet } from './tool-set';

@@ -1,4 +1,7 @@
+import { Aggregate } from '#core/domain/aggregate/aggregate';
 import { AggregateDef } from '#core/domain/aggregate/aggregate-def';
+import { ok, type Result } from '#core/kernel/result/result';
+import type { Timestamp } from '#core/kernel/time/timestamp';
 import { TalkState } from './talk.state';
 
 export const TalkArDef = AggregateDef.define({
@@ -10,3 +13,51 @@ export const TalkArDef = AggregateDef.define({
   events: {},
   errors: {},
 });
+
+/** Один вопрос разговора с ответом. */
+export type Turn = TalkState['turns'][number];
+
+/** Разговор человека с агентом; он у человека один, поэтому `uuid` — владелец. */
+export class TalkAr extends Aggregate<typeof TalkArDef> {
+  private constructor(state: TalkState) {
+    super(TalkArDef, state);
+  }
+
+  static create(
+    input: { readonly ownerId: string },
+    at: Timestamp,
+  ): Result<TalkAr, never> {
+    return ok(
+      new TalkAr({
+        ...TalkAr.newState(input.ownerId, at),
+        ownerId: input.ownerId,
+        turns: [],
+      }),
+    );
+  }
+
+  static restore(snapshot: TalkState): TalkAr {
+    return new TalkAr(snapshot);
+  }
+
+  get turns(): readonly Turn[] {
+    return structuredClone(this.state.turns);
+  }
+
+  /** Новый ход; остаются последние `keep`. */
+  add(turn: Turn, keep: number): Result<void, never> {
+    return this.change(turn.at, (draft) => {
+      draft.turns = [...draft.turns, turn].slice(-keep);
+      return ok();
+    });
+  }
+
+  /** Стирает тексты разговора; пустой разговор не меняется. */
+  forget(at: Timestamp): Result<void, never> {
+    if (this.state.turns.length === 0) return ok();
+    return this.change(at, (draft) => {
+      draft.turns = [];
+      return ok();
+    });
+  }
+}

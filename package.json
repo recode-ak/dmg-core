@@ -31,6 +31,7 @@
     "./gen": "./src/gen/index.ts",
     "./cli": "./src/cli/index.ts",
     "./agent": "./src/agent/index.ts",
+    "./agent/app": "./src/agent/app/index.ts",
     "./testing": "./src/testing/index.ts",
     "./testing/example": "./src/testing/example/index.ts",
     "./testing/example/*": "./src/testing/example/*.ts",
