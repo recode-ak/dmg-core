@@ -1,7 +1,7 @@
 ---
 covers:
   - src/kernel/fields/**
-verified: 032ed5d
+verified: ad6e83a
 ---
 
 # Манифесты

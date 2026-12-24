@@ -4,6 +4,7 @@ covers:
   - src/cli/query-*.ts
   - src/cli/app-file.ts
   - src/graph/kind-registry.types.ts
+verified: ad6e83a
 ---
 
 # Запросы к графу: `show`, `who-calls`, `impact`
