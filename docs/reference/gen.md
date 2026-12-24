@@ -47,7 +47,7 @@ verified: 7130135
 | `kernel` | каталог kernel — общего для домена и слоёв над ним, без `{m}` | `src/platform/kernel`, если `domain` и `backend` по умолчанию; иначе не задан |
 | `appDef` | файл `AppDef` (`<домен>/<имя>.app.ts`), без `{m}`: `gen module` вписывает в него Def модуля | не задан — имя приложения генератору неизвестно; `init` пишет путь; без поля `gen module` печатает подсказку |
 | `package` | имя пакета workspaces реализации модуля (например, `@acme/be-{m}`): `gen module` создаёт пакет над каталогом `backend`; требует `domainImport` и `backend`, оканчивающийся на `/src` | не задан — пакета нет, реализация внутри пакета проекта |
-| `packageScripts` | скрипты `package.json` пакета единицы — пакета модуля (`gen.package`) и пакетов слоёв видов поставщиков: объект «имя → команда», `{m}` — имя модуля, пустой объект — пакет без скриптов (например, `{ "test": "bun test --pass-with-no-tests", "lint": "biome check .", "tslint": "tsc --noEmit" }`) | `{ "test": "bun test --pass-with-no-tests" }` |
+| `packageScripts` | скрипты `package.json` пакета единицы — пакета модуля (`gen.package`) и пакетов слоёв видов поставщиков: объект «имя → команда», `{m}` — имя модуля, пустой объект — пакет без скриптов (например, `{ "test": "bun test --pass-with-no-tests --timeout 30000", "lint": "biome check .", "tslint": "tsc --noEmit" }`) | `{ "test": "bun test --pass-with-no-tests --timeout 30000" }` |
 
 ```json
 { "gen": { "domain": "platform/domain/src/{m}", "backend": "backend/{m}/src", "kernel": "platform/kernel/src", "domainImport": "@acme/domain/{m}", "package": "@acme/be-{m}", "assembly": "runners/assembly/src", "appDef": "platform/domain/src/school.app.ts" } }

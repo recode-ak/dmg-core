@@ -127,7 +127,7 @@ for (const profile of ['single', 'monorepo'] as const) {
     }, 60_000);
 
     test('тесты каркаса зелёные', async () => {
-      const res = await sh(['bun', 'test'], project);
+      const res = await sh(['bun', 'run', 'test'], project);
       expect(res.text).toContain(' 0 fail');
       expect(res.code).toBe(0);
     }, 120_000);
@@ -642,7 +642,7 @@ describe('monorepo: срез gen подключает модуль без руч
   }, 60_000);
 
   test('тесты проекта зелёные', async () => {
-    const res = await sh(['bun', 'test'], project);
+    const res = await sh(['bun', 'run', 'test'], project);
     expect(res.text).toContain(' 0 fail');
     expect(res.code).toBe(0);
   }, 120_000);

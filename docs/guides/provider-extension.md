@@ -100,7 +100,7 @@ export const gen: GenProvider = {
 | `layout.layerNames()` | имена слоёв из `layers` в порядке конфига |
 | `layout.layerDir(слой, модуль)` | каталог слоя для модуля, `{m}` подставлен; слоя нет в `layers` — `GenError` |
 | `layout.layerPackage(слой, модуль)` | `{ dir, name, root }` пакета workspaces слоя; нет `package` у слоя — `undefined` |
-| `layout.packageScripts(модуль)` | `scripts` для `package.json` пакета слоя: `gen.packageScripts` проекта с подставленным `{m}`, без ключа — `{ test: 'bun test --pass-with-no-tests' }`; своей константы скриптов у вида нет ([gen.md](../reference/gen.md)) |
+| `layout.packageScripts(модуль)` | `scripts` для `package.json` пакета слоя: `gen.packageScripts` проекта с подставленным `{m}`, без ключа — `{ test: 'bun test --pass-with-no-tests --timeout 30000' }`; своей константы скриптов у вида нет ([gen.md](../reference/gen.md)) |
 
 Пути в плане — абсолютные (`join(layout.layerDir(…), …)`). Виду поставщика не нужны `gen.kernel`, `gen.assembly`, `gen.appDef`: ядро не требует их для видов поставщиков, и вид не вызывает `layout.dirs()` (он бросает при отсутствии этих ключей).
 

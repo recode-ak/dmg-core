@@ -43,7 +43,7 @@ test('package.json: вход src/index.ts, test, зависимости по а�
     ".": "./src/index.ts"
   },
   "scripts": {
-    "test": "bun test --pass-with-no-tests"
+    "test": "bun test --pass-with-no-tests --timeout 30000"
   },
   "dependencies": {
     "@acme/domain": "workspace:*",
