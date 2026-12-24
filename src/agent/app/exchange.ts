@@ -8,7 +8,7 @@ import type { AgentModuleDeps } from './create-agent-module';
 import { cleanLinks } from './link-cleaner';
 import { errorMeta, safeCode } from './log-meta';
 import { ReplySchema } from './reply-schema';
-import { Toolbox } from './toolbox';
+import { BadToolList, Toolbox } from './toolbox';
 
 export type Question<U extends Identified> = {
   readonly text: string;
@@ -72,7 +72,12 @@ export async function exchange<U extends Identified>(
       signal,
     });
   } catch (error) {
-    return failed('tools', errorMeta(error));
+    if (!(error instanceof BadToolList)) {
+      return failed('tools', errorMeta(error));
+    }
+    // Имя инструмента не пишется: оно может прийти снаружи.
+    const { set, kind } = error.refusal;
+    return failed('tools', { set, refusal: kind });
   }
 
   const messages: AgentMessage[] = history.flatMap((turn) => [

@@ -129,6 +129,51 @@ describe('AgentManifest.define — что открыто агенту', () => {
     );
   });
 
+  const OPEN =
+    'в ответе открытая схема (looseObject, any, unknown): что в ней, неизвестно, скрыть нечем — опиши поля или пометь её F.sensitive';
+
+  it.each<[string, v.GenericSchema]>([
+    ['looseObject', v.looseObject({ id: v.string() })],
+    ['any целиком', v.any()],
+    ['unknown в поле', v.object({ data: v.unknown() })],
+    ['any под optional в списке', v.array(v.optional(v.any()))],
+    ['looseObject под pipe', v.pipe(v.looseObject({}), v.readonly())],
+    ['остаток objectWithRest', v.objectWithRest({}, v.unknown())],
+    ['значение record', v.record(v.string(), v.any())],
+    ['ветка union', v.union([v.string(), v.looseObject({})])],
+    ['ветка variant', v.variant('k', [v.looseObject({ k: v.literal('a') })])],
+    ['элемент кортежа', v.tuple([v.any()])],
+    ['looseTuple', v.looseTuple([v.string()])],
+    ['custom', v.object({ raw: v.custom<object>(() => true) })],
+    ['instance', v.instance(Date)],
+  ])('открытая схема в ответе (%s) — отказ', (_, output) => {
+    const open = query('open', { output });
+    expect(() => AgentManifest.define({ operations: [open] })).toThrow(
+      new Error(refusal('open', OPEN)),
+    );
+  });
+
+  it.each<[string, v.GenericSchema]>([
+    ['F.sensitive(any)', v.object({ data: F.sensitive(v.any()) })],
+    ['F.secret(looseObject)', F.secret(v.looseObject({}))],
+    ['помеченное внутри pipe', v.pipe(F.sensitive(v.unknown()), v.readonly())],
+    ['objectWithRest с описанным остатком', v.objectWithRest({}, v.number())],
+    ['record с обычным значением', v.record(v.string(), v.number())],
+    [
+      'strictObject и tupleWithRest',
+      v.strictObject({ t: v.tupleWithRest([v.string()], v.number()) }),
+    ],
+    // Неразбираемые виды маска скрывает целиком.
+    ['lazy', v.lazy(() => v.looseObject({}))],
+    ['intersect', v.intersect([v.object({}), v.object({})])],
+    ['map', v.map(v.string(), v.any())],
+  ])('%s — принято', (_, output) => {
+    const closed = query('closed', { output });
+    expect(AgentManifest.define({ operations: [closed] }).operations).toEqual([
+      closed,
+    ]);
+  });
+
   it('операция названа дважды — отказ', () => {
     expect(() =>
       AgentManifest.define({ operations: [ListTasksUcDef, ListTasksUcDef] }),

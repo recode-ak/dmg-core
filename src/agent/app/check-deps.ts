@@ -46,8 +46,20 @@ function checkNames<U extends Identified>(
   const refusal = toolNameRefusal(
     sets.map((set) => ({ set: set.name, tools: set.tools() })),
   );
-  if (refusal !== undefined) refuse(refusal);
+  if (refusal === undefined) return;
+  const { set, tool, kind } = refusal;
+  refuse(
+    kind === 'негодное'
+      ? `инструмент «${tool}» набора ${set} — нужны латиница, цифры, «_» и «-», до 128 знаков`
+      : `имя инструмента ${tool} занято`,
+  );
 }
+
+export type ToolNameRefusal = {
+  readonly set: string;
+  readonly tool: string;
+  readonly kind: 'занято' | 'негодное' | 'зарезервировано';
+};
 
 /**
  * Что не так с именами инструментов: проверяется при сборке и на каждом
@@ -58,15 +70,14 @@ export function toolNameRefusal(
     readonly set: string;
     readonly tools: readonly AgentTool[];
   }[],
-): string | undefined {
-  const taken = new Set([OFFER_PLACE]);
+): ToolNameRefusal | undefined {
+  const taken = new Set<string>();
   for (const { set, tools } of listed) {
-    for (const { name } of tools) {
-      if (!TOOL_NAME.test(name)) {
-        return `инструмент «${name}» набора ${set} — нужны латиница, цифры, «_» и «-», до 128 знаков`;
-      }
-      if (taken.has(name)) return `имя инструмента ${name} занято`;
-      taken.add(name);
+    for (const { name: tool } of tools) {
+      if (!TOOL_NAME.test(tool)) return { set, tool, kind: 'негодное' };
+      if (tool === OFFER_PLACE) return { set, tool, kind: 'зарезервировано' };
+      if (taken.has(tool)) return { set, tool, kind: 'занято' };
+      taken.add(tool);
     }
   }
   return undefined;

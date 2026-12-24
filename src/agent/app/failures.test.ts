@@ -236,20 +236,26 @@ const cases: [string, () => Case][] = [
   ],
   ...(
     [
-      ['имя дважды в наборе', () => [changing('a', 'a')]],
+      ['имя дважды в наборе', () => [changing('a', 'a')], 'занято'],
       [
         'имя занято соседним набором',
         () => [toolSet('b', ['other']).set, changing('other')],
+        'занято',
       ],
-      ['негодное имя', () => [changing('из списка')]],
-      ['offer_place из набора', () => [changing('offer_place')]],
+      ['негодное имя', () => [changing('из списка')], 'негодное'],
+      [
+        'offer_place из набора',
+        () => [changing('offer_place')],
+        'зарезервировано',
+      ],
     ] as const
-  ).map(([name, sets]): [string, () => Case] => [
+  ).map(([name, sets, refusal]): [string, () => Case] => [
     `список набора на вопросе: ${name}`,
     () => ({
       replies: [],
       over: { sets: sets() },
-      meta: { step: 'tools', name: 'Error' },
+      // Имени инструмента в логе нет: оно может прийти снаружи.
+      meta: { step: 'tools', set: 'a', refusal },
       cost: 0,
     }),
   ]),

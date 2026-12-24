@@ -1,5 +1,10 @@
 import type { AnyUseCaseDef } from '#core/domain/contracts/use-case-def';
 import { SchemaMark } from '#core/kernel/schema/schema-mark';
+import {
+  childSchemas,
+  isMarked,
+  type Node,
+} from '#core/kernel/schema/schema-nodes';
 import { AgentModuleDef } from './agent.module';
 
 /** Операция, которую можно открыть агенту: только чтение. */
@@ -24,6 +29,27 @@ export type AnyAgentManifest = {
 
 /** `F.secret` несёт и метку `sensitive`. */
 const SENSITIVE = new SchemaMark('sensitive');
+
+/**
+ * Виды, пропускающие значение, которого схема не называет. Неразбираемые
+ * (`lazy`, `intersect`, `map`, `set`) сюда не входят: их маска скрывает целиком.
+ */
+const OPEN = new Set([
+  'any',
+  'unknown',
+  'loose_object',
+  'loose_tuple',
+  'custom',
+  'instance',
+]);
+
+/** Есть ли в схеме открытый вид не под меткой. */
+function isOpen(node: Node): boolean {
+  if (isMarked(node, 'sensitive')) return false;
+  // У `pipe` вид называет его первая схема — она среди дочерних.
+  if (node.pipe === undefined && OPEN.has(node.type)) return true;
+  return childSchemas(node)?.some(isOpen) ?? false;
+}
 
 const PLACE_KEY = /^[a-z][a-zA-Z0-9]*$/;
 
@@ -78,6 +104,9 @@ export class AgentManifest<
     }
     if (SENSITIVE.reshaped(operation.output)) {
       return 'в ответе метка sensitive или secret под преобразованием, скрыть нечем: пометь преобразованное целиком или убери преобразование';
+    }
+    if (isOpen(operation.output as Node)) {
+      return 'в ответе открытая схема (looseObject, any, unknown): что в ней, неизвестно, скрыть нечем — опиши поля или пометь её F.sensitive';
     }
     return repeated ? 'названа дважды' : undefined;
   }

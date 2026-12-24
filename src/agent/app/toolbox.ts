@@ -2,7 +2,11 @@ import type { Logger } from '#core/app/context';
 import type { Caller, Identified } from '#core/kernel/caller/caller';
 import { Trace } from '#core/kernel/trace/trace';
 import type { AgentCall, AgentMessage, AgentTool } from './agent-model';
-import { OFFER_PLACE, toolNameRefusal } from './check-deps';
+import {
+  OFFER_PLACE,
+  type ToolNameRefusal,
+  toolNameRefusal,
+} from './check-deps';
 import { errorMeta } from './log-meta';
 import type { ToolResult, ToolSet } from './tool-set';
 
@@ -22,6 +26,13 @@ export type ToolboxSpec<U extends Identified> = {
 type Result = Extract<AgentMessage, { role: 'tools' }>['results'][number];
 
 const refused = (text: string): ToolResult => ({ text, refused: true });
+
+/** Негодный список инструментов на вопросе: чей набор и что не так. */
+export class BadToolList extends Error {
+  constructor(readonly refusal: ToolNameRefusal) {
+    super('негодный список инструментов');
+  }
+}
 
 /** Инструменты одного вопроса: кому какой вызов и что ответить модели. */
 export class Toolbox<U extends Identified> {
@@ -54,7 +65,7 @@ export class Toolbox<U extends Identified> {
     const refusal = toolNameRefusal(
       listed.map(({ owner, tools }) => ({ set: owner.name, tools })),
     );
-    if (refusal !== undefined) throw new Error(refusal);
+    if (refusal !== undefined) throw new BadToolList(refusal);
     for (const { owner, tools: own } of listed) {
       for (const tool of own) {
         owners.set(tool.name, owner);

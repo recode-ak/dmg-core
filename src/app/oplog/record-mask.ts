@@ -50,6 +50,18 @@ export class RecordMask {
     }
   }
 
+  /**
+   * Ошибка с замаскированным payload: схемой из `errors` операции или
+   * `CoreErrors`; кода там нет — payload скрыт целиком.
+   */
+  error(error: DomainError): DomainError {
+    if (error.payload === undefined) return error;
+    const schema = this.payloadSchema(error.code);
+    if (schema === null) return { ...error, payload: REDACTED };
+    if (schema === undefined) return error;
+    return { ...error, payload: this.mask.apply(schema, error.payload) };
+  }
+
   private input(input: unknown): unknown {
     const { def } = this;
     if (def.dmg === 'useCase') return this.mask.apply(def.input, input);
@@ -76,14 +88,6 @@ export class RecordMask {
     if (!result.ok) return { ok: false, error: this.error(result.error) };
     if (def.dmg !== 'useCase' || !('output' in result)) return result;
     return { ok: true, output: this.mask.apply(def.output, result.output) };
-  }
-
-  private error(error: DomainError): DomainError {
-    if (error.payload === undefined) return error;
-    const schema = this.payloadSchema(error.code);
-    if (schema === null) return { ...error, payload: REDACTED };
-    if (schema === undefined) return error;
-    return { ...error, payload: this.mask.apply(schema, error.payload) };
   }
 
   /** Схема payload по коду: `null` — код неизвестен, `undefined` — без payload. */

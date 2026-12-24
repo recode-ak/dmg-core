@@ -6,8 +6,10 @@ import { AppDef } from '#core/domain/contracts/app-def';
 import { ModuleDef } from '#core/domain/contracts/module-def';
 import { UseCaseDef } from '#core/domain/contracts/use-case-def';
 import { UserCaller } from '#core/kernel/caller/caller';
+import { CoreErrors } from '#core/kernel/errors/core-errors';
+import { ErrorDef } from '#core/kernel/errors/error-def';
 import { F } from '#core/kernel/fields/fields';
-import { ok } from '#core/kernel/result/result';
+import { err, ok, type Result } from '#core/kernel/result/result';
 import type { JsonSchema } from '#core/kernel/schema/json-schema';
 import { AgentExampleAppDef } from '#core/testing/example/agent/agent-example.app';
 import {
@@ -262,6 +264,17 @@ describe('OperationTools: вызов', () => {
     });
   });
 
+  test.each([
+    ['помеченная открытая схема', F.sensitive(v.looseObject({}))],
+    ['lazy', v.lazy(() => v.looseObject({}))],
+    ['intersect', v.intersect([v.object({}), v.object({})])],
+    ['map', v.map(v.string(), v.any())],
+  ])('%s — маска скрывает ответ целиком', async (_, output) => {
+    expect(await answering(output, { phone: 'тайна' })).toEqual({
+      text: '"[redacted]"',
+    });
+  });
+
   test('ответа нет (undefined) — null', async () => {
     expect(
       await answering(v.optional(F.sensitive(v.string())), undefined),
@@ -298,5 +311,77 @@ describe('OperationTools: вызов', () => {
       text: 'Такого инструмента нет.',
       refused: true,
     });
+  });
+});
+
+const Probe = ErrorDef.define('PROBE', {
+  FIELDS: {
+    kind: 'validation',
+    label: 'Негодно',
+    description: 'Поля не сошлись.',
+    payload: v.object({
+      issues: v.array(
+        v.object({ path: v.string(), message: F.sensitive(v.string()) }),
+      ),
+    }),
+  },
+  DENIED: {
+    kind: 'access',
+    label: 'Нельзя',
+    description: 'Отказано.',
+    payload: v.object({ denyMessage: F.sensitive(v.string()) }),
+  },
+});
+
+/** Набор, чьё чтение отказывает названной ошибкой. */
+async function refusing(result: Result<never, unknown>) {
+  const operation = UseCaseDef.define({
+    ...GetUserUcDef,
+    name: 'peek',
+    input: v.object({}),
+    errors: [Probe.FIELDS, Probe.DENIED],
+  });
+  const tools = new OperationTools<AppUser>({
+    app: appOf(operation),
+    manifest: AgentManifest.define({ operations: [operation] }),
+    api: () => ({ dispatchByName: async () => result as never }),
+  });
+  return call(tools, {}, 'probe__peek');
+}
+
+describe('OperationTools: личное в ошибке', () => {
+  test('помеченное в проблемах полей не уходит модели', async () => {
+    const res = await refusing(
+      Probe.FIELDS.err({ issues: [{ path: 'phone', message: 'тайна' }] }),
+    );
+    expect(res).toEqual({
+      text: 'Негодно:\n- phone: [redacted]',
+      refused: true,
+    });
+  });
+
+  test('помеченная причина отказа не уходит модели', async () => {
+    const res = await refusing(Probe.DENIED.err({ denyMessage: 'тайна' }));
+    expect(res).toEqual({ text: '[redacted]', refused: true });
+  });
+
+  test('причина отказа ядра — как есть', async () => {
+    const res = await refusing(
+      CoreErrors.ACCESS_DENIED.err({ rule: 'r', denyMessage: 'Нельзя вам.' }),
+    );
+    expect(res).toEqual({ text: 'Нельзя вам.', refused: true });
+  });
+
+  test('ошибка не из списка операции — без payload, только её название', async () => {
+    const res = await refusing(
+      err({
+        code: 'OTHER_DENIED',
+        kind: 'access',
+        label: 'Чужой отказ',
+        description: 'д',
+        payload: { denyMessage: 'тайна' },
+      }),
+    );
+    expect(res).toEqual({ text: 'Чужой отказ', refused: true });
   });
 });

@@ -1,5 +1,6 @@
 import type { AnyAgentManifest } from '#core/agent/agent-manifest';
 import type { ApiApp } from '#core/app/api-app/api-app';
+import { RecordMask } from '#core/app/oplog/record-mask';
 import type { AnyAppDef } from '#core/domain/contracts/app-def';
 import type { AnyUseCaseDef } from '#core/domain/contracts/use-case-def';
 import type { Identified } from '#core/kernel/caller/caller';
@@ -94,7 +95,9 @@ export class OperationTools<U extends Identified = Identified>
       trace,
     );
     if (!res.ok) {
-      return { text: ErrorText.of(res.error).toString(), refused: true };
+      // Слова берутся из payload: помеченное в нём сначала скрывается.
+      const error = RecordMask.of(def).error(res.error);
+      return { text: ErrorText.of(error).toString(), refused: true };
     }
     if (res.value === undefined) return { text: 'null' };
     return { text: JSON.stringify(MASK.apply(def.output, res.value)) };
