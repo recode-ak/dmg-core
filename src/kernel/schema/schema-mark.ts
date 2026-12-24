@@ -6,13 +6,12 @@ import {
   type MarkKey,
   type Node,
   objectNode,
+  reshapes,
+  reshaping,
   unwrapped,
 } from './schema-nodes';
 
 export type { MarkKey };
-
-/** Преобразования, после которых значение той же формы. */
-const SAME_SHAPE = new Set(['brand', 'flavor', 'readonly']);
 
 /**
  * Обход метки в схеме по ключу `metadata` (D-116), без списков путей.
@@ -54,30 +53,14 @@ export class SchemaMark {
     for (const item of (node.pipe as readonly Node[] | undefined) ?? []) {
       if (item.kind === 'schema') {
         // Хвостовая схема с преобразованием внутри меняет уже помеченное.
-        if (held && this.changes(item)) return true;
+        if (held && reshapes(item)) return true;
         held ||= this.contains(item);
-      } else if (held && this.reshaping(item)) {
+      } else if (held && reshaping(item)) {
         return true;
       }
     }
     if (node.type === 'variant' && this.keysChange(node)) return true;
     return (childSchemas(node) ?? []).some((child) => this.reshaped(child));
-  }
-
-  private reshaping(item: Node): boolean {
-    return (
-      (item.kind as string) === 'transformation' && !SAME_SHAPE.has(item.type)
-    );
-  }
-
-  /** Есть ли в схеме преобразование формы; неразбираемый вид — да. */
-  private changes(node: Node): boolean {
-    const pipe = node.pipe as readonly Node[] | undefined;
-    if (pipe?.some((item) => this.reshaping(item))) return true;
-    const children = childSchemas(node);
-    return (
-      children === undefined || children.some((child) => this.changes(child))
-    );
   }
 
   /**
@@ -92,7 +75,7 @@ export class SchemaMark {
       const entries = option.entries as Readonly<Record<string, Node>>;
       return keys.some((key) => {
         const entry = entries[key];
-        return entry !== undefined && this.changes(entry);
+        return entry !== undefined && reshapes(entry);
       });
     });
   }

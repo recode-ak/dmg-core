@@ -118,12 +118,12 @@ describe('MomentWords: момент словами', () => {
     expect(words(v.union([v.string(), at()]), true)).toBe(true);
   });
 
-  test('pipe — до первого transform', () => {
+  test('pipe с преобразованием — как есть, с проверками — словами', () => {
     const iso = v.pipe(
       at(),
       v.transform((ms) => new Date(ms).toISOString()),
     );
-    expect(words(iso, AT)).toBe(ALMATY);
+    expect(words(iso, AT)).toBe(AT);
     const renamed = v.pipe(
       v.object({ from: at() }),
       v.transform(({ from }) => ({ since: from })),
@@ -157,6 +157,85 @@ describe('MomentWords: момент словами', () => {
       expect(words(schema, 'ab')).toBe('ab');
       expect(words(schema, [AT])).toEqual([AT]);
     }
+  });
+
+  test('pipe с преобразованием значения — ни момент, ни поля под ним', () => {
+    const daysAgo = v.pipe(
+      at(),
+      v.transform((ms) => (AT - ms) / 86_400_000),
+    );
+    expect(words(daysAgo, 3)).toBe(3);
+    const shifted = v.pipe(
+      v.object({ at: at() }),
+      v.transform((row) => ({ at: row.at - AT })),
+    );
+    expect(words(shifted, { at: 5 })).toEqual({ at: 5 });
+    const tail = v.pipe(
+      v.object({ at: at() }),
+      v.object({
+        at: v.pipe(
+          v.number(),
+          v.transform((n) => n * 2),
+        ),
+      }),
+    );
+    expect(words(tail, { at: AT })).toEqual({ at: AT });
+  });
+
+  test('проверки, описание, brand и readonly моменту не мешают', () => {
+    for (const schema of [
+      v.pipe(at(), v.description('ещё')),
+      v.pipe(at(), v.minValue(1)),
+      v.pipe(at(), v.brand('At')),
+      v.pipe(at(), v.readonly()),
+    ]) {
+      expect(words(schema, AT)).toBe(ALMATY);
+    }
+  });
+
+  test('variant — ветка по ключу: преобразованный сосед момент не прячет', () => {
+    const size = v.pipe(
+      v.string(),
+      v.transform((s) => s.length),
+    );
+    const schema = v.variant('kind', [
+      v.object({ kind: v.literal('a'), at: at(), size }),
+      v.object({ kind: v.literal('b'), at: v.number() }),
+    ]);
+    expect(words(schema, { kind: 'a', at: AT, size: 3 })).toEqual({
+      kind: 'a',
+      at: ALMATY,
+      size: 3,
+    });
+    expect(words(schema, { kind: 'b', at: AT })).toEqual({
+      kind: 'b',
+      at: AT,
+    });
+    expect(words(schema, { kind: 'c', at: AT })).toEqual({
+      kind: 'c',
+      at: AT,
+    });
+  });
+
+  test('variant с одним ключом у двух веток — подошедшая по схеме', () => {
+    const schema = v.variant('kind', [
+      v.object({ kind: v.literal('a'), at: v.number(), n: v.number() }),
+      v.object({ kind: v.literal('a'), at: at() }),
+    ]);
+    expect(words(schema, { kind: 'a', at: AT })).toEqual({
+      kind: 'a',
+      at: ALMATY,
+    });
+    expect(words(schema, { kind: 'a', at: AT, n: 1 })).toEqual({
+      kind: 'a',
+      at: AT,
+      n: 1,
+    });
+  });
+
+  test('union из одной ветки — тоже по схеме', () => {
+    const schema = v.union([v.object({ k: v.literal('a'), at: at() })]);
+    expect(words(schema, { k: 'b', at: AT })).toEqual({ k: 'b', at: AT });
   });
 
   test('lazy и intersect — как есть', () => {

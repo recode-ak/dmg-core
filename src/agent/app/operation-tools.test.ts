@@ -148,15 +148,6 @@ describe('OperationTools: инструменты по описанию', () => {
     });
   });
 
-  test('ключи $defs — имена: поле title в них остаётся', () => {
-    const node: v.GenericSchema = v.lazy(() => v.object({ title: v.string() }));
-    const recursive = query('tree', v.object({ node }));
-    const [tool] = toolsOf(recursive).tools();
-    expect(tool?.input).toMatchObject({
-      $defs: { '0': { properties: { title: { type: 'string' } } } },
-    });
-  });
-
   test('операции нет в приложении — отказ сборки', () => {
     const outside = query('outside', v.object({}));
     expect(
@@ -204,6 +195,23 @@ describe('OperationTools: инструменты по описанию', () => {
     expect(() => toolsOf(query('since', input))).toThrow(
       new Error(
         'OperationTools: операция since — во входе момент времени, модель его не сосчитает: возьми F.day',
+      ),
+    );
+  });
+
+  test.each([
+    ['целиком', v.lazy(() => v.object({}))],
+    ['в поле', v.object({ a: v.optional(v.lazy(() => v.string())) })],
+    [
+      'в ветке intersect',
+      v.object({
+        a: v.intersect([v.lazy(() => v.object({})), v.object({})]),
+      }),
+    ],
+  ])('lazy во входе %s — отказ сборки: момента в нём не видно', (_, input) => {
+    expect(() => toolsOf(query('hidden', input))).toThrow(
+      new Error(
+        'OperationTools: операция hidden — во входе вид lazy не разбирается: момент времени в нём не виден',
       ),
     );
   });
@@ -302,9 +310,8 @@ describe('OperationTools: вызов', () => {
 
   test.each([
     ['помеченная открытая схема', F.sensitive(v.looseObject({}))],
-    ['lazy', v.lazy(() => v.looseObject({}))],
-    ['intersect', v.intersect([v.object({}), v.object({})])],
-    ['map', v.map(v.string(), v.any())],
+    ['помеченный lazy', F.sensitive(v.lazy(() => v.string()))],
+    ['помеченный map', F.secret(v.map(v.string(), v.any()))],
   ])('%s — маска скрывает ответ целиком', async (_, output) => {
     expect(await answering(output, { phone: 'тайна' })).toEqual({
       text: '"[redacted]"',

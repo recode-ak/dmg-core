@@ -163,15 +163,93 @@ describe('AgentManifest.define — что открыто агенту', () => {
       'strictObject и tupleWithRest',
       v.strictObject({ t: v.tupleWithRest([v.string()], v.number()) }),
     ],
-    // Неразбираемые виды маска скрывает целиком.
-    ['lazy', v.lazy(() => v.looseObject({}))],
-    ['intersect', v.intersect([v.object({}), v.object({})])],
-    ['map', v.map(v.string(), v.any())],
+    // Неразбираемый вид под меткой маска скрывает один, а не весь ответ.
+    [
+      'F.sensitive(lazy) в поле',
+      v.object({ a: F.sensitive(v.lazy(() => v.string())) }),
+    ],
+    ['F.secret(map)', v.optional(F.secret(v.map(v.string(), v.any())))],
   ])('%s — принято', (_, output) => {
     const closed = query('closed', { output });
     expect(AgentManifest.define({ operations: [closed] }).operations).toEqual([
       closed,
     ]);
+  });
+
+  it.each<[string, string, v.GenericSchema]>([
+    ['lazy', 'весь ответ', v.lazy(() => v.string())],
+    ['intersect', 'весь ответ', v.intersect([v.object({}), v.object({})])],
+    ['map', 'поле a', v.object({ a: v.map(v.string(), v.string()) })],
+    ['set', 'поле a.b', v.object({ a: v.object({ b: v.set(v.string()) }) })],
+    [
+      'lazy',
+      'поле list[].x',
+      v.object({
+        list: v.array(v.object({ x: v.optional(v.lazy(() => v.string())) })),
+      }),
+    ],
+    [
+      'lazy',
+      'поле byId.*',
+      v.object({
+        byId: v.record(
+          v.string(),
+          v.lazy(() => v.string()),
+        ),
+      }),
+    ],
+    [
+      'lazy',
+      'поле t.1',
+      v.object({ t: v.tuple([v.string(), v.lazy(() => v.string())]) }),
+    ],
+    [
+      'lazy',
+      'поле rest.*',
+      v.object({
+        rest: v.objectWithRest(
+          {},
+          v.lazy(() => v.string()),
+        ),
+      }),
+    ],
+    [
+      'lazy',
+      'поле u.n',
+      v.object({
+        u: v.union([v.string(), v.object({ n: v.lazy(() => v.string()) })]),
+      }),
+    ],
+    [
+      'lazy',
+      'поле p',
+      v.object({
+        p: v.pipe(
+          v.lazy(() => v.string()),
+          v.readonly(),
+        ),
+      }),
+    ],
+    [
+      'lazy',
+      'поле k.*',
+      v.object({
+        k: v.record(
+          v.lazy(() => v.string()),
+          v.string(),
+        ),
+      }),
+    ],
+  ])('неразбираемый %s в ответе (%s) — отказ', (type, where, output) => {
+    const hidden = query('hidden', { output });
+    expect(() => AgentManifest.define({ operations: [hidden] })).toThrow(
+      new Error(
+        refusal(
+          'hidden',
+          `в ответе вид ${type} не разбирается (${where}): модель получила бы вместо всего ответа [redacted] — опиши поля или пометь это F.sensitive`,
+        ),
+      ),
+    );
   });
 
   it('операция названа дважды — отказ', () => {

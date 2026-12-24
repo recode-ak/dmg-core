@@ -386,7 +386,8 @@ describe('ClaudeModel: повтор', () => {
     expect(await ask()).toStrictEqual({
       kind: 'failed',
       reason: `http_${code}`,
-      cost: 0,
+      // Списание при 5xx поставщик не описывает.
+      ...(code < 500 ? { cost: 0 } : {}),
     });
     expect(seen).toHaveLength(1);
   });
@@ -396,7 +397,6 @@ describe('ClaudeModel: повтор', () => {
     expect(await ask()).toStrictEqual({
       kind: 'failed',
       reason: 'http_529',
-      cost: 0,
     });
     expect(seen).toHaveLength(2);
   });
@@ -477,6 +477,16 @@ describe('ClaudeModel: цена', () => {
     expect(await priced(broken ?? null)).toBeUndefined();
   });
 
+  test('бросок onUsage оплаченный ответ не роняет', async () => {
+    answer = () => said('Ок');
+    const result = await model({
+      onUsage: () => {
+        throw new Error('счётчик сломан');
+      },
+    }).reply(REQUEST, AbortSignal.timeout(10_000));
+    expect(result).toStrictEqual({ kind: 'text', text: 'Ок', cost: COST });
+  });
+
   test('onUsage получает токены обращения', async () => {
     const got: ClaudeUsage[] = [];
     answer = () => said('Ок');
@@ -495,14 +505,18 @@ describe('ClaudeModel: ключ и настройка', () => {
     (over: Partial<ConstructorParameters<typeof ClaudeModel>[0]>) => () =>
       new ClaudeModel({ apiKey: KEY, model: 'claude-haiku-5-5', ...over });
 
+  const BAD_KEY = 'ключ пуст или не из печатных ASCII без пробелов';
+  const BAD_URL = 'baseUrl — без ? и #';
   test.each([
-    ['пустой ключ', { apiKey: '' }, 'ключ пуст или с пробельным знаком'],
-    [
-      'ключ с переводом строки',
-      { apiKey: `${KEY}\n` },
-      'ключ пуст или с пробельным знаком',
-    ],
-    ['ключ с пробелом', { apiKey: 'a b' }, 'ключ пуст или с пробельным знаком'],
+    ['пустой ключ', { apiKey: '' }, BAD_KEY],
+    ['ключ с переводом строки', { apiKey: `${KEY}\n` }, BAD_KEY],
+    ['ключ с пробелом', { apiKey: 'a b' }, BAD_KEY],
+    ['ключ не из ASCII', { apiKey: `${KEY}ключ` }, BAD_KEY],
+    ['ключ с BOM', { apiKey: `\uFEFF${KEY}` }, BAD_KEY],
+    ['ключ с нулевым знаком', { apiKey: `${KEY}\u0000` }, BAD_KEY],
+    ['адрес с запросом', { baseUrl: 'https://example.com/?a=1' }, BAD_URL],
+    ['адрес с пустым запросом', { baseUrl: 'https://example.com/?' }, BAD_URL],
+    ['адрес с якорем', { baseUrl: 'https://example.com/#a' }, BAD_URL],
     [
       'модели нет в таблице',
       { model: 'toString' },

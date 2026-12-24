@@ -73,8 +73,9 @@ type Block = v.InferOutput<typeof Body>['content'][number];
 /**
  * Образец подключения к Claude — порт `AgentModel`: один запрос Messages API,
  * не больше одного повтора, цена обращения в долларах. Не бросает на ответе и
- * сети: сбой — `failed` с коротким кодом. Ни ключа, ни тела отказа наружу не
- * отдаёт. Негодная настройка — исключение конструктора.
+ * сети: сбой — `failed` с коротким кодом. Цена отказа HTTP: 4xx — 0, 5xx —
+ * неизвестна; после повтора вслед за 5xx — цена повтора. Ни ключа, ни тела
+ * отказа наружу не отдаёт. Негодная настройка — исключение конструктора.
  * @see src/testing/example/agent/agent-example.claude-model.test.ts
  */
 export class ClaudeModel implements AgentModel {
@@ -85,8 +86,9 @@ export class ClaudeModel implements AgentModel {
   private readonly onUsage: ClaudeModelSpec['onUsage'];
 
   constructor({ apiKey, model, baseUrl, onUsage }: ClaudeModelSpec) {
-    if (apiKey === '' || /\s/.test(apiKey)) {
-      refuse('ключ пуст или с пробельным знаком');
+    // Другой знак в заголовок не встанет: `fetch` бросал бы на каждом вопросе.
+    if (!/^[\x21-\x7e]+$/.test(apiKey)) {
+      refuse('ключ пуст или не из печатных ASCII без пробелов');
     }
     if (!Object.hasOwn(PRICES, model)) {
       refuse('модели нет в таблице цен PRICES — добавь строку');
@@ -112,7 +114,9 @@ export class ClaudeModel implements AgentModel {
       await response.body?.cancel().catch(() => {});
       const pause = attempt === 1 ? pauseBefore(response) : undefined;
       if (pause === undefined) {
-        return { ...failed(`http_${response.status}`), cost: 0 };
+        // Списание при 5xx поставщик не описывает: цены нет.
+        const free = response.status < 500 ? { cost: 0 } : {};
+        return { ...failed(`http_${response.status}`), ...free };
       }
       // Прерванную паузу следующий `post` отдаст как `aborted`.
       await sleep(pause, undefined, { signal }).catch(() => {});
@@ -192,7 +196,11 @@ export class ClaudeModel implements AgentModel {
       cacheRead: parsed.output.cache_read_input_tokens,
       output: parsed.output.output_tokens,
     };
-    this.onUsage?.(tokens);
+    try {
+      this.onUsage?.(tokens);
+    } catch {
+      // Счётчик продукта оплаченного ответа не отменяет.
+    }
     const { base, long } = PRICES[this.model] as (typeof PRICES)[string];
     const prompt = tokens.input + tokens.cacheWrite + tokens.cacheRead;
     const rates = long !== undefined && prompt > LONG_INPUT ? long : base;
@@ -215,6 +223,8 @@ function endpoint(baseUrl: string): string {
   if (url === null || (url.protocol !== 'https:' && !local)) {
     refuse('baseUrl — https; http только для localhost и 127.0.0.1');
   }
+  // Иначе путь запроса приклеится к ним.
+  if (/[?#]/.test(url.href)) refuse('baseUrl — без ? и #');
   return url.href.replace(/\/+$/, '');
 }
 

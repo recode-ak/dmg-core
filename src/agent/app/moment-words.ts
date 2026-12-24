@@ -1,13 +1,18 @@
 import * as v from 'valibot';
 import { isMoment } from '#core/kernel/fields/fields';
+import { SchemaMark } from '#core/kernel/schema/schema-mark';
 import {
   isPlainObject,
   type Node,
   OBJECTS,
+  reshapes,
+  reshaping,
   TUPLES,
-  transforms,
   unwrapped,
 } from '#core/kernel/schema/schema-nodes';
+
+/** Ветки `variant` по ключу; метка тут ни при чём — берётся любой обход. */
+const BRANCHES = new SchemaMark('sensitive');
 
 /** Дальше этого `Date` моментов не бывает. */
 const DATE_LIMIT = 8.64e15;
@@ -15,8 +20,10 @@ const DATE_LIMIT = 8.64e15;
 /**
  * Моменты времени словами в поясе спросившего — модель миллисекунды не
  * читает: копия значения, где число поля `F.timestamp` заменено на
- * `вс, 13 декабря 2026 г. в 00:30`; остальное — как есть. У `pipe` — по
- * схемам до первого `transform`; `lazy` и `intersect` не разбираются.
+ * `вс, 13 декабря 2026 г. в 00:30`; остальное — как есть. Значение уже
+ * разобрано: `pipe` с преобразованием, меняющим значение, не переводится ни
+ * сам, ни поля под ним. Ветка `variant` — по ключу, `union` — по `v.is`;
+ * `lazy` и `intersect` не разбираются.
  * @see src/agent/app/moment-words.test.ts
  */
 export class MomentWords {
@@ -40,8 +47,9 @@ export class MomentWords {
   }
 
   private walk(node: Node, value: unknown): unknown {
-    if (isMoment(node)) return this.moment(value);
     const pipe = node.pipe as readonly Node[] | undefined;
+    if (pipe?.some(reshaping)) return value;
+    if (isMoment(node)) return this.moment(value);
     if (pipe !== undefined) return this.walkPipe(pipe, value);
     const inner = unwrapped(node);
     if (inner !== undefined) return this.walk(inner, value);
@@ -61,16 +69,20 @@ export class MomentWords {
       : value;
   }
 
-  /** После преобразования значение другой формы — схемы хвоста не про него. */
+  /**
+   * Значение после преобразования другой формы, чем говорит схема до него:
+   * число дней не момент, хоть и было им.
+   */
   private walkPipe(pipe: readonly Node[], value: unknown): unknown {
-    let out = value;
-    for (const item of pipe) {
-      if ((item.kind as string) === 'transformation') break;
-      if (item.kind !== 'schema') continue;
-      out = this.walk(item, out);
-      if (transforms(item)) break;
-    }
-    return out;
+    const schemas = pipe.filter((item) => (item.kind as string) === 'schema');
+    const [head, ...tail] = schemas as [Node, ...Node[]];
+    if (tail.some(reshapes)) return value;
+    // Преобразование внутри первой схемы хвосту значение меняет, ей самой —
+    // только своё поле.
+    return (reshapes(head) ? [head] : schemas).reduce(
+      (out, schema) => this.walk(schema, out),
+      value,
+    );
   }
 
   private walkObject(node: Node, value: unknown): unknown {
@@ -111,9 +123,16 @@ export class MomentWords {
   }
 
   private walkOption(node: Node, value: unknown): unknown {
-    const option = (node.options as readonly Node[]).find((o) =>
-      v.is(o, value),
-    );
+    const options = (
+      node.type === 'variant'
+        ? BRANCHES.options(node, value)
+        : (node.options as readonly Node[])
+    ) as readonly Node[];
+    // Один ключ у нескольких веток `variant` и `union` — подошедшая по схеме.
+    const option =
+      node.type === 'variant' && options.length === 1
+        ? options[0]
+        : options.find((o) => v.is(o, value));
     return option === undefined ? value : this.walk(option, value);
   }
 }

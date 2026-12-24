@@ -24,6 +24,7 @@
 - `dmg-core/agent/app`: **отказ сборки** — `F.timestamp` во входе операции агента, на любой глубине: возьми `F.day`
 - `dmg-core/testing/example-agent`: образцы для копирования — подключение к Claude `ClaudeModel` (Messages API на `fetch`, один повтор, цена в долларах по таблице в файле) и промпт `AGENT_EXAMPLE_PROMPT`, `AGENT_EXAMPLE_RULES`; сборка примера берёт этот промпт
 - `AGT-01`: агенту не открыть операцию с открытой схемой в ответе (`looseObject`, `looseTuple`, `any`, `unknown`, `custom`, `instance` не под меткой): опиши поля или пометь такое `F.sensitive`
+- `AGT-01`: **отказ сборки** — `lazy`, `intersect`, `map`, `set` в ответе не под меткой (вместо всего ответа модель получала бы `[redacted]`); `lazy` во входе операции агента — тоже отказ
 - отсев повторов: у операции с меткой `F.sensitive` или `F.secret` во входе хранилище получает отпечаток, а не вход. У постоянного хранилища (`ReplayStore` приложения) повтор, начатый до обновления, получит отказ `REQUEST_CONFLICT`
 - каркас: домену открыт вход `dmg-core/agent` (ARC-02). Существующий проект, подключая агента, дописывает `"!dmg-core/agent"` в `biome.json` ([rules.md](docs/reference/rules.md), «Карта линтера»)
 

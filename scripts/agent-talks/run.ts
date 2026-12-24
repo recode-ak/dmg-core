@@ -188,6 +188,8 @@ export async function runTalks({
   print('\n=== Всего ===');
   for (const line of spentLines(tokens, budget.spent)) print(line);
   if (budget.stop !== undefined) print(`Остановлен: ${budget.stop}.`);
-  print(`Итог: сошлось ${met} из ${QUESTIONS.length}`);
+  print(
+    `Сошлось по коду ${met} из ${QUESTIONS.length}. Прочти ответы глазами: код не судит тон и смысл`,
+  );
   return met === QUESTIONS.length && budget.stop === undefined ? 0 : 1;
 }

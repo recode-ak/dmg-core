@@ -31,8 +31,6 @@ const DROPPED = new Set([
   'title',
   'hint',
 ]);
-/** Под этими ключами — имена полей и определений, а не ключи схемы. */
-const NAMED = new Set(['properties', '$defs', 'definitions']);
 /** Под этими ключами — значения, а не схемы. */
 const VALUES = new Set(['default', 'const', 'enum', 'examples', 'required']);
 
@@ -120,9 +118,14 @@ export class OperationTools<U extends Identified = Identified>
 
 /** JSON Schema входа для модели; вход — только объект и без моментов. */
 function inputOf(def: AnyUseCaseDef): JsonSchema {
-  if (hasMoment(def.input as Node)) {
+  if (deep(def.input as Node, isMoment)) {
     refuse(
       `операция ${def.name} — во входе момент времени, модель его не сосчитает: возьми F.day`,
+    );
+  }
+  if (deep(def.input as Node, ({ type }) => type === 'lazy')) {
+    refuse(
+      `операция ${def.name} — во входе вид lazy не разбирается: момент времени в нём не виден`,
     );
   }
   let schema: JsonSchema;
@@ -142,13 +145,13 @@ function inputOf(def: AnyUseCaseDef): JsonSchema {
   return stripped(schema) as JsonSchema;
 }
 
-/** Есть ли `F.timestamp` в схеме на любой глубине. */
-function hasMoment(node: Node): boolean {
-  if (isMoment(node)) return true;
+/** Есть ли в схеме на любой глубине узел с таким признаком. */
+function deep(node: Node, matches: (node: Node) => boolean): boolean {
+  if (matches(node)) return true;
   // `intersect` обход схем не разбирает, а ветки у него — те же `options`.
   const children =
     childSchemas(node) ?? (node.options as readonly Node[] | undefined);
-  return children?.some(hasMoment) ?? false;
+  return children?.some((child) => deep(child, matches)) ?? false;
 }
 
 /** Схема без `DROPPED` на любой глубине; имена полей и значения целы. */
@@ -160,7 +163,8 @@ function stripped(node: unknown): unknown {
       .filter(([key]) => !DROPPED.has(key))
       .map(([key, value]) => {
         if (VALUES.has(key)) return [key, value];
-        if (!NAMED.has(key)) return [key, stripped(value)];
+        // Под `properties` — имена полей, а не ключи схемы.
+        if (key !== 'properties') return [key, stripped(value)];
         const named = Object.entries(value as object);
         return [
           key,
