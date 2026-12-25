@@ -11,6 +11,7 @@ export type ArchRule =
   | 'ARC-14'
   | 'ARC-15'
   | 'ARC-16'
+  | 'CODE-01'
   | 'DOM-16'
   | 'ERR-02'
   | 'ERR-04'

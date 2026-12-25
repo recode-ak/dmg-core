@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AnyModuleDef } from '#core/domain/contracts/module-def';
 import type { AnyOperationDef, DefIndex } from '../graph/def-index';
+import { NameChecker } from './name-checker';
 import { SourceScan } from './source-scan';
 import { TODO_TEXT } from './todo-text';
 import { type ArchRule, Violation } from './violation';
@@ -18,14 +19,15 @@ export type ModuleLayout = {
 
 /**
  * Проверки по файлам модулей: файл модуля (ARC-06), файлы операций (MAN-06,
- * MAN-10), тексты Policy (MAN-01, предупреждения). У внешнего модуля
- * реализации в приложении нет (D-37) — проверяется только домен; у модуля из
- * пакета (`suppliedBy`) файлов модуля в проекте быть не должно. Импорты между
- * слоями — `LayerChecker`.
+ * MAN-10), имена (CODE-01, `NameChecker`), тексты Policy (MAN-01,
+ * предупреждения). У внешнего модуля реализации в приложении нет (D-37) —
+ * проверяется только домен; у модуля из пакета (`suppliedBy`) файлов модуля в
+ * проекте быть не должно. Импорты между слоями — `LayerChecker`.
  * @see src/arch/file-checker.test.ts
  */
 export class FileChecker {
   private readonly scan = new SourceScan();
+  private readonly names = new NameChecker();
 
   constructor(
     private readonly index: DefIndex,
@@ -92,6 +94,7 @@ export class FileChecker {
         const file = join(base, `${m.name}.module.ts`);
         if (!existsSync(file)) add('ARC-06', `модуль ${m.name}: нет ${file}`);
       }
+      out.push(...this.names.check(sides));
 
       const domainOps = this.operationFiles(dir.domain);
       if (!m.external) {

@@ -34,7 +34,7 @@ verified: cb2e3ab
 
 **Вход верит вызывающему; без `hostname` `Bun.serve` слушает все адреса; в nginx вход не выводить.**
 
-- Два Def из общего `parts` (`as const`): `ModuleDef.define(parts)` — для сборки сервиса и `arch:check`; `ModuleDef.define({ ...parts, external: true })` — договор, его отдаёт пакет. Готовый Def не разворачивай: теряются типы.
+- Два Def из общего `parts` (`as const`): `ModuleDef.define(parts)` — для сборки сервиса и `arch:check`; `ModuleDef.define({ ...parts, external: true })` — договор, его отдаёт пакет. Договор в том же файле — с приставкой `External` (`ExternalStockModuleDef`), иначе CODE-01. Готовый Def не разворачивай: теряются типы.
 - Реализацию типизируй по внутреннему Def: договор к нему присваивается, обратно — нет.
 - В договоре нет `calls`, `dependsOn`, ER и Job — иначе у потребителя MAN-06, MAN-15. Пакет договора — схемы, Def и ошибки, без реализаций. `dmg-core` и `valibot` у него — в `peerDependencies` (`dmg-core` — `>=0.30.0`): своя, более старая копия ядра не знает `SERVICE_UNAVAILABLE`, и сбой сервиса придёт как `SERVER_INTERNAL`.
 - Вход: `Bun.serve({ hostname: '127.0.0.1', port, fetch: new CommandEndpoint(api, [StockModuleDef], logger).handle })`; `StockModuleDef` здесь — договор, `api` — `ApiApp` сервиса. Открыты только операции перечисленных договоров.

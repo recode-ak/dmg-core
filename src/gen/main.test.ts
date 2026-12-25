@@ -102,6 +102,24 @@ test('module без каркаса: «Вставь вручную» с точн�
   );
 });
 
+test('многострочная подсказка: у всех строк один префикс, отступы внутри прежние', () => {
+  genWired('module', 'stream', '--write');
+  const app = join(root, 'src/runners/assembly/app.ts');
+  const at = out.indexOf(`Вставь вручную в ${app} перед // gen:modules:`);
+  expect(out[at + 1]).toBe(
+    [
+      '        {',
+      '          def: StreamModuleDef,',
+      '          create: (deps) =>',
+      '            createStreamModule({',
+      '              ...deps,',
+      '              // gen:repos:stream',
+      '            }),',
+      '        },',
+    ].join('\n'),
+  );
+});
+
 test('своя раскладка без gen.assembly: общая подсказка, ложных путей нет', () => {
   expect(gen('module', 'stream', '--write')).toBe(0);
   const text = out.join('\n');
