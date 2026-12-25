@@ -57,3 +57,12 @@
 
 ## Критерий
 `bun run check` зелёный; `git diff` прежних тестов `text-builder`, `telegram-text`, `conversation-snapshot` пуст.
+
+## Сдача
+Коммиты `22c6eba`, `2f508a9`, `9527a89` поверх `8543092`, ветка `marked-text`.
+- Тесты: `core/src/text/marked-text.test.ts`, `marked-text.link.test.ts` (ссылки, круг), `chat-ui/src/message/text-builder.marked.test.ts`, `tg-bot/src/messenger/telegram-text.marked.test.ts`, `checks/channel-word-scanner.text.test.ts`; правка списка входов.
+- Круг на 1 000 000: расхождений 0, разных 918 104. Нагрузка 64 000 знаков — не дольше 80 мс.
+- `check` — код 0: 10 172 теста, `docs --check` чистый, два предупреждения biome в нетронутых файлах. Smoke, `browser`, `mutate` не запускались.
+- Отступления: `MarkedText` — объект, а не класс (линтер); `dmg-ui/text` — в белый список `checks/core-import-scanner.ts`; строка в README.
+- Сверх брифа: блок кода не на целой строке при записи получает переводы строк; блок с тройными кавычками внутри — слова; пустой блок пропадает; `# ` без слов — как написано.
+- Пробелы: мутаций нет: разбор закрыт кругом на случайных текстах, поломки кода на копии пробует ревью фазы — итог в `reviews/1-show.md`.
