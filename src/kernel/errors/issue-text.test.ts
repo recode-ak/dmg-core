@@ -594,6 +594,92 @@ describe('IssueText.diagnostic — для разработчика', () => {
   });
 });
 
+describe('IssueText — открытое поле рядом с секретом (R-115)', () => {
+  const LEAK = 'секрет\nне туда';
+  const near = (f: v.GenericSchema) =>
+    v.object({ f, token: F.secret(v.string()) });
+  const at = (schema: v.GenericSchema, f: unknown) =>
+    firstIssue(schema, { f, token: 't' });
+  const url = (message: (i: v.BaseIssue<unknown>) => string) =>
+    v.pipe(v.string(), v.url(message));
+
+  // Текст-функция видит поданное — как она его повторит, по тексту не узнать.
+  test.each<[string, v.GenericSchema, unknown, string]>([
+    ['целиком', url((i) => `не то: ${i.input}`), LEAK, 'Нужна ссылка'],
+    ['в JSON', url((i) => JSON.stringify(i.input)), LEAK, 'Нужна ссылка'],
+    ['срезом', url((i) => String(i.input).slice(0, 6)), LEAK, 'Нужна ссылка'],
+    [
+      'списком',
+      v.pipe(
+        v.array(v.string()),
+        v.check(
+          () => false,
+          (i) => i.input.join(', '),
+        ),
+      ),
+      [LEAK],
+      NO_FIT,
+    ],
+    [
+      'из rawCheck',
+      v.pipe(
+        v.string(),
+        v.rawCheck(({ dataset, addIssue }) => {
+          if (dataset.typed) addIssue({ message: `не то: ${dataset.value}` });
+        }),
+      ),
+      LEAK,
+      NO_FIT,
+    ],
+  ])('текст собран %s — слова ядра', (_name, schema, given, text) => {
+    expect(IssueText.of(near(schema), at(near(schema), given))).toBe(text);
+  });
+
+  const Lines = v.array(v.object({ note: own }));
+  test.each<[string, v.GenericSchema, unknown]>([
+    ['проверка', own, 'ab'],
+    ['поданное — часть текста', own, 'а'],
+    ['поданное пусто', own, ''],
+    ['текст у самой схемы', v.string('текст автора'), 5],
+    ['под обёртками', v.optional(v.nullable(own)), 'ab'],
+    ['под lazy', v.lazy(() => own), 'ab'],
+    ['в вариантах', v.union([v.number(), v.boolean()], 'текст автора'), 'ab'],
+  ])('готовая строка автора остаётся: %s', (name, schema, given) => {
+    // `lazy` закрыт целиком и без секрета: обход меток его не разбирает.
+    const text = name === 'под lazy' ? CLOSED : 'текст автора';
+    expect(IssueText.of(near(schema), at(near(schema), given))).toBe(text);
+  });
+
+  test('готовая строка в строке списка остаётся', () => {
+    const issue = at(near(Lines), [{ note: 'ab' }]);
+    expect(IssueText.of(near(Lines), issue)).toBe('текст автора');
+  });
+
+  test.each<[string, v.GenericSchema]>([
+    ['чувствительное', F.sensitive(v.string())],
+    ['lazy без метки', v.lazy(() => v.string())],
+    ['Map без метки', v.map(v.string(), v.string())],
+  ])('секрета нет, рядом %s — текст-функция как есть', (_name, other) => {
+    const Form = v.object({
+      f: url((i) => `не то: ${i.input}`),
+      other: v.optional(other),
+    });
+    const issue = firstIssue(Form, { f: 'abc' });
+    expect(IssueText.of(Form, issue)).toBe('не то: abc');
+    const n = v.object({ n: v.number(), other: v.optional(other) });
+    expect(IssueText.diagnostic(n, firstIssue(n, { n: 'zq' }))).toBe(
+      'Invalid type: Expected number but received "zq"',
+    );
+  });
+
+  test('diagnostic — слова ядра, без полученного значения', () => {
+    const Form = near(v.number());
+    expect(IssueText.diagnostic(Form, at(Form, LEAK))).toBe(
+      'Нужно число, а не текст',
+    );
+  });
+});
+
 describe('IssueText.diagnostic — F.uuid', () => {
   test('негодный uuid — прежний текст valibot со значением', () => {
     const issue = firstIssue(uuid, 'ABC');

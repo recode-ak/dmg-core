@@ -4,7 +4,9 @@ import type { AnyEventDef } from '#core/domain/events/event-def';
 import { CoreErrors } from '#core/kernel/errors/core-errors';
 import type { DomainError } from '#core/kernel/errors/error';
 import type { AnyErrorDef } from '#core/kernel/errors/error-def';
+import { SecretSchema } from '#core/kernel/schema/secret-schema';
 import { REDACTED, SensitiveMask } from '#core/kernel/schema/sensitive-mask';
+import { FittingInput } from './fitting-input';
 import type { OperationRecord } from './operation-record';
 
 const CORE_ERRORS: readonly AnyErrorDef[] = Object.values(CoreErrors);
@@ -14,7 +16,8 @@ const CORE_ERRORS: readonly AnyErrorDef[] = Object.values(CoreErrors);
  * `'[redacted]'`. UC — вход, выход и payload ошибки; ER — только `payload`
  * конверта события; Job схем не имеет. `writes` маскирует UoW. Payload
  * ошибки с кодом вне `errors` и `CoreErrors` (вложенный вызов) скрывается
- * целиком: его схемы нет.
+ * целиком: его схемы нет. Вход UC с `F.secret` — ещё и без незнакомого и
+ * негодного (`FittingInput`, D-174).
  * @see src/app/oplog/record-mask.test.ts
  */
 export class RecordMask {
@@ -64,7 +67,12 @@ export class RecordMask {
 
   private input(input: unknown): unknown {
     const { def } = this;
-    if (def.dmg === 'useCase') return this.mask.apply(def.input, input);
+    if (def.dmg === 'useCase') {
+      const known = SecretSchema.of(def.input)
+        ? FittingInput.of(def.input, input)
+        : input;
+      return this.mask.apply(def.input, known);
+    }
     if (def.dmg === 'eventReaction') return this.envelope(def.on, input);
     return input;
   }

@@ -1215,6 +1215,104 @@ describe('UseCaseFromDef — текст проблем входа и ответ�
     expect(seen.text).toContain(`- password: ${CLOSED}`);
   });
 
+  test('секрет мимо своего поля: ни в payload, ни в записи, ни в тексте отказа (R-115)', async () => {
+    const LEAK = 'содержимое-файла';
+    const { password: _, ...rest } = valid;
+    const seen = await rejected({ ...rest, pasword: LEAK, taskId: [LEAK] });
+    expect(seen.issues).toEqual([
+      { path: 'taskId', message: 'Нужен текст' },
+      { path: 'password', message: 'Поле не заполнено' },
+    ]);
+    expectNoLeak(seen, [LEAK]);
+    expect(ctx.oplog.records[0]?.input).toEqual({
+      taskId: '[redacted]',
+      title: valid.title,
+      pasword: '[redacted]',
+      phone: '[redacted]',
+    });
+  });
+
+  test('ключ record под F.secret — ни в пути замечания, ни в записи (R-115)', async () => {
+    const LEAK = '/home/чужой/файл';
+    const FilesUcDef = UseCaseDef.define({
+      ...GuardedUcDef,
+      name: 'files',
+      input: v.object({
+        taskId: v.string(),
+        files: F.secret(v.record(v.string(), v.pipe(v.string(), v.url()))),
+      }),
+    });
+    class Files extends UseCaseFromDef<typeof FilesUcDef, Deps, Loaded> {
+      constructor() {
+        super(
+          FilesUcDef,
+          { app: ctx.app, facades, tasks },
+          moduleOf(FilesUcDef),
+        );
+      }
+      protected load(i: { taskId: string }) {
+        return loadTask(tasks, i);
+      }
+      protected async execute() {
+        return ok({});
+      }
+    }
+    const input = { taskId: TASK, files: { [LEAK]: 'не ссылка' } };
+    const res = await new Files().handle(input, user(OWNER), REQ);
+    const error = expectErr(res, 'INPUT_VALIDATION');
+    expect(error.payload.issues).toEqual([
+      { path: 'files', message: 'Нужна ссылка' },
+    ]);
+    expect(JSON.stringify(ctx.oplog.records)).not.toContain(LEAK);
+  });
+
+  test.each([
+    ['с секретом — текст исключения скрыт', F.secret, false],
+    ['без секрета — как есть', F.sensitive, true],
+  ])('схема входа бросила, %s (R-115)', async (_name, mark, seen) => {
+    const LEAK = 'sk_live_ABC123';
+    const ThrowUcDef = UseCaseDef.define({
+      ...GuardedUcDef,
+      name: 'throws',
+      input: v.object({
+        taskId: v.string(),
+        key: mark(
+          v.pipe(
+            v.string(),
+            v.check((s) => {
+              throw new TypeError(`не разобрать ${s}`);
+            }),
+          ),
+        ),
+      }),
+    });
+    class Throws extends UseCaseFromDef<typeof ThrowUcDef, Deps, Loaded> {
+      constructor() {
+        super(
+          ThrowUcDef,
+          { app: ctx.app, facades, tasks },
+          moduleOf(ThrowUcDef),
+        );
+      }
+      protected load(i: { taskId: string }) {
+        return loadTask(tasks, i);
+      }
+      protected async execute() {
+        return ok({});
+      }
+    }
+    const res = await new Throws().handle(
+      { taskId: TASK, key: LEAK },
+      user(OWNER),
+      REQ,
+    );
+    expectErr(res, 'SERVER_INTERNAL');
+    const logged = JSON.stringify(ctx.logs);
+    expect(logged).toContain('TypeError');
+    expect(logged.includes(LEAK)).toBe(seen);
+    expect(JSON.stringify(ctx.oplog.records)).not.toContain(LEAK);
+  });
+
   test('OUTPUT_VALIDATION: открытое поле — текст valibot с полученным значением, закрытое — без него', async () => {
     const WRONG = 'zq-sec';
     const ClosedOutUcDef = UseCaseDef.define({

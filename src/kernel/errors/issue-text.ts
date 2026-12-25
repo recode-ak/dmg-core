@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { SecretSchema } from '../schema/secret-schema';
 import { SensitiveMask } from '../schema/sensitive-mask';
 import { IssueWords } from './issue-words';
 
@@ -10,7 +11,9 @@ const MASK = new SensitiveMask();
  * нет — русские слова ядра (`IssueWords`). У поля с `F.sensitive`/`F.secret`
  * по пути — всегда слова ядра (D-86, D-116): автор мог вписать в свой текст
  * введённое. Закрытость по пути консервативна (`SchemaMark.at`): метка в
- * элементе массива или в ветке `variant` закрывает весь элемент.
+ * элементе массива или в ветке `variant` закрывает весь элемент. Есть в схеме
+ * `F.secret` — у открытого поля остаётся только текст, записанный в схеме
+ * готовой строкой: текст-функция повторила бы секрет, поданный не туда (D-174).
  * @see src/kernel/errors/issue-text.test.ts
  */
 export class IssueText {
@@ -19,21 +22,25 @@ export class IssueText {
   /** Для человека: текст автора либо русский текст ядра. */
   static of(schema: v.GenericSchema, issue: v.BaseIssue<unknown>): string {
     const closed = IssueText.closed(schema, issue);
-    return closed || IssueText.standard(issue)
+    return closed ||
+      IssueText.standard(issue) ||
+      SecretSchema.of(schema)?.hasText(issue.message) === false
       ? IssueWords.of(issue, closed)
       : issue.message;
   }
 
   /**
    * Для разработчика (негодный ответ операции — баг): у открытого поля — текст
-   * valibot с полученным значением, оно нигде больше не записано.
+   * valibot с полученным значением, оно нигде больше не записано; рядом с
+   * `F.secret` — слова ядра.
    */
   static diagnostic(
     schema: v.GenericSchema,
     issue: v.BaseIssue<unknown>,
   ): string {
-    return IssueText.closed(schema, issue)
-      ? IssueText.neutral(issue)
+    const closed = IssueText.closed(schema, issue);
+    return closed || SecretSchema.of(schema)
+      ? IssueWords.of(issue, closed)
       : issue.message;
   }
 

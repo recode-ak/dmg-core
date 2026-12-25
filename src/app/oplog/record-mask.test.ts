@@ -127,6 +127,42 @@ describe('RecordMask — UC', () => {
     });
   });
 
+  test('F.secret во входе: незнакомое и негодное поле [redacted], годное — как есть', () => {
+    const def = UseCaseDef.define({
+      ...SignInUcDef,
+      name: 'accept',
+      input: v.object({
+        part: F.int('Номер'),
+        note: F.string('Заметка'),
+        text: v.optional(F.secret(v.string())),
+      }),
+    });
+    const mask = RecordMask.of(def, (m) => warns.push(m));
+    const input = { part: SECRET, note: 'n', txt: SECRET, text: SECRET };
+    // Исход любой: незнакомое поле `v.object` пропускает без отказа.
+    expect(mask.apply(record({ input })).input).toEqual({
+      part: '[redacted]',
+      note: 'n',
+      txt: '[redacted]',
+      text: '[redacted]',
+    });
+    expect(warns).toEqual([]);
+  });
+
+  test('вид без метки, который обход не разбирает, вход не меняет', () => {
+    const def = UseCaseDef.define({
+      ...SignInUcDef,
+      name: 'mapped',
+      input: v.object({
+        r: v.record(v.string(), v.number()),
+        m: v.optional(v.map(v.string(), v.string())),
+      }),
+    });
+    const input = { r: { k: 'z' }, x: 1 };
+    const masked = RecordMask.of(def).apply(record({ input }));
+    expect(masked.input).toEqual(input);
+  });
+
   test('выход: помеченное поле [redacted]', () => {
     expect(ucMask().apply(record()).result).toEqual({
       ok: true,

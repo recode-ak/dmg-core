@@ -1,6 +1,7 @@
 ---
 covers:
   - src/app/remote/**
+verified: cb2e3ab
 ---
 
 # Подключить внешний сервис — гайд
