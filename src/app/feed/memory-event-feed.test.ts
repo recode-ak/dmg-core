@@ -79,3 +79,38 @@ describe('контракт ленты ловит поломки', () => {
     expect(red).toContain('16');
   });
 });
+
+describe('контракт ленты закрывает открытое', () => {
+  test('в каждом случае, и когда случай упал', async () => {
+    let opened = 0;
+    let closed = 0;
+    const contract = eventFeedContract({
+      name: 'с закрытием',
+      open: ({ clock }) => {
+        opened += 1;
+        const feed = new MemoryEventFeed(clock);
+        return {
+          // Запись не проходит: случаи с записью падают.
+          feed: {
+            read: (app, after) => feed.read(app, after),
+            append: () => Promise.reject(new Error('нет записи')),
+          },
+          close: async () => {
+            await Bun.sleep(0);
+            closed += 1;
+          },
+        };
+      },
+    });
+    let red = 0;
+    for (const scenario of contract.scenarios()) {
+      using dir = TempDir.create();
+      await scenario.run(dir).catch(() => {
+        red += 1;
+      });
+      expect(closed).toBe(opened);
+    }
+    expect(red).toBeGreaterThan(0);
+    expect(opened).toBe(contract.scenarios().length);
+  });
+});

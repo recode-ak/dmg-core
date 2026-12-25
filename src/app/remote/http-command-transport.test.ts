@@ -66,6 +66,7 @@ function recording() {
     method: string;
     path: string;
     type: string | null;
+    app: string | null;
     body: unknown;
     caller: unknown;
     trace: unknown;
@@ -77,6 +78,7 @@ function recording() {
       method: request.method,
       path: new URL(request.url).pathname,
       type: request.headers.get('content-type'),
+      app: request.headers.get('dmg-app'),
       body: await request.json(),
       caller: header('dmg-caller'),
       trace: header('dmg-trace'),
@@ -103,6 +105,7 @@ describe('HttpCommandTransport: запрос', () => {
       method: 'POST',
       path: '/api/notebook',
       type: 'application/json',
+      app: encodeURIComponent('школа'),
       body: command,
     });
     expect(Caller.fromJSON(request?.caller)).toBeInstanceOf(GuestCaller);

@@ -20,13 +20,21 @@ const HEADERS = {
   },
 };
 
-const headers = (json: Record<string, unknown> = HEADERS) =>
-  Object.fromEntries(
+const APP = 'школа';
+const NAMED = { 'dmg-app': encodeURIComponent(APP) };
+
+/** Заголовки клиента пакета: имя приложения, вызывающий и след. */
+const headers = (
+  json: Record<string, unknown> = HEADERS,
+): Record<string, string> => ({
+  ...NAMED,
+  ...Object.fromEntries(
     Object.entries(json).map(([name, value]) => [
       name,
       encodeURIComponent(JSON.stringify(value)),
     ]),
-  );
+  ),
+});
 
 const COMMAND = JSON.stringify({ uc: 'readNote', input: { text: 'a' } });
 
@@ -69,7 +77,7 @@ describe('CommandEndpoint', () => {
         'notebook',
         { uc: 'readNote', input: { text: 'a' } },
         { kind: 'user', user: { uuid: 'u' } },
-        HEADERS['dmg-trace'],
+        { ...HEADERS['dmg-trace'], channel: { name: APP } },
       ],
     ]);
     expect(logs).toEqual([]);
@@ -147,7 +155,7 @@ describe('CommandEndpoint', () => {
     [
       'нет заголовков',
       'нет или неверны заголовки',
-      post('/api/notebook', COMMAND, { headers: {} }),
+      post('/api/notebook', COMMAND, { headers: NAMED }),
     ],
     [
       'неверный вызывающий',

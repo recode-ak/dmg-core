@@ -10,6 +10,7 @@ import type { Trace } from '#core/kernel/trace/trace';
 import type { CommandTransport } from '../client/module-api';
 import type { Logger } from '../context';
 import {
+  APP_HEADER,
   CALLER_HEADER,
   callerJson,
   encodeHeader,
@@ -68,6 +69,7 @@ export class HttpCommandTransport<U extends Identified = Identified>
     const { app, timeoutMs = 3000 } = this.spec;
     const headers = {
       'content-type': 'application/json',
+      [APP_HEADER]: encodeURIComponent(app),
       [CALLER_HEADER]: encodeHeader(callerJson(caller)),
       [TRACE_HEADER]: encodeHeader(traceJson(trace, app)),
     };

@@ -1,7 +1,7 @@
 /**
  * Провод между приложением и сервисом (docs/reference/transport.md § 2):
- * общее для `HttpCommandTransport` и `CommandEndpoint`. Из пакета не
- * экспортируется.
+ * общее для `HttpCommandTransport`, `HttpFeedSource` и `CommandEndpoint`. Из
+ * пакета не экспортируется.
  */
 import * as v from 'valibot';
 import type {
@@ -12,6 +12,8 @@ import type {
 import type { ErrorKind } from '#core/kernel/errors/error';
 import type { Trace, TraceJson } from '#core/kernel/trace/trace';
 
+/** Имя приложения: `encodeURIComponent` от строки, не JSON. */
+export const APP_HEADER = 'dmg-app';
 export const CALLER_HEADER = 'dmg-caller';
 export const TRACE_HEADER = 'dmg-trace';
 export const MAX_BODY_BYTES = 4 * 1024 * 1024;

@@ -5,7 +5,7 @@ import type { EventBus } from '../events/event-bus';
 import type { EventEnvelope } from '../events/event-envelope';
 import { InProcOutbox, type Outbox } from '../events/outbox';
 import { Lock } from '../uow/lock';
-import type { EventFeed, FeedEntry, FeedRoute } from './feed.types';
+import type { Audience, EventFeed, FeedEntry, FeedRoute } from './feed.types';
 import { FEED_EVENT_BYTES } from './limits';
 import { byteLength } from './page';
 
@@ -71,21 +71,27 @@ export class FeedOutbox implements Outbox {
   private entriesOf(envelope: EventEnvelope): FeedEntry[] {
     const route = this.routes.get(envelope.name);
     if (route === undefined) return [];
+    let to: Audience | null;
     try {
-      const to = route.to === 'all' ? route.to : route.to(envelope);
+      to = route.to === 'all' ? route.to : route.to(envelope);
       if (to === null) return [];
       if (to !== 'all' && !to?.app) {
         return this.refuse(envelope, 'маршрут не назвал адресата');
       }
-      if (byteLength(JSON.stringify(envelope)) > FEED_EVENT_BYTES) {
-        return this.refuse(envelope, `больше ${FEED_EVENT_BYTES} байт`);
-      }
-      return [{ envelope, to }];
     } catch (error) {
-      // Только имя: в тексте исключения могут быть значения полей.
-      const name = error instanceof Error ? error.name : typeof error;
-      return this.refuse(envelope, `маршрут бросил ${name}`);
+      return this.refuse(envelope, `маршрут бросил ${nameOf(error)}`);
     }
+    let size: number;
+    try {
+      size = byteLength(JSON.stringify(envelope));
+    } catch (error) {
+      const reason = `конверт не сериализуется (${nameOf(error)})`;
+      return this.refuse(envelope, reason);
+    }
+    if (size > FEED_EVENT_BYTES) {
+      return this.refuse(envelope, `больше ${FEED_EVENT_BYTES} байт`);
+    }
+    return [{ envelope, to }];
   }
 
   private refuse(envelope: EventEnvelope, reason: string): FeedEntry[] {
@@ -99,6 +105,11 @@ export class FeedOutbox implements Outbox {
     );
     return [];
   }
+}
+
+/** Только имя: в тексте исключения могут быть значения полей. */
+function nameOf(error: unknown): string {
+  return error instanceof Error ? error.name : typeof error;
 }
 
 /** Маршруты по имени события; неверное объявление — исключение сборки. */

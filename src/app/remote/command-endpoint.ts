@@ -9,7 +9,9 @@ import { serializeError } from '#core/kernel/errors/serialize-error';
 import { err, type Result } from '#core/kernel/result/result';
 import { Trace } from '#core/kernel/trace/trace';
 import type { Logger } from '../context';
+import type { FeedCursor, FeedSource } from '../feed/feed.types';
 import {
+  APP_HEADER,
   bare,
   CALLER_HEADER,
   decodeHeader,
@@ -34,12 +36,27 @@ export type EndpointApi = {
 };
 
 const PATH = /^\/api\/([^/]+)$/;
+const FEED_PATH = '/feed';
+
+type EndpointOptions = {
+  /** Лента издателя: открывает `GET /feed`. */
+  readonly feed?: FeedSource;
+  /**
+   * Имя приложения, которое спрашивает, — и ленты, и команды; `undefined` или
+   * пусто — 401. Тело запроса не читает. По умолчанию — `dmg-app`, нет его —
+   * канал следа.
+   */
+  readonly identify?: (
+    request: Request,
+  ) => string | undefined | Promise<string | undefined>;
+};
 
 /**
  * Вход верит вызывающему: раннер обязан задать `hostname: '127.0.0.1'` — без
  * него `Bun.serve` слушает все адреса. Адрес и `Origin` вход не проверяет.
- * Принимает команды `POST /api/<module>`; открыты только операции договоров
- * `modules`; внутренний Def вместо договора открыл бы все — отказ сборки.
+ * Принимает команды `POST /api/<module>` и, с `feed`, отдаёт ленту
+ * `GET /feed`; открыты только операции договоров `modules`; внутренний Def
+ * вместо договора открыл бы все — отказ сборки.
  * @see docs/reference/transport.md
  */
 export class CommandEndpoint {
@@ -47,6 +64,7 @@ export class CommandEndpoint {
     private readonly api: EndpointApi,
     private readonly modules: readonly AnyModuleDef[],
     private readonly logger: Logger,
+    private readonly options: EndpointOptions = {},
   ) {
     const inner = modules.find((def) => !def.external);
     if (inner !== undefined) {
@@ -57,16 +75,21 @@ export class CommandEndpoint {
   }
 
   readonly handle = async (request: Request): Promise<Response> => {
-    const module = PATH.exec(new URL(request.url).pathname)?.[1];
+    const url = new URL(request.url);
+    const { feed } = this.options;
+    if (feed !== undefined && url.pathname === FEED_PATH) {
+      if (request.method !== 'GET') return onlyMethod('GET');
+      const named = await this.appOf(request, 'feed');
+      if (named instanceof Response) return named;
+      return this.page(feed, named, url.searchParams);
+    }
+    const module = PATH.exec(url.pathname)?.[1];
     if (module === undefined) {
       return new Response('нет такого адреса', { status: 404 });
     }
-    if (request.method !== 'POST') {
-      return new Response('только POST', {
-        status: 405,
-        headers: { allow: 'POST' },
-      });
-    }
+    if (request.method !== 'POST') return onlyMethod('POST');
+    const app = await this.appOf(request, module);
+    if (app instanceof Response) return app;
     const body = await readJson(request);
     if ('fault' in body) return this.refuse(module, body.fault);
     let caller: Caller;
@@ -76,7 +99,10 @@ export class CommandEndpoint {
         decodeHeader(request.headers.get(CALLER_HEADER)),
         bare,
       );
-      trace = Trace.fromJSON(decodeHeader(request.headers.get(TRACE_HEADER)));
+      trace = named(
+        Trace.fromJSON(decodeHeader(request.headers.get(TRACE_HEADER))),
+        app,
+      );
     } catch (error) {
       return this.refuse(
         module,
@@ -100,6 +126,46 @@ export class CommandEndpoint {
       return this.respond(CoreErrors.SERVER_INTERNAL.err());
     }
   };
+
+  /** Имя приложения; не названо или `identify` бросила — готовый отказ. */
+  private async appOf(
+    request: Request,
+    target: string,
+  ): Promise<string | Response> {
+    let app: string | undefined;
+    try {
+      app = await (this.options.identify ?? byHeaders)(request);
+    } catch (error) {
+      this.logger.error(
+        `api.${target}`,
+        'identify бросила — запрос не исполнен',
+        serializeError(error),
+      );
+      return this.respond(CoreErrors.SERVER_INTERNAL.err());
+    }
+    if (app !== undefined && app !== '') return app;
+    return this.refuse(target, 'приложение не названо', undefined, 401);
+  }
+
+  /** `GET /feed`: чтение — не операция, ни лога, ни журнала. */
+  private async page(
+    feed: FeedSource,
+    app: string,
+    params: URLSearchParams,
+  ): Promise<Response> {
+    const asked = cursorOf(params);
+    if (asked === undefined) return this.refuse('feed', 'неверная закладка');
+    try {
+      return Response.json(await feed.read(app, asked.after));
+    } catch (error) {
+      this.logger.error(
+        'api.feed',
+        'Лента не прочиталась',
+        serializeError(error),
+      );
+      return this.respond(CoreErrors.SERVER_INTERNAL.err());
+    }
+  }
 
   private execute(
     module: string,
@@ -127,11 +193,58 @@ export class CommandEndpoint {
   }
 
   private refuse(
-    module: string,
+    target: string,
     reason: string,
     meta?: Record<string, unknown>,
+    status = 400,
   ): Response {
-    this.logger.warn(`api.${module}`, `Запрос отклонён: ${reason}`, meta);
-    return new Response(reason, { status: 400 });
+    this.logger.warn(`api.${target}`, `Запрос отклонён: ${reason}`, meta);
+    return new Response(reason, { status });
   }
+}
+
+function onlyMethod(method: 'GET' | 'POST'): Response {
+  return new Response(`только ${method}`, {
+    status: 405,
+    headers: { allow: method },
+  });
+}
+
+/**
+ * Имя по умолчанию: `dmg-app`; без него — канал следа, им называют себя
+ * прежние клиенты. Негодный `dmg-app` каналом не подменяется.
+ */
+function byHeaders(request: Request): string | undefined {
+  try {
+    const raw = request.headers.get(APP_HEADER);
+    if (raw !== null) return decodeURIComponent(raw);
+    const trace = decodeHeader(request.headers.get(TRACE_HEADER));
+    return Trace.fromJSON(trace).channel?.name;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Проверенное имя заменяет имя канала следа; посетитель остаётся. */
+function named(trace: Trace, app: string): Trace {
+  return Trace.fromJSON({
+    ...trace.toJSON(),
+    channel: { ...trace.channel, name: app },
+  });
+}
+
+/**
+ * Закладка из `after` и `last`; `after: undefined` — первое подключение.
+ * Неверная — `undefined`.
+ */
+function cursorOf(
+  params: URLSearchParams,
+): { readonly after: FeedCursor | null | undefined } | undefined {
+  const after = params.get('after');
+  if (after === null) return { after: undefined };
+  const seq = Number(after);
+  if (!/^\d+$/.test(after) || !Number.isSafeInteger(seq)) return undefined;
+  const eventId = params.get('last');
+  if (eventId) return { after: { seq, eventId } };
+  return seq === 0 ? { after: null } : undefined;
 }

@@ -59,6 +59,7 @@ export type {
 } from './feed/feed.types';
 export { FeedOutbox } from './feed/feed-outbox';
 export { FeedSourceError } from './feed/feed-source-error';
+export { HttpFeedSource } from './feed/http-feed-source';
 export { MemoryEventFeed } from './feed/memory-event-feed';
 export { route } from './feed/route';
 export {

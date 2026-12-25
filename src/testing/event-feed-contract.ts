@@ -24,6 +24,8 @@ export type EventFeedHandle = {
   readonly source?: FeedSource;
   /** Занять хранилище чужой записью; возвращает отпускание. */
   readonly busy?: () => () => void;
+  /** Освободить открытое (сервер) — после случая, и упавшего тоже. */
+  readonly close?: () => void | Promise<void>;
 };
 
 export type EventFeedKit = {
@@ -56,6 +58,10 @@ class Stage {
 
   get busy(): EventFeedHandle['busy'] {
     return this.handle.busy;
+  }
+
+  async close(): Promise<void> {
+    await this.handle.close?.();
   }
 
   envelope(n: number, payload: Record<string, unknown> = {}): EventEnvelope {
@@ -397,7 +403,14 @@ export function eventFeedContract(kit: EventFeedKit): {
   const scenarios = (): readonly EventFeedScenario[] =>
     SCENARIOS.map(([name, run]) => ({
       name,
-      run: (dir) => run(new Stage(kit, dir)),
+      run: async (dir) => {
+        const stage = new Stage(kit, dir);
+        try {
+          await run(stage);
+        } finally {
+          await stage.close();
+        }
+      },
     }));
   return {
     scenarios,

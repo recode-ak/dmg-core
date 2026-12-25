@@ -193,22 +193,30 @@ describe('FeedOutbox — партия', () => {
     ],
     ['вернул undefined', () => undefined as never],
     ['вернул пустое имя', () => ({ app: '' })],
-  ])('`to` %s — выпадает одно событие, `error` без значений', async (_, to) => {
-    const { outbox, feed, published, errors } = setup([
-      route(CardEvents.added, to),
-      route(CardEvents.closed, 'all'),
-    ]);
-    const batch = [added(10, 'школа', 'Иванова Мария'), closed(11)];
-    await outbox.put(batch);
-    expect(published).toEqual(batch);
-    expect(await idsFor(feed, 'школа')).toEqual([testUuid(11)]);
-    expect(errors()).toHaveLength(1);
-    expect(errors()[0]?.meta).toMatchObject({
-      event: CardEvents.added.name,
-      eventId: testUuid(10),
-    });
-    expect(JSON.stringify(errors())).not.toContain('Иванова');
-  });
+  ])(
+    '`to` %s — выпадает одно событие, `error` без значений',
+    async (how, to) => {
+      const { outbox, feed, published, errors } = setup([
+        route(CardEvents.added, to),
+        route(CardEvents.closed, 'all'),
+      ]);
+      const batch = [added(10, 'школа', 'Иванова Мария'), closed(11)];
+      await outbox.put(batch);
+      expect(published).toEqual(batch);
+      expect(await idsFor(feed, 'школа')).toEqual([testUuid(11)]);
+      expect(errors()).toHaveLength(1);
+      expect(errors()[0]?.meta).toMatchObject({
+        event: CardEvents.added.name,
+        eventId: testUuid(10),
+      });
+      const reason =
+        how === 'бросил'
+          ? 'маршрут бросил TypeError'
+          : 'маршрут не назвал адресата';
+      expect(errors()[0]?.message).toContain(`не в ленте: ${reason}`);
+      expect(JSON.stringify(errors())).not.toContain('Иванова');
+    },
+  );
 
   test('событие больше предела не идёт в ленту; ровно предел — идёт', async () => {
     const { outbox, feed, published, errors } = setup();
@@ -227,7 +235,24 @@ describe('FeedOutbox — партия', () => {
     expect(await idsFor(feed, 'школа')).toEqual([testUuid(11), testUuid(12)]);
     expect(errors()).toHaveLength(1);
     expect(errors()[0]?.meta).toMatchObject({ eventId: testUuid(10) });
+    expect(errors()[0]?.message).toContain(`больше ${FEED_EVENT_BYTES} байт`);
     expect(JSON.stringify(errors())).not.toContain('xxxx');
+  });
+
+  test('конверт не сериализуется — `error` называет это, а не маршрут', async () => {
+    const { outbox, feed, published, errors } = setup();
+    const broken = envelope(10, CardEvents.added.name, {
+      owner: 'школа',
+      size: 1n,
+    });
+    const batch = [broken, closed(11)];
+    await outbox.put(batch);
+    expect(published).toEqual(batch);
+    expect(await idsFor(feed, 'школа')).toEqual([testUuid(11)]);
+    expect(errors().map((e) => e.message)).toEqual([
+      `Событие ${CardEvents.added.name} не в ленте: конверт не сериализуется (TypeError)`,
+    ]);
+    expect(errors()[0]?.meta).toMatchObject({ eventId: testUuid(10) });
   });
 
   test('лента бросила — партия принята, шина получила, одна `error`', async () => {
