@@ -84,7 +84,6 @@
 
 ## Сдача
 
-
 **Статус:** готово. Сделано всё из фазы, кроме того, что у менеджера (ниже). Не закоммичено.
 
 - `src/app/feed/http-feed-source.ts` (новый); `src/app/remote/command-endpoint.ts` — `/feed`, `identify`; `command-wire.ts`, `http-command-transport.ts` — `dmg-app`; `src/app/index.ts` — экспорт; `event-feed-contract.ts` — `close`; `feed-outbox.ts` — отдельная запись «конверт не сериализуется».
@@ -101,7 +100,7 @@
 
 - красные до кода: 37 fail и 2 файла «нет модуля» (`http-feed-source`), прогон `bun test src/app/remote src/app/feed src/app/sqlite`;
 - `flock "$HEAVY_RUN_LOCK" bun run check` — код 0: 6049 pass, 0 fail (`lint`, `tslint`, `docs:check`, `docs:covers` — в нём);
-- e2e — менеджер, после коммита;
+- `bun run e2e` на дереве `8eb808c` — код 0, 20 с; `bun run docs:covers --strict` — код 0 после отметки `external-service.md`;
 - копии — менеджер.
 
 **Места старого знания** (команда из «Границ»): обновлены `transport.md`, TSDoc `command-endpoint.ts` и `command-wire.ts`. Оставлены: `external-service.md`, `extract-module.md`, `concepts/transport.md`, `decisions.md` D-169, `debt.md` `DEBT-5` — про команды и договоры, неверными не стали; гайды и долг — Ф4б.
@@ -121,7 +120,7 @@
 
 - `docs/reference/testing.md` — обновлён: `close` у `eventFeedContract`;
 - `docs/guides/external-service.md` — не затронут, потому что про вход команд и договор ничего неверным не стало; лента — гайды Ф4б;
-- сверх списка: `docs/reference/transport.md` — обновлён. `verified:` — менеджер, после коммита.
+- сверх списка: `docs/reference/transport.md` — обновлён. `verified:` незатронутого — `8eb808c`.
 
 **Сомнения:**
 
