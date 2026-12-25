@@ -1,4 +1,3 @@
-import * as v from 'valibot';
 import type { Command } from '#core/domain/contracts/command';
 import type { AnyModuleDef } from '#core/domain/contracts/module-def';
 import type { AnyUseCaseDef } from '#core/domain/contracts/use-case-def';
@@ -13,7 +12,7 @@ import {
   type AnyModuleFromDef,
   ModuleFromDef,
 } from '../module/module-from-def';
-import { Admission, issues } from '../use-case/admission';
+import { Admission, checked, issues } from '../use-case/admission';
 
 /** Клиент внешнего модуля: `ModuleApi` или обёртка над ним. */
 export type ModuleClient<
@@ -63,7 +62,7 @@ export function remoteModule<M extends AnyModuleDef, U extends Identified>(
             trace,
           );
           if (!res.ok) return res;
-          const output = v.safeParse(uc.output, res.value);
+          const output = checked(uc.output, res.value);
           if (output.success) return ok(output.output);
           logger.error(source, 'Ответ сервиса не по договору', {
             issues: issues(uc.output, output),

@@ -1,4 +1,4 @@
-import * as v from 'valibot';
+import type * as v from 'valibot';
 import type { AnyModuleDef } from '#core/domain/contracts/module-def';
 import type {
   AnyUseCaseDef,
@@ -21,7 +21,7 @@ import type { ModuleDeps } from '../context';
 import { OperationFromDef } from '../operation/operation-from-def';
 import type { OperationRun } from '../oplog/operation-run';
 import type { UnitOfWork } from '../uow/unit-of-work';
-import { Admission, issues } from './admission';
+import { Admission, checked, issues } from './admission';
 
 /** Вход после схемы — то, что получают `load` и `execute`. */
 export type ParsedInputOf<D extends AnyUseCaseDef> = v.InferOutput<D['input']>;
@@ -294,7 +294,7 @@ export abstract class UseCaseFromDef<
   protected parseOutput(
     raw: RawOutputOf<D>,
   ): Result<OutputOf<D>, UseCaseErrorOf<D>> {
-    const output = v.safeParse(this.def.output, raw);
+    const output = checked(this.def.output, raw);
     if (!output.success) {
       return CoreErrors.OUTPUT_VALIDATION.err({
         issues: issues(this.def.output, output),
