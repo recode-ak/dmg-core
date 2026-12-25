@@ -1,76 +1,87 @@
 import * as v from 'valibot';
 import { SchemaMark } from '../schema/schema-mark';
-import {
-  childSchemas,
-  type Node,
-  OBJECTS,
-  TUPLES,
-  unwrapped,
-} from '../schema/schema-nodes';
+import { type Node, OBJECTS, TUPLES, unwrapped } from '../schema/schema-nodes';
+import { SecretSchema } from '../schema/secret-schema';
 
 const SECRET = new SchemaMark('secret');
 
-/** Виды с вариантами; `intersect` обход меток не разбирает, путь — может. */
+/** Виды с вариантами. */
 const CHOICES = new Set(['variant', 'union', 'intersect']);
 
 /**
- * Путь замечания через точку. Под `F.secret` обрывается перед ключом, которого
- * нет в схеме (D-174): ключ `record` или лишнего поля — это данные. Имена
- * полей и номера элементов остаются — вызвавший видит, что исправить.
+ * Путь замечания через точку. В схеме с `F.secret` обрывается перед ключом из
+ * данных (D-174): под меткой это любой, которого нет в схеме, вне её — негодный
+ * ключ `record`. Имена полей и номера элементов остаются — вызвавший видит, что
+ * исправить.
  * @see src/kernel/errors/issue-path.test.ts
  */
 export class IssuePath {
   private constructor() {}
 
   static of(schema: v.GenericSchema, issue: v.BaseIssue<unknown>): string {
-    if (!SECRET.contains(schema)) return v.getDotPath(issue) ?? '';
+    const path = v.getDotPath(issue);
+    if (path === null || !SecretSchema.of(schema)) return path ?? '';
     const shown: string[] = [];
     let nodes: readonly Node[] = [schema as Node];
     let closed = false;
-    for (const { key } of issue.path ?? []) {
+    for (const { key, origin } of issue.path ?? []) {
       const name = String(key);
       const layer = nodes.flatMap(IssuePath.layer);
       closed ||= layer.some((node) => SECRET.marked(node));
-      const known = layer.some((node) => IssuePath.names(node, name));
-      if (!known && (closed || layer.some(IssuePath.keepsSecretKeys))) break;
+      const known = layer.some((node) => IssuePath.names(node, key));
+      const hides = layer.some(
+        (node) =>
+          IssuePath.keepsSecretKeys(node) ||
+          (node.type === 'record' && origin === 'key'),
+      );
+      if (!known && (closed || hides)) break;
       shown.push(name);
       nodes = layer.flatMap((node) => IssuePath.child(node, name) ?? []);
     }
     return shown.join('.');
   }
 
-  /** Схема, всё под её обёртками и `pipe` и её варианты. */
+  /** Схема, всё под её обёртками, `pipe` и `lazy` и её варианты. */
   private static layer(this: void, node: Node): readonly Node[] {
+    return [node, ...IssuePath.inner(node).flatMap(IssuePath.layer)];
+  }
+
+  private static inner(node: Node): readonly Node[] {
     const pipe = node.pipe as readonly Node[] | undefined;
-    const inner = pipe
-      ? pipe.filter((item) => item.kind === 'schema')
-      : CHOICES.has(node.type)
-        ? (node.options as readonly Node[])
-        : [unwrapped(node) ?? []].flat();
-    return [node, ...inner.flatMap(IssuePath.layer)];
+    if (pipe) return pipe.filter((item) => item.kind === 'schema');
+    if (CHOICES.has(node.type)) return node.options as readonly Node[];
+    const inner =
+      node.type === 'lazy' ? SecretSchema.opened(node) : unwrapped(node);
+    return inner === undefined ? [] : [inner];
   }
 
-  /** Знает ли схема ключ сама: имя поля или номер элемента. */
-  private static names(node: Node, key: string): boolean {
-    if (OBJECTS.has(node.type))
-      return Object.hasOwn(node.entries as object, key);
-    return node.type === 'array' || TUPLES.has(node.type);
+  /**
+   * Знает ли схема ключ сама: имя поля или номер элемента. Номер — число: у
+   * `record` рядом в `union` ключ — строка.
+   */
+  private static names(node: Node, key: unknown): boolean {
+    if (OBJECTS.has(node.type)) {
+      return Object.hasOwn(node.entries as object, String(key));
+    }
+    return (
+      typeof key === 'number' &&
+      (node.type === 'array' || TUPLES.has(node.type))
+    );
   }
 
-  /** Метка в ключе `record`; неразбираемый вид — при сомнении да. */
+  /** Метка в ключе `record` или `Map`; `lazy` не раскрылся — при сомнении да. */
   private static keepsSecretKeys(this: void, node: Node): boolean {
-    if (CHOICES.has(node.type)) return false;
-    if (node.type === 'record') return SECRET.contains(node.key as Node);
-    return childSchemas(node) === undefined;
+    if (node.type === 'lazy') return SecretSchema.opened(node) === undefined;
+    if (node.type !== 'record' && node.type !== 'map') return false;
+    return SecretSchema.of(node.key as Node) !== undefined;
   }
 
   private static child(node: Node, key: string): Node | undefined {
     const entries = node.entries as Readonly<Record<string, Node>> | undefined;
     if (entries && Object.hasOwn(entries, key)) return entries[key];
     const items = node.items as readonly Node[] | undefined;
-    // `record` хранит схему в `value`, список — в `item`, прочие — в `rest`.
-    const other = node.item ?? node.rest;
-    return (items?.[Number(key)] ??
-      (node.type === 'record' ? node.value : other)) as Node | undefined;
+    // Список хранит схему в `item`, `record` и `Map` — в `value`, прочие — в `rest`.
+    const other = node.item ?? node.value ?? node.rest;
+    return (items?.[Number(key)] ?? other) as Node | undefined;
   }
 }

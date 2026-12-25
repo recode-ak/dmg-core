@@ -4,12 +4,10 @@ import type { AnyEventDef } from '#core/domain/events/event-def';
 import { CoreErrors } from '#core/kernel/errors/core-errors';
 import type { DomainError } from '#core/kernel/errors/error';
 import type { AnyErrorDef } from '#core/kernel/errors/error-def';
-import { SchemaMark } from '#core/kernel/schema/schema-mark';
+import { SecretSchema } from '#core/kernel/schema/secret-schema';
 import { REDACTED, SensitiveMask } from '#core/kernel/schema/sensitive-mask';
 import { FittingInput } from './fitting-input';
 import type { OperationRecord } from './operation-record';
-
-const SECRET = new SchemaMark('secret');
 
 const CORE_ERRORS: readonly AnyErrorDef[] = Object.values(CoreErrors);
 
@@ -70,7 +68,7 @@ export class RecordMask {
   private input(input: unknown): unknown {
     const { def } = this;
     if (def.dmg === 'useCase') {
-      const known = SECRET.contains(def.input)
+      const known = SecretSchema.of(def.input)
         ? FittingInput.of(def.input, input)
         : input;
       return this.mask.apply(def.input, known);

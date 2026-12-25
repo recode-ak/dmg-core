@@ -5,6 +5,7 @@ import { type CoreError, CoreErrors } from '#core/kernel/errors/core-errors';
 import { IssuePath } from '#core/kernel/errors/issue-path';
 import { IssueText } from '#core/kernel/errors/issue-text';
 import { ok, type Result } from '#core/kernel/result/result';
+import { SecretSchema } from '#core/kernel/schema/secret-schema';
 
 /**
  * Допуск к UC по его Def, до загрузки: одни и те же проверки у реализации
@@ -46,7 +47,7 @@ export const Admission = {
     def: D,
     input: unknown,
   ): Result<v.InferOutput<D['input']>, CoreError> {
-    const parsed = v.safeParse(def.input, input);
+    const parsed = checked(def.input, input);
     if (!parsed.success) {
       return CoreErrors.INPUT_VALIDATION.err({
         issues: issues(def.input, parsed, IssueText.of),
@@ -55,6 +56,25 @@ export const Admission = {
     return ok(parsed.output);
   },
 };
+
+/**
+ * `safeParse`, чьё исключение секрета не несёт: проверка автора бросила — в
+ * тексте бывает поданное, а он уходит в логгер (D-174). Вид остаётся.
+ */
+export function checked<S extends v.GenericSchema>(
+  schema: S,
+  value: unknown,
+): v.SafeParseResult<S> {
+  try {
+    return v.safeParse(schema, value);
+  } catch (error) {
+    if (SecretSchema.of(schema) === undefined) throw error;
+    const name = error instanceof Error ? error.name : typeof error;
+    throw new Error(
+      `Проверка схемы бросила ${name}; текст скрыт: в схеме F.secret`,
+    );
+  }
+}
 
 type Issue = { readonly path: string; readonly message: string };
 

@@ -88,6 +88,21 @@ const HIDES: Row[] = [
   ],
   ['variant: ветки нет', Shape, { kind: LEAK }, HIDDEN],
   [
+    'variant: проверка ключа бросила',
+    v.variant('kind', [
+      v.object({
+        kind: v.pipe(
+          v.literal('a'),
+          v.check((k) => {
+            throw new Error(k);
+          }),
+        ),
+      }),
+    ]),
+    { kind: 'a', x: LEAK },
+    HIDDEN,
+  ],
+  [
     'variant: поле чужой ветки',
     Shape,
     { kind: 'a', size: 1, note: LEAK },

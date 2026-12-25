@@ -149,6 +149,20 @@ describe('RecordMask — UC', () => {
     expect(warns).toEqual([]);
   });
 
+  test('вид без метки, который обход не разбирает, вход не меняет', () => {
+    const def = UseCaseDef.define({
+      ...SignInUcDef,
+      name: 'mapped',
+      input: v.object({
+        r: v.record(v.string(), v.number()),
+        m: v.optional(v.map(v.string(), v.string())),
+      }),
+    });
+    const input = { r: { k: 'z' }, x: 1 };
+    const masked = RecordMask.of(def).apply(record({ input }));
+    expect(masked.input).toEqual(input);
+  });
+
   test('выход: помеченное поле [redacted]', () => {
     expect(ucMask().apply(record()).result).toEqual({
       ok: true,

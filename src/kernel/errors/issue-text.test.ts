@@ -595,42 +595,81 @@ describe('IssueText.diagnostic — для разработчика', () => {
 });
 
 describe('IssueText — открытое поле рядом с секретом (R-115)', () => {
-  const LEAK = 'секрет-не-туда';
-  const echo = v.pipe(
-    v.string(),
-    v.url((i) => `не ссылка: ${i.input}`),
-  );
+  const LEAK = 'секрет\nне туда';
   const near = (f: v.GenericSchema) =>
     v.object({ f, token: F.secret(v.string()) });
   const at = (schema: v.GenericSchema, f: unknown) =>
     firstIssue(schema, { f, token: 't' });
+  const url = (message: (i: v.BaseIssue<unknown>) => string) =>
+    v.pipe(v.string(), v.url(message));
 
-  test('текст автора повторил поданное — слова ядра', () => {
-    expect(IssueText.of(near(echo), at(near(echo), LEAK))).toBe('Нужна ссылка');
+  // Текст-функция видит поданное — как она его повторит, по тексту не узнать.
+  test.each<[string, v.GenericSchema, unknown, string]>([
+    ['целиком', url((i) => `не то: ${i.input}`), LEAK, 'Нужна ссылка'],
+    ['в JSON', url((i) => JSON.stringify(i.input)), LEAK, 'Нужна ссылка'],
+    ['срезом', url((i) => String(i.input).slice(0, 6)), LEAK, 'Нужна ссылка'],
+    [
+      'списком',
+      v.pipe(
+        v.array(v.string()),
+        v.check(
+          () => false,
+          (i) => i.input.join(', '),
+        ),
+      ),
+      [LEAK],
+      NO_FIT,
+    ],
+    [
+      'из rawCheck',
+      v.pipe(
+        v.string(),
+        v.rawCheck(({ dataset, addIssue }) => {
+          if (dataset.typed) addIssue({ message: `не то: ${dataset.value}` });
+        }),
+      ),
+      LEAK,
+      NO_FIT,
+    ],
+  ])('текст собран %s — слова ядра', (_name, schema, given, text) => {
+    expect(IssueText.of(near(schema), at(near(schema), given))).toBe(text);
   });
 
-  test('повторил поданное число — слова ядра', () => {
-    const pin = v.pipe(
-      v.number(),
-      v.maxValue(9, (i) => `много: ${i.input}`),
+  const Lines = v.array(v.object({ note: own }));
+  test.each<[string, v.GenericSchema, unknown]>([
+    ['проверка', own, 'ab'],
+    ['поданное — часть текста', own, 'а'],
+    ['поданное пусто', own, ''],
+    ['текст у самой схемы', v.string('текст автора'), 5],
+    ['под обёртками', v.optional(v.nullable(own)), 'ab'],
+    ['под lazy', v.lazy(() => own), 'ab'],
+    ['в вариантах', v.union([v.number(), v.boolean()], 'текст автора'), 'ab'],
+  ])('готовая строка автора остаётся: %s', (name, schema, given) => {
+    // `lazy` закрыт целиком и без секрета: обход меток его не разбирает.
+    const text = name === 'под lazy' ? CLOSED : 'текст автора';
+    expect(IssueText.of(near(schema), at(near(schema), given))).toBe(text);
+  });
+
+  test('готовая строка в строке списка остаётся', () => {
+    const issue = at(near(Lines), [{ note: 'ab' }]);
+    expect(IssueText.of(near(Lines), issue)).toBe('текст автора');
+  });
+
+  test.each<[string, v.GenericSchema]>([
+    ['чувствительное', F.sensitive(v.string())],
+    ['lazy без метки', v.lazy(() => v.string())],
+    ['Map без метки', v.map(v.string(), v.string())],
+  ])('секрета нет, рядом %s — текст-функция как есть', (_name, other) => {
+    const Form = v.object({
+      f: url((i) => `не то: ${i.input}`),
+      other: v.optional(other),
+    });
+    const issue = firstIssue(Form, { f: 'abc' });
+    expect(IssueText.of(Form, issue)).toBe('не то: abc');
+    const n = v.object({ n: v.number(), other: v.optional(other) });
+    expect(IssueText.diagnostic(n, firstIssue(n, { n: 'zq' }))).toBe(
+      'Invalid type: Expected number but received "zq"',
     );
-    expect(IssueText.of(near(pin), at(near(pin), 4321))).toBe(
-      'Нужно число не больше 9',
-    );
-  });
-
-  test('текст автора без поданного — остаётся', () => {
-    expect(IssueText.of(near(own), at(near(own), 'ab'))).toBe('текст автора');
-  });
-
-  test('подано пустое — текст автора остаётся', () => {
-    expect(IssueText.of(near(own), at(near(own), ''))).toBe('текст автора');
-  });
-
-  test('без секрета в схеме — текст автора как есть', () => {
-    const Form = v.object({ f: echo, tel: F.sensitive(v.string()) });
-    const issue = firstIssue(Form, { f: 'abc', tel: 't' });
-    expect(IssueText.of(Form, issue)).toBe('не ссылка: abc');
   });
 
   test('diagnostic — слова ядра, без полученного значения', () => {

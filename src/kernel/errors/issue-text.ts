@@ -1,11 +1,10 @@
 import * as v from 'valibot';
-import { SchemaMark } from '../schema/schema-mark';
+import { SecretSchema } from '../schema/secret-schema';
 import { SensitiveMask } from '../schema/sensitive-mask';
 import { IssueWords } from './issue-words';
 
 /** Обход метки на процесс: кэш `contains` живёт в `SchemaMark`. */
 const MASK = new SensitiveMask();
-const SECRET = new SchemaMark('secret');
 
 /**
  * Текст проблемы валидации. Человеку (`of`) — текст автора схемы, а где его
@@ -13,8 +12,8 @@ const SECRET = new SchemaMark('secret');
  * по пути — всегда слова ядра (D-86, D-116): автор мог вписать в свой текст
  * введённое. Закрытость по пути консервативна (`SchemaMark.at`): метка в
  * элементе массива или в ветке `variant` закрывает весь элемент. Есть в схеме
- * `F.secret` — и открытое поле не повторяет поданного: в него секрет попадает
- * по ошибке (D-174).
+ * `F.secret` — у открытого поля остаётся только текст, записанный в схеме
+ * готовой строкой: текст-функция повторила бы секрет, поданный не туда (D-174).
  * @see src/kernel/errors/issue-text.test.ts
  */
 export class IssueText {
@@ -25,7 +24,7 @@ export class IssueText {
     const closed = IssueText.closed(schema, issue);
     return closed ||
       IssueText.standard(issue) ||
-      (IssueText.echoes(issue) && SECRET.contains(schema))
+      SecretSchema.of(schema)?.hasText(issue.message) === false
       ? IssueWords.of(issue, closed)
       : issue.message;
   }
@@ -40,7 +39,7 @@ export class IssueText {
     issue: v.BaseIssue<unknown>,
   ): string {
     const closed = IssueText.closed(schema, issue);
-    return closed || SECRET.contains(schema)
+    return closed || SecretSchema.of(schema)
       ? IssueWords.of(issue, closed)
       : issue.message;
   }
@@ -65,14 +64,6 @@ export class IssueText {
           (issue.path ?? []).map((item) => String(item.key)),
         )
       : MASK.containsSensitive(schema);
-  }
-
-  /** Повторил ли текст поданное; составное значение текстом не сверить. */
-  private static echoes({ input, message }: v.BaseIssue<unknown>): boolean {
-    if (typeof input === 'string' ? input === '' : typeof input !== 'number') {
-      return false;
-    }
-    return message.includes(String(input));
   }
 
   /**

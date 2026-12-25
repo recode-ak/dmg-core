@@ -54,7 +54,7 @@ export class FittingInput {
     const inner = unwrapped(node);
     if (inner !== undefined) return FittingInput.keep(inner, value);
     if (node.type === 'variant') {
-      const options = MARK.options(node, value) as readonly Node[];
+      const options = FittingInput.options(node, value);
       return options.length === 0
         ? REDACTED
         : options.reduce(
@@ -71,6 +71,15 @@ export class FittingInput {
       return FittingInput.list(node, value);
     }
     return FittingInput.object(node, value);
+  }
+
+  /** Ветки по ключу; проверка ключа бросила — ветки нет. */
+  private static options(node: Node, value: unknown): readonly Node[] {
+    try {
+      return MARK.options(node, value) as readonly Node[];
+    } catch {
+      return [];
+    }
   }
 
   private static list(node: Node, value: unknown): unknown {

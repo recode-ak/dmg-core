@@ -11,6 +11,11 @@ const Url = v.pipe(v.string(), v.url());
 const Links = v.record(v.string(), Url);
 /** `Links` с негодной ссылкой под секретным ключом. */
 const leak = { [KEY]: 'не ссылка' };
+/** Дерево без меток: обход меток вид `lazy` не разбирает. */
+const Tree: v.GenericSchema = v.object({
+  name: v.string(),
+  kids: v.optional(v.array(v.lazy(() => Tree))),
+});
 const Login = v.object({ login: v.string(), password: v.string() });
 
 /** Имя, схема, поданное, путь первого замечания. */
@@ -88,6 +93,35 @@ const CUT: Row[] = [
     'метка в ключе Map: вид не разбирается',
     v.object({ f: v.map(F.secret(v.string()), Url) }),
     { f: new Map([[KEY, 'не ссылка']]) },
+    'f',
+  ],
+  [
+    'record рядом со списком в union под меткой',
+    v.object({ f: F.secret(v.union([v.array(v.string()), Links])) }),
+    { f: leak },
+    'f',
+  ],
+  [
+    'метка в ключе record, рядом в union кортеж',
+    v.object({
+      f: v.union([v.tuple([v.string()]), v.record(F.secret(v.string()), Url)]),
+    }),
+    { f: leak },
+    'f',
+  ],
+  [
+    'негодный ключ открытого record рядом с секретом',
+    v.object({
+      f: v.record(v.picklist(['a', 'b']), v.string()),
+      token: F.secret(v.string()),
+    }),
+    { f: leak, token: 't' },
+    'f',
+  ],
+  [
+    'record под меткой внутри lazy',
+    v.object({ f: v.lazy(() => F.secret(Links)) }),
+    { f: leak },
     'f',
   ],
   [
@@ -176,6 +210,25 @@ describe('IssuePath.of — остальное как у valibot', () => {
       v.object({ f: F.sensitive(Links) }),
       { f: { a: 'x' } },
       'f.a',
+    ],
+    ['lazy без метки', Tree, { name: 'a', kids: [{ name: 1 }] }, 'kids.0.name'],
+    [
+      'lazy без метки рядом с секретом',
+      v.object({ tree: Tree, token: F.secret(v.string()) }),
+      { tree: { name: 'a', kids: [{ name: 1 }] }, token: 't' },
+      'tree.kids.0.name',
+    ],
+    [
+      'Map без метки рядом с секретом',
+      v.object({ m: v.map(v.string(), Url), token: F.secret(v.string()) }),
+      { m: new Map([['a', 'x']]), token: 't' },
+      'm.a',
+    ],
+    [
+      'Set: у элемента имени нет',
+      v.object({ m: v.set(Url), token: F.secret(v.string()) }),
+      { m: new Set(['x']), token: 't' },
+      '',
     ],
     ['замечание ко входу целиком', F.secret(v.string()), 1, ''],
   ])('%s', (_name, schema, value, path) => {

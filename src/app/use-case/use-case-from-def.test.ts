@@ -1266,6 +1266,53 @@ describe('UseCaseFromDef — текст проблем входа и ответ�
     expect(JSON.stringify(ctx.oplog.records)).not.toContain(LEAK);
   });
 
+  test.each([
+    ['с секретом — текст исключения скрыт', F.secret, false],
+    ['без секрета — как есть', F.sensitive, true],
+  ])('схема входа бросила, %s (R-115)', async (_name, mark, seen) => {
+    const LEAK = 'sk_live_ABC123';
+    const ThrowUcDef = UseCaseDef.define({
+      ...GuardedUcDef,
+      name: 'throws',
+      input: v.object({
+        taskId: v.string(),
+        key: mark(
+          v.pipe(
+            v.string(),
+            v.check((s) => {
+              throw new TypeError(`не разобрать ${s}`);
+            }),
+          ),
+        ),
+      }),
+    });
+    class Throws extends UseCaseFromDef<typeof ThrowUcDef, Deps, Loaded> {
+      constructor() {
+        super(
+          ThrowUcDef,
+          { app: ctx.app, facades, tasks },
+          moduleOf(ThrowUcDef),
+        );
+      }
+      protected load(i: { taskId: string }) {
+        return loadTask(tasks, i);
+      }
+      protected async execute() {
+        return ok({});
+      }
+    }
+    const res = await new Throws().handle(
+      { taskId: TASK, key: LEAK },
+      user(OWNER),
+      REQ,
+    );
+    expectErr(res, 'SERVER_INTERNAL');
+    const logged = JSON.stringify(ctx.logs);
+    expect(logged).toContain('TypeError');
+    expect(logged.includes(LEAK)).toBe(seen);
+    expect(JSON.stringify(ctx.oplog.records)).not.toContain(LEAK);
+  });
+
   test('OUTPUT_VALIDATION: открытое поле — текст valibot с полученным значением, закрытое — без него', async () => {
     const WRONG = 'zq-sec';
     const ClosedOutUcDef = UseCaseDef.define({
