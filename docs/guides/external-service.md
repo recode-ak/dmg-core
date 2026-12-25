@@ -17,15 +17,15 @@ verified: cb2e3ab
 
 ## 2. У приложения
 
-- **Зовут как любой модуль.** `dependsOn: [StockModuleDef]` в паспорте своего модуля; из операции — `calls` и `this.call(Def, input, caller, trace)`, из раннера — `apiApp.dispatch(StockModuleDef, …)`; зовёт только раннер — впиши модуль в `AppDef.modules`, иначе в графе его нет. Операция получает только UC с `'system'` в `callers` (MAN-05).
+- **Зовут как любой модуль.** `dependsOn: [ExternalStockModuleDef]` в паспорте своего модуля; из операции — `calls` и `this.call(Def, input, caller, trace)`, из раннера — `apiApp.dispatch(ExternalStockModuleDef, …)`; зовёт только раннер — впиши модуль в `AppDef.modules`, иначе в графе его нет. Операция получает только UC с `'system'` в `callers` (MAN-05).
 - **Пакет сервиса** — в `dependencies` пакета домена, своих реализаций, что его импортируют, и сборки (ARC-14).
 - **`<домен>/stock/contract.ts`** — одна строка `export * from '@acme/stock';`: импорты и `gen er --calls` работают как со своим модулем (вставить импорт в паспорт `gen` попросит руками).
 - **`biome.json`, ARC-02:** `"!@acme/stock"` — в белые списки импортов домена, в обе секции. Только сам пакет: вход подключения (`@acme/stock/…`) домену закрыт.
 - **Фабрика в сборке**, в списке `ApiApp`; дальше код о сети не знает. Пакет сервиса может дать её готовой:
 
 ```ts
-{ def: StockModuleDef, create: (deps) => remoteModule(StockModuleDef,
-    new ModuleApi(StockModuleDef, new HttpCommandTransport({ url, app: 'shop', logger }), logger), deps) }
+{ def: ExternalStockModuleDef, create: (deps) => remoteModule(ExternalStockModuleDef,
+    new ModuleApi(ExternalStockModuleDef, new HttpCommandTransport({ url, app: 'shop', logger }), logger), deps) }
 ```
 
 - `remoteModule`, `ModuleApi`, `HttpCommandTransport` — из `dmg-core/app`; `app` — имя приложения, `logger` — тот же, что в `AppContext`. Адрес читает раннер и передаёт сборке, а не модуль (ARC-09).
@@ -37,7 +37,7 @@ verified: cb2e3ab
 - Два Def из общего `parts` (`as const`): `ModuleDef.define(parts)` — для сборки сервиса и `arch:check`; `ModuleDef.define({ ...parts, external: true })` — договор, его отдаёт пакет. Договор в том же файле — с приставкой `External` (`ExternalStockModuleDef`), иначе CODE-01. Готовый Def не разворачивай: теряются типы.
 - Реализацию типизируй по внутреннему Def: договор к нему присваивается, обратно — нет.
 - В договоре нет `calls`, `dependsOn`, ER и Job — иначе у потребителя MAN-06, MAN-15. Пакет договора — схемы, Def и ошибки, без реализаций. `dmg-core` и `valibot` у него — в `peerDependencies` (`dmg-core` — `>=0.30.0`): своя, более старая копия ядра не знает `SERVICE_UNAVAILABLE`, и сбой сервиса придёт как `SERVER_INTERNAL`.
-- Вход: `Bun.serve({ hostname: '127.0.0.1', port, fetch: new CommandEndpoint(api, [StockModuleDef], logger).handle })`; `StockModuleDef` здесь — договор, `api` — `ApiApp` сервиса. Открыты только операции перечисленных договоров.
+- Вход: `Bun.serve({ hostname: '127.0.0.1', port, fetch: new CommandEndpoint(api, [ExternalStockModuleDef], logger).handle })`; `ExternalStockModuleDef` здесь — договор, `api` — `ApiApp` сервиса. Открыты только операции перечисленных договоров.
 - Страница в браузере на той же машине дойти может (DNS rebinding): нужна защита — раннер оборачивает `handle`.
 - Вызывающий — только `{ uuid }` (субъект сборки сервиса — он же); `uuid` — непроверенная строка: в путь файла не ставить.
 
@@ -51,7 +51,7 @@ verified: cb2e3ab
 
 ## 5. Тесты
 
-- Потребитель — `StubFacade(StockModuleDef)` ([facade.md](./facade.md)); сбой сервиса — случай потребителя: `answer(Def, () => CoreErrors.SERVICE_UNAVAILABLE.err({ service: 'stock' }))`.
+- Потребитель — `StubFacade(ExternalStockModuleDef)` ([facade.md](./facade.md)); сбой сервиса — случай потребителя: `answer(Def, () => CoreErrors.SERVICE_UNAVAILABLE.err({ service: 'stock' }))`.
 - Локальная разработка — сервис вторым процессом или его модуль в памяти, если пакет его даёт: такой модуль строится на договоре (`module.def` — тот же объект, что в `dependsOn`).
 
 ## 6. Обновление

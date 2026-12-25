@@ -262,6 +262,15 @@ describe('FileChecker', () => {
       expect(supplied()).toEqual([refusal('domain/beta/beta.module.ts')]);
     });
 
+    it('имена его файлов не проверяются: они лишние целиком', () => {
+      without();
+      write(
+        'domain/beta/beta.module.ts',
+        'export const OtherModuleDef = ModuleDef.define({});\n',
+      );
+      expect(supplied()).toEqual([refusal('domain/beta/beta.module.ts')]);
+    });
+
     it('операция только в реализации — ARC-06 на файл', () => {
       without();
       write('app/beta/item/uc/get-item.uc.ts');

@@ -21,12 +21,14 @@ const KINDS: ReadonlyMap<string, readonly [suffix: string, ending: string]> =
 /** Договор модуля для других приложений — рядом с основным Def. */
 const EXTERNAL = 'External';
 
-/** Объявление с начала строки: в комментарии и внутри кода его нет. */
+/** Объявление с начала строки; комментарий без `*` и шаблонную строку не отличает. */
 const DECLARED =
   /^export const (\w+)(?:\s*:[^=]+?)?\s*=\s*(\w+)\s*\.define\b/gm;
 
 type ModuleFile = {
   readonly path: string;
+  /** Путь от каталога модуля. */
+  readonly file: string;
   readonly dir: string;
   readonly base: string;
 };
@@ -40,16 +42,20 @@ type ModuleFile = {
 export class NameChecker {
   private readonly scan = new SourceScan();
 
+  /** `testing` — имя входа фикстур модуля (`ArchApp.testing`, D-70). */
+  constructor(private readonly testing: string) {}
+
   /** `sides` — каталоги модуля: домен и пакет реализации; повтор — раз. */
   check(sides: readonly string[]): Violation[] {
     const files = [...new Set(sides)].flatMap((side) =>
       this.scan.files(side).map((file) => ({
         path: join(side, file),
+        file,
         dir: join(side, posix.dirname(file)),
         base: posix.basename(file),
       })),
     );
-    const code = files.filter((f) => !this.scan.isTest(f.base, 'testing'));
+    const code = files.filter((f) => !this.scan.isTest(f.file, this.testing));
     const tests = files.filter((f) => f.base.endsWith('.test.ts'));
     return [
       ...code.flatMap((file) => this.checkDefs(file)),
@@ -73,30 +79,25 @@ export class NameChecker {
       }
       const expected = `${toPascal(name)}${ending}`;
       if (declared === expected || declared === EXTERNAL + expected) return [];
-      return [`${at}: ожидается имя ${expected}, объявлено ${declared}`];
+      return [
+        `${at}: ожидается имя ${expected} (у договора для других приложений — ${EXTERNAL}${expected}), объявлено ${declared}: переименуй константу или файл`,
+      ];
     });
   }
 
   /**
    * Свой файл теста — `<файл>.ts`, а у теста грани — без последнего слова.
-   * Нет его в модуле — это тест темы, он законен. Грань от имени без вида
-   * (`note.input` → `note.ts`) в другом каталоге не ищется: это чаще тема.
+   * Нет его в модуле — это тест темы, он законен. Имя из одного слова
+   * (`contract`, `note`) — роль или тема: в других каталогах не ищется.
    */
   private checkPlace(test: ModuleFile, code: readonly ModuleFile[]): string[] {
-    const own = test.base.replace(/\.test\.ts$/, '');
-    const faceted = own.replace(/\.[^.]+$/, '');
-    const named = (name: string): readonly ModuleFile[] =>
-      code.filter((f) => f.base === `${name}.ts`);
-    const beside = [...named(own), ...named(faceted)].some(
-      (f) => f.dir === test.dir,
-    );
-    if (beside) return [];
-    const found = [
-      ...named(own),
-      ...(faceted.includes('.') ? named(faceted) : []),
-    ];
-    if (found.length === 0) return [];
-    const places = found.map((f) => f.path).join(', ');
+    const name = test.base.replace(/\.test\.ts$/, '');
+    const own = [name, name.replace(/\.[^.]+$/, '')];
+    const found = code.filter((f) => own.some((n) => f.base === `${n}.ts`));
+    if (found.some((f) => f.dir === test.dir)) return [];
+    const away = found.filter((f) => /[-.]/.test(f.base.replace(/\.ts$/, '')));
+    if (away.length === 0) return [];
+    const places = away.map((f) => f.path).join(', ');
     return [`${test.path}: тест не рядом со своим файлом — ${places}`];
   }
 }

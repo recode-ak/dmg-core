@@ -24,8 +24,9 @@ const def = (name: string, base: string): string =>
   `export const ${name} = ${base}.define({\n  name: 'x',\n});\n`;
 
 /** Нарушения модуля; корень временного каталога из сообщений убран. */
-const report = (...sides: string[]): string[] =>
-  new NameChecker()
+const report = (...sides: string[]): string[] => reportWith('testing', sides);
+const reportWith = (testing: string, sides: string[] = []): string[] =>
+  new NameChecker(testing)
     .check((sides.length ? sides : ['domain', 'app']).map((s) => join(root, s)))
     .map((v) => v.format().replaceAll(`${root}/`, ''));
 
@@ -61,7 +62,7 @@ describe('NameChecker — суффикс и имя Def', () => {
   it.each(KINDS)('%s с чужим именем', (base, suffix, name) => {
     write(`domain/note/add-note.${suffix}.ts`, def('Other', base));
     expect(report()).toEqual([
-      `CODE-01: domain/note/add-note.${suffix}.ts:1: ожидается имя ${name}, объявлено Other`,
+      `CODE-01: domain/note/add-note.${suffix}.ts:1: ожидается имя ${name} (у договора для других приложений — External${name}), объявлено Other: переименуй константу или файл`,
     ]);
   });
 
@@ -88,8 +89,8 @@ describe('NameChecker — суффикс и имя Def', () => {
         def('PublicAddNoteUcDef', 'UseCaseDef'),
     );
     expect(report()).toEqual([
-      'CODE-01: domain/note/uc/add-note.uc.ts:7: ожидается имя AddNoteUcDef, объявлено ExternalUcDef',
-      'CODE-01: domain/note/uc/add-note.uc.ts:10: ожидается имя AddNoteUcDef, объявлено PublicAddNoteUcDef',
+      'CODE-01: domain/note/uc/add-note.uc.ts:7: ожидается имя AddNoteUcDef (у договора для других приложений — ExternalAddNoteUcDef), объявлено ExternalUcDef: переименуй константу или файл',
+      'CODE-01: domain/note/uc/add-note.uc.ts:10: ожидается имя AddNoteUcDef (у договора для других приложений — ExternalAddNoteUcDef), объявлено PublicAddNoteUcDef: переименуй константу или файл',
     ]);
   });
 
@@ -115,6 +116,26 @@ describe('NameChecker — суффикс и имя Def', () => {
     write('domain/add-note.uc.ts');
     write('domain/add-note.uc.test.ts', text);
     expect(report()).toEqual([]);
+  });
+});
+
+describe('NameChecker — тестовый код (D-70)', () => {
+  const text = def('FakeNoteUcDef', 'UseCaseDef');
+
+  it('каталог `tests/` модуля не проверяется', () => {
+    write('app/tests/fake-note.ts', text);
+    expect(report()).toEqual([]);
+  });
+
+  it('`tests` в пути до модуля — не тестовый код', () => {
+    write('tests/app/fake-note.ts', text);
+    expect(report('tests/app')).toHaveLength(1);
+  });
+
+  it('вход фикстур — под именем из `ArchApp.testing`', () => {
+    write('domain/fixtures.ts', text);
+    expect(reportWith('fixtures')).toEqual([]);
+    expect(report()).toHaveLength(1);
   });
 });
 
@@ -168,6 +189,22 @@ describe('NameChecker — место теста', () => {
     write('domain/note/note.input.test.ts');
     write('app/note/uc/manage-note.uc.test.ts');
     expect(report()).toEqual([]);
+  });
+
+  it('имя из одного слова — роль или тема, в других каталогах не ищется', () => {
+    write('domain/contract.ts');
+    write('app/contract.test.ts');
+    expect(report()).toEqual([]);
+  });
+
+  it('имя из нескольких слов без вида ищется, и с гранью', () => {
+    write('domain/note/note-words.ts');
+    write('domain/note-words.test.ts');
+    write('domain/note-words.long.test.ts');
+    expect(report()).toEqual([
+      away('domain/note-words.long.test.ts', 'domain/note/note-words.ts'),
+      away('domain/note-words.test.ts', 'domain/note/note-words.ts'),
+    ]);
   });
 
   it('фикстура — не свой файл теста', () => {

@@ -92,6 +92,25 @@ describe('ArchChecker', () => {
     ]);
   });
 
+  it('имена файлов — CODE-01; вход фикстур под именем из `testing` не сверяется', () => {
+    const module = join(none, 'домена', 'broken');
+    const file = join(module, 'fixtures.ts');
+    mkdirSync(module, { recursive: true });
+    writeFileSync(file, 'export const FakeUcDef = UseCaseDef.define({});\n');
+    const names = (app: ArchApp): string[] =>
+      new ArchChecker(DefIndex.from([broken]), app)
+        .report()
+        .filter((line) => line.startsWith('CODE-01'));
+    try {
+      expect(names(nowhere)).toEqual([
+        `CODE-01: ${file}:1: FakeUcDef — это UseCaseDef, ожидается суффикс «.uc.ts»`,
+      ]);
+      expect(names({ ...nowhere, testing: 'fixtures' })).toEqual([]);
+    } finally {
+      rmSync(join(none, 'домена'), { recursive: true, force: true });
+    }
+  });
+
   it('todos() — незаполненные TODO в Def отдельно от check()', () => {
     const draft = ModuleDef.define({
       name: 'draft',

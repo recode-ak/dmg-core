@@ -27,12 +27,15 @@ export type ModuleLayout = {
  */
 export class FileChecker {
   private readonly scan = new SourceScan();
-  private readonly names = new NameChecker();
+  private readonly names: NameChecker;
 
   constructor(
     private readonly index: DefIndex,
     private readonly layout: (module: string) => ModuleLayout,
-  ) {}
+    testing = 'testing',
+  ) {
+    this.names = new NameChecker(testing);
+  }
 
   /**
    * Незаполненные тексты Policy (MAN-01, предупреждения): PolicyDef не входит
