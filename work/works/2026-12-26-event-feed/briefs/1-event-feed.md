@@ -75,7 +75,7 @@
 
 ## Сдача
 
-**Статус:** готово. Сделано всё из [задач](../tasks.md) → Ф1, кроме строки `e2e` (ниже) и ревью.
+**Статус:** готово. Сделано всё из [задач](../tasks.md) → Ф1, кроме ревью.
 
 - `src/app/feed/` — `feed.types.ts`, `limits.ts`, `page.ts`, `memory-event-feed.ts`, `route.ts`, `feed-outbox.ts`, `feed-source-error.ts`; `src/app/sqlite/` — `sqlite-event-feed.ts`, `index.ts`, `feed-writer.test-kit.ts`; `src/testing/event-feed-contract.ts`; MAN-06 в `src/arch/def-checker.ts`; вход `./app/sqlite`; `scripts/consumer-e2e.sh`; D-177.
 
@@ -91,7 +91,7 @@
 **Проверки:**
 
 - `bun run check` под замком — код 0: 5937 pass, 0 fail, 335 файлов; `docs:check` и `docs:covers` — чисто;
-- `bun run e2e` — не запущено: ставит закоммиченный HEAD, строку допишет менеджер после коммита фазы;
+- `bun run e2e` на `e8cd7bd` — код 0, 17 с: вход `dmg-core/app/sqlite` из поставки ставится, лента пишет и читает;
 - `grep -rn "bun:sqlite" src --include=*.ts | grep -vE '\.test(-kit)?\.ts:'` — `src/app/sqlite/` и комментарий о нём, вне каталога импортов нет.
 
 **Места правки MAN-06** (`grep -rn "MAN-06" src docs --include=*.ts --include=*.md`): обновлены `def-checker.ts`, `rules.md`. Оставлены: `events.md`, `aggregate.md`, `project.md`, `module.md`, `external-service.md` и подсказки `src/gen/kinds/operation.ts` — о публикации и составе, не о подписке на чужое; `events.md` о `exposed` — Ф4б.
@@ -117,7 +117,7 @@
 - `docs/concepts/layers.md` — не затронут, потому что слои и видимость не менялись;
 - `docs/concepts/manifests.md` — не затронут, потому что новых Def и поставщиков нет;
 - `docs/guides/layer-review.md` — не затронут, потому что порядок среза и взглядов не менялся;
-- сверх списка: `docs/reference/rules.md` (MAN-06), `docs/decisions.md` (D-177) — обновлены. `verified:` не ставил: нужен sha коммита фазы.
+- сверх списка: `docs/reference/rules.md` (MAN-06), `docs/decisions.md` (D-177) — обновлены. `verified:` незатронутых — `e8cd7bd`.
 
 **Сомнения:**
 

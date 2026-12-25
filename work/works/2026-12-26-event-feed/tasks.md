@@ -19,14 +19,14 @@
 
 ## Ф1. Лента издателя
 
-- [ ] Бриф — US-A2, US-A3, US-D4
-- [ ] Порты, `FeedSourceError`, `MemoryEventFeed`, `eventFeedContract` — критерии 8, 10
-- [ ] `SqliteEventFeed`, вход `dmg-core/app/sqlite`, очередь записи (брифы, п. 2), три процесса, запись между выборкой и концом, стёртое, битый файл — US-A2, US-D7
-- [ ] `route`, `FeedOutbox`, отказы § 7 — US-A3, US-D4
-- [ ] MAN-06 об `exposed` — US-D4
-- [ ] Тест сборки для браузера; импорт входа в `e2e` (служебная)
-- [ ] Запись решения с номером (служебная)
-- [ ] Сдача Ф1: `check`, `e2e`, `docs:impact`, мутации
+- [x] Бриф — US-A2, US-A3, US-D4
+- [x] Порты, `FeedSourceError`, `MemoryEventFeed`, `eventFeedContract` — критерии 8, 10
+- [x] `SqliteEventFeed`, вход `dmg-core/app/sqlite`, очередь записи (брифы, п. 2), три процесса, запись между выборкой и концом, стёртое, битый файл — US-A2, US-D7
+- [x] `route`, `FeedOutbox`, отказы § 7 — US-A3, US-D4
+- [x] MAN-06 об `exposed` — US-D4
+- [x] Тест сборки для браузера; импорт входа в `e2e` (служебная)
+- [x] Запись решения с номером (служебная)
+- [x] Сдача Ф1: `check`, `e2e`, `docs:impact`, мутации
 - [ ] Ревью Ф1
 
 ## Ф2. Провод
