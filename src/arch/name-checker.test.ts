@@ -74,6 +74,11 @@ describe('NameChecker — суффикс и имя Def', () => {
     ]);
   });
 
+  it('суффикс — всё после первой точки: `.uc.draft.ts` — не `.uc.ts`', () => {
+    write('domain/add-note.uc.draft.ts', def('AddNoteUcDef', 'UseCaseDef'));
+    expect(report()).toHaveLength(1);
+  });
+
   it('договор для других приложений — `External` перед тем же именем', () => {
     write(
       'domain/note/uc/add-note.uc.ts',

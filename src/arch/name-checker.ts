@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
+import { toPascal } from '../gen/naming';
 import { SourceScan } from './source-scan';
 import { Violation } from './violation';
 
@@ -70,7 +71,7 @@ export class NameChecker {
           `${at}: ${declared} — это ${of}, ожидается суффикс «.${suffix}.ts»`,
         ];
       }
-      const expected = `${this.pascal(name)}${ending}`;
+      const expected = `${toPascal(name)}${ending}`;
       if (declared === expected || declared === EXTERNAL + expected) return [];
       return [`${at}: ожидается имя ${expected}, объявлено ${declared}`];
     });
@@ -90,19 +91,12 @@ export class NameChecker {
       (f) => f.dir === test.dir,
     );
     if (beside) return [];
-    const away = named(own);
-    const found =
-      away.length === 0 && faceted.includes('.') ? named(faceted) : away;
+    const found = [
+      ...named(own),
+      ...(faceted.includes('.') ? named(faceted) : []),
+    ];
     if (found.length === 0) return [];
     const places = found.map((f) => f.path).join(', ');
     return [`${test.path}: тест не рядом со своим файлом — ${places}`];
-  }
-
-  /** `archive-done-tasks` → `ArchiveDoneTasks`. */
-  private pascal(name: string): string {
-    return name
-      .split('-')
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join('');
   }
 }
