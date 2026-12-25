@@ -24,29 +24,6 @@ export type ClaudeModelSpec = {
   readonly onUsage?: (usage: ClaudeUsage) => void;
 };
 
-type Rates = {
-  readonly input: number;
-  readonly cacheWrite: number;
-  readonly cacheRead: number;
-  readonly output: number;
-};
-
-/** Вход вместе с кешем, длиннее которого у модели своя строка цен. */
-const LONG_INPUT = 100_000;
-
-/** Доллары за 1 млн токенов; сверено 2026-12-24. */
-const PRICES: Readonly<
-  Record<string, { readonly base: Rates; readonly long?: Rates }>
-> = {
-  'claude-haiku-5-5': {
-    base: { input: 0.1, cacheWrite: 0.125, cacheRead: 0.01, output: 0.5 },
-    long: { input: 0.5, cacheWrite: 0.625, cacheRead: 0.05, output: 2.5 },
-  },
-  'claude-sonnet-5-6': {
-    base: { input: 2, cacheWrite: 2.5, cacheRead: 0.1, output: 10 },
-  },
-};
-
 const DEFAULT_URL = 'https://api.anthropic.com';
 const VERSION = '2026-10-21';
 const MAX_TOKENS = 4000;
@@ -72,10 +49,9 @@ type Block = v.InferOutput<typeof Body>['content'][number];
 
 /**
  * Образец подключения к Claude — порт `AgentModel`: один запрос Messages API,
- * не больше одного повтора, цена обращения в долларах. Не бросает на ответе и
- * сети: сбой — `failed` с коротким кодом. Цена отказа HTTP: 4xx — 0, 5xx —
- * неизвестна; после повтора вслед за 5xx — цена повтора. Ни ключа, ни тела
- * отказа наружу не отдаёт. Негодная настройка — исключение конструктора.
+ * не больше одного повтора, токены обращения — в `onUsage`. Не бросает на ответе
+ * и сети: сбой — `failed` с коротким кодом. Ни ключа, ни тела отказа наружу не
+ * отдаёт. Негодная настройка — исключение конструктора.
  * @see src/testing/example/agent/agent-example.claude-model.test.ts
  */
 export class ClaudeModel implements AgentModel {
@@ -89,9 +65,6 @@ export class ClaudeModel implements AgentModel {
     // Другой знак в заголовок не встанет: `fetch` бросал бы на каждом вопросе.
     if (!/^[\x21-\x7e]+$/.test(apiKey)) {
       refuse('ключ пуст или не из печатных ASCII без пробелов');
-    }
-    if (!Object.hasOwn(PRICES, model)) {
-      refuse('модели нет в таблице цен PRICES — добавь строку');
     }
     this.authorize = () => `Bearer ${apiKey}`;
     this.url = `${endpoint(baseUrl ?? DEFAULT_URL)}/v1/messages`;
@@ -114,9 +87,7 @@ export class ClaudeModel implements AgentModel {
       await response.body?.cancel().catch(() => {});
       const pause = attempt === 1 ? pauseBefore(response) : undefined;
       if (pause === undefined) {
-        // Списание при 5xx поставщик не описывает: цены нет.
-        const free = response.status < 500 ? { cost: 0 } : {};
-        return { ...failed(`http_${response.status}`), ...free };
+        return failed(`http_${response.status}`);
       }
       // Прерванную паузу следующий `post` отдаст как `aborted`.
       await sleep(pause, undefined, { signal }).catch(() => {});
@@ -170,47 +141,29 @@ export class ClaudeModel implements AgentModel {
     if (!v.is(Body, raw)) return failed('bad_body');
     // Блоки — из присланного, а не из разбора: `carry` возвращается как был.
     const { content, stop_reason } = raw;
-    const cost = this.cost((raw as { usage?: unknown }).usage);
-    const priced = cost === undefined ? {} : { cost };
+    this.report((raw as { usage?: unknown }).usage);
     if (stop_reason === 'tool_use') {
-      return {
-        kind: 'calls',
-        calls: calls(content),
-        carry: content,
-        ...priced,
-      };
+      return { kind: 'calls', calls: calls(content), carry: content };
     }
     // Обрезанный и отклонённый ответ врёт: человеку он не идёт.
-    if (stop_reason !== 'end_turn') {
-      return { ...failed(stop_reason), ...priced };
-    }
-    return { kind: 'text', text: textOf(content), ...priced };
+    if (stop_reason !== 'end_turn') return failed(stop_reason);
+    return { kind: 'text', text: textOf(content) };
   }
 
-  private cost(usage: unknown): number | undefined {
+  /** Токены в `onUsage`; не разобрались — он не зовётся. */
+  private report(usage: unknown): void {
     const parsed = v.safeParse(Usage, usage);
-    if (!parsed.success) return undefined;
-    const tokens: ClaudeUsage = {
-      input: parsed.output.input_tokens,
-      cacheWrite: parsed.output.cache_creation_input_tokens,
-      cacheRead: parsed.output.cache_read_input_tokens,
-      output: parsed.output.output_tokens,
-    };
+    if (!parsed.success) return;
     try {
-      this.onUsage?.(tokens);
+      this.onUsage?.({
+        input: parsed.output.input_tokens,
+        cacheWrite: parsed.output.cache_creation_input_tokens,
+        cacheRead: parsed.output.cache_read_input_tokens,
+        output: parsed.output.output_tokens,
+      });
     } catch {
       // Счётчик продукта оплаченного ответа не отменяет.
     }
-    const { base, long } = PRICES[this.model] as (typeof PRICES)[string];
-    const prompt = tokens.input + tokens.cacheWrite + tokens.cacheRead;
-    const rates = long !== undefined && prompt > LONG_INPUT ? long : base;
-    return (
-      (tokens.input * rates.input +
-        tokens.cacheWrite * rates.cacheWrite +
-        tokens.cacheRead * rates.cacheRead +
-        tokens.output * rates.output) /
-      1_000_000
-    );
   }
 }
 

@@ -34,17 +34,21 @@ export type AgentMessage =
 
 export type AgentRequest = {
   readonly system: string;
+  /**
+   * `uuid` спросившего — для своего счёта продукта: поставщику модели его не
+   * передавать.
+   */
+  readonly askedBy: string;
   readonly messages: readonly AgentMessage[];
   readonly tools: readonly AgentTool[];
 };
 
-/** Ответ модели. `cost` — в единицах продукта; нет — неизвестна. */
+/** Ответ модели. */
 export type AgentReply =
-  | { readonly kind: 'text'; readonly text: string; readonly cost?: number }
+  | { readonly kind: 'text'; readonly text: string }
   | {
       readonly kind: 'calls';
       readonly calls: readonly AgentCall[];
-      readonly cost?: number;
       readonly carry?: unknown;
     }
   | {
@@ -54,7 +58,6 @@ export type AgentReply =
        * знаков. Иное в лог не пишется: в тексте ошибки бывает ключ.
        */
       readonly reason: string;
-      readonly cost?: number;
     };
 
 /** Модель агента — порт продукта. */

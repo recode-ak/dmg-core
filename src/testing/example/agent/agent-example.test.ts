@@ -70,7 +70,6 @@ describe('учебный пример агента', () => {
       'AgentProvider',
       'AskUcDef',
       'EndTalkUcDef',
-      'ForgetTalksJobDef',
       'GetAnswerUcDef',
     ]);
   });

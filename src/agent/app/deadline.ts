@@ -31,10 +31,6 @@ export class Deadline {
     return this.controller.signal;
   }
 
-  get expired(): boolean {
-    return this.passed;
-  }
-
   /** Итог `start` или `Expired`, если срок вышел раньше. */
   wait<T>(start: () => T | Promise<T>): Promise<T> {
     if (this.passed) return this.expiry.promise;

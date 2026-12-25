@@ -1,6 +1,6 @@
 import { describe, expect, it, spyOn } from 'bun:test';
-import type { AgentReply } from '#core/agent/app/index';
 import {
+  type AgentModel,
   GraphTools,
   StateTools,
   TalkMemoryRepo,
@@ -40,13 +40,11 @@ const KEY = 'КЛЮЧ-МОДЕЛИ-7Q';
 const text = (value: string): ScriptedReply => ({
   kind: 'text',
   text: value,
-  cost: 1,
 });
 
 /** Обращение с вызовами: `[имя, вход]`. */
 const calls = (...list: [string, unknown][]): ScriptedReply => ({
   kind: 'calls',
-  cost: 1,
   calls: list.map(([tool, input], i) => ({ id: `c${i + 1}`, tool, input })),
 });
 
@@ -61,12 +59,14 @@ async function assemble(
   dir: TempDir,
   replies: readonly ScriptedReply[],
   sets: readonly ToolSet<AppUser>[] = [],
+  /** Обёртка продукта вокруг подключения модели. */
+  wrap: (model: AgentModel) => AgentModel = (model) => model,
 ) {
   const model = new ScriptedAgentModel(...replies);
   const logger = new MemoryLogger();
   const app = new AgentExampleApp(
     { mode: 'test', dataDir: dir.path, users: [MARINA, OLEG] },
-    { model, logger, clock: () => NOW, sets },
+    { model: wrap(model), logger, clock: () => NOW, sets },
   );
   const callerOf = async (uuid: string) =>
     expectOk(await app.callers.resolve(uuid, testTrace()));
@@ -89,8 +89,11 @@ async function assemble(
         taskId: string;
       }
     ).taskId;
-  const ask = async (question = QUESTION, trace = testTrace('r-ask')) =>
-    send('agent', 'ask', { text: question, fresh: false }, MARINA, trace);
+  const ask = async (
+    question = QUESTION,
+    trace = testTrace('r-ask'),
+    uuid = MARINA,
+  ) => send('agent', 'ask', { text: question, fresh: false }, uuid, trace);
   return { app, model, logger, send, task, ask };
 }
 
@@ -171,7 +174,6 @@ describe('example-agent: чтения приложения', () => {
       'todo__listTasks',
       'todo__listAssignedTasks',
       'users__getUser',
-      'read_more',
       'offer_place',
     ]);
     expect(answered(app.model)).toEqual([
@@ -207,6 +209,55 @@ describe('example-agent: чтения приложения', () => {
     ]);
     expectOk(await app.send('agent', 'endTalk', {}));
     expect(expectOk(await app.send('agent', 'getAnswer', {}))).toEqual({});
+  });
+});
+
+/**
+ * Свой счёт продукта в подключении модели: вопросов человека — не больше
+ * `limit`. Новый вопрос — последнее сообщение от человека.
+ */
+function limited(inner: AgentModel, limit: number): AgentModel {
+  const asked = new Map<string, number>();
+  return {
+    async reply(request, signal) {
+      if (request.messages.at(-1)?.role === 'user') {
+        const count = (asked.get(request.askedBy) ?? 0) + 1;
+        asked.set(request.askedBy, count);
+        if (count > limit) {
+          return { kind: 'text', text: 'На сегодня хватит.' };
+        }
+      }
+      return inner.reply(request, signal);
+    },
+  };
+}
+
+describe('example-agent: свои пределы продукта', () => {
+  const dir = useTempDir('agent-limit-');
+
+  it('продукт сам говорит «на сегодня хватит»', async () => {
+    const app = await assemble(
+      dir(),
+      [calls(['todo__listTasks', {}]), text(ANSWER), text('Олегу')],
+      [],
+      (model) => limited(model, 1),
+    );
+    const answer = async (uuid = MARINA) =>
+      expectOk(await app.send('agent', 'getAnswer', {}, uuid));
+
+    // Вопрос с вызовом инструмента — два обращения, а в счёте один.
+    await app.ask();
+    expect(await answer()).toEqual({ answer: { text: ANSWER } });
+    expect(expectOk(await app.ask('ещё', testTrace()))).toEqual({
+      outcome: 'answered',
+    });
+    expect(await answer()).toEqual({
+      answer: { text: 'На сегодня хватит.' },
+    });
+    expect(app.model.requests).toHaveLength(2);
+
+    await app.ask('а мне?', testTrace(), OLEG);
+    expect(await answer(OLEG)).toEqual({ answer: { text: 'Олегу' } });
   });
 });
 
@@ -250,7 +301,7 @@ describe('example-agent: доступ — что куда попадает', () 
     expect(seen).not.toContain('denyMessage');
   });
 
-  it('лог операций, ask: вопроса и ответа нет; у «Вопроса» — кто, итог, цена', async () => {
+  it('лог операций, ask: вопроса и ответа нет', async () => {
     await talked();
     const [first] = await oplog(dir(), 'ask');
     const all = JSON.stringify(await oplog(dir(), 'ask'));
@@ -262,12 +313,8 @@ describe('example-agent: доступ — что куда попадает', () 
       ok: true,
       output: { outcome: 'answered' },
     });
-    const [question, talk] = first?.writes ?? [];
-    expect(question?.changes.map((c) => c.path)).toEqual([
-      'askedBy',
-      'outcome',
-      'cost',
-    ]);
+    expect(first?.writes.map((w) => w.aggregate)).toEqual(['talk']);
+    const [talk] = first?.writes ?? [];
     expect(talk?.changes.find((c) => c.path === 'turns')?.to).toEqual([
       {
         question: '[redacted]',
@@ -321,23 +368,6 @@ describe('example-agent: доступ — что куда попадает', () 
       claim.mockRestore();
       complete.mockRestore();
     }
-  });
-
-  it('agent-questions.json: кто, когда, итог, цена; текстов нет', async () => {
-    await talked();
-    const file = await read(dir(), 'agent-questions.json');
-
-    expect(file).not.toContain(QUESTION);
-    expect(file).not.toContain(ANSWER);
-    expect(Object.keys(JSON.parse(file)[0]).sort()).toEqual([
-      'askedBy',
-      'cost',
-      'createdAt',
-      'outcome',
-      'updatedAt',
-      'uuid',
-      'version',
-    ]);
   });
 
   it('лог ошибок: шаг, имя, код; вопроса, ключа и stack нет', async () => {
@@ -452,21 +482,9 @@ describe('example-agent: наборы продукта', () => {
     );
   });
 
-  it('длинный ответ операции дочитывается до конца', async () => {
-    let first = '';
+  it('длинный ответ операции идёт модели целиком', async () => {
     const app = await assemble(dir(), [
       calls(['todo__listTasks', {}]),
-      (request) => {
-        const last = request.messages.at(-1);
-        if (last?.role === 'tools') first = last.results[0]?.text ?? '';
-        const count = Number(/Часть 1 из (\d+) ответа r1/.exec(first)?.[1]);
-        return calls(
-          ...Array.from({ length: count - 1 }, (_, i): [string, unknown] => [
-            'read_more',
-            { result: 'r1', part: i + 2 },
-          ]),
-        ) as AgentReply;
-      },
       text(ANSWER),
     ]);
     const ids: string[] = [];
@@ -478,11 +496,8 @@ describe('example-agent: наборы продукта', () => {
     }
     await app.ask();
 
-    const rest = answered(app.model, 2).map((r) => r.text);
-    expect(rest.length).toBeGreaterThan(0);
-    const whole = [first, ...rest]
-      .map((part) => part.slice(0, part.lastIndexOf('\n\n[')))
-      .join('');
+    const whole = answered(app.model)[0]?.text ?? '';
+    expect(whole.length).toBeGreaterThan(8000);
     expect(
       (JSON.parse(whole) as { uuid: string }[]).map((t) => t.uuid).sort(),
     ).toEqual(ids.sort());

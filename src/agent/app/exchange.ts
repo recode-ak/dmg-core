@@ -6,8 +6,6 @@ import type { AgentCall, AgentMessage, AgentReply } from './agent-model';
 import { agentSystem } from './agent-system';
 import type { AgentModuleDeps } from './create-agent-module';
 import { Deadline, Expired } from './deadline';
-import { ANSWER_MS } from './limits';
-import { cleanLinks } from './link-cleaner';
 import { errorMeta, safeCode } from './log-meta';
 import { ReplySchema } from './reply-schema';
 import { BadToolList, Toolbox } from './toolbox';
@@ -16,20 +14,18 @@ export type Question<U extends Identified> = {
   readonly text: string;
   /** Ходы, которые помнит разговор. */
   readonly history: readonly Turn[];
-  /** Прежнего разговора нет, а начать заново человек не просил. */
-  readonly forgotten: boolean;
+  readonly askedBy: string;
   readonly caller: Caller<U>;
   readonly trace: Trace;
 };
 
-/** Обращений к модели на один вопрос. */
-const REQUEST_LIMIT = 8;
+/** Обращений к модели на один вопрос, если продукт не задал. */
+const REQUESTS = 8;
 
-/** Чем кончился обмен; без `answer` — неудача, без `cost` — цена неизвестна. */
-export type Exchanged = {
-  readonly answer?: { readonly text: string; readonly place?: string };
-  readonly cost?: number;
-};
+/** Сколько ждать ответа на вопрос, мс, если продукт не задал. */
+const TIMEOUT_MS = 60_000;
+
+export type Answer = { readonly text: string; readonly place?: string };
 
 /** Где обмен не получился — для лога. */
 type Step = 'asker' | 'tools' | 'model' | 'limit' | 'timeout';
@@ -38,16 +34,16 @@ type Step = 'asker' | 'tools' | 'model' | 'limit' | 'timeout';
 type Awaited = 'asker' | 'tools' | 'model' | 'calls';
 
 /**
- * Обмен с моделью по одному вопросу. Не бросает: сбой любой стороны — неудача
- * со строкой в лог, где нет текстов ошибки: там бывают ключ и вопрос. Дольше
- * `ANSWER_MS` не ждёт.
+ * Обмен с моделью по одному вопросу; `undefined` — неудача. Сбой модели,
+ * набора и `asker` — неудача со строкой в лог, где нет текстов ошибки: там
+ * бывают ключ и вопрос. Дольше срока не ждёт.
  * @see src/agent/app/failures.test.ts
  */
 export async function exchange<U extends Identified>(
   deps: AgentModuleDeps<U>,
   question: Question<U>,
-): Promise<Exchanged> {
-  const deadline = new Deadline(ANSWER_MS);
+): Promise<Answer | undefined> {
+  const deadline = new Deadline(deps.limits?.timeoutMs ?? TIMEOUT_MS);
   try {
     return await converse(deps, question, deadline);
   } finally {
@@ -57,36 +53,25 @@ export async function exchange<U extends Identified>(
 
 async function converse<U extends Identified>(
   deps: AgentModuleDeps<U>,
-  { text, history, forgotten, caller, trace }: Question<U>,
+  { text, history, askedBy, caller, trace }: Question<U>,
   deadline: Deadline,
-): Promise<Exchanged> {
-  /** Сумма цен обращений; `undefined` — хоть одна неизвестна. */
-  let cost: number | undefined = 0;
+): Promise<Answer | undefined> {
   const failed = (step: Step, meta: Record<string, string> = {}) => {
     deps.app.logger.warn('ask', 'Агент не ответил', {
       step,
       correlationId: trace.correlationId,
       ...meta,
     });
-    return priced({}, cost);
+    return undefined;
   };
   const timedOut = (at: Awaited) => failed('timeout', { at });
-  /** Ответ модели после срока: человеку он не нужен, но оплачен. */
-  const late = (reply: unknown) => {
-    if (!deadline.expired) return;
-    const spent = sum(0, (reply as { cost?: unknown } | null)?.cost);
-    deps.app.logger.warn('ask', 'Ответ модели пришёл после срока', {
-      correlationId: trace.correlationId,
-      ...(spent === undefined ? {} : { cost: spent }),
-    });
-  };
   const { signal } = deadline;
 
   let system: string;
   let timeZone: string;
   try {
     const asker = await deadline.wait(() => deps.asker(caller, trace));
-    system = agentSystem(deps.prompt, deps.app.clock(), asker, forgotten);
+    system = agentSystem(deps.prompt, deps.app.clock(), asker);
     timeZone = asker.timeZone;
   } catch (error) {
     if (error instanceof Expired) return timedOut('asker');
@@ -120,27 +105,19 @@ async function converse<U extends Identified>(
     { role: 'agent', text: turn.answer },
   ]);
   messages.push({ role: 'user', text });
-  for (let request = 1; request <= REQUEST_LIMIT; request++) {
+  const requests = deps.limits?.requests ?? REQUESTS;
+  for (let request = 1; request <= requests; request++) {
     let reply: AgentReply;
     try {
-      const given: unknown = await deadline.wait(() => {
-        const pending = Promise.resolve(
-          deps.model.reply(
-            { system, messages: [...messages], tools: toolbox.tools },
-            signal,
-          ),
-        );
-        // Бросок после срока и сбой самой записи — молча.
-        pending.then(late).catch(() => {});
-        return pending;
-      });
-      // Цена своя и у ответа не по форме: обращение оплачено.
-      cost = sum(cost, (given as { cost?: unknown } | null | undefined)?.cost);
+      const given: unknown = await deadline.wait(() =>
+        deps.model.reply(
+          { system, askedBy, messages: [...messages], tools: toolbox.tools },
+          signal,
+        ),
+      );
       if (!v.is(ReplySchema, given)) return failed('model');
       reply = given as AgentReply;
     } catch (error) {
-      // Обращение, возможно, оплачено — цена неизвестна.
-      cost = undefined;
       if (error instanceof Expired) return timedOut('model');
       return failed('model', errorMeta(error));
     }
@@ -148,18 +125,12 @@ async function converse<U extends Identified>(
       return failed('model', { reason: safeCode(reply.reason) });
     }
     if (reply.kind === 'text') {
-      // Чистка — до записи: очищенное видят и человек, и модель в истории.
-      const text = cleanLinks(reply.text);
-      if (text.trim() === '') return failed('model');
+      if (reply.text.trim() === '') return failed('model');
       const { place } = toolbox;
-      const answer = {
-        text,
-        ...(place === undefined ? {} : { place }),
-      };
-      return priced({ answer }, cost);
+      return { text: reply.text, ...(place === undefined ? {} : { place }) };
     }
     if (reply.calls.length === 0) return failed('model');
-    if (request < REQUEST_LIMIT) {
+    if (request < requests) {
       const { calls, carry } = reply;
       try {
         const results = await deadline.wait(() => toolbox.run(calls));
@@ -179,19 +150,4 @@ function called(calls: readonly AgentCall[], carry: unknown): AgentMessage {
     calls,
     ...(carry === undefined ? {} : { carry }),
   };
-}
-
-/** Неизвестная, не конечная и отрицательная цена делают сумму неизвестной. */
-function sum(total: number | undefined, cost: unknown) {
-  if (total === undefined || typeof cost !== 'number' || !(cost >= 0)) {
-    return undefined;
-  }
-  return Number.isFinite(total + cost) ? total + cost : undefined;
-}
-
-function priced(
-  result: Omit<Exchanged, 'cost'>,
-  cost: number | undefined,
-): Exchanged {
-  return cost === undefined ? result : { ...result, cost };
 }

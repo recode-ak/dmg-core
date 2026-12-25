@@ -4,7 +4,6 @@ import {
   type AgentModel,
   createAgentModule,
   OperationTools,
-  QuestionJsonRepo,
   TalkMemoryRepo,
   type ToolSet,
 } from '#core/agent/app/index';
@@ -86,11 +85,8 @@ export class AgentExampleApp {
             manifest: AgentExampleManifest,
             sets: [operations, ...(ports.sets ?? [])],
             asker: () => ({ name: 'Участник', timeZone: TIME_ZONE }),
-            limits: ports.limits ?? { perMonth: 1000, timeZone: TIME_ZONE },
+            ...(ports.limits === undefined ? {} : { limits: ports.limits }),
             talks: new TalkMemoryRepo(),
-            questions: new QuestionJsonRepo(
-              join(env.dataDir, 'agent-questions.json'),
-            ),
           }),
       },
     ];

@@ -17,8 +17,8 @@ export type ToolResult = { readonly text: string; readonly refused?: true };
 
 /**
  * Набор инструментов агента. Набор только читает. Маски у своего набора нет:
- * вход уходит тому, к кому он ходит, — отвечает за это продукт. Ответ длиннее
- * 8000 знаков режется на части; `refused` — только `true` или нет поля.
+ * вход уходит тому, к кому он ходит, — отвечает за это продукт. Ответ идёт
+ * модели целиком; `refused` — только `true` или нет поля.
  */
 export type ToolSet<U extends Identified = Identified> = {
   readonly name: string;
