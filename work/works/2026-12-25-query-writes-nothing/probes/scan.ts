@@ -1,3 +1,4 @@
+// Запросы, которые пишут, у соседей: bun work/works/2026-12-25-query-writes-nothing/probes/scan.ts <каталог проекта>…
 import { Glob } from 'bun';
 const roots = process.argv.slice(2);
 for (const root of roots) {
