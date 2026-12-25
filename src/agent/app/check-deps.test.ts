@@ -45,10 +45,11 @@ describe('createAgentModule: отказы сборки', () => {
     ['requests', 1.5],
     ['timeoutMs', 0],
     ['timeoutMs', Number.NaN],
+    ['timeoutMs', 2_147_483_648],
   ])('limits.%s = %p', (field, value) => {
     expect(build({ limits: { [field]: value } })).toThrow(
       new Error(
-        `createAgentModule: limits.${field} — нужно целое больше нуля, получено ${value}`,
+        `createAgentModule: limits.${field} — нужно целое от 1 до 2147483647, получено ${value}`,
       ),
     );
   });

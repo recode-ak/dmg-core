@@ -2,6 +2,9 @@ import type { Identified } from '#core/kernel/caller/caller';
 import type { AgentTool } from './agent-model';
 import type { AgentModuleDeps } from './create-agent-module';
 
+/** Больше таймер не держит: срок вышел бы сразу. */
+const LIMIT_MAX = 2_147_483_647;
+
 const TOOL_NAME = /^[A-Za-z0-9_-]{1,128}$/;
 
 /** Свой инструмент пакета: кнопка в место приложения. */
@@ -20,8 +23,10 @@ export function checkDeps<U extends Identified>({
   for (const field of ['history', 'requests', 'timeoutMs'] as const) {
     const value = limits?.[field];
     if (value === undefined) continue;
-    if (!(Number.isInteger(value) && value > 0)) {
-      refuse(`limits.${field} — нужно целое больше нуля, получено ${value}`);
+    if (!(Number.isInteger(value) && value > 0 && value <= LIMIT_MAX)) {
+      refuse(
+        `limits.${field} — нужно целое от 1 до ${LIMIT_MAX}, получено ${value}`,
+      );
     }
   }
   checkNames(sets);
