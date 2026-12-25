@@ -1528,6 +1528,58 @@ describe('UseCaseFromDef — заместитель (D-89)', () => {
     );
   });
 
+  describe('query с записью (MAN-14, D-175)', () => {
+    const WritingUcDef = UseCaseDef.define({
+      ...CompleteTaskUcDef,
+      callers: ['user', 'system'],
+      type: 'query',
+      emits: [],
+    });
+
+    /** Запрос, который меняет задачу и отдаёт её в UoW, как command. */
+    class Writing extends UseCaseFromDef<typeof WritingUcDef, Deps, Loaded> {
+      constructor(app: Deps['app']) {
+        super(WritingUcDef, { app, facades, tasks }, moduleOf(WritingUcDef));
+      }
+      protected load(i: { taskId: string }) {
+        return loadTask(tasks, i);
+      }
+      protected async execute(
+        _input: { taskId: string },
+        { task }: Loaded,
+        uow: UnitOfWork,
+      ) {
+        const res = task.complete(this.now());
+        if (!res.ok) return res;
+        uow.register(task, this.resolve.tasks);
+        return ok({});
+      }
+    }
+
+    test.each([
+      ['человек, test', () => user(OWNER), 'test'],
+      ['человек, production', () => user(OWNER), 'production'],
+      ['readOnly, test', () => delegate(true), 'test'],
+      ['readOnly, production', () => delegate(true), 'production'],
+      ['readOnly за SystemCaller', () => via(delegate(true)), 'production'],
+    ] as const)('%s: отказ, следов нет', async (_name, caller, mode) => {
+      const own = testAppContext({ mode, at: T0 });
+      const res = await new Writing(own.app).handle(
+        { taskId: TASK },
+        caller(),
+        REQ,
+      );
+      expectErr(res, 'SERVER_INTERNAL');
+      expect(tasks.rows.get(TASK)?.status).toBe('open');
+      expect(own.published).toEqual([]);
+      expect(own.oplog.records[0]?.writes).toEqual([]);
+      expect(own.logs.map((l) => [l.level, l.source])).toEqual([
+        ['error', WritingUcDef.name],
+      ]);
+      expect(JSON.stringify(own.logs)).toContain('MAN-14');
+    });
+  });
+
   test('наследник с checkCaller «всегда ok» не снимает сужения заместителя', async () => {
     const personalDef = UseCaseDef.define({
       ...CompleteTaskUcDef,
