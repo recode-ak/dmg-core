@@ -4,7 +4,7 @@ covers:
   - src/app/use-case/**
   - src/domain/policy/**
   - src/app/oplog/**
-verified: ad6e83a
+verified: 95d6c69
 ---
 
 # Доступ в слое — навык слоя
