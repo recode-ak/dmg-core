@@ -41,10 +41,15 @@ export class SecretSchema {
     return this.texts.has(text);
   }
 
-  /** Схема под `lazy`; не раскрылась — `undefined`. */
+  /**
+   * Схема под `lazy`; не раскрылась — `undefined`. Функция с параметром
+   * выбирает её по поданному — заранее не видно, что она вернёт.
+   */
   static opened(node: Node): Node | undefined {
+    const getter = node.getter as (input: unknown) => Node;
+    if (getter.length > 0) return undefined;
     try {
-      return (node.getter as (input: unknown) => Node)(undefined);
+      return getter(undefined);
     } catch {
       return undefined;
     }

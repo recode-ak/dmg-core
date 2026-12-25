@@ -37,6 +37,10 @@ describe('SecretSchema.of', () => {
     ['рекурсия', SecretTree],
     ['getter бросил — при сомнении да', v.lazy(() => endlessThrow())],
     ['схемы без конца — при сомнении да', endless()],
+    [
+      'lazy выбирает по поданному — при сомнении да',
+      v.lazy((x) => (x === 'files' ? Secret : v.number())),
+    ],
   ])('есть: %s', (_name, schema) => {
     expect(has(schema)).toBe(true);
   });

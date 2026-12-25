@@ -8,10 +8,13 @@ const SECRET = new SchemaMark('secret');
 /** Виды с вариантами. */
 const CHOICES = new Set(['variant', 'union', 'intersect']);
 
+/** Виды, где ключ — данные, а не имя из схемы. */
+const KEYED = new Set(['record', 'map']);
+
 /**
  * Путь замечания через точку. В схеме с `F.secret` обрывается перед ключом из
  * данных (D-174): под меткой это любой, которого нет в схеме, вне её — негодный
- * ключ `record`. Имена полей и номера элементов остаются — вызвавший видит, что
+ * ключ `record` или `Map`. Имена полей и номера элементов остаются — вызвавший видит, что
  * исправить.
  * @see src/kernel/errors/issue-path.test.ts
  */
@@ -32,7 +35,7 @@ export class IssuePath {
       const hides = layer.some(
         (node) =>
           IssuePath.keepsSecretKeys(node) ||
-          (node.type === 'record' && origin === 'key'),
+          (KEYED.has(node.type) && origin === 'key'),
       );
       if (!known && (closed || hides)) break;
       shown.push(name);
@@ -72,7 +75,7 @@ export class IssuePath {
   /** Метка в ключе `record` или `Map`; `lazy` не раскрылся — при сомнении да. */
   private static keepsSecretKeys(this: void, node: Node): boolean {
     if (node.type === 'lazy') return SecretSchema.opened(node) === undefined;
-    if (node.type !== 'record' && node.type !== 'map') return false;
+    if (!KEYED.has(node.type)) return false;
     return SecretSchema.of(node.key as Node) !== undefined;
   }
 

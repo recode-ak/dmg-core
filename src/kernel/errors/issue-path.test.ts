@@ -49,6 +49,12 @@ const CUT: Row[] = [
     'f',
   ],
   [
+    'метка в хвостовой схеме pipe',
+    v.object({ f: v.pipe(v.unknown(), F.secret(Links)) }),
+    { f: leak },
+    'f',
+  ],
+  [
     'record в списке под меткой',
     v.object({ f: F.secret(v.array(Links)) }),
     { f: [leak] },
@@ -122,6 +128,34 @@ const CUT: Row[] = [
     'record под меткой внутри lazy',
     v.object({ f: v.lazy(() => F.secret(Links)) }),
     { f: leak },
+    'f',
+  ],
+  [
+    'lazy выбирает схему по поданному: что в нём, заранее не видно',
+    v.object({
+      f: v.lazy((input) => {
+        if (input === undefined) throw new Error('нечего выбирать');
+        return Links;
+      }),
+    }),
+    { f: leak },
+    'f',
+  ],
+  [
+    'lazy выбирает схему по поданному, без него — ветка без секрета',
+    v.object({
+      f: v.lazy((input) => (input === undefined ? v.string() : Links)),
+    }),
+    { f: leak },
+    'f',
+  ],
+  [
+    'негодный ключ открытого Map рядом с секретом',
+    v.object({
+      f: v.map(v.picklist(['a', 'b']), v.string()),
+      token: F.secret(v.string()),
+    }),
+    { f: new Map([[KEY, 'x']]), token: 't' },
     'f',
   ],
   [
@@ -217,6 +251,12 @@ describe('IssuePath.of — остальное как у valibot', () => {
       v.object({ tree: Tree, token: F.secret(v.string()) }),
       { tree: { name: 'a', kids: [{ name: 1 }] }, token: 't' },
       'tree.kids.0.name',
+    ],
+    [
+      'открытый record внутри lazy рядом с секретом',
+      v.object({ f: v.lazy(() => Links), token: F.secret(v.string()) }),
+      { f: { a: 'x' }, token: 't' },
+      'f.a',
     ],
     [
       'Map без метки рядом с секретом',
