@@ -116,6 +116,15 @@ const HIDES: Row[] = [
     HIDDEN,
   ],
   [
+    'текст подошёл варианту union, но не проверке над ним',
+    v.pipe(
+      v.union([v.string(), Item]),
+      v.check(() => false),
+    ),
+    LEAK,
+    HIDDEN,
+  ],
+  [
     'проверка бросила',
     v.pipe(
       v.string(),
@@ -147,6 +156,28 @@ const KEEPS: Row[] = [
     ),
     'abc',
     'abc',
+  ],
+  [
+    'схема после transform подано не описывает',
+    v.pipe(
+      v.unknown(),
+      v.transform(() => ({ id: 1 })),
+      Item,
+    ),
+    { raw: 1 },
+    { raw: 1 },
+  ],
+  [
+    'то же, transform внутри первой схемы',
+    v.pipe(
+      v.pipe(
+        v.unknown(),
+        v.transform(() => ({ id: 1 })),
+      ),
+      Item,
+    ),
+    { raw: 1 },
+    { raw: 1 },
   ],
   [
     'поля годны, проверка объекта целиком — нет',

@@ -73,6 +73,24 @@ const CUT: Row[] = [
   ],
   ['вход — record под меткой', F.secret(Links), leak, ''],
   [
+    'помеченный record в открытом record',
+    v.object({ f: v.record(v.string(), F.secret(Links)) }),
+    { f: { a: leak } },
+    'f.a',
+  ],
+  [
+    'помеченный record в rest объекта',
+    v.objectWithRest({ a: v.number() }, F.secret(Links)),
+    { a: 1, x: leak },
+    'x',
+  ],
+  [
+    'метка в ключе Map: вид не разбирается',
+    v.object({ f: v.map(F.secret(v.string()), Url) }),
+    { f: new Map([[KEY, 'не ссылка']]) },
+    'f',
+  ],
+  [
     'ключ Map под меткой',
     v.object({ f: F.secret(v.map(v.string(), Url)) }),
     { f: new Map([[KEY, 'не ссылка']]) },
@@ -114,6 +132,32 @@ describe('IssuePath.of — остальное как у valibot', () => {
       v.object({ f: F.secret(v.tuple([v.string(), v.number()])) }),
       { f: ['a', 'b'] },
       'f.1',
+    ],
+    [
+      'поле варианта union под меткой',
+      v.object({ f: F.secret(v.union([v.number(), v.object({ u: Url })])) }),
+      { f: { u: 'x' } },
+      'f.u',
+    ],
+    [
+      'поле intersect под меткой',
+      v.object({
+        f: F.secret(v.intersect([v.object({ u: Url }), v.looseObject({})])),
+      }),
+      { f: { u: 'x' } },
+      'f.u',
+    ],
+    [
+      'record в открытом union',
+      v.object({ f: v.union([v.number(), Links]), t: F.secret(v.string()) }),
+      { f: { a: 'x' }, t: 't' },
+      'f.a',
+    ],
+    [
+      'record в открытом intersect',
+      v.object({ f: v.intersect([Links]), t: F.secret(v.string()) }),
+      { f: { a: 'x' }, t: 't' },
+      'f.a',
     ],
     [
       'record рядом с секретом, не под меткой',

@@ -23,8 +23,7 @@ export class IssuePath {
   private constructor() {}
 
   static of(schema: v.GenericSchema, issue: v.BaseIssue<unknown>): string {
-    const path = v.getDotPath(issue) ?? '';
-    if (path === '' || !SECRET.contains(schema)) return path;
+    if (!SECRET.contains(schema)) return v.getDotPath(issue) ?? '';
     const shown: string[] = [];
     let nodes: readonly Node[] = [schema as Node];
     let closed = false;
