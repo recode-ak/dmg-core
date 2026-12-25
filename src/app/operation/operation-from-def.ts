@@ -88,7 +88,7 @@ export abstract class OperationFromDef<
    * UoW вызова со сверкой по Def: события — `emits`, агрегаты — свой модуль
    * (MAN-13) и `touches`/`scans`. Расхождение — исключение, в production —
    * `warn`: отказ пользователю из-за описания контракта хуже записи для
-   * разбора.
+   * разбора. Запись из query — исключение всегда (D-175).
    */
   protected createUow(trace: Trace): UnitOfWork {
     const { app } = this.resolve;
@@ -101,6 +101,7 @@ export abstract class OperationFromDef<
       module: this.module,
       emits: def.emits ?? [],
       ...(touches === undefined ? {} : { touches }),
+      readOnly: def.dmg === 'useCase' && def.type === 'query',
       ...(app.mode === 'production'
         ? {
             onViolation: (message: string) =>

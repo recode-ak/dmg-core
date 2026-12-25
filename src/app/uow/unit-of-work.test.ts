@@ -381,6 +381,40 @@ describe('UnitOfWork.commit', () => {
     ]);
   });
 
+  describe('readOnly — UoW query UC (MAN-14, D-175)', () => {
+    const reading = (onViolation?: (message: string) => void) =>
+      new UnitOfWork({
+        module: TodoModuleDef,
+        outbox: new InProcOutbox(new LoggingBus(published, log)),
+        trace: TRACE,
+        clock: () => AT,
+        readOnly: true,
+        ...(onViolation === undefined ? {} : { onViolation }),
+      });
+    const REFUSAL =
+      'UoW: MAN-14: query ничего не пишет, а агрегат task отдан на запись';
+
+    test('регистрация — исключение; проглочено — commit ничего не пишет', async () => {
+      const query = reading();
+      expect(() => query.register(task(A), slowRepo(log))).toThrow(REFUSAL);
+      expect(expectOk(await query.commit())).toEqual([]);
+      expect(query.writes).toEqual([]);
+      expect(log).toEqual([]);
+    });
+
+    test('с onViolation — тоже исключение, обработчик не зван', () => {
+      const violations: string[] = [];
+      const query = reading((message) => violations.push(message));
+      expect(() => query.register(task(A), slowRepo(log))).toThrow(REFUSAL);
+      expect(violations).toEqual([]);
+    });
+
+    test('загруженный без изменений — тоже исключение', () => {
+      const loaded = TaskAr.restore(task(A).snapshot());
+      expect(() => reading().register(loaded, slowRepo(log))).toThrow(REFUSAL);
+    });
+  });
+
   test('без регистраций — ничего не делает', async () => {
     await uow.commit();
     expect(log).toEqual([]);

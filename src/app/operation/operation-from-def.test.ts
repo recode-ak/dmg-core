@@ -65,8 +65,15 @@ const showSpec = {
 } as const;
 
 const ShowTaskUcDef = UseCaseDef.define({ ...showSpec, calls: [GetTaskUcDef] });
-/** Тот же UC без `calls` — вызвать `getTask` ему нельзя по типу. */
-const SilentUcDef = UseCaseDef.define({ ...showSpec, name: 'silent' });
+/**
+ * UC без `calls` — вызвать `getTask` ему нельзя по типу. Command: пробы UoW
+ * ниже регистрируют в нём агрегат, query это запрещено (MAN-14).
+ */
+const SilentUcDef = UseCaseDef.define({
+  ...showSpec,
+  name: 'silent',
+  type: 'command',
+});
 /**
  * UC без доменных ошибок: `TASK_NOT_FOUND` вызванного UC не объявлен —
  * переводит его в свой ответ, ошибки ядра отдаёт как есть (D-43, Р7).
