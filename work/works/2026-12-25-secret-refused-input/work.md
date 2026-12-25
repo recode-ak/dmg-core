@@ -81,8 +81,19 @@
 **Отступления:** решение и `docs:impact` — ещё `docs/concepts/errors.md`, `errors-result.md`; новые случаи тестов добавлены после мутаций (ниже).
 
 - **Проверки:** `bun run check` — зелёный до мутационных тестов (5743), итог на последнем коммите — в журнале; `bun run e2e` на `dbb7b0f`: `e2e: ok`; `bun run docs:covers --strict` там же — без предупреждений.
-- **Документы (`docs:impact`):** изменены `docs/concepts/uc-path.md`, `docs/concepts/errors.md`, `docs/reference/oplog.md`; сверены, правки не нужны — `docs/concepts/caller.md`, `docs/guides/errors.md`, `docs/guides/layer-access.md`, `docs/guides/use-case.md`: о форме записи отказа не говорят.
-- **Места по признаку:** `git grep -n "вне схемы\|getDotPath\|received" -- src docs` — `getDotPath` вне `IssuePath` и `IssueText` есть только в тестах; прочее «вне схемы» — о пути и о выходе.
+- **Документы:**
+  - `docs/concepts/uc-path.md` — обновлён
+  - `docs/concepts/errors.md` — обновлён
+  - `docs/reference/oplog.md` — обновлён
+  - `docs/concepts/caller.md` — не затронут, потому что о записи отказа не говорит
+  - `docs/guides/errors.md` — не затронут, потому что объявляет ошибки, а не замечания схемы
+  - `docs/guides/layer-access.md` — не затронут, потому что называет метки ссылкой на `oplog.md`
+  - `docs/guides/use-case.md` — не затронут, потому что шаг проверки входа тот же
+- **Места по признаку:** `git grep -nE "лючи вне схемы|getDotPath" -- src docs`:
+  - правлено: `docs/decisions.md:774,787`, `docs/reference/oplog.md:88`, `src/kernel/errors/issue-path.ts:26`, `src/kernel/errors/issue-path.test.ts:105`
+  - верно как есть, `SensitiveMask` не менялась: `src/kernel/schema/sensitive-mask.ts:32`, `src/kernel/schema/sensitive-mask.test.ts:83`
+  - путь только для сверки с меткой, наружу не идёт: `src/kernel/errors/issue-text.ts:61`, `src/kernel/errors/issue-text.test.ts:27,33`
+  - другое: `src/agent/app/moment-words.test.ts:252` — слова о времени; `src/testing/test-world.ts:171` — ошибка описания мира в тесте, не вход операции
 - **Красные до кода:** случаи трёх мест заявки, корпус, `IssueText`. Добавленные после мутаций видны красными на мутантах: `issue-path.ts` — повтор `mutate --all`, 41 из 44, выжил 1 (быстрый выход, равнозначен); `fitting-input.ts` — три мутанта руками в копии, все убиты; четвёртый (пропуск не-схем в `pipe`) равнозначен.
 - **Крайние случаи:** все из брифа; лишних тестов не вижу.
 
