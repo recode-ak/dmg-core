@@ -62,7 +62,11 @@ export class ArchChecker {
     const providers = new ProviderRuleChecker(app);
     this.providers = providers;
     if (app.layout !== undefined) {
-      this.files = new FileChecker(index, ArchChecker.modules(app.layout));
+      this.files = new FileChecker(
+        index,
+        ArchChecker.modules(app.layout),
+        app.testing,
+      );
     }
     // Одна карта слоёв на два проверяющих: слои поставщиков разбираются раз.
     const map = new LayerMap(index, app, app.providers ?? []);

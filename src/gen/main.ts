@@ -139,7 +139,8 @@ function report(
   for (const hint of result.hints) {
     const why = hint.reason === undefined ? '' : ` (${hint.reason})`;
     print(`Вставь вручную в ${hint.path} перед ${hint.marker}${why}:`);
-    print(`  ${hint.line}`);
+    // Строка правки бывает многострочной: отступ подсказки — каждой.
+    print(hint.line.replace(/^(?=.)/gm, '  '));
   }
   for (const dep of result.dependencyHints) {
     print(

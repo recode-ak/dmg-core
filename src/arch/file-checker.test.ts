@@ -94,6 +94,38 @@ describe('FileChecker', () => {
     expect(report()).toEqual([]);
   });
 
+  describe('CODE-01 — имена файлов', () => {
+    const misplaced = 'export const CloseUcDef = UseCaseDef.define({});\n';
+
+    it('обе стороны модуля; вход фикстур `testing.ts` — нет', () => {
+      cleanTree();
+      write('domain/alpha/testing.ts', misplaced);
+      write('domain/alpha/close.ts', misplaced);
+      write('app/beta/close.ts', misplaced);
+      expect(report()).toEqual([
+        `CODE-01: ${join(root, 'domain/alpha/close.ts')}:1: CloseUcDef — это UseCaseDef, ожидается суффикс «.uc.ts»`,
+        `CODE-01: ${join(root, 'app/beta/close.ts')}:1: CloseUcDef — это UseCaseDef, ожидается суффикс «.uc.ts»`,
+      ]);
+    });
+
+    it('внешний модуль, описанный в contract.ts, не проверяется', () => {
+      write('domain/gamma/contract.ts', misplaced);
+      const Gamma = ModuleDef.define({
+        name: 'gamma',
+        label: 'Внешний',
+        description: 'Описан одним файлом.',
+        external: true,
+        dependsOn: [],
+        aggregates: [],
+        useCases: [],
+        reactions: [],
+        jobs: [],
+      });
+      const found = new FileChecker(DefIndex.from([Gamma]), layout).check();
+      expect(found).toEqual([]);
+    });
+  });
+
   describe('MAN-10 — пары путей', () => {
     it('реализация без контракта и контракт без реализации', () => {
       cleanTree();
@@ -228,6 +260,15 @@ describe('FileChecker', () => {
     it('паспорт в домене — ARC-06 на файл', () => {
       without();
       write('domain/beta/beta.module.ts');
+      expect(supplied()).toEqual([refusal('domain/beta/beta.module.ts')]);
+    });
+
+    it('имена его файлов не проверяются: они лишние целиком', () => {
+      without();
+      write(
+        'domain/beta/beta.module.ts',
+        'export const OtherModuleDef = ModuleDef.define({});\n',
+      );
       expect(supplied()).toEqual([refusal('domain/beta/beta.module.ts')]);
     });
 
