@@ -97,8 +97,9 @@ describe('FileChecker', () => {
   describe('CODE-01 — имена файлов', () => {
     const misplaced = 'export const CloseUcDef = UseCaseDef.define({});\n';
 
-    it('обе стороны модуля', () => {
+    it('обе стороны модуля; вход фикстур `testing.ts` — нет', () => {
       cleanTree();
+      write('domain/alpha/testing.ts', misplaced);
       write('domain/alpha/close.ts', misplaced);
       write('app/beta/close.ts', misplaced);
       expect(report()).toEqual([

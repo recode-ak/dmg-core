@@ -5,7 +5,7 @@ covers:
   - src/arch/layer-checker.ts
   - src/gen/naming.ts
   - src/gen/kinds/**
-verified: a8546fe
+verified: 59c86f5
 ---
 
 # Структура и именование
