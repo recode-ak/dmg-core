@@ -33,6 +33,9 @@ const SCHEMA = `CREATE TABLE IF NOT EXISTS events (
   envelope TEXT
 )`;
 
+/** Чистка ищет просроченное на каждой записи: без индекса — всю таблицу. */
+const AT_INDEX = 'CREATE INDEX IF NOT EXISTS events_at ON events (at)';
+
 /**
  * Лента в файле SQLite: пишут и читают несколько процессов одной машины.
  * Файл открывается при первом обращении; запросы синхронные, а занятый файл
@@ -111,8 +114,13 @@ export class SqliteEventFeed implements EventFeed {
   /** Есть ли место `after`; «было пусто» — пока ничего не стёрто. */
   private knows(db: Database, after: FeedCursor | null): boolean {
     if (after === null) {
-      const gone = db.query('SELECT 1 FROM events WHERE envelope IS NULL');
-      return gone.get() === null;
+      // Строка без конверта — всегда самая ранняя.
+      const first = db
+        .query<{ gone: number }, []>(
+          'SELECT envelope IS NULL AS gone FROM events ORDER BY seq LIMIT 1',
+        )
+        .get();
+      return first?.gone !== 1;
     }
     const row = db.query('SELECT 1 FROM events WHERE seq = ? AND event_id = ?');
     return row.get(after.seq, after.eventId) !== null;
@@ -131,9 +139,10 @@ export class SqliteEventFeed implements EventFeed {
    * у тихого издателя новое событие стёрло бы номер, на котором стоят читатели.
    */
   private expire(db: Database, now: number): void {
+    // `+seq` — чтобы искать по `events_at`: иначе SQLite идёт по номерам.
     const row = db
       .query<{ cut: number | null }, [number]>(
-        'SELECT max(seq) AS cut FROM events WHERE at < ?',
+        'SELECT max(+seq) AS cut FROM events WHERE at < ?',
       )
       .get(now - FEED_RETENTION_MS);
     if (row === null || row.cut === null) return;
@@ -197,6 +206,7 @@ export class SqliteEventFeed implements EventFeed {
     db.run('BEGIN IMMEDIATE');
     try {
       db.run(SCHEMA);
+      db.run(AT_INDEX);
       db.run(`PRAGMA user_version = ${FORMAT}`);
       db.run('COMMIT');
     } catch (error) {

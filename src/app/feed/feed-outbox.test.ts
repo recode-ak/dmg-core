@@ -151,6 +151,31 @@ describe('FeedOutbox — партия', () => {
     expect(published).toHaveLength(1);
   });
 
+  test('партия без маршрута не обгоняет в шине прежнюю, пока лента занята', async () => {
+    const gate = Promise.withResolvers<void>();
+    const { outbox, published } = setup(ROUTES, () => gate.promise);
+    const first = outbox.put([added(2, 'школа')]);
+    const second = outbox.put([touched(3)]);
+    await Bun.sleep(0);
+    expect(published).toEqual([]);
+    gate.resolve();
+    await Promise.all([first, second]);
+    expect(published.map((e) => e.name)).toEqual([
+      CardEvents.added.name,
+      CardEvents.touched.name,
+    ]);
+  });
+
+  test('партии уходят в ленту сразу, не дожидаясь прежней', async () => {
+    const gate = Promise.withResolvers<void>();
+    const { outbox, batches } = setup(ROUTES, () => gate.promise);
+    const puts = [outbox.put([closed(2)]), outbox.put([closed(3)])];
+    await Bun.sleep(0);
+    expect(batches).toHaveLength(2);
+    gate.resolve();
+    await Promise.all(puts);
+  });
+
   test('`to` вернул null — записи нет и лога нет; пустой партии в ленту нет', async () => {
     const { outbox, batches, published, logger } = setup();
     await outbox.put([added(10, 'никому'), touched(11)]);

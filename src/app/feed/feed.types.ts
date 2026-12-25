@@ -33,7 +33,11 @@ export type FeedEntry = {
   readonly to: Audience;
 };
 
-/** Порт издателя: партия — целиком или никак. */
+/**
+ * Порт издателя: партия — целиком или никак. `append` отвечает или бросает за
+ * секунды: за ним ждут публикации в свою шину. Текст исключения уходит в лог —
+ * значений полей в нём быть не должно.
+ */
 export type EventFeed = FeedSource & {
   append(entries: readonly FeedEntry[]): Promise<void>;
 };
