@@ -92,6 +92,8 @@
   - `docs/concepts/caller.md` — не затронут, потому что о записи отказа не говорит
   - `docs/guides/errors.md` — не затронут, потому что объявляет ошибки, а не замечания схемы
   - `docs/guides/layer-access.md` — не затронут, потому что называет метки ссылкой на `oplog.md`
+  - `docs/guides/state.md` — обновлён
+  - `docs/guides/external-service.md` — не затронут, потому что ответ сервиса разбирается той же схемой, меняется только текст исключения в логгере
   - `docs/guides/use-case.md` — не затронут, потому что шаг проверки входа тот же
 - **Места по признаку:** `git grep -nE "лючи вне схемы|getDotPath" -- src docs`:
   - правлено: `docs/decisions.md:774,787`, `docs/reference/oplog.md:88`, `src/kernel/errors/issue-path.ts:22`, `src/kernel/errors/issue-path.test.ts:139`
