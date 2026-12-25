@@ -2,7 +2,7 @@
 covers:
   - src/testing/example/**
   - src/arch/**
-verified: 38d380c
+verified: 59c86f5
 ---
 
 # План, ревью и данные слоя — навык слоя

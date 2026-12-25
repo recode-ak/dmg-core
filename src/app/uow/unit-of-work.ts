@@ -56,6 +56,11 @@ export type UnitOfWorkContext = {
   readonly module: Pick<AnyModuleDef, 'name' | 'aggregates'>;
   /** Агрегаты, которые операции разрешено менять; без поля — любые. */
   readonly touches?: readonly AnyAggregateDef[];
+  /**
+   * Операция только читает (query UC, MAN-14): регистрация — исключение, и в
+   * production — на этом держится «только чтение» заместителя (D-175).
+   */
+  readonly readOnly?: boolean;
   /** Что делать с расхождением с контрактом; по умолчанию — `throw`. */
   readonly onViolation?: (message: string) => void;
   /** Куда сообщить о сбое расчёта патча записи; без поля — молча. */
@@ -99,6 +104,11 @@ export class UnitOfWork {
 
   register<A extends Committable>(ar: A, repo: Repository<A>): void {
     const { aggregate } = repo;
+    if (this.ctx.readOnly === true) {
+      throw new Error(
+        `UoW: MAN-14: query ничего не пишет, а агрегат ${aggregate.name} отдан на запись`,
+      );
+    }
     this.own.assert(
       aggregate,
       `UoW: MAN-13: агрегат ${aggregate.name} не из модуля ${this.ctx.module.name}`,

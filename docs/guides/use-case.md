@@ -108,7 +108,7 @@ protected async load({ taskId }: Input, caller: Caller<Identified>, trace: Trace
 | `type` | `'command'` | `'query'` |
 | `load` | агрегат(ы) — контекст Policy | контекст Policy, если он нужен; иначе `ok(undefined)` |
 | `fetch` | ответы зависимостей — контекст `rules` и операции | ответы зависимостей для выхода |
-| `execute` | метод Ar → `uow.register`; ошибка Ar — `return` как есть | чтение репозитория → выход; `uow` не трогается |
+| `execute` | метод Ar → `uow.register`; ошибка Ar — `return` как есть | чтение репозитория → выход; `uow` не трогается: `register` — исключение (MAN-14) |
 | `rules`, `emits` | по смыслу | нет |
 | схемы входа и выхода | из state: `v.object({ taskId: TaskState.entries.uuid, title: TaskState.entries.title })` — не копия поля (D-39), смысл поля наследуется, уточнение операции — `F.meaning` поверх поля (D-119); ожидаемая версия — `F.expectedVersion('<агрегата>')` | `v.pick(<A>State, …)` |
 | выход | ответ методом Ar или `{}` | форма из state (`v.pick`, без копии схемы), значение — `view()` (D-44; `snapshot()` — только репозиторий, DOM-17) |
