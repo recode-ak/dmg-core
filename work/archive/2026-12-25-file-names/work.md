@@ -13,7 +13,7 @@
 
 Шляпы: platform-architect, tech-lead, test-designer.
 
-**Замер до кода, 2026-12-25** (только чтение, `probes/`): `open-school`, `open-users`, `polis`, `u7-dev`.
+**Замер до кода, 2026-12-25** (только чтение, `probes/` в `6590904`): `open-school`, `open-users`, `polis`, `u7-dev`.
 
 | Проверка | Найдено | Что из этого следует |
 |---|---|---|
@@ -78,7 +78,7 @@
 
 **Отступления:** `NameChecker` зовёт `FileChecker`, а не `ArchChecker`, — бриф поправлен до кода: пропуски внешнего модуля и модуля из пакета общие.
 
-- **Продукты на копиях** (`probes/stand.sh`: `git archive`, `node_modules`, каждая физическая копия `dmg-core` подменена пакетом с `7a0cd74`; `arch:check` повторён с проверками из `59c86f5`). `arch:check` — 0 нарушений в `open-school`, `open-users`, `polis`, `u7-dev`. Тесты: `open-users` 360, `u7-dev` 273, `polis` 1604, `dmg-ui` 10048 — зелёные; `open-school` 7921 и 4 красных `DataDirAudit` — в копии нет `data/fixtures`, они не в git.
+- **Продукты на копиях** (`probes/stand.sh` в `6590904`: `git archive`, `node_modules`, каждая физическая копия `dmg-core` подменена пакетом с `7a0cd74`; `arch:check` повторён с проверками из `59c86f5`). `arch:check` — 0 нарушений в `open-school`, `open-users`, `polis`, `u7-dev`. Тесты: `open-users` 360, `u7-dev` 273, `polis` 1604, `dmg-ui` 10048 — зелёные; `open-school` 7921 и 4 красных `DataDirAudit` — в копии нет `data/fixtures`, они не в git.
 - **Гейт на `07899be`:** 5859 тестов, `lint`, `tsc`, `docs:check`, `docs:covers --strict` — зелёные; `bun run e2e` — `e2e: ok`. После него менялись только тексты: D-176 и эта запись.
 - **Подложенные нарушения в копии `polis`:** Def под чужим суффиксом, Def с чужим именем, тест каталогом выше — три строки CODE-01, код 1; убраны — снова 0.
 - **Документы:**
