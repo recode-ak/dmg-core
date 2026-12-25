@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { ScriptedAgentModel, testTrace, useTempDir } from '#core/testing/index';
+import { ScriptedAgentModel, testTrace } from '#core/testing/index';
 import {
   agentApp,
   calls,
@@ -15,14 +15,12 @@ const broke = { text: 'Инструмент не ответил.', refused: true
 const KEY = 'sk-ant-api03 секретный ключ';
 
 describe('обмен: наборы инструментов', () => {
-  const dir = useTempDir('agent-sets-');
-
   it('закрытый набор: его нет в tools, вызов не доходит', async () => {
     const closed = toolSet('b', ['secret'], {
       open: async (caller) => caller.subject()?.uuid === OLEG.uuid,
     });
     const model = new ScriptedAgentModel(calls('secret', 'nope'), text('ok'));
-    const app = agentApp(dir(), {
+    const app = agentApp({
       model,
       sets: [toolSet('a', ['list']).set, closed.set],
     });
@@ -52,7 +50,7 @@ describe('обмен: наборы инструментов', () => {
       calls('list'),
       text('ok'),
     );
-    await operations(agentApp(dir(), { model, sets: [set] })).ask('?');
+    await operations(agentApp({ model, sets: [set] })).ask('?');
     expect(opened).toBe(1);
   });
 
@@ -63,7 +61,7 @@ describe('обмен: наборы инструментов', () => {
       },
     });
     const model = new ScriptedAgentModel(calls('secret'), text('ok'));
-    const app = agentApp(dir(), {
+    const app = agentApp({
       model,
       sets: [bad.set, toolSet('a', ['list']).set],
     });
@@ -74,7 +72,6 @@ describe('обмен: наборы инструментов', () => {
 
     expect(model.requests[0]?.tools.map((t) => t.name)).toEqual([
       'list',
-      'read_more',
       'offer_place',
     ]);
     expect(bad.seen).toEqual([]);
@@ -105,7 +102,7 @@ describe('обмен: наборы инструментов', () => {
       },
     });
     const model = new ScriptedAgentModel(calls('boom', 'list'), text('ok'));
-    const app = agentApp(dir(), { model, sets: [set] });
+    const app = agentApp({ model, sets: [set] });
     const trace = testTrace('r-call');
     expect(await operations(app).ask('?', false, trace)).toEqual({
       outcome: 'answered',
@@ -133,5 +130,22 @@ describe('обмен: наборы инструментов', () => {
       },
     ]);
     expect(JSON.stringify(app.logs)).not.toContain('sk-ant');
+  });
+
+  it.each<[unknown, boolean]>([
+    [true, true],
+    [false, false],
+    [{ ok: false }, false],
+    [{}, false],
+    ['false', false],
+    ['true', false],
+    [1, false],
+  ])('open ответил %p — набор открыт: %p', async (said, opened) => {
+    const { set } = toolSet('a', ['list'], { open: () => said as boolean });
+    const model = new ScriptedAgentModel(text('ok'));
+    await operations(agentApp({ model, sets: [set] })).ask('?');
+    expect(model.requests[0]?.tools.some((t) => t.name === 'list')).toBe(
+      opened,
+    );
   });
 });

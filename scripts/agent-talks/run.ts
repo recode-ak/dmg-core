@@ -10,9 +10,8 @@ import {
   type ClaudeUsage,
 } from '#core/testing/example/agent/agent-example.claude-model';
 import { AGENT_EXAMPLE_RULES } from '#core/testing/example/agent/agent-example.prompt';
-import { TempDir } from '#core/testing/index';
-import { Budget } from './budget';
-import { asker, MANIFEST, studyTools, TIME_ZONE, type World } from './study';
+import { Budget, type PricedModel, price } from './budget';
+import { asker, MANIFEST, studyTools, type World } from './study';
 import {
   QUESTIONS,
   type Question,
@@ -22,7 +21,7 @@ import {
   unmet,
 } from './talks';
 
-const MODELS: Readonly<Record<string, string>> = {
+const MODELS: Readonly<Record<string, PricedModel>> = {
   haiku: 'claude-haiku-5-5',
   sonnet: 'claude-sonnet-5-6',
 };
@@ -154,14 +153,16 @@ export async function runTalks({
     return 2;
   }
   let tokens = NO_TOKENS;
+  const priced = MODELS[name] as PricedModel;
   let claude: ClaudeModel;
   try {
     claude = new ClaudeModel({
       apiKey,
-      model: MODELS[name] as string,
+      model: priced,
       ...(baseUrl === undefined ? {} : { baseUrl }),
       onUsage: (usage) => {
         tokens = added(tokens, usage);
+        budget.spend(price(priced, usage));
       },
     });
   } catch (error) {
@@ -175,14 +176,12 @@ export async function runTalks({
   let notes = 0;
   for (const { world, questions } of TALKS) {
     if (budget.stop !== undefined) break;
-    using dir = TempDir.create('agent-talks-');
-    const app = agentApp(dir, {
+    const app = agentApp({
       prompt: PROMPT,
       model,
       manifest: MANIFEST,
       sets: [studyTools(world)],
       asker: () => asker(world),
-      limits: { perMonth: 100, perDay: 100, timeZone: TIME_ZONE },
     });
     for (const [i, question] of questions.entries()) {
       if (budget.stop !== undefined) break;

@@ -1,16 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import { CoreErrors } from '#core/kernel/errors/core-errors';
-import {
-  ScriptedAgentModel,
-  type TempDir,
-  useTempDir,
-} from '#core/testing/index';
+import { ScriptedAgentModel } from '#core/testing/index';
 import {
   agentApp,
   calls,
   MARINA,
   operations,
-  questionsIn,
   text,
   toolSet,
 } from './agent.test-kit';
@@ -27,18 +22,10 @@ function held() {
   return { reply, asked: asked.promise, give: answer.resolve };
 }
 
-/** Цены записанных вопросов по возрастанию. */
-async function costs(dir: TempDir): Promise<(number | undefined)[]> {
-  const rows = (await questionsIn(dir)) as { cost?: number }[];
-  return rows.map((row) => row.cost).sort();
-}
-
 describe('ask: одновременно', () => {
-  const dir = useTempDir('agent-race-');
-
-  it('два вопроса нового человека — один VERSION_CONFLICT, оба «Вопроса» записаны', async () => {
-    const model = new ScriptedAgentModel(text('а'), text('б', 2));
-    const marina = operations(agentApp(dir(), { model }));
+  it('два вопроса нового человека — один VERSION_CONFLICT', async () => {
+    const model = new ScriptedAgentModel(text('а'), text('б'));
+    const marina = operations(agentApp({ model }));
 
     const results = await Promise.all([marina.askRaw('1'), marina.askRaw('2')]);
 
@@ -46,7 +33,6 @@ describe('ask: одновременно', () => {
       CoreErrors.VERSION_CONFLICT.code,
       'ok',
     ]);
-    expect(await costs(dir())).toEqual([1, 2]);
   });
 
   it.each([false, true])(
@@ -54,14 +40,14 @@ describe('ask: одновременно', () => {
     async (fresh) => {
       const slow = held();
       const model = new ScriptedAgentModel(text('первый'), slow.reply);
-      const app = agentApp(dir(), { model });
+      const app = agentApp({ model });
       const marina = operations(app);
       await marina.ask('1');
 
       const pending = marina.askRaw('2', fresh);
       await slow.asked;
       await marina.end();
-      slow.give(text('поздний', 7));
+      slow.give(text('поздний'));
       const result = await pending;
 
       expect(result.ok ? 'ok' : result.error.code).toBe(
@@ -69,14 +55,11 @@ describe('ask: одновременно', () => {
       );
       expect(await marina.answer()).toEqual({});
       expect((await app.talks.findById(MARINA.uuid))?.turns).toEqual([]);
-      expect(await costs(dir())).toEqual([1, 7]);
     },
   );
 });
 
 describe('ask: endTalk, когда ходов нет', () => {
-  const dir = useTempDir('agent-left-');
-
   it.each([
     ['после законченного разговора', true],
     ['на первом в жизни вопросе', false],
@@ -86,7 +69,7 @@ describe('ask: endTalk, когда ходов нет', () => {
       ...(ended ? [text('первый')] : []),
       slow.reply,
     );
-    const app = agentApp(dir(), { model });
+    const app = agentApp({ model });
     const marina = operations(app);
     if (ended) {
       await marina.ask('1');
@@ -108,8 +91,6 @@ describe('ask: endTalk, когда ходов нет', () => {
 });
 
 describe('ask: signal', () => {
-  const dir = useTempDir('agent-signal-');
-
   it('один на вопрос, дошёл до модели и набора, не прерван', async () => {
     const seen: AbortSignal[] = [];
     const reply =
@@ -124,7 +105,7 @@ describe('ask: signal', () => {
       reply(text('а')),
       reply(text('б')),
     );
-    const marina = operations(agentApp(dir(), { model, sets: [set] }));
+    const marina = operations(agentApp({ model, sets: [set] }));
     await marina.ask('1');
     await marina.ask('2');
 

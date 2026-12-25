@@ -7,9 +7,6 @@ const TOOL_NAME = /^[A-Za-z0-9_-]{1,128}$/;
 /** Свой инструмент пакета: кнопка в место приложения. */
 export const OFFER_PLACE = 'offer_place';
 
-/** Свой инструмент пакета: следующая часть длинного ответа. */
-export const READ_MORE = 'read_more';
-
 /** Негодная настройка агента — отказ сборки с советом. */
 export function checkDeps<U extends Identified>({
   prompt,
@@ -20,14 +17,13 @@ export function checkDeps<U extends Identified>({
   if (prompt.trim() === '') {
     refuse('пустой prompt — опиши роль и манеру агента');
   }
-  for (const field of ['perMonth', 'perDay', 'history'] as const) {
-    const value = limits[field];
-    if (value === undefined && field !== 'perMonth') continue;
-    if (!(Number.isInteger(value) && Number(value) > 0)) {
+  for (const field of ['history', 'requests', 'timeoutMs'] as const) {
+    const value = limits?.[field];
+    if (value === undefined) continue;
+    if (!(Number.isInteger(value) && value > 0)) {
       refuse(`limits.${field} — нужно целое больше нуля, получено ${value}`);
     }
   }
-  checkTimeZone(limits.timeZone);
   checkNames(sets);
   checkOperations(manifest.operations.length, sets);
 }
@@ -41,14 +37,6 @@ function checkOperations<U extends Identified>(
     refuse(
       'в паспорте есть операции, а набора operations нет: добавь new OperationTools(…) или убери операции',
     );
-  }
-}
-
-function checkTimeZone(timeZone: string): void {
-  try {
-    new Intl.DateTimeFormat('ru-RU', { timeZone });
-  } catch {
-    refuse(`limits.timeZone «${timeZone}» — такого часового пояса нет`);
   }
 }
 
@@ -92,7 +80,7 @@ export function toolNameRefusal(
   for (const { set, tools } of listed) {
     for (const { name: tool } of tools) {
       if (!TOOL_NAME.test(tool)) return { set, tool, kind: 'негодное' };
-      if (tool === OFFER_PLACE || tool === READ_MORE) {
+      if (tool === OFFER_PLACE) {
         return { set, tool, kind: 'зарезервировано' };
       }
       if (taken.has(tool)) return { set, tool, kind: 'занято' };

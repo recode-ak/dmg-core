@@ -1,21 +1,18 @@
 import { describe, expect, it } from 'bun:test';
-import { ScriptedAgentModel, useTempDir } from '#core/testing/index';
+import { ScriptedAgentModel, testUuid } from '#core/testing/index';
 import {
   agentApp,
   MARINA,
   NOW,
   OLEG,
   operations,
-  questionsIn,
   text,
 } from './agent.test-kit';
 
 describe('ask: вопрос и ответ', () => {
-  const dir = useTempDir('agent-ask-');
-
-  it('ответ отдаёт getAnswer, «Вопрос» записан', async () => {
+  it('ответ отдаёт getAnswer', async () => {
     const model = new ScriptedAgentModel(text('Три задачи.'));
-    const app = agentApp(dir(), { model });
+    const app = agentApp({ model });
     const marina = operations(app);
 
     expect(await marina.answer()).toEqual({});
@@ -23,14 +20,6 @@ describe('ask: вопрос и ответ', () => {
     expect(await marina.answer()).toEqual({
       answer: { text: 'Три задачи.' },
     });
-    expect(await questionsIn(dir())).toEqual([
-      expect.objectContaining({
-        askedBy: MARINA.uuid,
-        outcome: 'answered',
-        cost: 1,
-        createdAt: NOW,
-      }),
-    ]);
     expect(model.requests[0]?.messages).toEqual([
       { role: 'user', text: 'Что у меня?' },
     ]);
@@ -39,7 +28,7 @@ describe('ask: вопрос и ответ', () => {
 
   it('второй вопрос несёт историю, fresh — нет', async () => {
     const model = new ScriptedAgentModel(text('а'), text('б'), text('в'));
-    const marina = operations(agentApp(dir(), { model }));
+    const marina = operations(agentApp({ model }));
     await marina.ask('1');
     await marina.ask('2');
     expect(model.requests[1]?.messages).toEqual([
@@ -54,7 +43,7 @@ describe('ask: вопрос и ответ', () => {
 
   it('помнит десять ходов, не одиннадцать', async () => {
     const model = new ScriptedAgentModel();
-    const app = agentApp(dir(), { model });
+    const app = agentApp({ model });
     const marina = operations(app);
     for (let n = 1; n <= 12; n++) {
       model.push(text(`о${n}`));
@@ -69,9 +58,9 @@ describe('ask: вопрос и ответ', () => {
   it('limits.history задаёт, сколько ходов помнить', async () => {
     const model = new ScriptedAgentModel(text('а'), text('б'), text('в'));
     const marina = operations(
-      agentApp(dir(), {
+      agentApp({
         model,
-        limits: { perMonth: 100, timeZone: 'Asia/Almaty', history: 1 },
+        limits: { history: 1 },
       }),
     );
     for (const n of ['1', '2', '3']) await marina.ask(n);
@@ -82,9 +71,56 @@ describe('ask: вопрос и ответ', () => {
     ]);
   });
 
+  it('модель получает uuid спросившего строчными', async () => {
+    const model = new ScriptedAgentModel(text('а'), text('б'));
+    const app = agentApp({ model });
+    await operations(app, { uuid: testUuid(1, 'abcdefab').toUpperCase() }).ask(
+      '?',
+    );
+    await operations(app, OLEG).ask('?');
+    expect(model.requests.map((r) => r.askedBy)).toEqual([
+      testUuid(1, 'abcdefab'),
+      OLEG.uuid,
+    ]);
+  });
+
+  it('ссылка, команда и имя в ответе доходят как есть', async () => {
+    const answer = 'Смотри [тут](https://a.kz), /start, @name_bot и a@b.kz';
+    const model = new ScriptedAgentModel(text(answer), text('да'));
+    const marina = operations(agentApp({ model }));
+    await marina.ask('1');
+    expect(await marina.answer()).toEqual({ answer: { text: answer } });
+    await marina.ask('2');
+    expect(model.requests[1]?.messages[1]).toEqual({
+      role: 'agent',
+      text: answer,
+    });
+  });
+
+  it('разговор двухдневной давности помнится', async () => {
+    const model = new ScriptedAgentModel(text('а'), text('б'));
+    const app = agentApp({ model });
+    const marina = operations(app);
+    await marina.ask('1');
+    app.setNow(NOW + 2 * 86_400_000);
+    expect(await marina.answer()).toEqual({ answer: { text: 'а' } });
+    await marina.ask('2');
+    expect(model.requests[1]?.messages).toHaveLength(3);
+  });
+
+  it('длинный вопрос уходит модели целиком', async () => {
+    const question = 'я'.repeat(5000);
+    const model = new ScriptedAgentModel(text('а'));
+    const marina = operations(agentApp({ model }));
+    expect(await marina.ask(question)).toEqual({ outcome: 'answered' });
+    expect(model.requests[0]?.messages).toEqual([
+      { role: 'user', text: question },
+    ]);
+  });
+
   it('чужой разговор не виден и не уходит модели', async () => {
     const model = new ScriptedAgentModel(text('Марине'), text('Олегу'));
-    const app = agentApp(dir(), { model });
+    const app = agentApp({ model });
     await operations(app).ask('секрет Марины');
     const oleg = operations(app, OLEG);
     expect(await oleg.answer()).toEqual({});
@@ -99,7 +135,7 @@ describe('ask: вопрос и ответ', () => {
 
   it('endTalk забывает; без разговора — пусто', async () => {
     const model = new ScriptedAgentModel(text('а'), text('б'));
-    const marina = operations(agentApp(dir(), { model }));
+    const marina = operations(agentApp({ model }));
     expect(await marina.end()).toEqual({});
     await marina.ask('1');
     expect(await marina.end()).toEqual({});

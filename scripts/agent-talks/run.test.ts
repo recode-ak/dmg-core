@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import type { AgentModel, AgentReply } from '#core/agent/app/index';
-import { Budget } from './budget';
+import { Budget, price } from './budget';
 import { type Fake, fakeApi, GOOD, TIMUR } from './good.test-kit';
 import { runTalks } from './run';
 import { QUESTIONS, suspects, type Turn, unmet } from './talks';
@@ -431,7 +431,7 @@ describe('проверки ответа', () => {
     TIMUR,
     'номер 7015553812000',
     'телефон [redacted]',
-    'вызвал read_more',
+    'вызвал offer_place',
     'вызвал listMyStudents',
   ])('«%s» — не проходит', (answer) => {
     const question = QUESTIONS[0] as (typeof QUESTIONS)[number];
@@ -486,39 +486,74 @@ describe('предел денег', () => {
     expect(code).toBe(1);
   });
 
-  const request = { system: '', messages: [], tools: [] };
+  const request = { system: '', askedBy: '', messages: [], tools: [] };
   const signal = new AbortController().signal;
-  const priced = (cost: number): AgentReply => ({
-    kind: 'text',
-    text: 'ок',
-    cost,
-  });
-
-  test('перебор — не больше одного обращения', async () => {
+  const said: AgentReply = { kind: 'text', text: 'ок' };
+  /** Модель, называющая цену до ответа, как подключение из `onUsage`. */
+  function paying(dollars: number) {
     let asked = 0;
-    const budget = new Budget({
+    const budget: Budget = new Budget({
       reply: async () => {
         asked++;
-        return priced(0.6);
+        budget.spend(dollars);
+        return said;
       },
     });
+    return { budget, asked: () => asked };
+  }
+
+  test('перебор — не больше одного обращения', async () => {
+    const { budget, asked } = paying(0.6);
     await budget.reply(request, signal);
     expect(budget.stop).toBeUndefined();
     await budget.reply(request, signal);
     expect(await budget.reply(request, signal)).toEqual({
       kind: 'failed',
       reason: 'budget',
-      cost: 0,
     });
-    expect(asked).toBe(2);
+    expect(asked()).toBe(2);
     expect(budget.spent).toBeCloseTo(1.2, 12);
     expect(budget.stop).toBe('истрачен 1 $');
   });
 
   test('ровно 1 $ — стоп', async () => {
-    const budget = new Budget({ reply: async () => priced(1) });
+    const { budget } = paying(1);
     await budget.reply(request, signal);
     expect(budget.stop).toBe('истрачен 1 $');
+  });
+
+  test.each([
+    ['http_400', undefined],
+    ['http_429', undefined],
+    ['http_529', 'цена обращения неизвестна'],
+    ['network', 'цена обращения неизвестна'],
+  ])('отказ %s без цены — стоп: %s', async (reason, stop) => {
+    const budget = new Budget({
+      reply: async () => ({ kind: 'failed', reason }),
+    });
+    await budget.reply(request, signal);
+    expect(budget.stop).toBe(stop);
+  });
+
+  test('цена по токенам: у Haiku длинный вход дороже, у Sonnet — нет', () => {
+    const tokens = (input: number) => ({
+      input,
+      cacheWrite: 30_000,
+      cacheRead: 20_000,
+      output: 1000,
+    });
+    expect(price('claude-haiku-5-5', tokens(50_000))).toBeCloseTo(
+      (50_000 * 0.1 + 30_000 * 0.125 + 20_000 * 0.01 + 1000 * 0.5) / 1e6,
+      12,
+    );
+    expect(price('claude-haiku-5-5', tokens(50_001))).toBeCloseTo(
+      (50_001 * 0.5 + 30_000 * 0.625 + 20_000 * 0.05 + 1000 * 2.5) / 1e6,
+      12,
+    );
+    expect(price('claude-sonnet-5-6', tokens(200_000))).toBeCloseTo(
+      (200_000 * 2 + 30_000 * 2.5 + 20_000 * 0.1 + 1000 * 10) / 1e6,
+      12,
+    );
   });
 
   test('бросок и ещё не пришедший ответ — цена неизвестна', async () => {

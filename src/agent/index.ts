@@ -9,7 +9,6 @@ export {
   type AnyAgentManifest,
 } from './agent-manifest';
 export { AgentProvider } from './graph/agent-provider';
-export { ForgetTalksJobDef } from './talk/job/forget-talks.job';
 export { AskUcDef } from './talk/uc/ask.uc';
 export { EndTalkUcDef } from './talk/uc/end-talk.uc';
 export { GetAnswerUcDef } from './talk/uc/get-answer.uc';

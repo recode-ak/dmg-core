@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import { AgentManifest } from '#core/agent/agent-manifest';
-import { ScriptedAgentModel, useTempDir } from '#core/testing/index';
+import { ScriptedAgentModel } from '#core/testing/index';
 import { agentApp, operations, text } from './agent.test-kit';
 import type { AgentReply } from './agent-model';
 
 const offer = (...places: unknown[]): AgentReply => ({
   kind: 'calls',
-  cost: 1,
   calls: places.map((place, i) => ({
     id: `c${i + 1}`,
     tool: 'offer_place',
@@ -22,12 +21,10 @@ const two = AgentManifest.define({
 });
 
 describe('обмен: offer_place', () => {
-  const dir = useTempDir('agent-places-');
-
   it('описание и вход называют места', async () => {
     const model = new ScriptedAgentModel(text('а'), text('б'));
-    await operations(agentApp(dir(), { model })).ask('?');
-    await operations(agentApp(dir(), { model, manifest: two })).ask('?');
+    await operations(agentApp({ model })).ask('?');
+    await operations(agentApp({ model, manifest: two })).ask('?');
 
     expect(model.requests[0]?.tools).toEqual([
       {
@@ -52,7 +49,7 @@ describe('обмен: offer_place', () => {
       places: { tasks: 'Список задач.', people: 'Люди. ' },
     });
     const model = new ScriptedAgentModel(text('а'));
-    await operations(agentApp(dir(), { model, manifest: dotted })).ask('?');
+    await operations(agentApp({ model, manifest: dotted })).ask('?');
     expect(model.requests[0]?.tools[0]?.description).toBe(
       'Показать под ответом кнопку в место приложения. Места: tasks — Список задач; people — Люди.',
     );
@@ -60,7 +57,7 @@ describe('обмен: offer_place', () => {
 
   it('верный ключ — место под ответом', async () => {
     const model = new ScriptedAgentModel(offer('tasks'), text('Вот.'));
-    const marina = operations(agentApp(dir(), { model }));
+    const marina = operations(agentApp({ model }));
     await marina.ask('?');
     expect(model.requests[1]?.messages.at(-1)).toEqual({
       role: 'tools',
@@ -75,7 +72,7 @@ describe('обмен: offer_place', () => {
     'неверный ключ %p — отказ, места нет',
     async (place) => {
       const model = new ScriptedAgentModel(offer(place), text('Вот.'));
-      const marina = operations(agentApp(dir(), { model, manifest: two }));
+      const marina = operations(agentApp({ model, manifest: two }));
       await marina.ask('?');
       expect(model.requests[1]?.messages.at(-1)).toEqual({
         role: 'tools',
@@ -97,7 +94,7 @@ describe('обмен: offer_place', () => {
       offer('nope'),
       text('Вот.'),
     );
-    const marina = operations(agentApp(dir(), { model, manifest: two }));
+    const marina = operations(agentApp({ model, manifest: two }));
     await marina.ask('?');
     expect(await marina.answer()).toEqual({
       answer: { text: 'Вот.', place: 'people' },
@@ -106,7 +103,7 @@ describe('обмен: offer_place', () => {
 
   it('следующий вопрос места не наследует', async () => {
     const model = new ScriptedAgentModel(offer('tasks'), text('а'), text('б'));
-    const marina = operations(agentApp(dir(), { model }));
+    const marina = operations(agentApp({ model }));
     await marina.ask('1');
     await marina.ask('2');
     expect(await marina.answer()).toEqual({ answer: { text: 'б' } });
@@ -115,7 +112,7 @@ describe('обмен: offer_place', () => {
   it('мест нет — инструмента нет', async () => {
     const manifest = AgentManifest.define({ operations: [] });
     const model = new ScriptedAgentModel(offer('tasks'), text('Вот.'));
-    const marina = operations(agentApp(dir(), { model, manifest }));
+    const marina = operations(agentApp({ model, manifest }));
     await marina.ask('?');
     expect(model.requests[0]?.tools).toEqual([]);
     expect(model.requests[1]?.messages.at(-1)).toEqual({

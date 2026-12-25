@@ -12,21 +12,17 @@ import type { AgentAsker } from './agent-system';
 import { AskUc } from './ask.uc';
 import { checkDeps } from './check-deps';
 import { EndTalkUc } from './end-talk.uc';
-import { ForgetTalksJob } from './forget-talks.job';
 import { GetAnswerUc } from './get-answer.uc';
-import type { QuestionRepo } from './question.repo';
 import type { TalkRepo } from './talk.repo';
 import type { ToolSet } from './tool-set';
 
 export type AgentLimits = {
-  /** Вопросов в месяц на всех, вместе с неудачами. */
-  readonly perMonth: number;
-  /** Пояс, в котором считаются сутки и месяц. */
-  readonly timeZone: string;
-  /** Отвеченных вопросов человека в сутки; по умолчанию 20. */
-  readonly perDay?: number;
   /** Ходов разговора, которые помнит агент; по умолчанию 10. */
   readonly history?: number;
+  /** Обращений к модели на один вопрос; по умолчанию 8. */
+  readonly requests?: number;
+  /** Сколько ждать ответа на вопрос, мс; по умолчанию 60 000. */
+  readonly timeoutMs?: number;
 };
 
 export type AgentModuleDeps<U extends Identified = Identified> = ModuleDeps & {
@@ -39,9 +35,8 @@ export type AgentModuleDeps<U extends Identified = Identified> = ModuleDeps & {
     caller: Caller<U>,
     trace: Trace,
   ) => AgentAsker | Promise<AgentAsker>;
-  readonly limits: AgentLimits;
+  readonly limits?: AgentLimits;
   readonly talks: TalkRepo;
-  readonly questions: QuestionRepo;
 };
 
 /**
@@ -60,7 +55,7 @@ export function createAgentModule<U extends Identified>(
       endTalk: EndTalkUc<U>,
     },
     reactions: {},
-    jobs: { forgetTalks: ForgetTalksJob<U> },
+    jobs: {},
   } satisfies ModuleMap<typeof AgentModuleDef, AgentModuleDeps<U>, U>;
   return new ModuleFromDef<typeof AgentModuleDef, AgentModuleDeps<U>, U>(
     AgentModuleDef,

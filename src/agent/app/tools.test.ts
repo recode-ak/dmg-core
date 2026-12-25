@@ -1,22 +1,20 @@
 import { describe, expect, it } from 'bun:test';
-import { ScriptedAgentModel, testTrace, useTempDir } from '#core/testing/index';
+import { ScriptedAgentModel, testTrace } from '#core/testing/index';
 import {
   agentApp,
   calls,
   MARINA,
   operations,
-  questionsIn,
   text,
   toolSet,
 } from './agent.test-kit';
 import type { AgentMessage, AgentRequest } from './agent-model';
+import type { ToolResult } from './tool-set';
 
 const results = (model: ScriptedAgentModel, at = 1): AgentMessage | undefined =>
   model.requests[at]?.messages.at(-1);
 
 describe('обмен: вызовы инструментов', () => {
-  const dir = useTempDir('agent-tools-');
-
   it('вызов → ответ → текст; carry возвращается', async () => {
     const carry = { thinking: 'x' };
     let echoed: unknown;
@@ -25,11 +23,11 @@ describe('обмен: вызовы инструментов', () => {
       (request: AgentRequest) => {
         const sent = request.messages.at(-2);
         echoed = sent && 'carry' in sent ? sent.carry : undefined;
-        return { kind: 'text', text: 'готово', cost: 2 };
+        return { kind: 'text', text: 'готово' };
       },
     );
     const { set, seen } = toolSet('a', ['list']);
-    const marina = operations(agentApp(dir(), { model, sets: [set] }));
+    const marina = operations(agentApp({ model, sets: [set] }));
 
     const trace = testTrace('r-ask');
     expect(await marina.ask('?', false, trace)).toEqual({
@@ -38,7 +36,6 @@ describe('обмен: вызовы инструментов', () => {
 
     expect(model.requests[0]?.tools.map((t) => t.name)).toEqual([
       'list',
-      'read_more',
       'offer_place',
     ]);
     expect(model.requests[1]?.messages).toEqual([
@@ -51,9 +48,6 @@ describe('обмен: вызовы инструментов', () => {
       { role: 'tools', results: [{ id: 'c1', text: 'итог list' }] },
     ]);
     expect(echoed).toBe(carry);
-    expect(await questionsIn(dir())).toEqual([
-      expect.objectContaining({ outcome: 'answered', cost: 3 }),
-    ]);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ tool: 'list', input: { n: 0 } });
     expect(seen[0]?.caller.subject()).toEqual(MARINA);
@@ -67,7 +61,7 @@ describe('обмен: вызовы инструментов', () => {
     const { set, seen } = toolSet('a', ['list']);
     const model = new ScriptedAgentModel(calls('list'), text('Всё.'));
     const asker = () => ({ timeZone: 'Europe/Moscow' });
-    await operations(agentApp(dir(), { model, sets: [set], asker })).ask('?');
+    await operations(agentApp({ model, sets: [set], asker })).ask('?');
     expect(seen[0]?.timeZone).toBe('Europe/Moscow');
   });
 
@@ -83,7 +77,7 @@ describe('обмен: вызовы инструментов', () => {
       },
     });
     const model = new ScriptedAgentModel(calls('slow', 'fast'), text('ok'));
-    await operations(agentApp(dir(), { model, sets: [set] })).ask('?');
+    await operations(agentApp({ model, sets: [set] })).ask('?');
 
     expect(done).toEqual(['fast', 'slow']);
     expect(results(model)).toEqual({
@@ -100,37 +94,60 @@ describe('обмен: вызовы инструментов', () => {
       call: async () => ({ text: 'Нельзя', refused: true }),
     });
     const model = new ScriptedAgentModel(calls('list'), text('ok'));
-    await operations(agentApp(dir(), { model, sets: [set] })).ask('?');
+    await operations(agentApp({ model, sets: [set] })).ask('?');
     expect(results(model)).toEqual({
       role: 'tools',
       results: [{ id: 'c1', text: 'Нельзя', refused: true }],
     });
   });
 
-  it('девятый и дальше вызов обращения не исполняется', async () => {
+  it('все вызовы обращения исполняются, сколько бы их ни было', async () => {
     const { set, seen } = toolSet('a', ['list']);
     const ten = Array<string>(10).fill('list');
     const model = new ScriptedAgentModel(calls(...ten), text('ok'));
-    await operations(agentApp(dir(), { model, sets: [set] })).ask('?');
+    await operations(agentApp({ model, sets: [set] })).ask('?');
 
-    expect(seen).toHaveLength(8);
+    expect(seen).toHaveLength(10);
     const sent = results(model);
-    const extra = {
-      text: 'Не больше 8 вызовов за одно обращение: повтори этот следующим.',
-      refused: true as const,
-    };
-    expect(sent?.role === 'tools' && sent.results.slice(7)).toEqual([
-      { id: 'c8', text: 'итог list' },
-      { id: 'c9', ...extra },
-      { id: 'c10', ...extra },
-    ]);
+    expect(sent?.role === 'tools' && sent.results.at(-1)).toEqual({
+      id: 'c10',
+      text: 'итог list',
+    });
+  });
+
+  it('limits.requests задаёт число обращений', async () => {
+    const model = new ScriptedAgentModel(
+      calls('list'),
+      calls('list'),
+      text('поздно'),
+    );
+    const { set, seen } = toolSet('a', ['list']);
+    const marina = operations(
+      agentApp({ model, sets: [set], limits: { requests: 2 } }),
+    );
+    expect(await marina.ask('?')).toEqual({ outcome: 'failed' });
+    expect(model.requests).toHaveLength(2);
+    expect(seen).toHaveLength(1);
+  });
+
+  it('длинный ответ инструмента идёт модели целиком', async () => {
+    const long = 'я'.repeat(200_000);
+    const { set } = toolSet('a', ['list'], {
+      call: async () => ({ text: long }),
+    });
+    const model = new ScriptedAgentModel(calls('list'), text('ok'));
+    await operations(agentApp({ model, sets: [set] })).ask('?');
+    expect(results(model)).toEqual({
+      role: 'tools',
+      results: [{ id: 'c1', text: long }],
+    });
   });
 
   it('на восьмом обращении текст — ответ', async () => {
     const seven = Array.from({ length: 7 }, () => calls('list'));
     const model = new ScriptedAgentModel(...seven, text('ok'));
     const { set } = toolSet('a', ['list']);
-    const marina = operations(agentApp(dir(), { model, sets: [set] }));
+    const marina = operations(agentApp({ model, sets: [set] }));
     expect(await marina.ask('?')).toEqual({ outcome: 'answered' });
     expect(model.requests).toHaveLength(8);
   });
@@ -139,12 +156,37 @@ describe('обмен: вызовы инструментов', () => {
     const eight = Array.from({ length: 8 }, () => calls('list'));
     const model = new ScriptedAgentModel(...eight, text('поздно'));
     const { set, seen } = toolSet('a', ['list']);
-    const marina = operations(agentApp(dir(), { model, sets: [set] }));
+    const marina = operations(agentApp({ model, sets: [set] }));
     expect(await marina.ask('?')).toEqual({ outcome: 'failed' });
     expect(model.requests).toHaveLength(8);
     expect(seen).toHaveLength(7);
-    expect(await questionsIn(dir())).toEqual([
-      expect.objectContaining({ outcome: 'failed', cost: 8 }),
-    ]);
   });
+
+  it.each<[string, unknown]>([
+    ['пустой объект', {}],
+    ['text не строка', { text: 5 }],
+    ['строка вместо ответа', 'ок'],
+    ['ничего', undefined],
+  ])(
+    'ответ набора без текста: %s — «Инструмент не ответил»',
+    async (_, out) => {
+      const { set } = toolSet('a', ['list'], {
+        call: async () => out as ToolResult,
+      });
+      const model = new ScriptedAgentModel(calls('list'), text('ok'));
+      const app = agentApp({ model, sets: [set] });
+
+      expect(await operations(app).ask('?')).toEqual({ outcome: 'answered' });
+      expect(results(model)).toEqual({
+        role: 'tools',
+        results: [{ id: 'c1', text: 'Инструмент не ответил.', refused: true }],
+      });
+      expect(app.logs.filter((l) => l.level === 'error')).toEqual([
+        expect.objectContaining({
+          message: 'Набор инструментов не сработал',
+          meta: expect.objectContaining({ set: 'a', step: 'call' }),
+        }),
+      ]);
+    },
+  );
 });

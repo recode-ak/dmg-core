@@ -5,7 +5,6 @@ import { UserCaller } from '#core/kernel/caller/caller';
 import type { Trace } from '#core/kernel/trace/trace';
 import {
   expectOk,
-  type TempDir,
   testAppContext,
   testTrace,
   testUuid,
@@ -13,7 +12,6 @@ import {
 
 import type { AgentModel, AgentReply } from './agent-model';
 import { type AgentModuleDeps, createAgentModule } from './create-agent-module';
-import { QuestionJsonRepo } from './infra/question.json-repo';
 import { TalkMemoryRepo } from './infra/talk.memory-repo';
 import type { ToolCall, ToolSet } from './tool-set';
 
@@ -33,13 +31,10 @@ const silent: AgentModel = {
 
 /** Приложение из одного модуля агента: что не задано — поддельное. */
 export function agentApp(
-  dir: TempDir,
   over: Partial<Omit<AgentModuleDeps<Person>, 'app' | 'facades'>> = {},
 ) {
   const context = testAppContext({ at: NOW });
   const talks = over.talks ?? new TalkMemoryRepo();
-  const questions =
-    over.questions ?? new QuestionJsonRepo(dir.file('questions.json'));
   const api = new ApiApp<Person>(context.app, [
     {
       def: AgentModuleDef,
@@ -50,15 +45,13 @@ export function agentApp(
           manifest,
           sets: [],
           asker: () => ({ timeZone: 'Asia/Almaty' }),
-          limits: { perMonth: 100, timeZone: 'Asia/Almaty' },
           ...over,
           ...deps,
           talks,
-          questions,
         }),
     },
   ]);
-  return { ...context, api, talks, questions };
+  return { ...context, api, talks };
 }
 
 export const MARINA: Person = { uuid: testUuid(1) };
@@ -86,22 +79,15 @@ export function operations(app: AgentApp, person: Person = MARINA) {
   };
 }
 
-/** Записанные в файл вопросы. */
-export async function questionsIn(dir: TempDir): Promise<unknown[]> {
-  return (await Bun.file(dir.file('questions.json')).json()) as unknown[];
-}
-
-export const text = (value: string, cost = 1): AgentReply => ({
+export const text = (value: string): AgentReply => ({
   kind: 'text',
   text: value,
-  cost,
 });
 
 /** Ответ с вызовами: имена инструментов, `id` — по порядку. */
 export const calls = (...tools: string[]): AgentReply => ({
   kind: 'calls',
   calls: tools.map((tool, i) => ({ id: `c${i + 1}`, tool, input: { n: i } })),
-  cost: 1,
 });
 
 /** Набор из названных инструментов; что отвечать — `over.call`. */

@@ -34,9 +34,6 @@ const USAGE = {
   cache_read_input_tokens: 3000,
   output_tokens: 400,
 };
-/** `USAGE` по ценам Haiku: 100 + 250 + 30 + 200 миллионных. */
-const COST = 0.00058;
-
 const reply = (
   content: unknown,
   stop_reason = 'end_turn',
@@ -50,6 +47,7 @@ const status = (code: number, headers: Record<string, string> = {}) =>
   });
 
 const REQUEST: AgentRequest = {
+  askedBy: 'uuid-спросившего-7Q',
   system: 'Ты помощник.',
   messages: [{ role: 'user', text: 'Что у меня?' }],
   tools: [
@@ -105,6 +103,7 @@ describe('ClaudeModel: запрос', () => {
       ],
       messages: [{ role: 'user', content: 'Что у меня?' }],
     });
+    expect(JSON.stringify(request?.body)).not.toContain(REQUEST.askedBy);
   });
 
   test('инструментов нет — поля tools нет', async () => {
@@ -198,7 +197,6 @@ describe('ClaudeModel: ответ', () => {
     expect(await ask()).toEqual({
       kind: 'text',
       text: 'Две задачи.',
-      cost: COST,
     });
   });
 
@@ -217,7 +215,6 @@ describe('ClaudeModel: ответ', () => {
         { id: 't2', tool: 'b', input: {} },
       ],
       carry: content,
-      cost: COST,
     });
   });
 
@@ -227,7 +224,7 @@ describe('ClaudeModel: ответ', () => {
     'pause_turn',
     'stop_sequence',
     'model_context_window_exceeded',
-  ])('%s — неудача с кодом и ценой, вызовы не отдаются', async (stop) => {
+  ])('%s — неудача с кодом, вызовы не отдаются', async (stop) => {
     answer = () =>
       reply(
         [
@@ -239,18 +236,16 @@ describe('ClaudeModel: ответ', () => {
     expect(await ask()).toStrictEqual({
       kind: 'failed',
       reason: stop,
-      cost: COST,
     });
   });
 
   test.each([400, 401, 404, 409, 499])(
-    'HTTP %d — http_<код>, цена 0, без повтора',
+    'HTTP %d — http_<код>, без повтора',
     async (code) => {
       answer = () => status(code, { 'retry-after': '0' });
       expect(await ask()).toStrictEqual({
         kind: 'failed',
         reason: `http_${code}`,
-        cost: 0,
       });
       expect(seen).toHaveLength(1);
     },
@@ -263,12 +258,12 @@ describe('ClaudeModel: ответ', () => {
     ['нет content', () => Response.json({ stop_reason: 'end_turn' })],
     ['нет stop_reason', () => Response.json({ content: [] })],
     ['блок не объект', () => reply([null])],
-  ])('%s — bad_body без цены', async (_, respond) => {
+  ])('%s — bad_body', async (_, respond) => {
     answer = respond;
     expect(await ask()).toStrictEqual({ kind: 'failed', reason: 'bad_body' });
   });
 
-  test('обрыв тела — bad_body без цены', async () => {
+  test('обрыв тела — bad_body', async () => {
     // Сокет вместо `Bun.serve`: обещано 100 байт, отдано 11 и закрыто.
     const cut = Bun.listen({
       hostname: 'localhost',
@@ -296,7 +291,7 @@ describe('ClaudeModel: ответ', () => {
     }
   });
 
-  test('сервера нет — network без цены', async () => {
+  test('сервера нет — network', async () => {
     const closed = Bun.serve({ port: 0, fetch: () => new Response() });
     const baseUrl = `http://localhost:${closed.port}`;
     await closed.stop(true);
@@ -310,7 +305,7 @@ describe('ClaudeModel: ответ', () => {
     ).toStrictEqual({ kind: 'failed', reason: 'network' });
   });
 
-  test('signal в ожидании ответа — aborted без цены', async () => {
+  test('signal в ожидании ответа — aborted', async () => {
     answer = async () => {
       await Bun.sleep(1000);
       return said('поздно');
@@ -367,7 +362,7 @@ describe('ClaudeModel: повтор', () => {
     answer = (n) =>
       n === 1 ? status(429, { 'retry-after': '1' }) : said('Ок');
     const { result, ms } = await timed();
-    expect(result).toEqual({ kind: 'text', text: 'Ок', cost: COST });
+    expect(result).toEqual({ kind: 'text', text: 'Ок' });
     expect(ms).toBeGreaterThanOrEqual(990);
     expect(seen).toHaveLength(2);
     expect(seen[1]?.body).toEqual(seen[0]?.body);
@@ -386,8 +381,6 @@ describe('ClaudeModel: повтор', () => {
     expect(await ask()).toStrictEqual({
       kind: 'failed',
       reason: `http_${code}`,
-      // Списание при 5xx поставщик не описывает.
-      ...(code < 500 ? { cost: 0 } : {}),
     });
     expect(seen).toHaveLength(1);
   });
@@ -420,51 +413,26 @@ describe('ClaudeModel: повтор', () => {
   });
 });
 
-describe('ClaudeModel: цена', () => {
-  const priced = async (usage: unknown, name = 'claude-haiku-5-5') => {
+describe('ClaudeModel: токены', () => {
+  /** Что получил `onUsage` при таком `usage` в ответе. */
+  const reported = async (usage: unknown) => {
+    const got: ClaudeUsage[] = [];
     answer = () => reply([{ type: 'text', text: 'Ок' }], 'end_turn', usage);
-    const result = await model({ model: name }).reply(
+    await model({ onUsage: (u) => got.push(u) }).reply(
       REQUEST,
       AbortSignal.timeout(10_000),
     );
-    return result.cost;
+    return got;
   };
-  const usage = (input: number, write: number, read: number, output = 0) => ({
-    input_tokens: input,
-    cache_creation_input_tokens: write,
-    cache_read_input_tokens: read,
-    output_tokens: output,
-  });
-  const MILLION = 1_000_000;
-
-  test('Haiku: порог 100 000 входа с кешем', async () => {
-    expect(await priced(usage(50_000, 30_000, 20_000, 1000))).toBeCloseTo(
-      (50_000 * 0.1 + 30_000 * 0.125 + 20_000 * 0.01 + 1000 * 0.5) / MILLION,
-      12,
-    );
-    expect(await priced(usage(50_001, 30_000, 20_000, 1000))).toBeCloseTo(
-      (50_001 * 0.5 + 30_000 * 0.625 + 20_000 * 0.05 + 1000 * 2.5) / MILLION,
-      12,
-    );
-  });
-
-  test('Sonnet: одна строка цен на любой длине', async () => {
-    expect(
-      await priced(usage(200_000, 1000, 2000, 3000), 'claude-sonnet-5-6'),
-    ).toBeCloseTo(
-      (200_000 * 2 + 1000 * 2.5 + 2000 * 0.1 + 3000 * 10) / MILLION,
-      12,
-    );
-  });
 
   test('полей кеша нет или null — нули', async () => {
     expect(
-      await priced({
+      await reported({
         input_tokens: 10,
         output_tokens: 10,
         cache_read_input_tokens: null,
       }),
-    ).toBeCloseTo(6 / MILLION, 12);
+    ).toEqual([{ input: 10, cacheWrite: 0, cacheRead: 0, output: 10 }]);
   });
 
   test.each([
@@ -473,8 +441,8 @@ describe('ClaudeModel: цена', () => {
     ['нет input_tokens', { output_tokens: 1 }],
     ['не число', { input_tokens: '1', output_tokens: 1 }],
     ['отрицательное', { input_tokens: -1, output_tokens: 1 }],
-  ])('%s — цены нет', async (_, broken) => {
-    expect(await priced(broken ?? null)).toBeUndefined();
+  ])('%s — onUsage не зовётся', async (_, broken) => {
+    expect(await reported(broken ?? null)).toEqual([]);
   });
 
   test('бросок onUsage оплаченный ответ не роняет', async () => {
@@ -484,7 +452,7 @@ describe('ClaudeModel: цена', () => {
         throw new Error('счётчик сломан');
       },
     }).reply(REQUEST, AbortSignal.timeout(10_000));
-    expect(result).toStrictEqual({ kind: 'text', text: 'Ок', cost: COST });
+    expect(result).toStrictEqual({ kind: 'text', text: 'Ок' });
   });
 
   test('onUsage получает токены обращения', async () => {
@@ -517,11 +485,6 @@ describe('ClaudeModel: ключ и настройка', () => {
     ['адрес с запросом', { baseUrl: 'https://example.com/?a=1' }, BAD_URL],
     ['адрес с пустым запросом', { baseUrl: 'https://example.com/?' }, BAD_URL],
     ['адрес с якорем', { baseUrl: 'https://example.com/#a' }, BAD_URL],
-    [
-      'модели нет в таблице',
-      { model: 'toString' },
-      'модели нет в таблице цен PRICES — добавь строку',
-    ],
     [
       'http на чужом узле',
       { baseUrl: 'http://example.com' },

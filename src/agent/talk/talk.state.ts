@@ -2,9 +2,7 @@ import * as v from 'valibot';
 import { BaseEntityFields, F } from '#core/kernel/fields/fields';
 
 /** Вопрос человека — личные данные; та же схема во входе `ask`. */
-export const TalkQuestion = F.sensitive(
-  v.pipe(F.string('Вопрос человека'), v.maxLength(2000)),
-);
+export const TalkQuestion = F.sensitive(F.string('Вопрос человека'));
 
 /** Ответ агента — личные данные; та же схема в выходе `getAnswer`. */
 export const TalkAnswer = F.sensitive(F.string('Ответ агента'));

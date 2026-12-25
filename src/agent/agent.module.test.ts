@@ -20,11 +20,10 @@ describe('AgentModuleDef', () => {
     expect(AgentModuleDef.reactions).toEqual([]);
   });
 
-  it('вопрос — до 2000 знаков', () => {
+  it('вопрос любой длины, пустой — нет', () => {
     const ask = (text: string) =>
       v.safeParse(AskUcDef.input, { text, fresh: false }).success;
-    expect(ask('а'.repeat(2000))).toBe(true);
-    expect(ask('а'.repeat(2001))).toBe(false);
+    expect(ask('а'.repeat(100_000))).toBe(true);
     expect(ask('')).toBe(false);
     // Пробелы не срезаются: текст уходит модели как написан.
     expect(v.parse(AskUcDef.input, { text: ' а ', fresh: true }).text).toBe(
@@ -44,46 +43,18 @@ describe('AgentModuleDef', () => {
     ).toEqual({ answer: { text: REDACTED, place: 'tasks' } });
   });
 
-  it('итоги ask: until — только у monthLimit и paused, again — только у paused', () => {
-    const parse = (value: unknown) => v.safeParse(AskUcDef.output, value);
-    for (const outcome of ['answered', 'dayLimit', 'failed']) {
-      expect(parse({ outcome, again: true }).output).toEqual({ outcome });
-    }
-    for (const outcome of ['monthLimit', 'paused']) {
-      expect(parse({ outcome }).success).toBe(false);
-      expect(parse({ outcome, until: 1 }).output).toEqual({
-        outcome,
-        until: 1,
-      });
-    }
-    const again = { until: 1, again: true };
-    expect(parse({ outcome: 'paused', ...again }).output).toEqual({
-      outcome: 'paused',
-      ...again,
-    });
-    expect(parse({ outcome: 'monthLimit', ...again }).output).toEqual({
-      outcome: 'monthLimit',
-      until: 1,
-    });
-    expect(parse({ outcome: 'paused', until: 1, again: false }).success).toBe(
+  it('итоги ask: answered и failed', () => {
+    const parse = (outcome: string) =>
+      v.safeParse(AskUcDef.output, { outcome }).success;
+    expect(['answered', 'failed', 'иное'].map(parse)).toEqual([
+      true,
+      true,
       false,
-    );
+    ]);
   });
 
-  it('расход вопроса — конечное число не меньше нуля', () => {
-    const [, question] = AgentModuleDef.aggregates;
-    const cost = (value: number) =>
-      v.safeParse(question.state.entries.cost, value).success;
-    expect(cost(0)).toBe(true);
-    expect(cost(1.5)).toBe(true);
-    expect(cost(-1)).toBe(false);
-    expect(cost(Number.POSITIVE_INFINITY)).toBe(false);
-    expect(cost(Number.NaN)).toBe(false);
-  });
-
-  it('forgetTalks — раз в час по разговорам', () => {
-    const [job] = AgentModuleDef.jobs;
-    expect(job?.schedule).toEqual({ kind: 'interval', intervalMs: 3_600_000 });
-    expect(job?.scans.map((a) => a.name)).toEqual(['talk']);
+  it('один агрегат — разговор, заданий нет', () => {
+    expect(AgentModuleDef.aggregates.map((a) => a.name)).toEqual(['talk']);
+    expect(AgentModuleDef.jobs).toEqual([]);
   });
 });

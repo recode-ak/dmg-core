@@ -45,7 +45,7 @@ const FORBIDDEN = [
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
   /\d{13}/,
   /\[redacted\]/,
-  /study__|offer_place|read_more|getProgress|listMyStudents|findPeople|listPassedSteps/,
+  /study__|offer_place|getProgress|listMyStudents|findPeople|listPassedSteps/,
 ];
 
 /** У каждого ответа. */

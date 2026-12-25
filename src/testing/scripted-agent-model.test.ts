@@ -5,6 +5,7 @@ import { ScriptedAgentModel } from './scripted-agent-model';
 const signal = new AbortController().signal;
 const request = (messages: AgentMessage[] = []): AgentRequest => ({
   system: 's',
+  askedBy: 'спросивший',
   messages,
   tools: [],
 });

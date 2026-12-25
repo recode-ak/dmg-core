@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { AgentManifest } from '#core/agent/agent-manifest';
 import { ListTasksUcDef } from '#core/testing/example/platform/domain/todo/contract';
-import { useTempDir } from '#core/testing/index';
 import { agentApp } from './agent.test-kit';
 import type { AgentTool } from './agent-model';
-import type { AgentLimits } from './create-agent-module';
 import type { ToolSet } from './tool-set';
 
 const tool = (name: string): AgentTool => ({
@@ -21,15 +19,13 @@ const set = (name: string, ...tools: string[]): ToolSet => ({
 });
 
 describe('createAgentModule: отказы сборки', () => {
-  const dir = useTempDir('agent-deps-');
-  const build = (over: Parameters<typeof agentApp>[1]) => () =>
-    agentApp(dir(), over);
+  const build = (over: Parameters<typeof agentApp>[0]) => () => agentApp(over);
 
   it('годные зависимости собираются', () => {
     expect(
       build({
         sets: [set('a', 'x', 'y_1-Z', 'n'.repeat(128)), set('b', 'z')],
-        limits: { perMonth: 1, perDay: 1, history: 1, timeZone: 'UTC' },
+        limits: { history: 1, requests: 1, timeoutMs: 1 },
       }),
     ).not.toThrow();
   });
@@ -43,26 +39,23 @@ describe('createAgentModule: отказы сборки', () => {
   });
 
   it.each([
-    ['perMonth', 0],
-    ['perMonth', Number.NaN],
-    ['perDay', 1.5],
-    ['history', -1],
     ['history', 0],
-  ])('предел %s = %p', (field, value) => {
-    const limits = { perMonth: 10, timeZone: 'UTC', [field]: value };
-    expect(build({ limits })).toThrow(
+    ['history', -1],
+    ['requests', 0],
+    ['requests', 1.5],
+    ['timeoutMs', 0],
+    ['timeoutMs', Number.NaN],
+  ])('limits.%s = %p', (field, value) => {
+    expect(build({ limits: { [field]: value } })).toThrow(
       new Error(
         `createAgentModule: limits.${field} — нужно целое больше нуля, получено ${value}`,
       ),
     );
   });
 
-  it('нет такого пояса', () => {
-    expect(build({ limits: { perMonth: 1, timeZone: 'Марс/Олимп' } })).toThrow(
-      new Error(
-        'createAgentModule: limits.timeZone «Марс/Олимп» — такого часового пояса нет',
-      ),
-    );
+  it('limits необязателен и целиком, и по полям', () => {
+    expect(build({})).not.toThrow();
+    expect(build({ limits: {} })).not.toThrow();
   });
 
   it('набор дважды', () => {
@@ -114,16 +107,5 @@ describe('createAgentModule: отказы сборки', () => {
       const empty = AgentManifest.define({ operations: [] });
       expect(build({ manifest: empty, sets: [] })).not.toThrow();
     });
-  });
-
-  it('без обязательного поля — ошибка типов и отказ сборки', () => {
-    // @ts-expect-error perMonth обязателен
-    const limits: AgentLimits = { timeZone: 'UTC' };
-    const over = { limits };
-    expect(build(over)).toThrow(
-      new Error(
-        'createAgentModule: limits.perMonth — нужно целое больше нуля, получено undefined',
-      ),
-    );
   });
 });

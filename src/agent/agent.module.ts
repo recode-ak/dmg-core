@@ -1,6 +1,4 @@
 import { ModuleDef } from '#core/domain/contracts/module-def';
-import { QuestionArDef } from './question/question.ar';
-import { ForgetTalksJobDef } from './talk/job/forget-talks.job';
 import { TalkArDef } from './talk/talk.ar';
 import { AskUcDef } from './talk/uc/ask.uc';
 import { EndTalkUcDef } from './talk/uc/end-talk.uc';
@@ -17,8 +15,8 @@ export const AgentModuleDef = ModuleDef.define({
     'Человек спрашивает приложение своими словами: агент читает то, что ему открыто, и отвечает.',
   suppliedBy: 'dmg-core',
   dependsOn: [],
-  aggregates: [TalkArDef, QuestionArDef],
+  aggregates: [TalkArDef],
   useCases: [AskUcDef, GetAnswerUcDef, EndTalkUcDef],
   reactions: [],
-  jobs: [ForgetTalksJobDef],
+  jobs: [],
 });

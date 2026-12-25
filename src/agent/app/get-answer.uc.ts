@@ -25,8 +25,7 @@ export class GetAnswerUc<U extends Identified> extends UseCaseFromDef<
   }
 
   protected async execute(_: unknown, { talk }: Loaded) {
-    // Протухший не показывается; сотрут его `ask` или `forgetTalks`.
-    const last = talk?.expired(this.now()) ? undefined : talk?.turns.at(-1);
+    const last = talk?.turns.at(-1);
     if (last === undefined) return ok({});
     const { answer, place } = last;
     return ok({

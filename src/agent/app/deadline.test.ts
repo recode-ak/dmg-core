@@ -3,14 +3,12 @@ import {
   ScriptedAgentModel,
   type ScriptedReply,
   testTrace,
-  useTempDir,
 } from '#core/testing/index';
 import {
   type AgentApp,
   agentApp,
   calls,
   operations,
-  questionsIn,
   text,
   toolSet,
 } from './agent.test-kit';
@@ -82,9 +80,7 @@ describe('Deadline', () => {
 });
 
 describe('ask: минута на ответ', () => {
-  const dir = useTempDir('agent-minute-');
-
-  it('59 999 мс — ждёт, 60 000 — failed, signal прерван, цены нет', () =>
+  it('59 999 мс — ждёт, 60 000 — failed, signal прерван', () =>
     faked(async () => {
       const slow = hung<AgentReply>();
       let signal: AbortSignal | undefined;
@@ -92,13 +88,9 @@ describe('ask: минута на ответ', () => {
         signal = given;
         return slow.enter();
       });
-      const app = agentApp(dir(), { model });
+      const app = agentApp({ model });
       expect(await outwait(app, slow.reached)).toEqual({ outcome: 'failed' });
       expect(signal?.aborted).toBe(true);
-      expect((await questionsIn(dir()))[0]).toMatchObject({
-        outcome: 'failed',
-      });
-      expect((await questionsIn(dir()))[0]).not.toHaveProperty('cost');
       expect(warnings(app)).toEqual(timeout('model'));
       expect(jest.getTimerCount()).toBe(0);
     }));
@@ -115,19 +107,18 @@ describe('ask: минута на ответ', () => {
           return slow.enter();
         },
       };
-      const app = agentApp(dir(), { model });
+      const app = agentApp({ model });
       expect(await outwait(app, slow.reached)).toEqual({ outcome: 'failed' });
       expect(warnings(app)).toEqual(timeout('model'));
     }));
 
-  it('завис инструмент: цена первого обращения, второго нет', () =>
+  it('завис инструмент: второго обращения нет', () =>
     faked(async () => {
       const slow = hung<{ text: string }>();
       const { set } = toolSet('a', ['list'], { call: slow.enter });
       const model = new ScriptedAgentModel(calls('list'), text('поздно'));
-      const app = agentApp(dir(), { model, sets: [set] });
+      const app = agentApp({ model, sets: [set] });
       expect(await outwait(app, slow.reached)).toEqual({ outcome: 'failed' });
-      expect((await questionsIn(dir()))[0]).toMatchObject({ cost: 1 });
       expect(warnings(app)).toEqual(timeout('calls'));
       slow.resolve({ text: 'итог' });
       await settle();
@@ -146,32 +137,63 @@ describe('ask: минута на ответ', () => {
         },
       });
       const model = new ScriptedAgentModel(calls('list'));
-      const app = agentApp(dir(), { model, sets: [set] });
+      const app = agentApp({ model, sets: [set] });
       await outwait(app, slow.reached);
       await settle();
       expect(app.logs.filter((l) => l.level === 'error')).toEqual([]);
       expect(warnings(app)).toEqual(timeout('calls'));
     }));
 
-  it.each(['asker', 'tools'] as const)(
-    'завис %s: цена 0, модель не звана',
-    (at) =>
-      faked(async () => {
-        const slow = hung<never>();
-        const model = new ScriptedAgentModel(text('а'));
-        const { set } = toolSet('a', ['list'], { open: slow.enter });
-        const app = agentApp(dir(), {
-          model,
-          ...(at === 'asker' ? { asker: slow.enter } : { sets: [set] }),
-        });
+  it.each(['asker', 'tools'] as const)('завис %s: модель не звана', (at) =>
+    faked(async () => {
+      const slow = hung<never>();
+      const model = new ScriptedAgentModel(text('а'));
+      const { set } = toolSet('a', ['list'], { open: slow.enter });
+      const app = agentApp({
+        model,
+        ...(at === 'asker' ? { asker: slow.enter } : { sets: [set] }),
+      });
+      expect(await outwait(app, slow.reached)).toEqual({
+        outcome: 'failed',
+      });
+      expect(warnings(app)).toEqual(timeout(at));
+      expect(model.requests).toHaveLength(0);
+    }),
+  );
+
+  it('limits.timeoutMs задаёт, сколько ждать ответа', () =>
+    faked(async () => {
+      const slow = hung<AgentReply>();
+      const model = new ScriptedAgentModel(slow.enter);
+      const app = agentApp({ model, limits: { timeoutMs: 1000 } });
+      const asked = operations(app).ask('?', false, testTrace('r-slow'));
+      await slow.reached;
+      jest.advanceTimersByTime(1000);
+      expect(await asked).toEqual({ outcome: 'failed' });
+      expect(warnings(app)).toEqual(timeout('model'));
+    }));
+
+  it('отказ модели после срока принят: unhandledRejection нет', () =>
+    faked(async () => {
+      const unhandled: unknown[] = [];
+      const seen = (reason: unknown) => unhandled.push(reason);
+      process.on('unhandledRejection', seen);
+      try {
+        const slow = hung<AgentReply>();
+        // Без `async`: агенту достаётся сам отказывающий Promise.
+        const model: AgentModel = { reply: () => slow.enter() };
+        const app = agentApp({ model });
         expect(await outwait(app, slow.reached)).toEqual({
           outcome: 'failed',
         });
-        expect((await questionsIn(dir()))[0]).toMatchObject({ cost: 0 });
-        expect(warnings(app)).toEqual(timeout(at));
-        expect(model.requests).toHaveLength(0);
-      }),
-  );
+        slow.reject(new Error('поздно'));
+        await settle();
+        await settle();
+        expect(unhandled).toEqual([]);
+      } finally {
+        process.off('unhandledRejection', seen);
+      }
+    }));
 
   it('минута — одна на весь обмен, а не на обращение', () =>
     faked(async () => {
@@ -179,7 +201,7 @@ describe('ask: минута на ответ', () => {
       const second = hung<AgentReply>();
       const model = new ScriptedAgentModel(first.enter, second.enter);
       const { set } = toolSet('a', ['list']);
-      const app = agentApp(dir(), { model, sets: [set] });
+      const app = agentApp({ model, sets: [set] });
       const asked = operations(app).ask('?');
       await first.reached;
       jest.advanceTimersByTime(40_000);
@@ -196,7 +218,7 @@ describe('ask: минута на ответ', () => {
         signal = given;
         return text('а') as never;
       };
-      const app = agentApp(dir(), { model: new ScriptedAgentModel(answer) });
+      const app = agentApp({ model: new ScriptedAgentModel(answer) });
       expect(await operations(app).ask('?')).toEqual({ outcome: 'answered' });
       expect(jest.getTimerCount()).toBe(0);
       jest.advanceTimersByTime(60_000);
@@ -205,81 +227,8 @@ describe('ask: минута на ответ', () => {
 
   it('неудача до минуты: таймер снят', () =>
     faked(async () => {
-      const app = agentApp(dir());
+      const app = agentApp();
       expect(await operations(app).ask('?')).toEqual({ outcome: 'failed' });
       expect(jest.getTimerCount()).toBe(0);
-    }));
-});
-
-const LATE = 'Ответ модели пришёл после срока';
-
-describe('ask: ответ после минуты', () => {
-  const dir = useTempDir('agent-late-');
-
-  const lateLines = (app: AgentApp) =>
-    app.logs.filter((l) => l.message === LATE);
-
-  async function lateApp(
-    end: (slow: PromiseWithResolvers<AgentReply>) => void,
-  ) {
-    const slow = hung<AgentReply>();
-    const model = new ScriptedAgentModel(slow.enter, text('новый'));
-    const app = agentApp(dir(), { model });
-    await outwait(app, slow.reached);
-    end(slow);
-    await settle();
-    return { app, model };
-  }
-
-  it('строка с ценой; в разговор и в «Вопрос» не идёт', () =>
-    faked(async () => {
-      const { app, model } = await lateApp((slow) =>
-        slow.resolve(text('опоздавший', 7)),
-      );
-      expect(lateLines(app)).toEqual([
-        expect.objectContaining({
-          level: 'warn',
-          source: 'ask',
-          meta: { correlationId: 'r-slow', cost: 7 },
-        }),
-      ]);
-      expect(JSON.stringify(app.logs)).not.toContain('опоздавший');
-      expect(await operations(app).answer()).toEqual({});
-      expect(await questionsIn(dir())).toHaveLength(1);
-      expect((await questionsIn(dir()))[0]).not.toHaveProperty('cost');
-      await operations(app).ask('ещё');
-      expect(model.requests[1]?.messages).toEqual([
-        { role: 'user', text: 'ещё' },
-      ]);
-    }));
-
-  it.each([
-    ['без цены', { kind: 'text', text: 'а' }],
-    ['с негодной ценой', { kind: 'text', text: 'а', cost: -1 }],
-    ['не по форме', null],
-  ])('ответ %s — строка без cost', (_, reply) =>
-    faked(async () => {
-      const { app } = await lateApp((slow) =>
-        slow.resolve(reply as AgentReply),
-      );
-      expect(lateLines(app)[0]?.meta).toEqual({ correlationId: 'r-slow' });
-    }),
-  );
-
-  it('поздний бросок — строки нет', () =>
-    faked(async () => {
-      const { app } = await lateApp((slow) => slow.reject(new Error('поздно')));
-      expect(lateLines(app)).toEqual([]);
-      expect(warnings(app)).toEqual(timeout('model'));
-    }));
-
-  it('ответ вовремя — строки о сроке нет', () =>
-    faked(async () => {
-      const app = agentApp(dir(), {
-        model: new ScriptedAgentModel(text('а')),
-      });
-      await operations(app).ask('?');
-      await settle();
-      expect(lateLines(app)).toEqual([]);
     }));
 });
