@@ -76,7 +76,12 @@
   - `docs/concepts/uc-path.md` — обновлён
   - `docs/concepts/caller.md` — не затронут, потому что называет сужение «только чтение», а не то, чем оно держится; прочитан целиком
   - `docs/guides/use-case.md` — обновлён
-  - по поиску понятия: `rules.md`, `delegation.md`, `layer-access.md`, `reference/caller.md`, `concepts/errors.md`, D-89 — обновлены
+  - `docs/guides/layer-access.md` — обновлён
+  - `docs/guides/delegation.md` — обновлён
+  - `docs/concepts/errors.md` — обновлён
+  - `docs/reference/rules.md` — обновлён
+  - `docs/reference/caller.md` — обновлён
+  - `docs/decisions.md` — обновлён
 - **Места по признаку:** `git grep -nE "DEBT-2 .debt|не запрещает — " -- docs src` — пусто.
 - **Красные до кода:** все восемь новых случаев.
 - **Мутации:** 9, убито 8, один отсеян типами.
