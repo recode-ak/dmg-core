@@ -107,6 +107,7 @@ import {
   GraphTools,
   StateTools,
 } from 'dmg-core/agent/app';
+import { SqliteEventFeed } from 'dmg-core/app/sqlite';
 import { ArchChecker } from 'dmg-core/arch';
 import { ExampleArch, Monorepo } from 'dmg-core/testing';
 import { ExampleApp } from 'dmg-core/testing/example';
@@ -154,6 +155,26 @@ if (typeof ClaudeModel !== 'function') {
 }
 if (!AgentExampleAppDef.modules.includes(AgentModuleDef)) {
   console.error('consumer: в примере агента не тот модуль agent, что в dmg-core/agent');
+  process.exit(1);
+}
+const feed = new SqliteEventFeed('feed.db', Date.now);
+await feed.append([
+  {
+    to: 'all',
+    envelope: {
+      name: 'consumer.smoke.sent',
+      payload: {},
+      eventId: 'e-1',
+      occurredAt: Date.now(),
+      aggregateId: 'a-1',
+      cause: { kind: 'request', requestId: 'r-1' },
+      correlationId: 'c-1',
+    },
+  },
+]);
+const page = await feed.read('consumer', null);
+if (page.kind !== 'page' || page.events.length !== 1) {
+  console.error('consumer: лента dmg-core/app/sqlite не вернула записанное');
   process.exit(1);
 }
 console.log('consumer: dmg-core импортируется, ArchChecker чист');

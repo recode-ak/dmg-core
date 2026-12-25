@@ -1,0 +1,46 @@
+import type { AnyEventDef } from '#core/domain/events/event-def';
+import type { EventEnvelope } from '../events/event-envelope';
+
+/** Кому событие: всем читателям или одному приложению по имени. */
+export type Audience = 'all' | { readonly app: string };
+
+/** Место в ленте: номер и `eventId` события под ним. */
+export type FeedCursor = { readonly seq: number; readonly eventId: string };
+
+/** Ответ ленты читателю. */
+export type FeedPage =
+  | {
+      readonly kind: 'page';
+      /** Конверт — `unknown`: читатель разбирает его схемой договора. */
+      readonly events: readonly { seq: number; envelope: unknown }[];
+      /** `after` следующего запроса; `null` — лента пуста. */
+      readonly next: FeedCursor | null;
+    }
+  /** Такого места в ленте нет; `head` — её конец. */
+  | { readonly kind: 'lost'; readonly head: FeedCursor | null };
+
+/**
+ * Порт читателя. Нет `after` — первое подключение: пустая страница, `next` —
+ * конец ленты. `after = null` — «было пусто»: всё с начала.
+ * @see dmg-core/testing `eventFeedContract`
+ */
+export type FeedSource = {
+  read(app: string, after?: FeedCursor | null): Promise<FeedPage>;
+};
+
+export type FeedEntry = {
+  readonly envelope: EventEnvelope;
+  readonly to: Audience;
+};
+
+/** Порт издателя: партия — целиком или никак. */
+export type EventFeed = FeedSource & {
+  append(entries: readonly FeedEntry[]): Promise<void>;
+};
+
+/** Какое событие и кому отдаёт издатель; собирается `route`. */
+export type FeedRoute = {
+  readonly event: AnyEventDef;
+  /** `null` — никому: записи нет. */
+  readonly to: 'all' | ((envelope: EventEnvelope) => Audience | null);
+};

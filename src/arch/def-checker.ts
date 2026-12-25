@@ -222,10 +222,16 @@ export class DefChecker {
         }
         checkErrors(title, op.referencedErrors());
         for (const e of op.subscribedEvents()) {
-          if (eventModule(e) === undefined) {
+          const owner = eventModule(e);
+          if (owner === undefined) {
             add(`${title}: событие ${e.name} не входит ни в один модуль`);
           } else if (!published.has(e)) {
             add(`${title} слушает ${e.name}, которое никто не публикует`);
+          } else if (owner.external && !e.exposed) {
+            // Из чужой ленты приходит только публичное.
+            add(
+              `${title} слушает ${e.name} внешнего модуля ${owner.name}, а событие не публичное (exposed)`,
+            );
           }
         }
       }

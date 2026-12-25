@@ -26,6 +26,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./app": "./src/app/index.ts",
+    "./app/sqlite": "./src/app/sqlite/index.ts",
     "./graph": "./src/graph/index.ts",
     "./arch": "./src/arch/index.ts",
     "./gen": "./src/gen/index.ts",

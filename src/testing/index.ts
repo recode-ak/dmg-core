@@ -15,6 +15,12 @@ export type {
 } from '../arch/monorepo.fixture.types';
 export { TEST_NOW, testAppContext } from './app-context';
 export { AwaitingBus } from './awaiting-bus';
+export {
+  type EventFeedHandle,
+  type EventFeedKit,
+  type EventFeedScenario,
+  eventFeedContract,
+} from './event-feed-contract';
 export { ExampleArch } from './example/example.arch';
 export { ExampleGraph } from './example/example.graph';
 export { ExampleAppDef } from './example/platform/domain/example.app';

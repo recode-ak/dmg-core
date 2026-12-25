@@ -781,6 +781,7 @@ describe('DefChecker', () => {
       appeared: {
         label: 'Появилась',
         description: 'Запись появилась во внешней системе.',
+        exposed: true,
         payload: v.object({ itemId: F.uuid('записи') }),
       },
     });
@@ -863,6 +864,48 @@ describe('DefChecker', () => {
         jobs: [],
       });
       expect(report(inner)).toEqual([]);
+    });
+
+    it('реакция на событие без exposed — нарушение', () => {
+      const Hidden = EventDef.define('outer.item', {
+        appeared: {
+          label: 'Появилась',
+          description: 'Запись появилась во внешней системе.',
+          payload: v.object({}),
+        },
+      });
+      const Outer = outer({
+        aggregates: [
+          AggregateDef.define({
+            name: 'item',
+            label: 'Запись',
+            description: 'Запись внешнего модуля.',
+            state: v.object({ ...BaseEntityFields }),
+            events: Hidden,
+            errors: ErrorDef.define('ITEM', {}),
+          }),
+        ],
+      });
+      const WatchErDef = EventReactionDef.define({
+        name: 'watchOuter',
+        label: 'Следить',
+        description: 'Реагирует на внешнее событие.',
+        on: [Hidden.appeared],
+        calls: [],
+      });
+      const inner = ModuleDef.define({
+        name: 'inner',
+        label: 'Внутренний',
+        description: 'Слушает внешний модуль.',
+        dependsOn: [Outer],
+        aggregates: [],
+        useCases: [],
+        reactions: [WatchErDef],
+        jobs: [],
+      });
+      expect(report(inner).filter((l) => l.startsWith('MAN-06'))).toEqual([
+        'MAN-06: ER inner.watchOuter слушает outer.item.appeared внешнего модуля outer, а событие не публичное (exposed)',
+      ]);
     });
 
     it('у внешнего модуля нет ER и Job', () => {

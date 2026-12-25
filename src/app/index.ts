@@ -48,6 +48,19 @@ export {
 export { InProcOutbox, type Outbox } from './events/outbox';
 export { type FacadeModule, ModuleFacade } from './facade/module-facade';
 export { ModuleFacades, type RoutableFacade } from './facade/module-facades';
+export type {
+  Audience,
+  EventFeed,
+  FeedCursor,
+  FeedEntry,
+  FeedPage,
+  FeedRoute,
+  FeedSource,
+} from './feed/feed.types';
+export { FeedOutbox } from './feed/feed-outbox';
+export { FeedSourceError } from './feed/feed-source-error';
+export { MemoryEventFeed } from './feed/memory-event-feed';
+export { route } from './feed/route';
 export {
   InProcJobScheduler,
   type InProcJobSchedulerDeps,
