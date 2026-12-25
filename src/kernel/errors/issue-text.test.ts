@@ -594,6 +594,53 @@ describe('IssueText.diagnostic — для разработчика', () => {
   });
 });
 
+describe('IssueText — открытое поле рядом с секретом (R-115)', () => {
+  const LEAK = 'секрет-не-туда';
+  const echo = v.pipe(
+    v.string(),
+    v.url((i) => `не ссылка: ${i.input}`),
+  );
+  const near = (f: v.GenericSchema) =>
+    v.object({ f, token: F.secret(v.string()) });
+  const at = (schema: v.GenericSchema, f: unknown) =>
+    firstIssue(schema, { f, token: 't' });
+
+  test('текст автора повторил поданное — слова ядра', () => {
+    expect(IssueText.of(near(echo), at(near(echo), LEAK))).toBe('Нужна ссылка');
+  });
+
+  test('повторил поданное число — слова ядра', () => {
+    const pin = v.pipe(
+      v.number(),
+      v.maxValue(9, (i) => `много: ${i.input}`),
+    );
+    expect(IssueText.of(near(pin), at(near(pin), 4321))).toBe(
+      'Нужно число не больше 9',
+    );
+  });
+
+  test('текст автора без поданного — остаётся', () => {
+    expect(IssueText.of(near(own), at(near(own), 'ab'))).toBe('текст автора');
+  });
+
+  test('подано пустое — текст автора остаётся', () => {
+    expect(IssueText.of(near(own), at(near(own), ''))).toBe('текст автора');
+  });
+
+  test('без секрета в схеме — текст автора как есть', () => {
+    const Form = v.object({ f: echo, tel: F.sensitive(v.string()) });
+    const issue = firstIssue(Form, { f: 'abc', tel: 't' });
+    expect(IssueText.of(Form, issue)).toBe('не ссылка: abc');
+  });
+
+  test('diagnostic — слова ядра, без полученного значения', () => {
+    const Form = near(v.number());
+    expect(IssueText.diagnostic(Form, at(Form, LEAK))).toBe(
+      'Нужно число, а не текст',
+    );
+  });
+});
+
 describe('IssueText.diagnostic — F.uuid', () => {
   test('негодный uuid — прежний текст valibot со значением', () => {
     const issue = firstIssue(uuid, 'ABC');

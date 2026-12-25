@@ -1,0 +1,141 @@
+import { describe, expect, test } from 'bun:test';
+import * as v from 'valibot';
+import { F } from '../fields/fields';
+import { IssuePath } from './issue-path';
+
+// Путь замечания (R-115): ключ, которого нет в схеме, — это данные. Под
+// `F.secret` путь обрывается перед ним; имена полей и номера остаются.
+
+const KEY = 'секретный.ключ';
+const Url = v.pipe(v.string(), v.url());
+const Links = v.record(v.string(), Url);
+/** `Links` с негодной ссылкой под секретным ключом. */
+const leak = { [KEY]: 'не ссылка' };
+const Login = v.object({ login: v.string(), password: v.string() });
+
+/** Имя, схема, поданное, путь первого замечания. */
+type Row = [string, v.GenericSchema, unknown, string];
+
+const CUT: Row[] = [
+  ['record под меткой', v.object({ f: F.secret(Links) }), { f: leak }, 'f'],
+  [
+    'метка в ключе record',
+    v.object({ f: v.record(F.secret(v.string()), Url) }),
+    { f: leak },
+    'f',
+  ],
+  [
+    'метка выше: объект помечен целиком',
+    v.object({ f: F.secret(v.object({ links: Links })) }),
+    { f: { links: leak } },
+    'f.links',
+  ],
+  [
+    'под обёрткой и pipe',
+    v.object({
+      f: v.optional(
+        v.pipe(
+          F.secret(Links),
+          v.check(() => true),
+        ),
+      ),
+    }),
+    { f: leak },
+    'f',
+  ],
+  [
+    'record в списке под меткой',
+    v.object({ f: F.secret(v.array(Links)) }),
+    { f: [leak] },
+    'f.0',
+  ],
+  [
+    'rest объекта под меткой',
+    v.object({ f: F.secret(v.objectWithRest({ a: v.number() }, Url)) }),
+    { f: { a: 1, ...leak } },
+    'f',
+  ],
+  [
+    'лишний ключ под меткой',
+    v.object({ f: F.secret(v.strictObject({})) }),
+    { f: leak },
+    'f',
+  ],
+  [
+    'ветка variant под меткой',
+    v.object({
+      f: F.secret(
+        v.variant('kind', [v.object({ kind: v.literal('a'), links: Links })]),
+      ),
+    }),
+    { f: { kind: 'a', links: leak } },
+    'f.links',
+  ],
+  ['вход — record под меткой', F.secret(Links), leak, ''],
+  [
+    'ключ Map под меткой',
+    v.object({ f: F.secret(v.map(v.string(), Url)) }),
+    { f: new Map([[KEY, 'не ссылка']]) },
+    'f',
+  ],
+];
+
+describe('IssuePath.of — под F.secret ключ из данных не виден', () => {
+  test.each(CUT)('%s', (_name, schema, value, path) => {
+    const { issues } = v.safeParse(schema, value);
+    if (issues === undefined) throw new Error('замечаний нет — тест неверен');
+    expect(v.getDotPath(issues[0])).toContain(KEY);
+    expect(IssuePath.of(schema, issues[0])).toBe(path);
+  });
+});
+
+describe('IssuePath.of — остальное как у valibot', () => {
+  test.each<[string, v.GenericSchema, unknown, string]>([
+    [
+      'поле помеченного объекта: что исправить, видно',
+      v.object({ f: F.secret(Login) }),
+      { f: { login: 'a' } },
+      'f.password',
+    ],
+    [
+      'строка списка под меткой',
+      v.object({ f: F.secret(v.array(v.string())) }),
+      { f: ['a', 1] },
+      'f.1',
+    ],
+    [
+      'секрет в строке списка',
+      v.object({ f: v.array(v.object({ token: F.secret(v.string()) })) }),
+      { f: [{ token: 1 }] },
+      'f.0.token',
+    ],
+    [
+      'кортеж под меткой',
+      v.object({ f: F.secret(v.tuple([v.string(), v.number()])) }),
+      { f: ['a', 'b'] },
+      'f.1',
+    ],
+    [
+      'record рядом с секретом, не под меткой',
+      v.object({ links: Links, token: F.secret(v.string()) }),
+      { links: { a: 'x' }, token: 't' },
+      'links.a',
+    ],
+    [
+      'незнакомое поле рядом с секретом — опечатку видно',
+      v.strictObject({ text: F.secret(v.string()) }),
+      { text: 'a', txt: 'b' },
+      'txt',
+    ],
+    [
+      'record под F.sensitive — D-124',
+      v.object({ f: F.sensitive(Links) }),
+      { f: { a: 'x' } },
+      'f.a',
+    ],
+    ['замечание ко входу целиком', F.secret(v.string()), 1, ''],
+  ])('%s', (_name, schema, value, path) => {
+    const { issues } = v.safeParse(schema, value);
+    expect(issues?.map((issue) => IssuePath.of(schema, issue))).toEqual([path]);
+  });
+});

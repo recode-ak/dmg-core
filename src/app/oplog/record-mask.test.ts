@@ -127,6 +127,28 @@ describe('RecordMask — UC', () => {
     });
   });
 
+  test('F.secret во входе: незнакомое и негодное поле [redacted], годное — как есть', () => {
+    const def = UseCaseDef.define({
+      ...SignInUcDef,
+      name: 'accept',
+      input: v.object({
+        part: F.int('Номер'),
+        note: F.string('Заметка'),
+        text: v.optional(F.secret(v.string())),
+      }),
+    });
+    const mask = RecordMask.of(def, (m) => warns.push(m));
+    const input = { part: SECRET, note: 'n', txt: SECRET, text: SECRET };
+    // Исход любой: незнакомое поле `v.object` пропускает без отказа.
+    expect(mask.apply(record({ input })).input).toEqual({
+      part: '[redacted]',
+      note: 'n',
+      txt: '[redacted]',
+      text: '[redacted]',
+    });
+    expect(warns).toEqual([]);
+  });
+
   test('выход: помеченное поле [redacted]', () => {
     expect(ucMask().apply(record()).result).toEqual({
       ok: true,

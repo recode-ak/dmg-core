@@ -2,6 +2,7 @@ import * as v from 'valibot';
 import type { AnyUseCaseDef } from '#core/domain/contracts/use-case-def';
 import type { Caller } from '#core/kernel/caller/caller';
 import { type CoreError, CoreErrors } from '#core/kernel/errors/core-errors';
+import { IssuePath } from '#core/kernel/errors/issue-path';
 import { IssueText } from '#core/kernel/errors/issue-text';
 import { ok, type Result } from '#core/kernel/result/result';
 
@@ -58,7 +59,7 @@ export const Admission = {
 type Issue = { readonly path: string; readonly message: string };
 
 /**
- * Замечания схемы без значений помеченных полей (D-86, D-124). `text` — кому
+ * Замечания схемы без значений помеченных полей (D-86, D-124, D-174). `text` — кому
  * пишем: вход читает вызвавший (`IssueText.of`), негодный ответ — разработчик.
  */
 export function issues(
@@ -67,7 +68,7 @@ export function issues(
   text = IssueText.diagnostic,
 ): Issue[] {
   return failure.issues.map((issue) => ({
-    path: v.getDotPath(issue) ?? '',
+    path: IssuePath.of(schema, issue),
     message: text(schema, issue),
   }));
 }

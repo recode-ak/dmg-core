@@ -1,16 +1,20 @@
 import * as v from 'valibot';
+import { SchemaMark } from '../schema/schema-mark';
 import { SensitiveMask } from '../schema/sensitive-mask';
 import { IssueWords } from './issue-words';
 
 /** Обход метки на процесс: кэш `contains` живёт в `SchemaMark`. */
 const MASK = new SensitiveMask();
+const SECRET = new SchemaMark('secret');
 
 /**
  * Текст проблемы валидации. Человеку (`of`) — текст автора схемы, а где его
  * нет — русские слова ядра (`IssueWords`). У поля с `F.sensitive`/`F.secret`
  * по пути — всегда слова ядра (D-86, D-116): автор мог вписать в свой текст
  * введённое. Закрытость по пути консервативна (`SchemaMark.at`): метка в
- * элементе массива или в ветке `variant` закрывает весь элемент.
+ * элементе массива или в ветке `variant` закрывает весь элемент. Есть в схеме
+ * `F.secret` — и открытое поле не повторяет поданного: в него секрет попадает
+ * по ошибке (D-174).
  * @see src/kernel/errors/issue-text.test.ts
  */
 export class IssueText {
@@ -19,21 +23,25 @@ export class IssueText {
   /** Для человека: текст автора либо русский текст ядра. */
   static of(schema: v.GenericSchema, issue: v.BaseIssue<unknown>): string {
     const closed = IssueText.closed(schema, issue);
-    return closed || IssueText.standard(issue)
+    return closed ||
+      IssueText.standard(issue) ||
+      (IssueText.echoes(issue) && SECRET.contains(schema))
       ? IssueWords.of(issue, closed)
       : issue.message;
   }
 
   /**
    * Для разработчика (негодный ответ операции — баг): у открытого поля — текст
-   * valibot с полученным значением, оно нигде больше не записано.
+   * valibot с полученным значением, оно нигде больше не записано; рядом с
+   * `F.secret` — слова ядра.
    */
   static diagnostic(
     schema: v.GenericSchema,
     issue: v.BaseIssue<unknown>,
   ): string {
-    return IssueText.closed(schema, issue)
-      ? IssueText.neutral(issue)
+    const closed = IssueText.closed(schema, issue);
+    return closed || SECRET.contains(schema)
+      ? IssueWords.of(issue, closed)
       : issue.message;
   }
 
@@ -57,6 +65,14 @@ export class IssueText {
           (issue.path ?? []).map((item) => String(item.key)),
         )
       : MASK.containsSensitive(schema);
+  }
+
+  /** Повторил ли текст поданное; составное значение текстом не сверить. */
+  private static echoes({ input, message }: v.BaseIssue<unknown>): boolean {
+    if (typeof input === 'string' ? input === '' : typeof input !== 'number') {
+      return false;
+    }
+    return message.includes(String(input));
   }
 
   /**

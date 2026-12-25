@@ -1215,6 +1215,57 @@ describe('UseCaseFromDef — текст проблем входа и ответ�
     expect(seen.text).toContain(`- password: ${CLOSED}`);
   });
 
+  test('секрет мимо своего поля: ни в payload, ни в записи, ни в тексте отказа (R-115)', async () => {
+    const LEAK = 'содержимое-файла';
+    const { password: _, ...rest } = valid;
+    const seen = await rejected({ ...rest, pasword: LEAK, taskId: [LEAK] });
+    expect(seen.issues).toEqual([
+      { path: 'taskId', message: 'Нужен текст' },
+      { path: 'password', message: 'Поле не заполнено' },
+    ]);
+    expectNoLeak(seen, [LEAK]);
+    expect(ctx.oplog.records[0]?.input).toEqual({
+      taskId: '[redacted]',
+      title: valid.title,
+      pasword: '[redacted]',
+      phone: '[redacted]',
+    });
+  });
+
+  test('ключ record под F.secret — ни в пути замечания, ни в записи (R-115)', async () => {
+    const LEAK = '/home/чужой/файл';
+    const FilesUcDef = UseCaseDef.define({
+      ...GuardedUcDef,
+      name: 'files',
+      input: v.object({
+        taskId: v.string(),
+        files: F.secret(v.record(v.string(), v.pipe(v.string(), v.url()))),
+      }),
+    });
+    class Files extends UseCaseFromDef<typeof FilesUcDef, Deps, Loaded> {
+      constructor() {
+        super(
+          FilesUcDef,
+          { app: ctx.app, facades, tasks },
+          moduleOf(FilesUcDef),
+        );
+      }
+      protected load(i: { taskId: string }) {
+        return loadTask(tasks, i);
+      }
+      protected async execute() {
+        return ok({});
+      }
+    }
+    const input = { taskId: TASK, files: { [LEAK]: 'не ссылка' } };
+    const res = await new Files().handle(input, user(OWNER), REQ);
+    const error = expectErr(res, 'INPUT_VALIDATION');
+    expect(error.payload.issues).toEqual([
+      { path: 'files', message: 'Нужна ссылка' },
+    ]);
+    expect(JSON.stringify(ctx.oplog.records)).not.toContain(LEAK);
+  });
+
   test('OUTPUT_VALIDATION: открытое поле — текст valibot с полученным значением, закрытое — без него', async () => {
     const WRONG = 'zq-sec';
     const ClosedOutUcDef = UseCaseDef.define({

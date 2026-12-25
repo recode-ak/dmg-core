@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import * as v from 'valibot';
+import { IssuePath } from '#core/kernel/errors/issue-path';
 import { IssueText } from '#core/kernel/errors/issue-text';
 import { F } from '#core/kernel/fields/fields';
 import { SchemaMark } from '#core/kernel/schema/schema-mark';
 import { SensitiveMask } from '#core/kernel/schema/sensitive-mask';
 import { FieldDiff } from './field-diff';
+import { FittingInput } from './fitting-input';
 
 // Корпус форм схем с меткой `F.secret`: обходы меток — маска лога,
 // дифф, путь и текст проблемы — читают схему разными путями; правка одного
@@ -303,7 +305,7 @@ describe('секрет на корпусе форм схем: ни один об
         }
       });
 
-      test('IssueText.of: текст проблемы без значения', () => {
+      test('IssueText.of и IssuePath.of: текст и путь проблемы без значения', () => {
         const input = { title: 'a', holder: form.value(bad) };
         const { issues } = v.safeParse(state, input);
         expect(issues).toBeDefined();
@@ -316,6 +318,21 @@ describe('секрет на корпусе форм схем: ни один об
         ).toBe(true);
         const texts = all.map((issue) => IssueText.of(state, issue));
         expect(leaks(texts, LEAK)).toBe(false);
+        const paths = all.map((issue) => IssuePath.of(state, issue));
+        expect(leaks(paths, LEAK)).toBe(false);
+      });
+
+      test('вход для лога: секрет мимо своего поля и в незнакомом', () => {
+        const input = { title: [LEAK], holder: form.value(ok(1)), hold: LEAK };
+        const out = new SensitiveMask().apply(
+          state,
+          FittingInput.of(state, input),
+        );
+        expect(leaks(out, SEEN)).toBe(false);
+        expect(leaks(out, LEAK)).toBe(false);
+        // Неразбираемый вид скрывает запись целиком — имён в ней нет.
+        if (out === '[redacted]') return;
+        expect(Object.keys(out as object)).toEqual(['title', 'holder', 'hold']);
       });
     });
   }
