@@ -236,7 +236,7 @@ describe('CommandEndpoint: кто спрашивает', () => {
     const wrong = () => [
       // @ts-expect-error опечатка в ключе
       new CommandEndpoint(api, [], logger, { identity: () => APP }),
-      // @ts-expect-error ленты у входа нет
+      // @ts-expect-error событий вход не отдаёт
       new CommandEndpoint(api, [], logger, { feed: {} }),
     ];
     expect(wrong).toBeFunction();

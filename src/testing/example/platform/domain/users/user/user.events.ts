@@ -6,7 +6,7 @@ export const UserEvents = EventDef.define('users.user', {
   removed: {
     label: 'Пользователь удалён',
     description: 'Учётная запись пользователя удалена.',
-    // Уходит соседям лентой событий (сборка `feed/`).
+    // Уходит соседям через шину (сборка `feed/`).
     exposed: true,
     payload: v.object({ userId: F.uuid('пользователя') }),
   },
