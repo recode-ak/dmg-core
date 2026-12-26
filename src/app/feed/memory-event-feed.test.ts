@@ -46,7 +46,7 @@ describe('контракт ленты ловит поломки', () => {
 
   test.each([
     ['с нуля', 1],
-    ['дробные', 0.5],
+    ['дробные', -0.5],
   ])('номера %s — случай 2а', async (_, shift) => {
     const lower = (cursor: FeedCursor | null) =>
       cursor && { ...cursor, seq: cursor.seq - shift };
