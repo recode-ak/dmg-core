@@ -25,6 +25,7 @@ verified: 5d2d9a2
 | ось и пакет, разрешённые импорты, доступ к entity, прикладной слой и раннеры | [layers.md](../reference/layers.md) |
 | Def, обязательные описания, схемы и метки полей, граф (`emits`, `touches`, `calls`) | [manifests.md](../reference/manifests.md) |
 | ошибки и `Result`, исполнение UC, UoW | [errors-result.md](../reference/errors-result.md), [путь вызова UC](../concepts/uc-path.md) |
+| где лежат записи и события; событие другому приложению или от него | [module-store.md](./module-store.md); [external-events-publish.md](./external-events-publish.md), [external-events.md](./external-events.md) |
 | кто вызывает: виды вызывающего, `callers`, `Trace` | [caller.md](../reference/caller.md) |
 | заместитель действует от имени другого человека | [delegation.md](./delegation.md) |
 | что допустимо в UC, ER, Job и как связаны модули | разделы API и ARC [rules.md](../reference/rules.md) |

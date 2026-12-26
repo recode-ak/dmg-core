@@ -12,10 +12,10 @@
 - `dmg-core/testing`: `feedContract`; `RepoContract` проверяет и репозиторий в базе модуля тем же вызовом
 - `CommandEndpoint`: `identify` — кто зовёт; без имени приложения — 401
 - `CommandEndpoint`: запрос без `Host` (HTTP/1.0) или с негодным отвечен как обычно, а не 500
-- `dmg-core/testing`: `testEnvelope`; у `eventBusContract` — `deliver`
+- `dmg-core/testing`: `testEnvelope`; `eventBusContract` — набор для своей реализации `EventBus`, с `deliver`
 - одно задание одновременно идёт один раз, откуда бы ни позвали
 - `arch:check`: реакция на событие внешнего модуля без `exposed` — MAN-06
-- `dmg-core/testing/example`: `ExternalUsersModuleDef` и `exposed` у `user.removed`
+- `dmg-core/testing/example`: `ExternalUsersModuleDef` и `exposed` у `user.removed` и `todo.task.assigned`: снимки с графом примера пересобрать
 - `design.md`, «Спайк»: поведение чужого клиента — мессенджера, браузера — проверяется прогоном, и до утверждения решения, которое на нём стоит
 - `common.md`, «Утверждение — с источником»: последствие варианта в вопросе человеку проверяется до вопроса, непроверенное так и называется
 - `reviewer.md`, «Выход»: скрипт, на котором держится находка, — в `probes/` работы

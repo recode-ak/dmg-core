@@ -48,7 +48,7 @@ const tasks = new TaskSqliteRepo(store); // фабрика модуля полу
 
 ## 3. Репозиторий
 
-Образец — [task.sqlite-repo.ts](../../src/testing/example/backend/todo/infra/task.sqlite-repo.ts): таблица с именем агрегата, `uuid`, `version`, `state` и столбцы-ключи; `super(Def, store, schema, restore)`.
+Образец — [task.sqlite-repo.ts](../../src/testing/example/backend/todo/infra/task.sqlite-repo.ts): таблица с именем агрегата, `uuid`, `version`, `state` и столбцы-ключи; `super(Def, store, schema, restore)`. `gen aggregate` создаёт JSON-репозиторий: репозиторий в базе и его тест пиши по образцу, порт и фейк — прежние.
 
 ```ts
 import { type SqliteColumns, SqliteRepository, type SqliteStore } from 'dmg-core/app/sqlite';
@@ -103,7 +103,7 @@ protected override decode(stored: unknown): unknown {
   - прочие обязательные столбцы отдаёт `columns()`: иначе упадёт вставка новой; пробная запись лежащей (§5) этого не поймает — запиши и новую;
   - журнал — не WAL (§2).
 - Ищешь по тексту через `MATCH` (FTS5) — слово запроса попадает в текст исключения: в лог его не пиши.
-- Схема — только `IF NOT EXISTS`: лежащую таблицу она не меняет. Новый столбец — свой скрипт при остановленном процессе: `ALTER TABLE … ADD COLUMN` и заполнение из `state`. Без него откажет каждая запись этого агрегата.
+- Схема — только `IF NOT EXISTS`: лежащую таблицу она не меняет. Негодная схема одного репозитория роняет чтения и записи всей базы модуля. Новый столбец — свой скрипт при остановленном процессе: `ALTER TABLE … ADD COLUMN` и заполнение из `state`. Без него откажет каждая запись этого агрегата.
 
 ## 4. Тесты
 
