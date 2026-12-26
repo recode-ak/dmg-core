@@ -1,0 +1,295 @@
+import * as v from 'valibot';
+import type { AnyEventDef } from '#core/domain/events/event-def';
+import type { Clock, Logger } from '../context';
+import type { EventEnvelope } from '../events/event-envelope';
+import { checked, issues } from '../use-case/admission';
+import { Bookmark, type Waiting } from './bookmark';
+import { type EventStages, FEED_READER_SOURCE, nameOf } from './event-stages';
+import type { FeedCursor, FeedPage, Publisher } from './feed.types';
+import { FeedSourceError } from './feed-source-error';
+import { Halted, halting, pause } from './halt';
+import { FEED_DOWN_MS, FEED_POLL_MS, FEED_RESYNC_WAIT_MS } from './limits';
+import { Outage } from './outage';
+import { Resync } from './resync';
+
+export type FeedTimes = {
+  readonly pollMs: number;
+  readonly downMs: number;
+  readonly resyncWaitMs: number;
+};
+
+const TIMES: FeedTimes = {
+  pollMs: FEED_POLL_MS,
+  downMs: FEED_DOWN_MS,
+  resyncWaitMs: FEED_RESYNC_WAIT_MS,
+};
+
+const Text = v.pipe(v.string(), v.nonEmpty());
+
+/** Конверт соседа; поля события разбираются по его Def отдельно. */
+const Envelope = v.object({
+  name: Text,
+  payload: v.unknown(),
+  eventId: Text,
+  occurredAt: v.number(),
+  aggregateId: v.string(),
+  cause: v.variant('kind', [
+    v.object({
+      kind: v.literal('request'),
+      requestId: v.string(),
+      generated: v.optional(v.literal(true)),
+    }),
+    v.object({ kind: v.literal('event'), eventId: v.string() }),
+    v.object({ kind: v.literal('job'), job: v.string(), runId: v.string() }),
+  ]),
+  correlationId: v.string(),
+});
+
+/**
+ * Цикл одного издателя: место, сверка, опрос, разбор событий. Этапы события
+ * исполняет `EventStages`.
+ */
+export class PublisherLoop {
+  private readonly bookmark: Bookmark;
+  private readonly resync: Resync;
+  private readonly times: FeedTimes;
+  /** Перерыв в ответах издателя. */
+  private readonly outage: Outage;
+  /** Незнакомые имена, о которых уже сказано. */
+  private readonly unknown = new Set<string>();
+  /** `lost` без единой страницы между ними: пишется раз. */
+  private losing = false;
+  /** События договора по имени. */
+  private readonly events: ReadonlyMap<string, AnyEventDef>;
+
+  constructor(
+    private readonly spec: {
+      app: string;
+      publisher: Publisher;
+      stages: EventStages;
+      logger: Logger;
+      clock: Clock;
+      times?: FeedTimes;
+    },
+  ) {
+    const { publisher, logger, times = TIMES } = spec;
+    this.times = times;
+    this.bookmark = new Bookmark({
+      publisher: publisher.name,
+      file: publisher.progress,
+      logger,
+      clock: spec.clock,
+      retryMs: times.downMs,
+    });
+    this.outage = new Outage(logger, spec.clock);
+    this.resync = new Resync({
+      publisher: publisher.name,
+      run: publisher.resync,
+      logger,
+      waitMs: times.resyncWaitMs,
+    });
+    this.events = new Map(
+      publisher.modules.flatMap((m) =>
+        m.aggregates.flatMap((a) =>
+          Object.values(a.events).map((e) => [e.name, e] as const),
+        ),
+      ),
+    );
+  }
+
+  /** Читает, пока не остановят. */
+  async run(stopped: AbortSignal): Promise<void> {
+    const waiting = { stopped, retry: true };
+    while (!stopped.aborted) {
+      let delay: number;
+      try {
+        delay = await this.step(waiting);
+      } catch (error) {
+        if (error instanceof Halted) return;
+        this.broken(error);
+        delay = this.times.downMs;
+      }
+      if (delay > 0) await pause(delay, stopped);
+    }
+  }
+
+  /** Дочитывает до конца без пауз и ждёт сверку. */
+  async drain(stopped: AbortSignal): Promise<void> {
+    try {
+      while ((await this.step({ stopped, retry: false })) === 0);
+      await halting(this.resync.settled(), stopped);
+    } catch (error) {
+      if (!(error instanceof Halted)) throw error;
+    }
+  }
+
+  /** Один опрос и разбор страницы; ответ — пауза перед следующим. */
+  private async step(waiting: Waiting): Promise<number> {
+    const { stopped } = waiting;
+    await this.bookmark.open(waiting);
+    const cursor = this.bookmark.cursor;
+    if (cursor !== undefined) this.resync.need('start');
+    let page: FeedPage;
+    try {
+      page = await this.read(cursor, stopped);
+    } catch (error) {
+      if (error instanceof Halted) throw error;
+      this.missed(error);
+      return this.times.downMs;
+    }
+    const { name } = this.spec.publisher;
+    const returned = this.outage.over(`Издатель ${name} снова отвечает`, {
+      publisher: name,
+    });
+    if (cursor === undefined || page.kind === 'lost') {
+      const delay = await this.place(page, cursor, waiting);
+      if (returned) this.resync.need('returned');
+      return delay;
+    }
+    if (returned) this.resync.need('returned');
+    this.losing = false;
+    if (page.events.length > 0) {
+      await halting(this.resync.settled(), stopped);
+    }
+    for (const { seq, envelope } of page.events) {
+      if (stopped.aborted) throw new Halted();
+      await this.take(seq, envelope, waiting);
+    }
+    const grew = (page.next?.seq ?? 0) > (cursor?.seq ?? 0);
+    if ((page.next?.seq ?? 0) > (this.bookmark.cursor?.seq ?? 0)) {
+      await this.bookmark.moveTo(page.next, waiting);
+    }
+    return grew ? 0 : this.times.pollMs;
+  }
+
+  /** Настройка — `error`, всё прочее, в том числе чужое исключение, — `warn`. */
+  private missed(error: unknown): void {
+    const { name } = this.spec.publisher;
+    const known = error instanceof FeedSourceError ? error : undefined;
+    const reason = known?.reason ?? nameOf(error);
+    this.outage.failed(
+      known?.kind === 'setup' ? 'error' : 'warn',
+      `Издатель ${name} не отвечает: ${reason}`,
+      { publisher: name, reason },
+    );
+  }
+
+  /** Неожиданное не должно молча остановить цикл. */
+  private broken(error: unknown): void {
+    const { name } = this.spec.publisher;
+    this.spec.logger.error(
+      FEED_READER_SOURCE,
+      `Сбой чтения издателя ${name}: ${nameOf(error)}`,
+      { publisher: name, error: nameOf(error) },
+    );
+  }
+
+  /** Остановка не ждёт запроса, а его поздний исход не виден. */
+  private async read(
+    cursor: FeedCursor | null | undefined,
+    stopped: AbortSignal,
+  ): Promise<FeedPage> {
+    const { app, publisher } = this.spec;
+    if (stopped.aborted) throw new Halted();
+    const work = (async () => publisher.source.read(app, cursor))();
+    return halting(work, stopped);
+  }
+
+  /**
+   * Первое подключение и `lost`: встаём на конец ленты. Читать сразу незачем,
+   * а чужой порт может отвечать `lost` без конца.
+   */
+  private async place(
+    page: FeedPage,
+    cursor: FeedCursor | null | undefined,
+    waiting: Waiting,
+  ): Promise<number> {
+    if (cursor !== undefined && !this.losing) {
+      const { name } = this.spec.publisher;
+      this.losing = true;
+      this.spec.logger.warn(
+        FEED_READER_SOURCE,
+        `Место в ленте издателя ${name} не нашлось: встаём на конец`,
+        { publisher: name },
+      );
+    }
+    const head = page.kind === 'lost' ? page.head : page.next;
+    await this.bookmark.moveTo(head, waiting);
+    this.resync.need(cursor === undefined ? 'start' : 'lost');
+    return this.times.pollMs;
+  }
+
+  /** Одно событие: разбор, этапы, закладка на него. */
+  private async take(
+    seq: number,
+    raw: unknown,
+    waiting: Waiting,
+  ): Promise<void> {
+    const { publisher, logger } = this.spec;
+    const parsed = v.safeParse(Envelope, raw);
+    if (!parsed.success) {
+      logger.error(
+        FEED_READER_SOURCE,
+        `Издатель ${publisher.name}: под номером ${seq} не конверт события, пропущено`,
+        { publisher: publisher.name, seq },
+      );
+      this.resync.need('skipped');
+      return;
+    }
+    const envelope: EventEnvelope = parsed.output;
+    await this.handle(envelope, waiting);
+    await this.bookmark.moveTo({ seq, eventId: envelope.eventId }, waiting);
+  }
+
+  private async handle(
+    envelope: EventEnvelope,
+    waiting: Waiting,
+  ): Promise<void> {
+    const def = this.events.get(envelope.name);
+    if (def === undefined) return this.skipUnknown(envelope);
+    const payload = this.payloadOf(def, envelope);
+    if (payload === undefined) return;
+    await this.spec.stages.run({
+      publisher: this.spec.publisher.name,
+      envelope: { ...envelope, payload: payload.value },
+      marks: this.bookmark.marks(envelope.eventId, waiting),
+      skipped: () => this.resync.need('skipped'),
+      stopped: waiting.stopped,
+    });
+  }
+
+  /** Прежняя версия не поймёт его и сверкой: повода нет. */
+  private skipUnknown({ name, eventId }: EventEnvelope): void {
+    if (this.unknown.has(name)) return;
+    this.unknown.add(name);
+    const publisher = this.spec.publisher.name;
+    this.spec.logger.warn(
+      FEED_READER_SOURCE,
+      `Незнакомое событие ${name} издателя ${publisher}: пропускается`,
+      { publisher, event: name, eventId },
+    );
+  }
+
+  /** Поля по схеме события, лишние срезаны; `undefined` — событие пропущено. */
+  private payloadOf(
+    def: AnyEventDef,
+    { name, eventId, payload }: EventEnvelope & { payload: unknown },
+  ): { value: object } | undefined {
+    const publisher = this.spec.publisher.name;
+    let paths: string[];
+    try {
+      const parsed = checked(def.payload, payload);
+      if (parsed.success) return { value: parsed.output as object };
+      paths = issues(def.payload, parsed).map(({ path }) => path);
+    } catch (error) {
+      paths = [nameOf(error)];
+    }
+    this.spec.logger.error(
+      FEED_READER_SOURCE,
+      `Событие ${name} издателя ${publisher} не по схеме, пропущено: ${paths.join(', ')}`,
+      { publisher, event: name, eventId, paths },
+    );
+    this.resync.need('skipped');
+    return undefined;
+  }
+}

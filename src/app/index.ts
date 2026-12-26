@@ -57,8 +57,11 @@ export type {
   FeedPage,
   FeedRoute,
   FeedSource,
+  Published,
+  Publisher,
 } from './feed/feed.types';
 export { FeedOutbox } from './feed/feed-outbox';
+export { FeedReader } from './feed/feed-reader';
 export { FeedSourceError } from './feed/feed-source-error';
 export { HttpFeedSource } from './feed/http-feed-source';
 export { MemoryEventFeed } from './feed/memory-event-feed';

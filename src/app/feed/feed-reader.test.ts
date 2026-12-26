@@ -1,0 +1,784 @@
+import { describe, expect, test } from 'bun:test';
+import { EventSubscriber } from '#core/app/events/event-subscriber';
+import { ModuleDef } from '#core/domain/contracts/module-def';
+import { CoreErrors } from '#core/kernel/errors/core-errors';
+import { ok } from '#core/kernel/result/result';
+import { MemoryBus } from '#core/testing/memory-bus';
+import { useTempDir } from '#core/testing/temp-dir';
+import { JsonFile } from '../storage/json-file';
+import type { FeedApi, Publisher } from './feed.types';
+import { FeedReader } from './feed-reader';
+import {
+  added,
+  BoardModuleDef,
+  CardEvents,
+  closed,
+  gate,
+  PeopleModuleDef,
+  PersonEvents,
+  publisher,
+  spied,
+  until,
+  watched,
+  world,
+} from './feed-reader.test-kit';
+
+const dir = useTempDir();
+
+/** Читатель одного издателя поверх общего файла — «перезапуск» берёт новый. */
+function setup(w = world()) {
+  const path = dir().file('feed', 'board.json');
+  const progress = watched(path);
+  const source = spied(w.feed);
+  const board = publisher(source, progress);
+  const reader = (p: Publisher = board) =>
+    new FeedReader({
+      app: 'school',
+      api: w.api,
+      context: w.app,
+      publishers: [p],
+    });
+  const stored = () => new JsonFile(path).read();
+  return { ...w, path, progress, source, board, reader, stored };
+}
+
+describe('FeedReader: от ленты до реакций', () => {
+  test('первое подключение: старое не доходит, место записано, сверка прошла', async () => {
+    const s = setup();
+    const old = added('старое');
+    await s.send(old);
+
+    await s.reader().catchUp();
+
+    expect(s.calls).toEqual([]);
+    expect(s.board.resyncs.count).toBe(1);
+    expect(await s.stored()).toEqual({
+      cursor: { seq: 1, eventId: old.eventId },
+    });
+  });
+
+  test('реакции по порядку сборки, затем подписчик; закладка на событии', async () => {
+    const s = setup();
+    new EventSubscriber(s.app, 'screen').on(CardEvents.added, async (e) => {
+      s.calls.push(`screen:${e.payload.title}`);
+    });
+    const reader = s.reader();
+    await reader.catchUp();
+    const one = added('раз');
+    const two = added('два');
+    await s.send(one, two);
+
+    await reader.catchUp();
+
+    expect(s.calls).toEqual(
+      ['раз', 'два'].flatMap((t) =>
+        ['first', 'second', 'wide', 'screen'].map((r) => `${r}:${t}`),
+      ),
+    );
+    expect(await s.stored()).toEqual({
+      cursor: { seq: 2, eventId: two.eventId },
+    });
+  });
+
+  test('реакция на два события зовётся на каждое из них', async () => {
+    const s = setup();
+    const reader = s.reader();
+    await reader.catchUp();
+    await s.send(closed('всё'));
+
+    await reader.catchUp();
+
+    expect(s.calls).toEqual(['wide:всё']);
+  });
+
+  test('лишние поля конверта срезаны до реакции', async () => {
+    const s = setup();
+    const seen: unknown[] = [];
+    s.behaviour.set('first', (e) => {
+      seen.push(e.payload);
+      return Promise.resolve();
+    });
+    const reader = s.reader();
+    await reader.catchUp();
+    await s.send({ ...added('раз'), payload: { title: 'раз', extra: 1 } });
+
+    await reader.catchUp();
+
+    expect(seen).toEqual([{ title: 'раз' }]);
+  });
+});
+
+describe('FeedReader: отметки этапов', () => {
+  test('отметка пишется после реакции, а не до; в файле — пройденные', async () => {
+    const s = setup();
+    const reader = s.reader();
+    await reader.catchUp();
+    const held = gate();
+    s.behaviour.set('second', () => held.opened);
+    const one = added('раз');
+    await s.send(one);
+
+    const run = reader.catchUp();
+    while (!s.calls.includes('second:раз')) await Bun.sleep(1);
+    expect(await s.stored()).toMatchObject({
+      event: {
+        eventId: one.eventId,
+        stages: { 'base/first': { launches: 1, done: true } },
+      },
+    });
+    expect(await s.stored()).not.toHaveProperty([
+      'event',
+      'stages',
+      'base/second',
+    ]);
+    held.open();
+    await run;
+  });
+
+  test('после перезапуска отмеченная в файле реакция пропущена', async () => {
+    const s = setup();
+    await s.reader().catchUp();
+    const one = added('раз');
+    await s.send(one);
+    await s.progress.file.write({
+      cursor: null,
+      event: {
+        eventId: one.eventId,
+        stages: { 'base/first': { launches: 1, done: true } },
+      },
+    });
+
+    await s.reader().catchUp();
+
+    expect(s.calls).toEqual(['second:раз', 'wide:раз']);
+  });
+
+  test('отметки чужого eventId не действуют на событие', async () => {
+    const s = setup();
+    await s.progress.file.write({
+      cursor: null,
+      event: {
+        eventId: 'другое',
+        stages: { 'base/first': { launches: 1, done: true } },
+      },
+    });
+    await s.send(added('раз'));
+
+    await s.reader().catchUp();
+
+    expect(s.calls).toEqual(['first:раз', 'second:раз', 'wide:раз']);
+  });
+});
+
+describe('FeedReader: место', () => {
+  test('lost — конец ленты, записанный до сверки', async () => {
+    const s = setup();
+    await s.progress.file.write({ cursor: { seq: 7, eventId: 'нет такого' } });
+    const last = added('старое');
+    await s.send(last);
+    const atResync: unknown[] = [];
+
+    await s
+      .reader(
+        publisher(s.source, s.progress, {
+          resync: async () => {
+            atResync.push(await s.stored());
+            return { ok: true, value: undefined };
+          },
+        }),
+      )
+      .catchUp();
+
+    expect(s.calls).toEqual([]);
+    const head = { cursor: { seq: 1, eventId: last.eventId } };
+    expect(await s.stored()).toEqual(head);
+    expect(atResync.length).toBe(1);
+    expect(s.logged().map(([level]) => level)).toEqual(['warn']);
+  });
+
+  test('первое подключение: место записано до начала сверки', async () => {
+    const s = setup();
+    const written: number[] = [];
+
+    await s
+      .reader(
+        publisher(s.source, s.progress, {
+          resync: async () => {
+            written.push(s.progress.writes.length);
+            return { ok: true, value: undefined };
+          },
+        }),
+      )
+      .catchUp();
+
+    expect(written).toEqual([1]);
+  });
+
+  test.each([
+    ['другой eventId', { seq: 1, eventId: 'чужой' }],
+    ['другой номер', { seq: 9, eventId: '' }],
+  ])('lost переписывает закладку: %s', async (_case, stale) => {
+    const s = setup();
+    const last = added('старое');
+    await s.send(last);
+    await s.progress.file.write({
+      cursor: { ...stale, eventId: stale.eventId || last.eventId },
+    });
+
+    await s.reader().catchUp();
+
+    expect(await s.stored()).toEqual({
+      cursor: { seq: 1, eventId: last.eventId },
+    });
+  });
+
+  test.each([
+    ['не JSON', '{'],
+    ['не по схеме', '{"cursor": 5}'],
+  ])(
+    'негодный файл (%s) — error и конец ленты, как нет файла',
+    async (_c, text) => {
+      const s = setup();
+      await s.send(added('старое'));
+      await Bun.write(s.path, text);
+
+      await s.reader().catchUp();
+
+      expect(s.calls).toEqual([]);
+      expect(await s.stored()).toMatchObject({ cursor: { seq: 1 } });
+      expect(s.logged().map(([level]) => level)).toEqual(['error']);
+    },
+  );
+
+  test('чужие события позади двигают закладку', async () => {
+    const s = setup();
+    const reader = s.reader();
+    await reader.catchUp();
+    const envelope = added('не нам');
+    await s.feed.append([{ envelope, to: { app: 'другие' } }]);
+
+    await reader.catchUp();
+
+    expect(await s.stored()).toEqual({
+      cursor: { seq: 1, eventId: envelope.eventId },
+    });
+  });
+
+  test('пустые опросы файла не касаются и в журнал не пишут', async () => {
+    const s = setup();
+    const reader = s.reader();
+    await s.send(added('старое'));
+    await reader.catchUp();
+    const written = s.progress.writes.length;
+
+    for (let i = 0; i < 100; i++) await reader.catchUp();
+
+    expect(s.progress.writes.length).toBe(written);
+    expect(s.source.asked.length).toBeGreaterThan(100);
+    expect(s.ctx.logs).toEqual([]);
+    expect(s.ctx.oplog.records).toEqual([]);
+  });
+});
+
+/** Значения полей — только у событий и записей реакции, не у читателя. */
+const SECRET = 'слова человека';
+
+describe('FeedReader: разбор и отказы этапов', () => {
+  async function connected(w = world()) {
+    const s = setup(w);
+    const reader = s.reader();
+    await reader.catchUp();
+    return { ...s, catchUp: () => reader.catchUp() };
+  }
+
+  test.each([
+    [
+      'Err',
+      () => Promise.resolve(CoreErrors.SERVER_INTERNAL.err()),
+      'SERVER_INTERNAL',
+    ],
+    [
+      'бросок react',
+      () => Promise.reject(new TypeError(SECRET)),
+      'SERVER_INTERNAL',
+    ],
+  ])(
+    'реакция: %s — error, следующие этапы и событие идут',
+    async (_c, fail, code) => {
+      const s = await connected();
+      s.behaviour.set('first', (e) =>
+        (e.payload as { title: string }).title === SECRET
+          ? fail()
+          : Promise.resolve(),
+      );
+      const bad = added(SECRET);
+      await s.send(bad, added('два'));
+
+      await s.catchUp();
+
+      expect(s.calls.slice(3)).toEqual(['first:два', 'second:два', 'wide:два']);
+      expect(s.calls.slice(0, 3)).toEqual(
+        ['first', 'second', 'wide'].map((r) => `${r}:${SECRET}`),
+      );
+      expect(s.logged()).toEqual([
+        [
+          'error',
+          {
+            publisher: 'board',
+            reaction: 'base/first',
+            event: 'board.card.added',
+            eventId: bad.eventId,
+            error: code,
+          },
+        ],
+      ]);
+    },
+  );
+
+  test('react приложения бросил сам — тоже error и дальше', async () => {
+    const w = world();
+    const react = w.api.react.bind(w.api);
+    w.api.react = (reaction, envelope) =>
+      reaction.name === 'first'
+        ? Promise.reject(new RangeError(SECRET))
+        : react(reaction, envelope);
+    const s = await connected(w);
+    await s.send(added('раз'));
+
+    await s.catchUp();
+
+    expect(s.calls).toEqual(['second:раз', 'wide:раз']);
+    expect(s.logged()).toMatchObject([['error', { error: 'RangeError' }]]);
+    expect(JSON.stringify(s.logged())).not.toContain(SECRET);
+  });
+
+  test('deliver бросил — error, следующее событие прошло', async () => {
+    const bus = new MemoryBus();
+    const s = await connected(world({ bus }));
+    bus.subscribe(CardEvents.added, async () => {
+      throw new Error(SECRET);
+    });
+    const one = added('раз');
+    await s.send(one, added('два'));
+
+    await s.catchUp();
+
+    expect(s.calls).toContain('wide:два');
+    expect(s.logged()[0]).toEqual([
+      'error',
+      {
+        publisher: 'board',
+        event: 'board.card.added',
+        eventId: one.eventId,
+        error: 'Error',
+      },
+    ]);
+    expect(JSON.stringify(s.logged())).not.toContain(SECRET);
+  });
+
+  test('незнакомое имя — warn раз за запуск, закладка идёт дальше', async () => {
+    const s = await connected();
+    const unknown = () => ({ ...added('раз'), name: 'board.card.new' });
+    const last = unknown();
+    await s.send(unknown(), last);
+
+    await s.catchUp();
+
+    expect(s.logged()).toMatchObject([['warn', { event: 'board.card.new' }]]);
+    expect(await s.stored()).toEqual({
+      cursor: { seq: 2, eventId: last.eventId },
+    });
+  });
+
+  test('поля не по схеме — error с путями без значений, событие пропущено', async () => {
+    const s = await connected();
+    const bad = { ...added('раз'), payload: { title: 5, text: SECRET } };
+    await s.send(bad, added('два'));
+
+    await s.catchUp();
+
+    expect(s.calls).toEqual(['first:два', 'second:два', 'wide:два']);
+    expect(s.logged()).toEqual([
+      [
+        'error',
+        {
+          publisher: 'board',
+          event: 'board.card.added',
+          eventId: bad.eventId,
+          paths: ['title'],
+        },
+      ],
+    ]);
+    expect(JSON.stringify(s.ctx.logs)).not.toContain(SECRET);
+  });
+
+  test('не конверт — error, следующее событие прошло', async () => {
+    const s = await connected();
+    await s.send({ ...added('раз'), correlationId: 5 } as never, added('два'));
+
+    await s.catchUp();
+
+    expect(s.calls).toEqual(['first:два', 'second:два', 'wide:два']);
+    expect(s.logged()).toEqual([['error', { publisher: 'board', seq: 1 }]]);
+  });
+});
+
+describe('FeedReader: сверка', () => {
+  test.each([
+    ['failed', () => Promise.resolve(ok({ processed: 0, failed: 1 }))],
+    ['Err', () => Promise.resolve(CoreErrors.SERVER_INTERNAL.err())],
+    ['бросок', () => Promise.reject(new Error(SECRET))],
+  ])('нечистая (%s) — один прогон, warn, события идут', async (_c, resync) => {
+    const s = setup();
+    let runs = 0;
+    const reader = s.reader(
+      publisher(s.source, s.progress, {
+        resync: () => {
+          runs += 1;
+          return resync();
+        },
+      }),
+    );
+    await reader.catchUp();
+    await s.send(added('раз'));
+
+    await reader.catchUp();
+
+    expect(runs).toBe(1);
+    expect(s.calls).toEqual(['first:раз', 'second:раз', 'wide:раз']);
+    expect(s.logged().map(([level]) => level)).toEqual(['warn']);
+    expect(JSON.stringify(s.logged())).not.toContain(SECRET);
+  });
+
+  test('события и catchUp ждут конца идущей сверки', async () => {
+    const s = setup();
+    await s.progress.file.write({ cursor: null });
+    await s.send(added('раз'));
+    const held = gate();
+    let finished = false;
+    const run = s
+      .reader(
+        publisher(s.source, s.progress, {
+          resync: async () => {
+            await held.opened;
+            return ok();
+          },
+        }),
+      )
+      .catchUp()
+      .then(() => {
+        finished = true;
+      });
+    await Bun.sleep(20);
+
+    expect(s.calls).toEqual([]);
+    expect(finished).toBe(false);
+    held.open();
+    await run;
+    expect(s.calls).toHaveLength(3);
+  });
+
+  test('catchUp ждёт сверку и без событий', async () => {
+    const s = setup();
+    const held = gate();
+    let finished = false;
+    const run = s
+      .reader(
+        publisher(s.source, s.progress, {
+          resync: async () => {
+            await held.opened;
+            return ok();
+          },
+        }),
+      )
+      .catchUp()
+      .then(() => {
+        finished = true;
+      });
+    await Bun.sleep(20);
+
+    expect(finished).toBe(false);
+    held.open();
+    await run;
+  });
+});
+
+describe('FeedReader: несколько издателей и вызовов', () => {
+  test('один издатель висит — второй идёт', async () => {
+    const w = world();
+    const s = setup(w);
+    const stuck = spied(w.feed);
+    stuck.control.answer = () => new Promise(() => {});
+    const people = publisher(stuck, watched(dir().file('people.json')), {
+      name: 'people',
+      modules: [PeopleModuleDef],
+    });
+    const reader = new FeedReader({
+      app: 'school',
+      api: w.api,
+      context: w.app,
+      publishers: [people, s.board],
+    });
+    reader.start();
+
+    while (s.progress.writes.length === 0) await Bun.sleep(1);
+
+    expect(stuck.asked).toEqual([undefined]);
+    await reader.stop();
+  });
+
+  test.each(['start', 'catchUp'] as const)(
+    'stop во время %s ждёт идущий этап',
+    async (way) => {
+      const s = setup();
+      await s.progress.file.write({ cursor: null });
+      await s.send(added('раз'));
+      const held = gate();
+      s.behaviour.set('first', () => held.opened);
+      const reader = s.reader();
+      const caught = way === 'catchUp' ? reader.catchUp() : reader.start();
+      while (s.calls.length < 1) await Bun.sleep(1);
+
+      let stopped = false;
+      const stop = reader.stop().then(() => {
+        stopped = true;
+      });
+      await Bun.sleep(10);
+      expect(stopped).toBe(false);
+      held.open();
+      await stop;
+      await caught;
+
+      expect(s.calls).toEqual(['first:раз']);
+    },
+  );
+
+  test('catchUp: издатель с висящим запросом не держит второго', async () => {
+    const s = setup();
+    await s.progress.file.write({ cursor: null });
+    await s.send(added('раз'));
+    const stuck = spied(s.feed);
+    stuck.control.answer = () => new Promise(() => {});
+    const people = publisher(stuck, watched(dir().file('people.json')), {
+      name: 'people',
+      modules: [PeopleModuleDef],
+    });
+    const reader = new FeedReader({
+      app: 'school',
+      api: s.api,
+      context: s.app,
+      publishers: [people, s.board],
+    });
+
+    const caught = reader.catchUp();
+    await until(() => s.calls.length === 3);
+
+    await reader.stop();
+    await caught;
+  });
+
+  test('publishers пуст — законно', async () => {
+    const w = world();
+    const reader = new FeedReader({
+      app: 'school',
+      api: w.api,
+      context: w.app,
+      publishers: [],
+    });
+
+    await reader.catchUp();
+    await reader.stop();
+  });
+
+  test('два catchUp сразу — реакция один раз', async () => {
+    const s = setup();
+    const reader = s.reader();
+    await reader.catchUp();
+    await s.send(added('раз'));
+
+    await Promise.all([reader.catchUp(), reader.catchUp()]);
+
+    expect(s.calls).toEqual(['first:раз', 'second:раз', 'wide:раз']);
+  });
+
+  test('start читает, stop кончает; catchUp после start, второй start и start после stop — исключения', async () => {
+    const s = setup();
+    await s.progress.file.write({ cursor: null });
+    await s.send(added('раз'));
+    const reader = s.reader();
+
+    reader.start();
+    while (s.calls.length < 3) await Bun.sleep(1);
+
+    expect(() => reader.start()).toThrow('FeedReader');
+    await expect(reader.catchUp()).rejects.toThrow('FeedReader');
+    await reader.stop();
+    await reader.stop();
+    expect(() => reader.start()).toThrow('FeedReader');
+    await expect(reader.catchUp()).rejects.toThrow('FeedReader');
+  });
+
+  test('start после stop без запуска — исключение', async () => {
+    const reader = setup().reader();
+    await reader.stop();
+
+    expect(() => reader.start()).toThrow('FeedReader');
+    await expect(reader.catchUp()).rejects.toThrow('FeedReader');
+  });
+
+  test('start во время catchUp — цикл ждёт его конца', async () => {
+    const s = setup();
+    await s.progress.file.write({ cursor: null });
+    await s.send(added('раз'));
+    const reader = s.reader();
+
+    const caught = reader.catchUp();
+    reader.start();
+    await caught;
+    await Bun.sleep(10);
+    await reader.stop();
+
+    expect(s.calls).toEqual(['first:раз', 'second:раз', 'wide:раз']);
+  });
+});
+
+describe('FeedReader: сборка', () => {
+  const w = world();
+  const base = publisher(w.feed, watched('/нет/board.json'));
+  const other = publisher(w.feed, watched('/нет/people.json'), {
+    name: 'people',
+    modules: [PeopleModuleDef],
+  });
+  const build =
+    (publishers: readonly Publisher[], app = 'school') =>
+    () =>
+      new FeedReader({ app, api: w.api, context: w.app, publishers });
+  const jsonAt = (path: string, p: Publisher): Publisher => ({
+    ...p,
+    progress: new JsonFile(path),
+  });
+  const Internal = ModuleDef.define({
+    name: 'inner',
+    label: 'inner',
+    description: 'Не договор.',
+    dependsOn: [],
+    aggregates: [],
+    useCases: [],
+    reactions: [],
+    jobs: [],
+  });
+
+  test.each([
+    ['пустое имя приложения', build([base], '')],
+    ['пустое имя издателя', build([{ ...base, name: '' }])],
+    ['одно имя', build([base, { ...other, name: 'board' }])],
+    ['один модуль', build([base, { ...other, modules: [BoardModuleDef] }])],
+    [
+      'одна закладка по ссылке',
+      build([base, { ...other, progress: base.progress }]),
+    ],
+    [
+      'один путь у двух JsonFile',
+      build([jsonAt('/нет/a.json', base), jsonAt('/нет/./a.json', other)]),
+    ],
+    [
+      'внутренний Def вместо договора',
+      build([{ ...base, modules: [Internal] }]),
+    ],
+  ])('%s — исключение', (_case, make) => {
+    expect(make).toThrow('FeedReader: ');
+  });
+
+  test('реакция на событие без издателя — warn на каждую пару', () => {
+    const own = world();
+    new FeedReader({
+      app: 'school',
+      api: own.api,
+      context: own.app,
+      publishers: [other],
+    });
+
+    expect(own.logged()).toEqual(
+      [
+        ['base/first', 'board.card.added'],
+        ['base/second', 'board.card.added'],
+        ['top/wide', 'board.card.added'],
+        ['top/wide', 'board.card.closed'],
+      ].map(([reaction, event]) => ['warn', { reaction, event }]),
+    );
+  });
+
+  test('издатели на месте — ни записи', () => {
+    const own = world();
+    new FeedReader({
+      app: 'school',
+      api: own.api,
+      context: own.app,
+      publishers: [base, other],
+    });
+
+    expect(own.ctx.logs).toEqual([]);
+  });
+
+  test('один модуль дважды у одного издателя — законно', () => {
+    expect(
+      build([{ ...base, modules: [BoardModuleDef, BoardModuleDef] }]),
+    ).not.toThrow();
+  });
+
+  /** Для `warn` читателю нужны только `defs`. */
+  const only = (defs: FeedApi['defs']): FeedApi => ({
+    defs,
+    reactionsTo: () => [],
+    react: async () => ok(),
+  });
+
+  test('реакция на событие своего модуля — без warn', () => {
+    const own = world();
+    // Тот же агрегат с событиями, но модуль свой, а не договор.
+    const Own = ModuleDef.define({
+      name: 'board',
+      label: 'board',
+      description: 'Свой модуль.',
+      dependsOn: [],
+      aggregates: BoardModuleDef.aggregates,
+      useCases: [],
+      reactions: own.api.defs.flatMap((m) => m.reactions),
+      jobs: [],
+    });
+    new FeedReader({
+      app: 'school',
+      api: only([Own]),
+      context: own.app,
+      publishers: [],
+    });
+
+    expect(own.ctx.logs).toEqual([]);
+  });
+
+  test('реакция на событие внешнего модуля приложения без издателя — warn', () => {
+    const own = world();
+    new FeedReader({
+      app: 'school',
+      api: only([BoardModuleDef, ...own.api.defs]),
+      context: own.app,
+      publishers: [],
+    });
+
+    expect(own.logged()).toHaveLength(4);
+  });
+
+  test('типы: без resync, progress и с лишним ключом не собирается', () => {
+    const { resync, progress, ...rest } = base;
+    const wrong = () => {
+      // @ts-expect-error нет resync
+      const a: Publisher = { ...rest, progress };
+      // @ts-expect-error нет progress
+      const b: Publisher = { ...rest, resync };
+      // @ts-expect-error лишний ключ
+      const c: Publisher = { ...rest, progress, resync, extra: 1 };
+      return [a, b, c, PersonEvents];
+    };
+    expect(wrong).toBeFunction();
+  });
+});

@@ -4,6 +4,8 @@ import type { OperationRef } from '#core/kernel/caller/caller';
 import type { DomainError } from '#core/kernel/errors/error';
 import type { Result } from '#core/kernel/result/result';
 import type { EventEnvelope } from '../events/event-envelope';
+import type { JobReport } from '../job/job-from-def';
+import type { JsonFile } from '../storage/json-file';
 
 /** Кому событие: всем читателям или одному приложению по имени. */
 export type Audience = 'all' | { readonly app: string };
@@ -64,4 +66,25 @@ export type FeedApi = {
     reaction: OperationRef,
     envelope: EventEnvelope,
   ): Promise<Result<void, DomainError>>;
+};
+
+/** Что отдаёт пакет сервиса приложению-читателю. */
+export type Published = {
+  readonly name: string;
+  /** Договоры издателя (`external: true`). */
+  readonly modules: readonly AnyModuleDef[];
+  readonly source: FeedSource;
+};
+
+/** Издатель у читателя: что отдал сервис плюс своё приложения. */
+export type Publisher = Published & {
+  /** Файл закладки: свой у каждого издателя. */
+  readonly progress: Pick<JsonFile, 'read' | 'write'>;
+  /**
+   * Приводит своё к состоянию издателя — задание приложения; чистое — `Ok` и
+   * `failed` = 0.
+   */
+  readonly resync: () => Promise<
+    Result<JobReport, DomainError> | Result<void, DomainError>
+  >;
 };
