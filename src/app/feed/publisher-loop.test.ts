@@ -417,8 +417,9 @@ describe('PublisherLoop: остановка', () => {
 });
 
 describe('PublisherLoop: файл закладки', () => {
+  /** Запись отметки «пройдена» — не «начата». */
   const done = (value: unknown) =>
-    JSON.stringify(value).includes('"base/first"');
+    JSON.stringify(value).includes('"base/first":{"launches":1,"done":true}');
 
   test('отметка не записалась — следующий этап не начат; восстановилось — без повторов', async () => {
     const s = setup();
@@ -686,4 +687,83 @@ test('stop во время catchUp: вызов кончается без иск�
   await reader.stop();
 
   await expect(caught).resolves.toBeUndefined();
+});
+
+describe('PublisherLoop: поводы сверке и повторы в странице', () => {
+  const drainOf = (loop: PublisherLoop) => () =>
+    loop.drain(new AbortController().signal);
+
+  test('повод start — один раз за запуск, сколько бы ни было опросов', async () => {
+    using need = spyOn(Resync.prototype, 'need');
+    const s = setup();
+    const drain = drainOf(s.loop());
+
+    for (let i = 0; i < 3; i++) await drain();
+
+    expect(need.mock.calls).toEqual([['start']]);
+  });
+
+  test.each([
+    ['start', undefined, []],
+    ['lost', { seq: 9, eventId: 'нет' }, ['start']],
+  ] as const)(
+    'повод %s не теряется, если закладка не записалась, и идёт после записи',
+    async (reason, cursor, before) => {
+      const s = setup();
+      if (cursor) await s.progress.file.write({ cursor });
+      using need = spyOn(Resync.prototype, 'need');
+      const reasons = () => need.mock.calls.map(([r]) => r);
+      s.progress.control.fail = () => true;
+      const drain = drainOf(s.loop());
+
+      await drain();
+      expect(reasons()).toEqual([...before]);
+      s.progress.control.fail = () => false;
+      await drain();
+
+      expect(reasons()).toEqual([...before, reason]);
+    },
+  );
+
+  test('повод returned не теряется при сбое записи', async () => {
+    using need = spyOn(Resync.prototype, 'need');
+    const s = setup();
+    await s.progress.file.write({ cursor: { seq: 9, eventId: 'нет' } });
+    const drain = drainOf(s.loop());
+    s.source.control.answer = down;
+    await drain();
+    delete s.source.control.answer;
+    s.progress.control.fail = () => true;
+    await drain();
+    s.progress.control.fail = () => false;
+    await drain();
+
+    expect(need.mock.calls.map(([r]) => r)).toEqual([
+      'start',
+      'lost',
+      'returned',
+    ]);
+  });
+
+  test('номер не больше закладки — молча пропущен, закладка не идёт назад', async () => {
+    const s = setup();
+    const envelope = added('раз');
+    await s.progress.file.write({ cursor: { seq: 5, eventId: 'e' } });
+    s.source.control.answer = (after) =>
+      Promise.resolve({
+        kind: 'page',
+        events: [
+          { seq: 4, envelope },
+          { seq: 5, envelope },
+          { seq: 6, envelope: added('два') },
+        ],
+        next: after?.seq === 5 ? { seq: 6, eventId: 'f' } : (after ?? null),
+      });
+
+    await s.loop().drain(new AbortController().signal);
+
+    expect(s.calls).toEqual(['first:два', 'second:два', 'wide:два']);
+    expect(await s.progress.file.read()).toMatchObject({ cursor: { seq: 6 } });
+    expect(s.ctx.logs).toEqual([]);
+  });
 });

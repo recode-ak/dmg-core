@@ -126,11 +126,9 @@ describe('FeedReader: отметки этапов', () => {
         stages: { 'base/first': { launches: 1, done: true } },
       },
     });
-    expect(await s.stored()).not.toHaveProperty([
-      'event',
-      'stages',
-      'base/second',
-    ]);
+    expect(await s.stored()).toMatchObject({
+      event: { stages: { 'base/second': { launches: 1, done: false } } },
+    });
     held.open();
     await run;
   });
@@ -316,9 +314,12 @@ describe('FeedReader: разбор и отказы этапов', () => {
 
       await s.catchUp();
 
-      expect(s.calls.slice(3)).toEqual(['first:два', 'second:два', 'wide:два']);
-      expect(s.calls.slice(0, 3)).toEqual(
-        ['first', 'second', 'wide'].map((r) => `${r}:${SECRET}`),
+      // `SERVER_INTERNAL` временный: три вызова без пауз (`catchUp`).
+      expect(s.calls.slice(5)).toEqual(['first:два', 'second:два', 'wide:два']);
+      expect(s.calls.slice(0, 5)).toEqual(
+        ['first', 'first', 'first', 'second', 'wide'].map(
+          (r) => `${r}:${SECRET}`,
+        ),
       );
       expect(s.logged()).toEqual([
         [

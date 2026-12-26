@@ -39,6 +39,8 @@ export class Bookmark {
   private loaded = false;
   /** Память новее файла. */
   private dirty = false;
+  /** Этапы текущего события, начало которых посчитано этим запуском. */
+  private readonly counted = new Set<string>();
   private readonly outage: Outage;
 
   constructor(
@@ -77,25 +79,43 @@ export class Bookmark {
       saved.event === undefined &&
       saved.cursor?.seq === cursor?.seq &&
       saved.cursor?.eventId === cursor?.eventId;
-    return same ? Promise.resolve() : this.write({ cursor }, waiting);
+    if (same) return Promise.resolve();
+    this.counted.clear();
+    return this.write({ cursor }, waiting);
   }
 
   marks(eventId: string, waiting: Waiting): StageMarks {
     const stages = () =>
       this.saved?.event?.eventId === eventId ? this.saved.event.stages : {};
+    const launches = (stage: string) => stages()[stage]?.launches ?? 0;
+    const record = (stage: string, count: number, done: boolean) =>
+      this.write(
+        {
+          cursor: this.saved?.cursor ?? null,
+          event: {
+            eventId,
+            stages: { ...stages(), [stage]: { launches: count, done } },
+          },
+        },
+        waiting,
+      );
     return {
       done: (stage) => stages()[stage]?.done === true,
-      pass: (stage) =>
-        this.write(
-          {
-            cursor: this.saved?.cursor ?? null,
-            event: {
-              eventId,
-              stages: { ...stages(), [stage]: { launches: 1, done: true } },
-            },
-          },
-          waiting,
-        ),
+      unfinished: (stage) =>
+        launches(stage) - (this.counted.has(stage) ? 1 : 0),
+      start: (stage) => {
+        // Посчитано, но могло не записаться: дописывает, не считая заново.
+        if (this.counted.has(stage)) {
+          return this.dirty ? this.flush(waiting) : Promise.resolve();
+        }
+        this.counted.add(stage);
+        return record(stage, launches(stage) + 1, false);
+      },
+      cancel: (stage) => {
+        this.counted.delete(stage);
+        return record(stage, launches(stage) - 1, false);
+      },
+      pass: (stage) => record(stage, launches(stage), true),
     };
   }
 

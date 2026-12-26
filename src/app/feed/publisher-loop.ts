@@ -10,7 +10,7 @@ import { FeedSourceError } from './feed-source-error';
 import { Halted, halting, pause } from './halt';
 import { FEED_DOWN_MS, FEED_POLL_MS, FEED_RESYNC_WAIT_MS } from './limits';
 import { Outage } from './outage';
-import { Resync } from './resync';
+import { Resync, type ResyncReason } from './resync';
 
 export type FeedTimes = {
   readonly pollMs: number;
@@ -59,6 +59,10 @@ export class PublisherLoop {
   private readonly unknown = new Set<string>();
   /** `lost` без единой страницы между ними: пишется раз. */
   private losing = false;
+  /** Повод `start` уже назначен. */
+  private started = false;
+  /** Поводы сверке, ждущие записи закладки. */
+  private readonly owed = new Set<ResyncReason>();
   /** События договора по имени. */
   private readonly events: ReadonlyMap<string, AnyEventDef>;
 
@@ -128,7 +132,8 @@ export class PublisherLoop {
     const { stopped } = waiting;
     await this.bookmark.open(waiting);
     const cursor = this.bookmark.cursor;
-    if (cursor !== undefined) this.resync.need('start');
+    if (cursor !== undefined) this.oweStart();
+    this.announce();
     let page: FeedPage;
     try {
       page = await this.read(cursor, stopped);
@@ -142,17 +147,23 @@ export class PublisherLoop {
       publisher: name,
     });
     if (cursor === undefined || page.kind === 'lost') {
+      if (cursor === undefined) this.oweStart();
+      else this.owed.add('lost');
+      if (returned) this.owed.add('returned');
       const delay = await this.place(page, cursor, waiting);
-      if (returned) this.resync.need('returned');
+      this.announce();
       return delay;
     }
-    if (returned) this.resync.need('returned');
+    if (returned) this.owed.add('returned');
+    this.announce();
     this.losing = false;
     if (page.events.length > 0) {
       await halting(this.resync.settled(), stopped);
     }
     for (const { seq, envelope } of page.events) {
       if (stopped.aborted) throw new Halted();
+      // Чужой порт может вернуть прочитанное: реакции повторились бы.
+      if (seq <= (this.bookmark.cursor?.seq ?? 0)) continue;
       await this.take(seq, envelope, waiting);
     }
     const grew = (page.next?.seq ?? 0) > (cursor?.seq ?? 0);
@@ -160,6 +171,18 @@ export class PublisherLoop {
       await this.bookmark.moveTo(page.next, waiting);
     }
     return grew ? 0 : this.times.pollMs;
+  }
+
+  private oweStart(): void {
+    if (this.started) return;
+    this.started = true;
+    this.owed.add('start');
+  }
+
+  /** Поводы — сверке; зовётся, только когда закладка записана. */
+  private announce(): void {
+    for (const reason of this.owed) this.resync.need(reason);
+    this.owed.clear();
   }
 
   /** Настройка — `error`, всё прочее, в том числе чужое исключение, — `warn`. */
@@ -215,7 +238,6 @@ export class PublisherLoop {
     }
     const head = page.kind === 'lost' ? page.head : page.next;
     await this.bookmark.moveTo(head, waiting);
-    this.resync.need(cursor === undefined ? 'start' : 'lost');
     return this.times.pollMs;
   }
 
@@ -254,6 +276,7 @@ export class PublisherLoop {
       envelope: { ...envelope, payload: payload.value },
       marks: this.bookmark.marks(envelope.eventId, waiting),
       skipped: () => this.resync.need('skipped'),
+      pauses: waiting.retry,
       stopped: waiting.stopped,
     });
   }
