@@ -3,6 +3,7 @@ import type { AnyEventDef } from '#core/domain/events/event-def';
 import type { OperationRef } from '#core/kernel/caller/caller';
 import type { DomainError } from '#core/kernel/errors/error';
 import type { Result } from '#core/kernel/result/result';
+import type { Timestamp } from '#core/kernel/time/timestamp';
 import type { EventEnvelope } from '../events/event-envelope';
 import type { JobReport } from '../job/job-from-def';
 import type { JsonFile } from '../storage/json-file';
@@ -53,6 +54,40 @@ export type FeedRoute = {
   readonly event: AnyEventDef;
   /** `null` — никому: записи нет. */
   readonly to: 'all' | ((envelope: EventEnvelope) => Audience | null);
+};
+
+/** Объявление издателя: чьи события отдаются и кому. */
+export type FeedRoutes = {
+  readonly modules: readonly AnyModuleDef[];
+  readonly routes: readonly FeedRoute[];
+};
+
+/** Исход отправки события. */
+export type OutgoingMark = {
+  readonly eventId: string;
+  /** `sent` — принято; `own` — наружу не идёт; `refused` — отдать нельзя. */
+  readonly status: 'sent' | 'own' | 'refused';
+  /** Почему; значений полей события здесь быть не должно — только имена и коды. */
+  readonly reason?: string;
+};
+
+/** Что база или файл исходящих отдаёт шине; на нём стоит отправитель. */
+export type Outgoing = {
+  /** Чьи события лежат. */
+  readonly modules: readonly AnyModuleDef[];
+  /** Какие из них отдаются наружу; нет — никакие. */
+  readonly outgoing: FeedRoutes | undefined;
+  /** Ждущие отправки, по номеру, не больше `limit`. */
+  pending(limit: number): Promise<readonly EventEnvelope[]>;
+  /** Меняет только ждущие: первая отметка остаётся; незнакомый id — молча. */
+  mark(marks: readonly OutgoingMark[]): Promise<void>;
+  /**
+   * Отказанное — снова ждать, на прежнем месте; без `eventId` — все
+   * отказанные. Сколько вернулось.
+   */
+  resend(eventId?: string): Promise<number>;
+  /** `oldest` — `occurredAt` первого по номеру из ждущих. */
+  state(): Promise<{ new: number; refused: number; oldest?: Timestamp }>;
 };
 
 /** Что читателю ленты нужно от приложения; `ApiApp` им и является. */

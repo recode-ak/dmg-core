@@ -1,6 +1,4 @@
-import { Database, SQLiteError } from 'bun:sqlite';
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import type { Database } from 'bun:sqlite';
 import type { Clock } from '../context';
 import type {
   EventFeed,
@@ -10,19 +8,10 @@ import type {
 } from '../feed/feed.types';
 import { FEED_RETENTION_MS } from '../feed/limits';
 import { FEED_SELECT_LIMIT, type FeedRow, pageOf } from '../feed/page';
-import { Lock } from '../uow/lock';
+import { inTransaction, SqliteFile } from './sqlite-file';
 
 /** Формат файла, `PRAGMA user_version`. */
 const FORMAT = 1;
-
-/** Сколько ждать занятый файл — меньше клиентских 3 с. */
-const BUSY_TIMEOUT_MS = 2000;
-
-/**
- * Пауза между попытками — случайная, не больше этой и не растёт: растущая
- * отдаёт замок тому, кто пришёл позже, и ждущий дольше не дожидается вовсе.
- */
-const RETRY_MAX_MS = 8;
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -43,35 +32,30 @@ const AT_INDEX = 'CREATE INDEX IF NOT EXISTS events_at ON events (at)';
  * стирается и в файле (`secure_delete`).
  */
 export class SqliteEventFeed implements EventFeed {
-  private db: Database | undefined;
-  /** Записи процесса — по очереди: иначе ожидание меняет события местами. */
-  private readonly queue = new Lock();
+  private readonly file: SqliteFile;
 
   constructor(
     private readonly path: string,
     private readonly clock: Clock,
-  ) {}
+  ) {
+    this.file = new SqliteFile(path, (db) => this.prepare(db));
+  }
 
   append(entries: readonly FeedEntry[]): Promise<void> {
     if (entries.length === 0) return Promise.resolve();
-    // Срок — от вызова: ожидание в очереди входит в него.
-    const deadline = performance.now() + BUSY_TIMEOUT_MS;
-    return this.queue.run(() =>
-      this.patiently(deadline, () => this.write(entries)),
-    );
+    return this.file.inTurn(() => this.write(entries));
   }
 
   read(app: string, after?: FeedCursor | null): Promise<FeedPage> {
-    const deadline = performance.now() + BUSY_TIMEOUT_MS;
     // Одна транзакция: дописанное между запросами не пройдёт мимо `next`.
-    return this.patiently(deadline, () =>
-      this.transaction('BEGIN', (db) => this.page(db, app, after)),
+    return this.file.patiently(() =>
+      this.file.transaction('BEGIN', (db) => this.page(db, app, after)),
     );
   }
 
   /** Одна попытка записи партии с чисткой. */
   protected write(entries: readonly FeedEntry[]): void {
-    this.transaction('BEGIN IMMEDIATE', (db) => {
+    this.file.transaction('BEGIN IMMEDIATE', (db) => {
       const now = this.clock();
       this.expire(db, now);
       const insert = db.query(
@@ -150,49 +134,7 @@ export class SqliteEventFeed implements EventFeed {
     db.query('UPDATE events SET envelope = NULL WHERE seq = ?').run(row.cut);
   }
 
-  /** Повторяет попытку, пока файл занят, до `deadline`. */
-  private async patiently<T>(deadline: number, attempt: () => T): Promise<T> {
-    for (;;) {
-      try {
-        return attempt();
-      } catch (error) {
-        if (!isBusy(error) || performance.now() >= deadline) throw error;
-      }
-      await Bun.sleep(1 + Math.random() * (RETRY_MAX_MS - 1));
-    }
-  }
-
-  private transaction<T>(begin: string, body: (db: Database) => T): T {
-    const db = this.open();
-    db.run(begin);
-    try {
-      const result = body(db);
-      db.run('COMMIT');
-      return result;
-    } catch (error) {
-      if (db.inTransaction) db.run('ROLLBACK');
-      throw error;
-    }
-  }
-
-  /** Сбой открытия не запоминается: следующий вызов открывает заново. */
-  private open(): Database {
-    if (this.db !== undefined) return this.db;
-    mkdirSync(dirname(this.path), { recursive: true });
-    const db = new Database(this.path, { create: true });
-    try {
-      this.prepare(db);
-    } catch (error) {
-      db.close();
-      throw error;
-    }
-    this.db = db;
-    return db;
-  }
-
   private prepare(db: Database): void {
-    db.run('PRAGMA busy_timeout = 0');
-    db.run('PRAGMA secure_delete = ON');
     const version = () =>
       db.query<{ user_version: number }, []>('PRAGMA user_version').get()
         ?.user_version ?? 0;
@@ -203,22 +145,10 @@ export class SqliteEventFeed implements EventFeed {
       );
     }
     if (found === FORMAT) return;
-    db.run('BEGIN IMMEDIATE');
-    try {
+    inTransaction(db, 'BEGIN IMMEDIATE', () => {
       db.run(SCHEMA);
       db.run(AT_INDEX);
       db.run(`PRAGMA user_version = ${FORMAT}`);
-      db.run('COMMIT');
-    } catch (error) {
-      if (db.inTransaction) db.run('ROLLBACK');
-      throw error;
-    }
+    });
   }
-}
-
-function isBusy(error: unknown): boolean {
-  return (
-    error instanceof SQLiteError &&
-    error.code?.startsWith('SQLITE_BUSY') === true
-  );
 }

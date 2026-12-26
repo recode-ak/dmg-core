@@ -147,3 +147,86 @@ class SqliteStore implements ModuleStore<SqliteWrite>, Outgoing {
 
 ## Сдача
 
+**Статус:** готово.
+
+**Сделано:**
+
+- `src/app/sqlite/sqlite-file.ts` (новый, внутренний) — `SqliteFile`, `inTransaction`: открытие, `busy_timeout = 0` и ожидание таймером, очередь, `secure_delete`, `ROLLBACK`. Переехало из `sqlite-event-feed.ts`, лента стоит на нём.
+- `src/app/sqlite/sqlite-store.ts` (новый) — `SqliteStore`, `SqliteWrite`; экспорт — `src/app/sqlite/index.ts`.
+- `src/app/feed/feed.types.ts` — `FeedRoutes`, `Outgoing`, `OutgoingMark`, экспорт — `src/app/index.ts`; `src/app/feed/feed-routes.ts` (новый) — `routesByName` с именем класса параметром; `feed-outbox.ts` берёт его оттуда.
+- Тесты: `src/app/sqlite/sqlite-store.test.ts`, стенд `sqlite-store.test-kit.ts`, второй процесс `store-writer.test-kit.ts`; `src/app/feed/feed-routes.test.ts` — имя класса в тексте отказа `FeedOutbox` (выживший мутант).
+- `README.md`, `CHANGELOG.md` — по строке.
+
+**Отступления:**
+
+- Ритм — группами по случаям брифа: 1–5, 6–8, 9–10, 11, 12–15.
+- `OutgoingMark` экспортирован из `dmg-core/app` вместе с `FeedRoutes` и `Outgoing`.
+- `outgoing` без маршрутов не только открывает отдававшую базу, но и стирает память: дальше она открывается и без `outgoing`. В брифе это следует из «перестать отдавать» и «помнит, когда есть маршрут», прямо не сказано.
+- `sqlite-store.ts` экспортирует `EXPIRE_SQL` (из входа пакета — нет): тест плана берёт сам запрос, а не копию.
+- Сверх случаев: повтор `eventId` — отказ; записи без событий и события без записей; «`outgoing` без маршрутов база не помнит».
+
+**Проверки:**
+
+- `bun test src/app/sqlite --timeout 30000` — 78 pass, 0 fail (из них `sqlite-store.test.ts` — 46).
+- `bun test src/app/feed/feed-outbox.test.ts src/app/feed/feed-routes.test.ts src/app/browser-build.test.ts` — 24 pass, 0 fail.
+- `bun run lint` — код 0; `bun run tslint` — код 0.
+- `git diff d603032 -- src/app/sqlite/sqlite-event-feed.test.ts src/app/feed/feed-outbox.test.ts` — пусто.
+- `flock "$HEAVY_RUN_LOCK" bun run check` (менеджер) — первый прогон красный: 1 из 6432, `SqliteEventFeed через HttpFeedSource` > «номер виден только после меньших», `TimeoutError` клиента 3 с; тот же случай красный в базовой линии на `8737902`. Отдельно — 4 из 4 зелёных и на новом коде, и на `d603032`. Второй прогон — код 0, 6432 pass, 0 fail, 39 с.
+- bun run e2e — не запущено: по брифу не нужен, вход и состав поставки прежние.
+
+**Красные до кода:** 1–5 (нет модуля), 6–8, 9 (чистки нет; план — на запросе по `at`), 10 (покраснел после чистки без `keep`), 11 (кроме двух случаев о пустом `outgoing`), 12 («файла нет»), 14.
+
+**Зелёные сразу — поломки руками** (все — `sqlite-store.test.ts`):
+
+| Поломка | Упало |
+|---|---|
+| без `UNIQUE` у `event_id` | повтор `eventId` |
+| чистка по `at` | 4 случая срока, среди них «срок — от отметки» |
+| чистка без `INDEXED BY` | план чистки |
+| чистка без условия на статус | «new и refused остаются», план |
+| `mark` без условия на статус | три случая `mark` |
+| `resend` без условия на статус | оба случая `resend` |
+| `pending` по убыванию номера | `pending` и оба `resend` |
+| `pending` без `ORDER BY` | **ничего**: порядок даёт индекс `(status, seq)` — мутант равносилен коду |
+| `oldest` по `at` | `state` |
+| `eventsOf` без условия на агрегат | `keep` |
+| пустой `outgoing` запоминается; память не снимается | случаи о пустом `outgoing` |
+| `:memory:` считается отсутствующим файлом | `:memory:` |
+| база пишет `user_version` | файл продукта |
+| записи не исполняются | 8 случаев, среди них UoW и два процесса |
+| без `secure_delete` | слова стёртого в байтах |
+| `commit` мимо очереди | порядок ждущих (с двумя ждущими ловил 1 раз из 3 — сделано восемь: 3 из 3) |
+| ожидание средствами SQLite | ожидание и срок |
+| отказ после записи в файл | три отказа открытия |
+
+**Места правки:** `grep -rniE "app/sqlite|SqliteEventFeed" README.md CHANGELOG.md docs src scripts --include=*.md --include=*.ts --include=*.sh`. Исправлены `README.md` (строка входа) и `CHANGELOG.md`. Оставлены, это про ленту: `docs/reference/testing.md:73`, `docs/decisions.md` D-177, `docs/guides/external-events.md:30-42` (примеры — до Ф3г), `src/app/browser-build.test.ts`, `src/app/feed/*`, `src/app/remote/*`, `src/testing/example/feed/feed-example.service.ts`, `scripts/consumer-e2e.sh`.
+
+**Документы (`bun run docs:impact`):**
+
+- docs/guides/external-events.md — не затронут, потому что он о ленте: объявление и тексты отказов `FeedOutbox` прежние, поведение `SqliteEventFeed` прежнее; гайд о базе — Ф4а.
+- docs/guides/external-events-stuck.md, docs/reference/transport.md — не затронуты: прочтены, о базе модуля и переехавшем коде в них ничего нет.
+
+**Крайние случаи:** по «Случаям» и таблице «Неверное объявление» — все; битый файл закреплён у ленты. **Лишние тесты:** нет.
+
+**Мутации:** `flock "$HEAVY_RUN_LOCK" bun src/cli/main.ts mutate --base d603032 --tests src/app/sqlite/sqlite-store.test.ts --tests src/app/sqlite/sqlite-event-feed.test.ts --tests src/app/feed/feed-outbox.test.ts --report <вне репо>` — 231 мутант: убито 175, выжило 42, отсеяно типами 12, таймаут 1, не разобрано 1; 1912 с. Отчёт — `/tmp/claude-1000/s/530169786194/scratchpad/mutations.md` и `mutate.log` рядом. Прогон — до тестов, добавленных по выжившим; их замены проверены руками, целиком мутации не повторялись.
+
+- Таймаут — `sqlite-file.ts`, снята строка выхода из повторов: бесконечный цикл от замены.
+- Выжившие в стендах (`*.test-kit.ts`, 30) — шум: данные и помощники тестов.
+- Выжившие в коде (12): по делу 7, шум 5. Шум — сроки `BUSY_TIMEOUT_MS` ± 1 и `RETRY_MAX_MS` ± 1 (4 мутанта, одна природа), `busy_timeout = 0` убран (у `bun:sqlite` это и так умолчание), `db.close()` при сбое открытия (снаружи не видно), `String(FORMAT)` и `'1'` → `''` в `dmg_meta` (читается только наличие ключа, число приводится).
+
+**Пробелы:** закрыты, кроме одного.
+
+| Выживший | Чем закрыт |
+|---|---|
+| имя `FeedOutbox` в тексте отказа | `feed-routes.test.ts` |
+| `keep` в `settled` (`!==`): включённый позже не запоминался бы | «outgoing и keep, включённые позже, база тоже запоминает» |
+| прочие замены в `settled` и ранний выход из `prepare`: открытие брало бы замок на запись | «открытие уже заведённой базы не ждёт чужую запись», два случая |
+| повторная сверка `accepted` внутри транзакции `prepare` | **долг тестов:** гонка двух процессов между первым чтением и `BEGIN IMMEDIATE` в одной синхронной попытке, без вмешательства в `SqliteFile` не воспроизводится |
+
+**Сомнения:**
+
+- `outgoing` и `keep` сверяются при открытии экземпляра: долгоживущий процесс без `outgoing`, открывший базу раньше, чем другой её включил, пишет `own` молча до перезапуска. Альтернатива — читать `dmg_meta` в каждой транзакции записи: ловит рассинхрон сразу, цена — запрос на каждую фиксацию.
+- `checkEvents` разбирает по одному событию, но в одной читающей транзакции: на большой истории (`keep: 'forever'`) запись других процессов ждёт дольше 2 с и отказывает. Альтернатива — порциями по `seq`: записи проходят, счёт не снимок.
+- `pending` без `ORDER BY` неотличим тестом: порядок сейчас даёт индекс; `ORDER BY` оставлен — на порядок строк без него SQL не обещает.
+
+**Хвосты:** `mutate` мутирует `*.test-kit.ts` как код: 30 из 42 выживших — стенды.

@@ -56,7 +56,10 @@ export type {
   FeedEntry,
   FeedPage,
   FeedRoute,
+  FeedRoutes,
   FeedSource,
+  Outgoing,
+  OutgoingMark,
   Published,
   Publisher,
 } from './feed/feed.types';

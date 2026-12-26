@@ -1,11 +1,11 @@
 import type { AnyModuleDef } from '#core/domain/contracts/module-def';
-import { SecretSchema } from '#core/kernel/schema/secret-schema';
 import type { Logger } from '../context';
 import type { EventBus } from '../events/event-bus';
 import type { EventEnvelope } from '../events/event-envelope';
 import { InProcOutbox, type Outbox } from '../events/outbox';
 import { Lock } from '../uow/lock';
 import type { Audience, EventFeed, FeedEntry, FeedRoute } from './feed.types';
+import { routesByName } from './feed-routes';
 import { FEED_EVENT_BYTES } from './limits';
 import { byteLength } from './page';
 
@@ -38,7 +38,7 @@ export class FeedOutbox implements Outbox {
     this.own = new InProcOutbox(spec.bus);
     this.feed = spec.feed;
     this.logger = spec.logger;
-    this.routes = routesByName(spec.modules, spec.routes);
+    this.routes = routesByName('FeedOutbox', spec.modules, spec.routes);
   }
 
   async put(envelopes: readonly EventEnvelope[]): Promise<void> {
@@ -110,43 +110,4 @@ export class FeedOutbox implements Outbox {
 /** Только имя: в тексте исключения могут быть значения полей. */
 function nameOf(error: unknown): string {
   return error instanceof Error ? error.name : typeof error;
-}
-
-/** Маршруты по имени события; неверное объявление — исключение сборки. */
-function routesByName(
-  modules: readonly AnyModuleDef[],
-  routes: readonly FeedRoute[],
-): ReadonlyMap<string, FeedRoute> {
-  const refuse = (text: string): never => {
-    throw new Error(`FeedOutbox: ${text}`);
-  };
-  for (const m of modules) {
-    if (!m.external) {
-      refuse(`модуль ${m.name} — не внешний контракт: нужен external: true`);
-    }
-  }
-  const events = new Set(
-    modules.flatMap((m) =>
-      m.aggregates.flatMap((a) => Object.values(a.events)),
-    ),
-  );
-  const byName = new Map<string, FeedRoute>();
-  for (const route of routes) {
-    const { event } = route;
-    if (!events.has(event)) refuse(`событие ${event.name} не из modules`);
-    if (!event.exposed) refuse(`событие ${event.name} — не exposed`);
-    if (byName.has(event.name)) {
-      refuse(`событие ${event.name} — два маршрута`);
-    }
-    if (SecretSchema.of(event.payload)) {
-      refuse(`событие ${event.name}: F.secret в ленту не пишется`);
-    }
-    byName.set(event.name, route);
-  }
-  for (const event of events) {
-    if (event.exposed && !byName.has(event.name)) {
-      refuse(`событие ${event.name} — exposed без маршрута`);
-    }
-  }
-  return byName;
 }

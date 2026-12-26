@@ -7,7 +7,7 @@
 **Ломает:** D-177 — события между приложениями: 401 запросу без имени приложения, одно задание за раз, `EventBus.deliver`, MAN-06 на реакцию без `exposed`, адрес с `?` и `#`. Пара `dmg-ui` — новый выпуск: прежние требуют ядро `<0.34.0`
 
 - события другого приложения: сервис отдаёт их лентой (`FeedOutbox`, `route`, `MemoryEventFeed`), приложение слушает (`FeedReader`, `HttpFeedSource`, сверка) — [гайд](docs/guides/external-events.md), [«где застряло»](docs/guides/external-events-stuck.md)
-- новый вход `dmg-core/app/sqlite` — `SqliteEventFeed`
+- новый вход `dmg-core/app/sqlite` — `SqliteEventFeed` и база модуля `SqliteStore`: записи и события одной фиксации лежат в файле целиком или не лежат вовсе, у события статус отправки и срок 30 дней
 - `CommandEndpoint`: лента `GET /feed` и `identify` — кто спрашивает; без имени приложения — 401
 - `dmg-core/testing`: `eventFeedContract`, `testEnvelope`; у `eventBusContract` — `deliver`
 - одно задание одновременно идёт один раз, откуда бы ни позвали
