@@ -101,7 +101,7 @@
 - красные до кода: 37 fail и 2 файла «нет модуля» (`http-feed-source`), прогон `bun test src/app/remote src/app/feed src/app/sqlite`;
 - `flock "$HEAVY_RUN_LOCK" bun run check` — код 0: 6049 pass, 0 fail (`lint`, `tslint`, `docs:check`, `docs:covers` — в нём);
 - `bun run e2e` на дереве `8eb808c` — код 0, 20 с; `bun run docs:covers --strict` — код 0 после отметки `external-service.md`;
-- копии — менеджер.
+- копии polis и `open-users` — [подъём](../lift.md): гейты с правками — код 0, живой сервис и подмена в памяти ведут себя по плану, дефектов ветки нет; у `open-users` красный иной, чем ждал план, — зависание, а не 400.
 
 **Места старого знания** (команда из «Границ»): обновлены `transport.md`, TSDoc `command-endpoint.ts` и `command-wire.ts`. Оставлены: `external-service.md`, `extract-module.md`, `concepts/transport.md`, `decisions.md` D-169, `debt.md` `DEBT-5` — про команды и договоры, неверными не стали; гайды и долг — Ф4б.
 

@@ -1,0 +1,314 @@
+diff --git a/backend/polis/src/feed.ts b/backend/polis/src/feed.ts
+new file mode 100644
+index 0000000..09a7091
+--- /dev/null
++++ b/backend/polis/src/feed.ts
+@@ -0,0 +1,17 @@
++import {
++  ExternalPolisModuleDef,
++  PolisEvents,
++} from '@polis/domain/polis/contract';
++import { type FeedRoute, route } from 'dmg-core/app';
++
++/**
++ * Что polis отдаёт другим приложениям лентой и кому. Одно на сервис и на его
++ * подмену в памяти: каждому `exposed` событию договора нужен маршрут.
++ */
++export const PolisFeed: {
++  readonly modules: readonly [typeof ExternalPolisModuleDef];
++  readonly routes: readonly FeedRoute[];
++} = {
++  modules: [ExternalPolisModuleDef],
++  routes: [route(PolisEvents.leaderChanged, 'all')],
++};
+diff --git a/backend/polis/src/index.ts b/backend/polis/src/index.ts
+index 8c275f9..2ffb702 100644
+--- a/backend/polis/src/index.ts
++++ b/backend/polis/src/index.ts
+@@ -1,5 +1,6 @@
+ // Вход пакета реализации polis для корня сборки (ARC-07, D-52): фабрика
+ // модуля, репозитории и примеры компаний. UC, ER и Job снаружи не видны.
++export { PolisFeed } from './feed';
+ export { PolisJsonRepo } from './infra/polis.json-repo';
+ export { PolisMemoryRepo } from './infra/polis.memory-repo';
+ export {
+diff --git a/connect/src/companies-transport.ts b/connect/src/companies-transport.ts
+index 0798024..ed1f1e2 100644
+--- a/connect/src/companies-transport.ts
++++ b/connect/src/companies-transport.ts
+@@ -2,7 +2,7 @@ import { EventMemory } from '@polis/be-app';
+ import { createArtifactsModule, SessionSqliteRepo } from '@polis/be-artifacts';
+ import { createHistoryModule } from '@polis/be-history';
+ import { createLaborModule, WorkSqliteRepo } from '@polis/be-labor';
+-import { createPolisModule, PolisMemoryRepo } from '@polis/be-polis';
++import { createPolisModule, PolisFeed, PolisMemoryRepo } from '@polis/be-polis';
+ import { createProjectsModule, ProjectMemoryRepo } from '@polis/be-projects';
+ import { ArtifactsModuleDef } from '@polis/domain/artifacts/contract';
+ import { HistoryModuleDef } from '@polis/domain/history/contract';
+@@ -24,7 +24,12 @@ import {
+   ApiApp,
+   type AppContext,
+   type CommandTransport,
++  FeedOutbox,
++  type FeedSource,
++  InProcEventBus,
+   InProcReplayStore,
++  MemoryEventFeed,
++  type Outbox,
+ } from 'dmg-core/app';
+ import { person, users } from 'open-users/connect';
+ import { examplesOf } from './examples';
+@@ -53,6 +58,8 @@ export class CompaniesTransport implements CommandTransport<Identified> {
+     Map<CompaniesSource, CompaniesTransport>
+   >();
+ 
++  /** Лента подмены — то же, что у живого сервиса по `/feed`. */
++  readonly feed: FeedSource;
+   private readonly service: ApiApp<Identified>;
+   /** Записи кладутся в хранилище до первого ответа. */
+   private readonly seeded: Promise<unknown>;
+@@ -89,17 +96,30 @@ export class CompaniesTransport implements CommandTransport<Identified> {
+     // Хранилища «Труда» и «Артефактов» — настоящие, база в памяти.
+     const workRepo = new WorkSqliteRepo(':memory:');
+     const sessionRepo = new SessionSqliteRepo(':memory:');
+-    // События сервиса остаются у него: между приложениями они не доставляются.
+-    // Дошли бы до шины приложения — его реакция срабатывала бы только в
+-    // разработке.
++    // Приложение получает события только лентой, как от живого сервиса: шина у
++    // подмены своя, не приложения.
+     const events = new EventMemory();
++    const feed = new MemoryEventFeed(app.clock);
++    this.feed = feed;
++    const published = new FeedOutbox({
++      bus: new InProcEventBus(app.logger),
++      feed,
++      logger: app.logger,
++      ...PolisFeed,
++    });
++    const outbox: Outbox = {
++      put: async (envelopes) => {
++        await events.put(envelopes);
++        await published.put(envelopes);
++      },
++    };
+     this.seeded = Promise.all([
+       events.put(examples.events),
+       ...examples.works.map((work) => workRepo.save(work)),
+     ]);
+     // Номер запроса занят в хранилище приложения: общее отвергло бы действие.
+     const replay = new InProcReplayStore({ clock: app.clock });
+-    const inner = { ...app, replay, outbox: events, oplog: NO_LOG };
++    const inner = { ...app, replay, outbox, oplog: NO_LOG };
+     this.service = new ApiApp<Identified>(inner, [
+       users({ people }),
+       {
+diff --git a/connect/src/index.ts b/connect/src/index.ts
+index 88356d8..6a86b25 100644
+--- a/connect/src/index.ts
++++ b/connect/src/index.ts
+@@ -10,6 +10,7 @@ export {
+   type OpenPolisSource,
+   type ProjectExample,
+   polis,
++  polisEvents,
+   project,
+   projects,
+   type ServiceSource,
+diff --git a/connect/src/open-polis.ts b/connect/src/open-polis.ts
+index 6dd0cf4..3a024cd 100644
+--- a/connect/src/open-polis.ts
++++ b/connect/src/open-polis.ts
+@@ -5,7 +5,10 @@ import { ExternalPolisModuleDef } from '@polis/domain/polis/contract';
+ import { ExternalProjectsModuleDef } from '@polis/domain/projects/contract';
+ import type { AnyModuleDef, Identified } from 'dmg-core';
+ import {
++  type AppContext,
++  type FeedSource,
+   HttpCommandTransport,
++  HttpFeedSource,
+   ModuleApi,
+   type ModuleDeps,
+   type ModuleFactory,
+@@ -53,6 +56,28 @@ export const project = (example: ProjectExample): ProjectExample => example;
+  */
+ const PATIENCE = 5000;
+ 
++/**
++ * Лента событий polis тому, кто их слушает. `companies` — та же подмена, что у
++ * модулей этого приложения: `app` — его контекст.
++ */
++export function polisEvents(
++  source: OpenPolisSource,
++  app: AppContext,
++): {
++  readonly name: string;
++  readonly modules: readonly AnyModuleDef[];
++  readonly source: FeedSource;
++} {
++  return {
++    name: ExternalPolisModuleDef.name,
++    modules: [ExternalPolisModuleDef],
++    source:
++      'companies' in source
++        ? CompaniesTransport.of(source, app).feed
++        : new HttpFeedSource(source),
++  };
++}
++
+ /** Модуль «Полис» для сборки приложения: строка в списке модулей `ApiApp`. */
+ export function polis<U extends Identified>(
+   source: OpenPolisSource,
+diff --git a/docs/state/polis/polis/events.md b/docs/state/polis/polis/events.md
+index 9cef1e3..0aa522e 100644
+--- a/docs/state/polis/polis/events.md
++++ b/docs/state/polis/polis/events.md
+@@ -7,7 +7,7 @@
+ | <a id="polis/accepted"></a>Человек принят `polis/polis/polis/accepted` | В компании новый член. Принят сразу с голосом — отдельного события о голосе нет. | name: polis.polis.accepted; payload: { no: integer — Номер записи в истории; at: integer — Время записи; by: string (uuid) — Кто записал, человек; нет — записало приложение, его называет app; app: string — Какое приложение записало само; нет — записал человек, его называет by; personId: string (uuid) — Идентификатор человека, о котором запись; basis: string — Основание; voice: boolean — Принят сразу с голосом } | ← Публикует: [Принять человека](acceptMember.md) |
+ | <a id="polis/described"></a>Описание записано `polis/polis/polis/described` | У компании новое описание — целиком, а не правкой прежнего. | name: polis.polis.described; payload: { no: integer — Номер записи в истории; at: integer — Время записи; by: string (uuid) — Кто записал, человек; нет — записало приложение, его называет app; app: string — Какое приложение записало само; нет — записал человек, его называет by; description: string — Описание компании; was: object (поля — в Def, отпечаток 141b) — Что было до этой записи } | ← Публикует: [Изменить описание компании](describePolis.md), [Зарегистрировать компанию](registerPolis.md) |
+ | <a id="polis/excluded"></a>Человек исключён `polis/polis/polis/excluded` | Организатор исключил члена. Был голос или место среди организаторов — их тоже больше нет, отдельных событий нет. | name: polis.polis.excluded; payload: { no: integer — Номер записи в истории; at: integer — Время записи; by: string (uuid) — Кто записал, человек; нет — записало приложение, его называет app; app: string — Какое приложение записало само; нет — записал человек, его называет by; personId: string (uuid) — Идентификатор человека, о котором запись; basis: string — Основание } | ← Публикует: [Исключить](excludeMember.md) |
+-| <a id="polis/leaderChanged"></a>Сменён руководитель `polis/polis/polis/leaderChanged` | Компанией руководит другой организатор; прежний остался в организаторах. | name: polis.polis.leaderChanged; payload: { no: integer — Номер записи в истории; at: integer — Время записи; by: string (uuid) — Кто записал, человек; нет — записало приложение, его называет app; app: string — Какое приложение записало само; нет — записал человек, его называет by; personId: string (uuid) — Идентификатор нового руководителя; previousLeaderId: string (uuid) — Идентификатор прежнего руководителя; basis: string — Причина смены руководителя } | ← Публикует: [Сменить руководителя](changeLeader.md) |
++| <a id="polis/leaderChanged"></a>Сменён руководитель `polis/polis/polis/leaderChanged` | Компанией руководит другой организатор; прежний остался в организаторах. | name: polis.polis.leaderChanged; exposed: true; payload: { no: integer — Номер записи в истории; at: integer — Время записи; by: string (uuid) — Кто записал, человек; нет — записало приложение, его называет app; app: string — Какое приложение записало само; нет — записал человек, его называет by; personId: string (uuid) — Идентификатор нового руководителя; previousLeaderId: string (uuid) — Идентификатор прежнего руководителя; basis: string — Причина смены руководителя } | ← Публикует: [Сменить руководителя](changeLeader.md) |
+ | <a id="polis/left"></a>Человек вышел `polis/polis/polis/left` | Член вышел сам. Был голос или место среди организаторов — их тоже больше нет, отдельных событий нет. | name: polis.polis.left; payload: { no: integer — Номер записи в истории; at: integer — Время записи; by: string (uuid) — Кто записал, человек; нет — записало приложение, его называет app; app: string — Какое приложение записало само; нет — записал человек, его называет by; basis: string — Основание; personId: string (uuid) — Идентификатор вышедшего, он же автор } | ← Публикует: [Выйти из компании](leavePolis.md) |
+ | <a id="polis/organizerAdded"></a>Взят в организаторы `polis/polis/polis/organizerAdded` | Член компании стал организатором: ведёт её наравне с руководителем. | name: polis.polis.organizerAdded; payload: { no: integer — Номер записи в истории; at: integer — Время записи; by: string (uuid) — Кто записал, человек; нет — записало приложение, его называет app; app: string — Какое приложение записало само; нет — записал человек, его называет by; personId: string (uuid) — Идентификатор человека, о котором запись; basis: string — Основание } | ← Публикует: [Взять в организаторы](addOrganizer.md) |
+ | <a id="polis/organizerRemoved"></a>Выведен из организаторов `polis/polis/polis/organizerRemoved` | Человек больше не организатор, но остался членом. Вышел или исключён — этого события нет. | name: polis.polis.organizerRemoved; payload: { no: integer — Номер записи в истории; at: integer — Время записи; by: string (uuid) — Кто записал, человек; нет — записало приложение, его называет app; app: string — Какое приложение записало само; нет — записал человек, его называет by; personId: string (uuid) — Идентификатор человека, о котором запись; basis: string — Основание } | ← Публикует: [Вывести из организаторов](removeOrganizer.md) |
+diff --git a/platform/domain/src/polis/polis/polis.events.ts b/platform/domain/src/polis/polis/polis.events.ts
+index a40af47..cb9162b 100644
+--- a/platform/domain/src/polis/polis/polis.events.ts
++++ b/platform/domain/src/polis/polis/polis.events.ts
+@@ -114,6 +114,7 @@ export const PolisEvents = EventDef.define('polis.polis', {
+   },
+   leaderChanged: {
+     label: 'Сменён руководитель',
++    exposed: true,
+     description:
+       'Компанией руководит другой организатор; прежний остался в организаторах.',
+     payload: v.object({
+diff --git a/runners/assembly/src/app.ts b/runners/assembly/src/app.ts
+index 98f2116..465b901 100644
+--- a/runners/assembly/src/app.ts
++++ b/runners/assembly/src/app.ts
+@@ -11,7 +11,7 @@ import {
+ } from '@polis/be-artifacts';
+ import { createHistoryModule } from '@polis/be-history';
+ import { createLaborModule, WorkSqliteRepo } from '@polis/be-labor';
+-import { createPolisModule, PolisJsonRepo } from '@polis/be-polis';
++import { createPolisModule, PolisFeed, PolisJsonRepo } from '@polis/be-polis';
+ import { createProjectsModule, ProjectJsonRepo } from '@polis/be-projects';
+ import {
+   ArtifactsModuleDef,
+@@ -39,16 +39,19 @@ import {
+   type AppContext,
+   ConsoleLogger,
+   type EventBus,
++  type EventFeed,
++  FeedOutbox,
+   InProcEventBus,
+   InProcInbox,
+   InProcJobScheduler,
+-  InProcOutbox,
+   InProcReplayStore,
+   JsonlOperationLog,
++  type Logger,
+   type ModuleFactory,
+   type Outbox,
+   systemClock,
+ } from 'dmg-core/app';
++import { SqliteEventFeed } from 'dmg-core/app/sqlite';
+ import { users } from 'open-users/connect';
+ import type { AppEnv, AppPorts, CallerResolver } from './app.types';
+ import { AppCallerResolver } from './app-caller-resolver';
+@@ -72,6 +75,8 @@ const NO_MODEL: LanguageModel = {
+  */
+ export class App {
+   readonly callers: CallerResolver;
++  /** Лента событий для других приложений: сервис отдаёт её по `/feed`. */
++  readonly feed: EventFeed;
+   private readonly api: ApiApp<AppUser>;
+   private readonly lock: DataLock;
+   private readonly polisRepo: PolisJsonRepo;
+@@ -88,7 +93,9 @@ export class App {
+     this.polisFile = join(env.dataDir, 'polis.polis.json');
+     this.polisRepo = new PolisJsonRepo(this.polisFile);
+     const events = new EventFile(join(env.dataDir, 'events.json'));
+-    const context = App.context(env, ports, events);
++    const clock = ports.clock ?? systemClock;
++    this.feed = new SqliteEventFeed(join(env.dataDir, 'feed.db'), clock);
++    const context = App.context(env, ports, events, this.feed);
+     this.context = context;
+     // Фабрики модулей — из входа пакета реализации @polis/be-<m> (backend/<m>/src/index.ts)
+     // с замыканием на репозитории. Вставляет `dmg-core gen module`
+@@ -279,12 +286,18 @@ export class App {
+   }
+ 
+   /** Событие сначала в файл, затем в шину: реакция найдёт его записанным. */
+-  private static outbox(events: EventFile, bus: EventBus): Outbox {
+-    const reactions = new InProcOutbox(bus);
++  private static outbox(
++    events: EventFile,
++    bus: EventBus,
++    feed: EventFeed,
++    logger: Logger,
++  ): Outbox {
++    // Пишет в ленту и сам публикует в шину: InProcOutbox рядом не нужен.
++    const published = new FeedOutbox({ bus, feed, logger, ...PolisFeed });
+     return {
+       put: async (envelopes) => {
+         await events.put(envelopes);
+-        await reactions.put(envelopes);
++        await published.put(envelopes);
+       },
+     };
+   }
+@@ -293,13 +306,14 @@ export class App {
+     env: AppEnv,
+     ports: AppPorts,
+     events: EventFile,
++    feed: EventFeed,
+   ): AppContext {
+     const logger = ports.logger ?? new ConsoleLogger();
+     const bus = ports.bus ?? new InProcEventBus(logger);
+     const clock = ports.clock ?? systemClock;
+     return {
+       bus,
+-      outbox: App.outbox(events, bus),
++      outbox: App.outbox(events, bus, feed, logger),
+       inbox: new InProcInbox(),
+       replay: new InProcReplayStore({ clock }),
+       clock,
+diff --git a/runners/service/src/polis-server.ts b/runners/service/src/polis-server.ts
+index d903812..cc9aa1a 100644
+--- a/runners/service/src/polis-server.ts
++++ b/runners/service/src/polis-server.ts
+@@ -3,7 +3,12 @@ import { ExternalLaborModuleDef } from '@polis/domain/labor/contract';
+ import { ExternalPolisModuleDef } from '@polis/domain/polis/contract';
+ import { ExternalProjectsModuleDef } from '@polis/domain/projects/contract';
+ import { serializeError } from 'dmg-core';
+-import { CommandEndpoint, type EndpointApi, type Logger } from 'dmg-core/app';
++import {
++  CommandEndpoint,
++  type EndpointApi,
++  type FeedSource,
++  type Logger,
++} from 'dmg-core/app';
+ 
+ /** Только своя машина: вход верит вызывающему, поэтому адрес не настраивается. */
+ const HOSTNAME = '127.0.0.1';
+@@ -18,6 +23,7 @@ const OPEN = [
+ 
+ /** Что серверу нужно от приложения. */
+ export type ServedApp = EndpointApi & {
++  readonly feed: FeedSource;
+   /** Сколько компаний; данные не читаются — исключение. */
+   checkData(): Promise<number>;
+ };
+@@ -28,7 +34,9 @@ export class PolisServer {
+ 
+   /** Порт 0 — любой свободный; занят — исключение. */
+   static start(app: ServedApp, port: number, logger: Logger): PolisServer {
+-    const { handle } = new CommandEndpoint(app, OPEN, logger);
++    const { handle } = new CommandEndpoint(app, OPEN, logger, {
++      feed: app.feed,
++    });
+     const server = Bun.serve({
+       hostname: HOSTNAME,
+       port,
