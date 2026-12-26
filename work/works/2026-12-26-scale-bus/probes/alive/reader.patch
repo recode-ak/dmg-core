@@ -1,0 +1,143 @@
+diff --git a/src/app/feed/event-stages.ts b/src/app/feed/event-stages.ts
+index f6524af..8304b4e 100644
+--- a/src/app/feed/event-stages.ts
++++ b/src/app/feed/event-stages.ts
+@@ -2,7 +2,7 @@ import type { OperationRef } from '#core/kernel/caller/caller';
+ import type { Logger } from '../context';
+ import type { EventBus } from '../events/event-bus';
+ import type { EventEnvelope } from '../events/event-envelope';
+-import type { FeedApi } from './feed.types';
++import type { FeedApi, Sign } from './feed.types';
+ import { pause } from './halt';
+ import { FEED_RETRY_MS, FEED_STAGE_LAUNCHES, FEED_STAGE_MS } from './limits';
+ import { StageLock } from './stage-lock';
+@@ -35,6 +35,8 @@ export type StageRun = {
+   readonly pauses: boolean;
+   /** Остановка: следующий этап и повтор не начинаются (`Halted`). */
+   readonly stopped: AbortSignal;
++  /** Свежая отметка издателя; издатель пропал — бросает. */
++  readonly sign?: () => Promise<Sign | undefined>;
+ };
+ 
+ export type StageTimes = {
+@@ -134,9 +136,15 @@ export class EventStages {
+     if (crashed >= FEED_STAGE_LAUNCHES) {
+       return this.skip(name, 'процесс трижды не пережил этот этап', event);
+     }
++    let seen: Sign | undefined;
++    const rule = process.env['RULE'] ?? 'strict';
++    const literal = rule === 'form';
+     for (let attempt = 0; ; attempt++) {
++      // Запуск издателя — каким он был до попытки.
++      if (!literal && attempt > 0) seen = await event.sign?.();
+       const release = await this.lock.acquire(crashed > 0, stopped);
+       const delay = this.times.retryMs[attempt];
++      let waiting = false;
+       try {
+         if (this.hung.has(name)) {
+           if (name === SUBSCRIBERS) {
+@@ -153,15 +161,36 @@ export class EventStages {
+           this.refused(failure.error, event);
+           return await marks.pass(name);
+         }
+-        if (!failure.temporary || delay === undefined) {
++        if (!failure.temporary) {
+           return await this.skip(name, failure.error, event);
+         }
++        if (delay === undefined) {
++          if (process.env['RULE'] === 'none' || seen === undefined) {
++            return await this.skip(name, failure.error, event);
++          }
++          waiting = true;
++        }
+         // В паузе этап не идёт: ни остановка, ни падение соседа — не его.
+         await marks.cancel(name);
+       } finally {
+         release();
+       }
+-      if (event.pauses) await pause(delay, stopped);
++      if (literal && attempt === 0) seen = await event.sign?.();
++      if (waiting) {
++        const before = seen as Sign;
++        // Отметка — после отказа: издатель мог отметиться и умереть посреди.
++        const failed = rule === 'strict' ? ((await event.sign?.()) ?? before) : before;
++        let now = failed;
++        while (now.run === failed.run && now.mark === failed.mark) {
++          await pause(2000, stopped);
++          now = (await event.sign?.()) ?? before;
++        }
++        if (literal || now.run === before.run) {
++          return await this.skip(name, 'издатель жив, реакция отказала', event);
++        }
++        continue;
++      }
++      if (event.pauses && delay !== undefined) await pause(delay, stopped);
+     }
+   }
+ 
+diff --git a/src/app/feed/feed.types.ts b/src/app/feed/feed.types.ts
+index 590bb49..fcf6b1c 100644
+--- a/src/app/feed/feed.types.ts
++++ b/src/app/feed/feed.types.ts
+@@ -22,9 +22,12 @@ export type FeedPage =
+       readonly events: readonly { seq: number; envelope: unknown }[];
+       /** `after` следующего запроса; `null` — лента пуста. */
+       readonly next: FeedCursor | null;
++      readonly publisher?: Sign;
+     }
+   /** Такого места в ленте нет; `head` — её конец. */
+-  | { readonly kind: 'lost'; readonly head: FeedCursor | null };
++  | { readonly kind: 'lost'; readonly head: FeedCursor | null; readonly publisher?: Sign };
++
++export type Sign = { readonly run: string; readonly mark: number };
+ 
+ /**
+  * Порт читателя. Нет `after` — первое подключение: пустая страница, `next` —
+diff --git a/src/app/feed/publisher-loop.ts b/src/app/feed/publisher-loop.ts
+index 1bfe4e4..23c778f 100644
+--- a/src/app/feed/publisher-loop.ts
++++ b/src/app/feed/publisher-loop.ts
+@@ -55,6 +55,12 @@ const Envelope = v.object({
+   correlationId: v.string(),
+ });
+ 
++class Gone extends Error {
++  constructor(readonly why: unknown) {
++    super('издатель пропал');
++  }
++}
++
+ /**
+  * Цикл одного издателя: место, сверка, опрос, разбор событий. Этапы события
+  * исполняет `EventStages`.
+@@ -190,7 +196,14 @@ export class PublisherLoop {
+       // Чужой порт может вернуть прочитанное: реакции повторились бы.
+       if (seq <= (this.bookmark.cursor?.seq ?? 0)) continue;
+       await halting(this.resync.settled(), stopped);
+-      await this.take(seq, envelope, waiting);
++      try {
++        await this.take(seq, envelope, waiting);
++      } catch (error) {
++        if (!(error instanceof Gone)) throw error;
++        this.missed(error.why);
++        this.announce();
++        return this.times.downMs;
++      }
+       this.announce();
+     }
+     const grew = (page.next?.seq ?? 0) > (cursor?.seq ?? 0);
+@@ -312,6 +325,14 @@ export class PublisherLoop {
+       skipped: () => this.owed.add('skipped'),
+       pauses: waiting.retry,
+       stopped: waiting.stopped,
++      sign: async () => {
++        try {
++          return (await this.read(undefined, waiting.stopped)).publisher;
++        } catch (error) {
++          if (error instanceof Halted) throw error;
++          throw new Gone(error);
++        }
++      },
+     });
+   }
+ 
