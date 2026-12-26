@@ -107,16 +107,19 @@ import {
   GraphTools,
   StateTools,
 } from 'dmg-core/agent/app';
-import { SqliteEventFeed } from 'dmg-core/app/sqlite';
+import { Trace } from 'dmg-core';
+import { UnitOfWork } from 'dmg-core/app';
+import { SqliteEventFeed, SqliteStore } from 'dmg-core/app/sqlite';
 import { ArchChecker } from 'dmg-core/arch';
 import { ExampleArch, Monorepo } from 'dmg-core/testing';
-import { ExampleApp } from 'dmg-core/testing/example';
+import { ExampleApp, TaskAr, TodoModuleDef } from 'dmg-core/testing/example';
 import {
   AgentExampleApp,
   AgentExampleAppDef,
   ClaudeModel,
 } from 'dmg-core/testing/example-agent';
 import { AgentExampleArch } from 'dmg-core/testing/example/agent/agent-example.arch';
+import { TaskSqliteRepo } from 'dmg-core/testing/example/backend/todo/infra/task.sqlite-repo';
 import { ScreenArch } from 'dmg-core/testing/example/screen.arch';
 
 const violations = [
@@ -175,6 +178,31 @@ await feed.append([
 const page = await feed.read('consumer', null);
 if (page.kind !== 'page' || page.events.length !== 1) {
   console.error('consumer: лента dmg-core/app/sqlite не вернула записанное');
+  process.exit(1);
+}
+const store = new SqliteStore({
+  path: 'todo.db',
+  modules: [TodoModuleDef],
+  clock: Date.now,
+});
+const tasks = new TaskSqliteRepo(store);
+const uuid = crypto.randomUUID();
+const created = TaskAr.create(
+  { uuid, ownerId: crypto.randomUUID(), title: 'Хлеб' },
+  Date.now(),
+);
+if (!created.ok) process.exit(1);
+const uow = new UnitOfWork({
+  module: TodoModuleDef,
+  outbox: { async put() {} },
+  clock: Date.now,
+  trace: Trace.fromEvent({ eventId: 'e-0', correlationId: 'c-0' }),
+});
+uow.register(created.value, tasks);
+const committed = await uow.commit();
+const found = await tasks.findById(uuid);
+if (!committed.ok || !found || (await store.eventsOf(uuid)).length !== 1) {
+  console.error('consumer: база dmg-core/app/sqlite не вернула задачу с событием');
   process.exit(1);
 }
 console.log('consumer: dmg-core импортируется, ArchChecker чист');

@@ -207,7 +207,8 @@
         "src/testing/example/runners/assembly/**",
         "!**/*.test.ts",
         "!**/infra/**",
-        "!**/*.repo.fake.ts"
+        "!**/*.repo.fake.ts",
+        "!**/*.test-kit.ts"
       ],
       "linter": {
         "rules": {
@@ -288,6 +289,8 @@
         "!**/*.memory-repo.ts",
         "!src/app/app.fixture.ts",
         "!src/testing/repo-contract.ts",
+        "!src/testing/repo-contract.layouts.ts",
+        "!src/app/sqlite/sqlite-repository.ts",
         "!src/domain/aggregate/aggregate.ts"
       ],
       "plugins": ["./biome-plugins/dom-17-snapshot-repo-only.grit"]

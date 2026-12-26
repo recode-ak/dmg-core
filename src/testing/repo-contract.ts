@@ -1,8 +1,9 @@
 import { expect, it, describe as suite } from 'bun:test';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { VersionConflict } from '../app/uow/repository';
 import { asNewState } from '../domain/aggregate/aggregate';
 import type { MemoryAr, MemorySnapshot } from './memory-repo';
+import { layoutOf, type RepoLayout } from './repo-contract.layouts';
 import type {
   ContractRepo,
   RepoContractKit,
@@ -26,9 +27,9 @@ const OTHER = testUuid(2);
 const BROKEN = { uuid: 'not-a-uuid', status: 'nonsense' };
 
 /**
- * Сценарии контракта репозитория на `JsonFile` (D-128): версии, занятый
- * uuid, битая запись, выборки; раскладка файла — массив снимков (D-118).
- * `scenarios()` — для проверки набора мутантами, `describe()` регистрирует
+ * Сценарии контракта репозитория (D-128): версии, занятый uuid, битая запись,
+ * выборки. Раскладку набор узнаёт по репозиторию: в базе модуля или массив
+ * снимков в `JsonFile` (D-118). `scenarios()` — для проверки набора мутантами, `describe()` регистрирует
  * их в `bun:test`.
  * @see docs/reference/repo-contract.md
  */
@@ -80,58 +81,83 @@ export class RepoContract<
   }
 
   private async savesNew(dir: TempDir): Promise<void> {
-    const repo = this.kit.real(dir.file(FILE));
+    const layout = this.layout(dir);
+    const repo = this.repo(dir);
     expect(await repo.findById(ID)).toBeUndefined();
     const ar = this.fresh(ID);
-    await repo.save(ar);
+    await layout.save(repo, ar);
     expect((await repo.findById(ID))?.snapshot()).toEqual(ar.snapshot());
     expect(await repo.findById(OTHER)).toBeUndefined();
-    expect(this.readRows(dir)).toHaveLength(1);
+    if (layout.kind === 'file') expect(layout.rows()).toHaveLength(1);
   }
 
   private async rejectsTakenUuid(dir: TempDir): Promise<void> {
-    const text = this.writeRows(dir, [this.row(ID, 2)]);
-    const repo = this.kit.real(dir.file(FILE));
-    await this.expectConflict(repo, this.fresh(ID));
-    expect(this.readText(dir)).toBe(text);
+    const layout = this.layout(dir);
+    await layout.put([this.row(ID, 2)]);
+    const before = await layout.content(ID);
+    await this.expectConflict(layout, this.repo(dir), this.fresh(ID));
+    expect(await layout.content(ID)).toEqual(before);
   }
 
   private async rejectsStaleVersion(dir: TempDir): Promise<void> {
-    const text = this.writeRows(dir, [this.row(ID, 2)]);
-    const repo = this.kit.real(dir.file(FILE));
-    await this.expectConflict(repo, this.kit.restore(this.row(ID, 1)));
-    await this.expectConflict(repo, this.kit.restore(this.row(ID, 3)));
-    expect(this.readText(dir)).toBe(text);
+    const layout = this.layout(dir);
+    await layout.put([this.row(ID, 2)]);
+    const before = await layout.content(ID);
+    const repo = this.repo(dir);
+    for (const version of [1, 3]) {
+      const stale = this.kit.restore(this.row(ID, version));
+      await this.expectConflict(layout, repo, stale);
+    }
+    expect(await layout.content(ID)).toEqual(before);
   }
 
   /** Сохраняемый снимок отличается `updatedAt` — иначе замену не увидеть. */
   private async replacesMatching(dir: TempDir): Promise<void> {
+    const layout = this.layout(dir);
     const other = this.row(OTHER, 3);
     const stored = this.row(ID, 2);
-    this.writeRows(dir, [other, stored]);
+    await layout.put([other, stored]);
     const ar = this.kit.restore({
       ...stored,
       updatedAt: Number(stored.updatedAt) + 1,
     });
-    await this.kit.real(dir.file(FILE)).save(ar);
-    const rows = this.readRows(dir);
-    expect(rows).toHaveLength(2);
-    expect(rows.find((r) => r.uuid === ID)).toEqual(ar.snapshot());
-    expect(rows.find((r) => r.uuid === OTHER)).toEqual(other);
+    await layout.save(this.repo(dir), ar);
+    if (layout.kind === 'file') expect(layout.rows()).toHaveLength(2);
+    expect(await layout.stored(ID)).toEqual(ar.snapshot());
+    expect(await layout.stored(OTHER)).toEqual(other);
   }
 
   private async rejectsRestoredWithoutFile(dir: TempDir): Promise<void> {
-    const repo = this.kit.real(dir.file(FILE));
-    await this.expectConflict(repo, this.kit.restore(this.row(ID, 2)));
-    expect(existsSync(dir.file(FILE))).toBe(false);
+    const layout = this.layout(dir);
+    const restored = this.kit.restore(this.row(ID, 2));
+    await this.expectConflict(layout, this.repo(dir), restored);
+    expect(await layout.touched(ID)).toBe(false);
   }
 
+  /**
+   * В массиве битая запись — отказ всему файлу; в базе — только её чтению:
+   * соседняя читается, новая пишется.
+   */
   private async rejectsBrokenFile(dir: TempDir): Promise<void> {
-    const text = this.writeRows(dir, [this.row(ID, 2), BROKEN]);
-    const repo = this.kit.real(dir.file(FILE));
-    await expect(repo.findById(ID)).rejects.toThrow();
-    await expect(repo.save(this.fresh(OTHER))).rejects.toThrow();
-    expect(this.readText(dir)).toBe(text);
+    const layout = this.layout(dir);
+    const repo = this.repo(dir);
+    if (layout.kind === 'file') {
+      await layout.put([this.row(ID, 2)]);
+      const text = JSON.stringify([...layout.rows(), BROKEN]);
+      writeFileSync(dir.file(FILE), text);
+      await expect(repo.findById(ID)).rejects.toThrow();
+      await expect(repo.save(this.fresh(OTHER))).rejects.toThrow();
+      expect(layout.text()).toBe(text);
+      return;
+    }
+    const neighbour = this.row(ID, 2);
+    await layout.put([neighbour]);
+    await layout.save(repo, this.misnamed(BROKEN.uuid));
+    await expect(repo.findById(BROKEN.uuid)).rejects.toThrow();
+    expect((await repo.findById(ID))?.snapshot()).toEqual(neighbour);
+    const ar = this.fresh(OTHER);
+    await layout.save(repo, ar);
+    expect(await layout.stored(OTHER)).toEqual(ar.snapshot());
   }
 
   /** С-7: выборка на настоящем и, кроме `on: 'real'`, на фейке. */
@@ -139,8 +165,8 @@ export class RepoContract<
     const real: RepoScenario = {
       name: `С-7 ${q.name} — настоящий`,
       run: async (dir) => {
-        this.writeRows(dir, q.rows);
-        this.expectFound(q, await q.ask(this.kit.real(dir.file(FILE))));
+        await this.layout(dir).put(q.rows);
+        this.expectFound(q, await q.ask(this.repo(dir)));
       },
     };
     const fake = this.kit.fake;
@@ -168,8 +194,24 @@ export class RepoContract<
     }
   }
 
-  private async expectConflict(repo: R, ar: A): Promise<void> {
-    await expect(repo.save(ar)).rejects.toBeInstanceOf(VersionConflict);
+  private async expectConflict(
+    layout: RepoLayout<A, S, R>,
+    repo: R,
+    ar: A,
+  ): Promise<void> {
+    await expect(layout.save(repo, ar)).rejects.toBeInstanceOf(VersionConflict);
+  }
+
+  private repo(dir: TempDir): R {
+    return this.kit.real(dir.file(FILE));
+  }
+
+  private layout(dir: TempDir): RepoLayout<A, S, R> {
+    return layoutOf({
+      path: dir.file(FILE),
+      real: this.kit.real,
+      added: (row) => this.added(row),
+    });
   }
 
   /**
@@ -178,8 +220,12 @@ export class RepoContract<
    */
   private fresh(uuid: string): A {
     const sample = this.kit.sample(uuid);
-    if (isAggregate<A, S>(sample)) return sample;
-    const ar = this.kit.restore(asNewState(sample));
+    return isAggregate<A, S>(sample) ? sample : this.added(sample);
+  }
+
+  /** Новый агрегат из снимка: `restore` снимка с меткой нового. */
+  private added(snapshot: S): A {
+    const ar = this.kit.restore(asNewState(snapshot));
     if (ar.storedVersion !== undefined) {
       throw new Error(
         `${this.kit.name}: restore снимка потерял метку нового (storedVersion = ${ar.storedVersion}) — sample — агрегатом`,
@@ -193,19 +239,16 @@ export class RepoContract<
     return { ...this.fresh(uuid).snapshot(), version };
   }
 
-  /** Кладёт записи в файл; возвращает его текст для сравнения после. */
-  private writeRows(dir: TempDir, rows: readonly unknown[]): string {
-    const text = JSON.stringify(rows);
-    writeFileSync(dir.file(FILE), text);
-    return text;
-  }
-
-  private readText(dir: TempDir): string {
-    return readFileSync(dir.file(FILE), 'utf8');
-  }
-
-  private readRows(dir: TempDir): MemorySnapshot[] {
-    return JSON.parse(this.readText(dir));
+  /**
+   * Новый агрегат с негодным uuid: через `restore` такой не построить —
+   * подменяются uuid и снимок готового.
+   */
+  private misnamed(uuid: string): A {
+    const ar = this.fresh(testUuid(3));
+    return Object.create(ar, {
+      uuid: { value: uuid },
+      snapshot: { value: () => ({ ...ar.snapshot(), uuid }) },
+    });
   }
 }
 

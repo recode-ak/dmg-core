@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'bun:test';
 import * as v from 'valibot';
+import { SqliteStore, type SqliteWrite } from '#core/app/sqlite/index';
 import { JsonFile } from '#core/app/storage/json-file';
 import { VersionConflict } from '#core/app/uow/repository';
 import { TaskJsonRepo } from './example/backend/todo/infra/task.json-repo';
+import { TaskSqliteRepo } from './example/backend/todo/infra/task.sqlite-repo';
 import type { TaskRepo } from './example/backend/todo/task/task.repo';
 import { TaskRepoFake } from './example/backend/todo/task/task.repo.fake';
+import { TodoModuleDef } from './example/platform/domain/todo/contract';
 import { TaskAr, TaskState } from './example/platform/domain/todo/index';
 import { expectOk } from './expect-result';
 import { RepoContract } from './repo-contract';
@@ -395,4 +398,207 @@ describe('RepoContract — sample снимком (агрегат без create, 
       'sample — агрегатом',
     );
   });
+});
+
+const storeOn = (path: string) =>
+  new SqliteStore({ path, modules: [TodoModuleDef], clock: () => T0 });
+
+/** Запись поверх любой, без сверки версии и занятого uuid. */
+const overwrite =
+  (ar: TaskAr): SqliteWrite =>
+  (db) => {
+    db.query(
+      'INSERT OR REPLACE INTO task (uuid, version, owner, assignee, state) VALUES (?, ?, ?, ?, ?)',
+    ).run(
+      ar.uuid,
+      ar.version,
+      ar.ownerId,
+      ar.assigneeId ?? null,
+      JSON.stringify(ar.snapshot()),
+    );
+  };
+
+/** Б-1: запись без сверки версии. */
+class BaseWithoutCheck extends TaskSqliteRepo {
+  override writeOf(ar: TaskAr) {
+    return overwrite(ar);
+  }
+}
+
+/** Б-2: новый агрегат пишется поверх занятого uuid. */
+class BaseNewOverwrites extends TaskSqliteRepo {
+  override writeOf(ar: TaskAr) {
+    return ar.storedVersion === undefined ? overwrite(ar) : super.writeOf(ar);
+  }
+}
+
+/** Б-3: при записи меняется поле. */
+class BaseLosesField extends TaskSqliteRepo {
+  protected override encode(state: TaskState) {
+    return JSON.stringify({ ...state, title: 'Чужое' });
+  }
+}
+
+/** Б-4: `findById` игнорирует uuid. */
+class BaseIgnoresUuid extends TaskSqliteRepo {
+  override async findById(_uuid: string) {
+    return (await this.found(''))[0];
+  }
+}
+
+/** Б-5: `findById` глотает ошибку разбора. */
+class BaseSoftRead extends TaskSqliteRepo {
+  override async findById(uuid: string) {
+    return super.findById(uuid).catch(() => undefined);
+  }
+}
+
+/** Б-6: `findActiveByOwner` не отфильтровывает архивные. */
+class BaseQueryKeepsArchived extends TaskSqliteRepo {
+  override async findActiveByOwner(ownerId: string) {
+    return this.found('WHERE owner = ? ORDER BY rowid', ownerId);
+  }
+}
+
+/** Б-7: запись меняет и соседние записи. */
+class BaseTouchesNeighbours extends TaskSqliteRepo {
+  override writeOf(ar: TaskAr): SqliteWrite {
+    const write = super.writeOf(ar);
+    return (db) => {
+      write(db);
+      db.query(
+        "UPDATE task SET state = json_set(state, '$.title', 'Чужое') WHERE uuid <> ?",
+      ).run(ar.uuid);
+    };
+  }
+}
+
+/** Б-8: `findById` разбирает все записи, а не одну. */
+class BaseReadsAll extends TaskSqliteRepo {
+  override async findById(uuid: string) {
+    return (await this.found('')).find((task) => task.uuid === uuid);
+  }
+}
+
+/** Б-9: пока в таблице лежит битая запись, остальные молча не пишутся. */
+class BaseStopsOnBroken extends TaskSqliteRepo {
+  override writeOf(ar: TaskAr): SqliteWrite {
+    const write = super.writeOf(ar);
+    return (db) => {
+      const broken = db
+        .query("SELECT 1 FROM task WHERE uuid = 'not-a-uuid'")
+        .get();
+      if (broken === null) write(db);
+    };
+  }
+}
+
+const baseMutants: readonly [
+  string,
+  (path: string) => TaskRepo,
+  readonly string[],
+][] = [
+  [
+    'Б-1: без сверки версии',
+    (p) => new BaseWithoutCheck(storeOn(p)),
+    ['С-2', 'С-3', 'С-5'],
+  ],
+  [
+    'Б-2: новый поверх занятого uuid',
+    (p) => new BaseNewOverwrites(storeOn(p)),
+    ['С-2'],
+  ],
+  [
+    'Б-3: потеря поля',
+    (p) => new BaseLosesField(storeOn(p)),
+    ['С-1', 'С-4', 'С-6'],
+  ],
+  [
+    'Б-4: findById не по uuid',
+    (p) => new BaseIgnoresUuid(storeOn(p)),
+    ['С-1', 'С-4', 'С-6'],
+  ],
+  ['Б-5: мягкий разбор', (p) => new BaseSoftRead(storeOn(p)), ['С-6']],
+  [
+    'Б-7: запись меняет соседние',
+    (p) => new BaseTouchesNeighbours(storeOn(p)),
+    ['С-4', 'С-6'],
+  ],
+  [
+    'Б-8: findById разбирает все записи',
+    (p) => new BaseReadsAll(storeOn(p)),
+    ['С-6'],
+  ],
+  [
+    'Б-9: при битой записи новая не пишется',
+    (p) => new BaseStopsOnBroken(storeOn(p)),
+    ['С-6'],
+  ],
+];
+
+describe('RepoContract — репозиторий в базе модуля', () => {
+  const real = (path: string) => new TaskSqliteRepo(storeOn(path));
+
+  it('TaskSqliteRepo и TaskRepoFake проходят все сценарии с теми же именами', async () => {
+    const contract = new RepoContract(kit({ real }));
+    expect(await failures(contract)).toEqual([]);
+    expect(contract.scenarios().map((s) => s.name)).toEqual(
+      new RepoContract(kit()).scenarios().map((s) => s.name),
+    );
+  });
+
+  it('снимок вместо агрегата — эталон проходит все сценарии', async () => {
+    const contract = new RepoContract(
+      kit({ real, sample: (uuid) => row(uuid, 'open') }),
+    );
+    expect(await failures(contract)).toEqual([]);
+  });
+
+  for (const [name, mutant, expected] of baseMutants) {
+    it(`ловит: ${name} — ${expected.join(', ')}`, async () => {
+      const contract = new RepoContract(mutantKit(mutant));
+      expect((await failures(contract)).map(numberOf)).toEqual([...expected]);
+    });
+  }
+
+  it('ловит Б-6: неверная выборка', async () => {
+    const contract = new RepoContract(
+      kit({
+        real: (p) => new BaseQueryKeepsArchived(storeOn(p)),
+        fake: undefined,
+      }),
+    );
+    expect(await failures(contract)).toEqual([
+      'С-7 findActiveByOwner — настоящий',
+    ]);
+  });
+
+  it('каждый базовый сценарий роняется хотя бы одним мутантом базы', () => {
+    const base = new RepoContract(mutantKit(real))
+      .scenarios()
+      .map((s) => numberOf(s.name));
+    const caught = new Set(baseMutants.flatMap(([, , expected]) => expected));
+    expect(base.filter((n) => !caught.has(n))).toEqual([]);
+  });
+});
+
+/** JSON-репозиторий с полем `store` — одного его для базы мало. */
+class JsonWithStore extends TaskJsonRepo {
+  readonly store = 'своё';
+}
+
+/** JSON-репозиторий с методом `writeOf` — то же. */
+class JsonWithWriteOf extends TaskJsonRepo {
+  writeOf() {}
+}
+
+describe('RepoContract — раскладка: база только при store и writeOf', () => {
+  for (const [name, real] of [
+    ['store', (p: string) => new JsonWithStore(p)],
+    ['writeOf', (p: string) => new JsonWithWriteOf(p)],
+  ] as const) {
+    it(`только ${name} — массив в JsonFile`, async () => {
+      expect(await failures(new RepoContract(kit({ real })))).toEqual([]);
+    });
+  }
 });

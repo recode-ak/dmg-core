@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import * as v from 'valibot';
+import type { AnyAggregateDef } from '#core/domain/aggregate/aggregate-def';
 import type { AnyModuleDef } from '#core/domain/contracts/module-def';
 import type { AnyEventDef } from '#core/domain/events/event-def';
 import { SecretSchema } from '#core/kernel/schema/secret-schema';
@@ -18,6 +19,21 @@ import { inTransaction, SqliteFile } from './sqlite-file';
  * только базу.
  */
 export type SqliteWrite = (db: Database) => void;
+
+/** Таблица агрегата: имя — имя агрегата; `schema` — команды `IF NOT EXISTS`. */
+type Table = {
+  readonly aggregate: AnyAggregateDef;
+  readonly schema: string;
+};
+
+/** Чтение базы; файла нет — `empty`, и он не появляется. */
+type Read = <T>(empty: T, body: (db: Database) => T) => Promise<T>;
+
+/**
+ * Таблица агрегата в базе; ответ — чтение, где она уже есть. Внутренний вход
+ * репозитория: из `dmg-core/app/sqlite` не экспортируется.
+ */
+export let tableIn: (store: SqliteStore, table: Table) => Read;
 
 /**
  * Чистка по времени отметки. `INDEXED BY`: сам SQLite берёт индекс статуса и
@@ -82,6 +98,14 @@ export class SqliteStore implements ModuleStore<SqliteWrite>, Outgoing {
   private readonly events: ReadonlyMap<string, AnyEventDef>;
   /** Имена событий с маршрутом: при записи они `new`, прочие — `own`. */
   private readonly routed: ReadonlySet<string>;
+  /** Объявленные репозиториями таблицы по именам. */
+  private readonly tables = new Map<string, Table>();
+  /** Схемы, ещё не применённые к соединению. */
+  private readonly unapplied = new Set<string>();
+
+  static {
+    tableIn = (store, table) => store.declare(table);
+  }
 
   constructor(spec: {
     path: string;
@@ -109,9 +133,7 @@ export class SqliteStore implements ModuleStore<SqliteWrite>, Outgoing {
     // До ожидания: негодное событие не должно стоить ни одной записи.
     const rows = events.map((envelope) => this.row(envelope));
     await this.file.inTurn(() =>
-      this.file.transaction('BEGIN IMMEDIATE', (db) => {
-        // Другой процесс мог включить `outgoing` или `keep` после открытия.
-        this.accepted(db);
+      this.withTables('BEGIN IMMEDIATE', (db) => {
         for (const write of writes) apply(write, db);
         this.insert(db, rows);
         this.expire(db);
@@ -208,7 +230,36 @@ export class SqliteStore implements ModuleStore<SqliteWrite>, Outgoing {
   /** Чтение базу не создаёт: файла нет — `empty`. */
   private async read<T>(empty: T, body: (db: Database) => T): Promise<T> {
     if (!this.file.exists()) return empty;
-    return this.file.patiently(() => this.file.transaction('BEGIN', body));
+    return this.file.patiently(() => this.withTables('BEGIN', body));
+  }
+
+  /**
+   * Транзакция, где таблицы репозиториев уже есть. Применёнными схемы
+   * считаются после `COMMIT`: `ROLLBACK` стирает и таблицу.
+   */
+  private withTables<T>(begin: string, body: (db: Database) => T): T {
+    const applied = [...this.unapplied];
+    const result = this.file.transaction(begin, (db) => {
+      // Другой процесс мог включить `outgoing` или `keep` после открытия.
+      if (begin === 'BEGIN IMMEDIATE') this.accepted(db);
+      for (const schema of applied) db.run(schema);
+      return body(db);
+    });
+    for (const schema of applied) this.unapplied.delete(schema);
+    return result;
+  }
+
+  private declare({ aggregate, schema }: Table): Read {
+    const known = this.tables.get(aggregate.name);
+    if (known === undefined) {
+      this.tables.set(aggregate.name, { aggregate, schema });
+      this.unapplied.add(schema);
+    } else if (known.aggregate !== aggregate || known.schema !== schema) {
+      throw new Error(
+        `SqliteRepository: таблица ${aggregate.name} уже объявлена иначе`,
+      );
+    }
+    return (empty, body) => this.read(empty, body);
   }
 
   /** Правка записанного, по очереди с `commit`; файла нет — `empty`. */
@@ -373,6 +424,13 @@ function checkDeclaration(
   modules: readonly AnyModuleDef[],
   outgoing: FeedRoutes | undefined,
 ): void {
+  for (const { name } of modules.flatMap((m) => m.aggregates)) {
+    if (name.toLowerCase().startsWith('dmg_')) {
+      throw new Error(
+        `SqliteStore: агрегат ${name}: приставка dmg_ — у таблиц базы`,
+      );
+    }
+  }
   const events = eventsIn(modules);
   // Таблица хранит все события, и внутренние.
   for (const { name, payload } of events) {

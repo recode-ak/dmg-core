@@ -139,3 +139,110 @@ real: (path) => new TaskSqliteRepo(new SqliteStore({ path, modules: [TodoModuleD
 ## Вопросы
 
 Нет.
+
+## Сдача
+
+**Статус:** готово.
+
+**Сделано:**
+
+- `src/app/sqlite/sqlite-repository.ts` (новый) — `SqliteRepository`, `SqliteColumns`; экспорт — `src/app/sqlite/index.ts`.
+- `src/app/sqlite/sqlite-store.ts` — внутренний `tableIn` (из входа пакета не экспортируется), заведение таблиц в транзакции чтения и фиксации, «применена» после `COMMIT`; отказ агрегату с приставкой `dmg_`.
+- `src/testing/repo-contract.ts` — раскладка по репозиторию; `repo-contract.layouts.ts` (новый) — массив в `JsonFile` и база, без `bun:sqlite`; в `repo-contract.types.ts` — два комментария.
+- Пример: `infra/task.sqlite-repo.ts` с тестом (во вход `todo/index.ts` не добавлен: он потянул бы `bun:sqlite` в `dmg-core/testing/example`); `task/task.repo.test-kit.ts` — данные выборок, общие с JSON-тестом.
+- Тесты: `sqlite-repository.test.ts`, стенд `sqlite-repository.test-kit.ts`, `sqlite-repository.kill.test.ts` с писателем `sqlite-repository.kill.test-kit.ts`; дописан `repo-contract.test.ts`.
+- `scripts/consumer-e2e.sh` — `smoke.ts` пишет задачу с событием через `TaskSqliteRepo` и читает её.
+- Документы: `docs/reference/repo-contract.md`, строка `docs/reference/index.md`, `README.md`, `CHANGELOG.md`.
+- `biome.json` — см. «Отступления».
+
+**Отступления:**
+
+- Ритм: случаи 1–3 — красные до кода (нет модуля); 4–11 дописаны группами после кода случаев 1–3 и были зелёными сразу — проверены поломками руками.
+- `A extends Aggregate<D, unknown>`, а не `Aggregate<D>`: агрегат со своей формой `view()` под `Aggregate<D>` не подходит (проверено `tsc`, TS2719).
+- `biome.json`: кроме DOM-17 (`sqlite-repository.ts`, `repo-contract.layouts.ts`), в секцию TST-07 примера добавлено `!**/*.test-kit.ts` — названный брифом `task.repo.test-kit.ts` берёт `dmg-core/testing`; карта проекта (`src/cli/scaffold/lint-map.ts:12`) тест-киты уже исключает.
+- «Не по схеме» называет поля и у `state` из вариантов (`v.variant`): по всем вариантам.
+- `repo-contract.md`: сверх брифа — про `#`-поля в С-6 и уникальные столбцы у образца.
+- `docs/reference/index.md` говорил «тест JSON-репозитория» — поправлен (в брифе не назван).
+- Сверх случаев: столбец с именем-словом SQL; состояние вариантами; запись «не объект»; мутанты базы Б-7…Б-9; «только `store` или только `writeOf` — массив».
+
+**Проверки:**
+
+- `bun test <файл> --timeout 30000`: `sqlite-repository.test.ts` — 29 pass; `sqlite-repository.kill.test.ts` — 5; `task.sqlite-repo.test.ts` — 15; `task.json-repo.test.ts` — 16; `repo-contract.test.ts` — 35; везде 0 fail.
+- `bun test src/app/sqlite src/testing src/app/browser-build.test.ts src/app/uow src/arch --timeout 30000` — 1259 pass, 0 fail.
+- `bun run lint` — код 0; `bun run tslint` — код 0; `bun run docs:check` — нарушений нет.
+- `git diff 64ee9eb --numstat -- src/testing/repo-contract.test.ts` — только добавленные строки (0 удалённых).
+- `smoke.ts` из `consumer-e2e.sh` прогнан отдельно на пакете по ссылке из временного каталога — прошёл; это не e2e: установка из tarball не проверялась.
+- `flock "$HEAVY_RUN_LOCK" bun run check` (менеджер) — код 0, 6500 pass, 0 fail, 34 с.
+- bun run e2e — не запущено: прогон менеджера после коммита фазы.
+
+**Красные до кода:** 1–3 (нет `sqlite-repository`), SIGKILL — нет (зелёный сразу), `task.sqlite-repo.test.ts` (нет модуля, затем 10 fail: набор писал JSON в файл базы).
+
+**Зелёные сразу — поломки руками:**
+
+| Поломка | Упало |
+|---|---|
+| `UPDATE` без сверки версии | два экземпляра; два агрегата |
+| `INSERT OR IGNORE` | `NOT NULL` в столбце |
+| снимок берётся внутри записи | `writeOf` берёт снимок сразу |
+| результат `writeBeside` не возвращён | асинхронный `writeBeside` |
+| `save` проходит молча | обёртка без `store` |
+| причина разбора в `cause` | запись повреждена |
+| таблица без кавычек | `order`, `job-run` |
+| столбцы без кавычек | столбец с именем-словом SQL |
+| поля вариантов не называются | состояние вариантами |
+| `checkRecords` не разбирает | четыре случая «не прочесть» |
+| без сверки «из модулей базы» | агрегат не из модулей |
+| схема «применена» до `COMMIT` | первая фиксация откатилась |
+| схема не исполняется при фиксации | 21 тест |
+| чтение берёт замок на запись | чтение не ждёт |
+| чтение создаёт файл | файла нет |
+| фиксация без сверки памяти | два случая `sqlite-store.test.ts` |
+| `dmg_` с учётом регистра | `DMG_Extra` |
+| объявление сверяется только по Def / только по схеме; повтор — всегда отказ | таблица уже объявлена |
+| события второй транзакцией | убит после событий |
+| писатель без `cache_size` (проверка самого теста) | убит после первой, второй записи и после событий: файл не тронут |
+| набор не узнаёт базу | `TaskSqliteRepo` и мутанты базы |
+| пример: обратный порядок; участник — только владелец; без `assignee IS NOT NULL`; `assignee` не пишется | выборки С-7 |
+
+**Места правки:** `grep -rniE "RepoContract|json-репозитор|json-repo|массив(ом)? снимков" docs README.md src scripts --include=*.md --include=*.ts --include=*.sh`. Исправлены `docs/reference/repo-contract.md`, `docs/reference/index.md`, комментарии `repo-contract*.ts`. Оставлены: о выборе хранилища (Ф4а) — `docs/guides/repo.md`, `docs/guides/project.md:90`, `docs/reference/naming.md:94`, `docs/reference/gen.md:27`, `docs/reference/rules.md:63,117` (перечень имён репозиториев: `*.sqlite-repo.ts` покрыт `*-repo.ts`), `docs/concepts/aggregate-lifecycle.md:55`, `docs/concepts/rule-placement.md:61`; верны и так — `docs/reference/testing.md`, `docs/guides/job.md`, `docs/guides/use-case.md`, `docs/decisions.md`, `docs/roadmap/discussion.md`; `src/gen/**`, `src/cli/scaffold/**`, тесты — о заготовках JSON.
+
+**Документы (`bun run docs:impact`):**
+
+- docs/reference/repo-contract.md — обновлён.
+- docs/reference/testing.md — не затронут, потому что строка «Репозиторий» называет `RepoContract` без раскладки; «поведение `JsonFile`» остаётся верным для JSON.
+- docs/guides/external-events.md — не затронут, потому что он о ленте, она не менялась.
+- docs/guides/layer-code.md, docs/guides/layer-review.md — не затронуты, потому что говорят о репозиториях вообще; выбор хранилища — Ф4а.
+- docs/concepts/reading-a-module.md — не затронут, потому что репозитории пример по-прежнему держит в `infra/`.
+
+**Крайние случаи:** по «Случаям» и таблице «Неверное объявление» — все. Не проверено: репозиторий над `:memory:`. **Лишние тесты:** нет.
+
+**Мутации** (`mutate --base 64ee9eb`, по файлу за прогон, отчёты — `/tmp/claude-1000/s/817864292906/scratchpad/mut-*.md`):
+
+| Файл | Мутантов / убито / выжило / отсеяно типами | Время |
+|---|---|---|
+| `sqlite-repository.ts` | 26 / 22 / 1 / 1, не разобрано 2 | 37 с |
+| `sqlite-store.ts` | 14 / 14 / 0 / 0 | 55 с |
+| `repo-contract.ts` | 65 / 48 / 15 / 2 | 794 с |
+| `repo-contract.layouts.ts` | 19 / 12 / 3 / 4; повтор после тестов — 15 / 0 / 4 | 35 с |
+| `repo-contract.types.ts` | 0 | 2 с |
+
+**Пробелы:**
+
+| Выживший | Итог |
+|---|---|
+| `sqlite-repository.ts`: снят `new Set` у полей вариантов | по делу: случай с общим полем `createdAt` |
+| `repo-contract.ts`: убраны сверки «соседняя на месте» (С-4), «соседняя читается», «новая пишется» (С-6) | по делу: Б-7…Б-9; `repo-contract.ts` целиком не перемутирован — три строки сняты руками, по 1 fail |
+| `repo-contract.ts:150`: убрана сверка «файл не изменён» С-6 на JSON | шум: ветка прежняя, мутанта на неё не было и до фазы |
+| `repo-contract.ts`: 11 замен версий записей и номера `testUuid` | шум: любое из значений даёт тот же исход |
+| `repo-contract.layouts.ts`: `store` \|\| `writeOf` и снятые операнды (3) | по делу: «только `store` / только `writeOf` — массив»; повтор — 0 выживших |
+
+**Сомнения:**
+
+- `writeBeside` получает живой агрегат: изменённый между `writeOf` и фиксацией, он даст соседним таблицам новое, а `state` — прежнее. `UoW` зовёт их подряд. Альтернатива — отдавать копию из снимка (`restore`): согласованно, цена — разбор на каждую запись.
+- «Занят другой уникальный столбец — `VersionConflict`» выполняется у новой записи. У `UPDATE` это исключение SQLite (как в образце polis). Альтернатива — `UPDATE OR IGNORE`: глотает и `NOT NULL`.
+- Негодная `schema` одного репозитория роняет все чтения и фиксации этого экземпляра базы, пока не исправлена.
+- `checkRecords` читает в одной транзакции: на большой таблице запись других процессов ждёт дольше 2 с и отказывает (то же у `checkEvents`).
+- С-6 на базе строит битый агрегат через `Object.create`: агрегат с `#`-полями даст `TypeError` в наборе. Ещё ему нужно, чтобы таблица и `writeBeside` продукта приняли uuid `not-a-uuid`.
+- С-4 и С-6 кладут несколько записей из одного `sample`: уникальный столбец с одним значением на всех (у polis — `UNIQUE (person, agent, name)`) даст `VersionConflict`, пока образец не выводит его из uuid.
+
+**Хвосты:** `biome.json` пакета расходится с картой проекта (`lint-map.ts`) в исключении тест-китов — поправлена только секция TST-07 примера.

@@ -1,0 +1,88 @@
+// Данные и выборки `find*` задач для `RepoContract` — общие у репозиториев.
+import type { TaskState } from '#core/testing/example/platform/domain/todo/index';
+import type { RepoQuery } from '#core/testing/index';
+import { testUuid } from '#core/testing/test-uuid';
+import type { TaskRepo } from './task.repo';
+
+export const OWNER = '5e3d1c2b-7a6f-4e8d-b9c0-a1f2e3d4c5b6';
+export const USER = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+export const STRANGER = '1c7a3d2f-9b5e-4a4c-8d3f-2e6b8c0f4a21';
+export const T0 = Date.UTC(2026, 9, 1);
+export const U1 = testUuid(1);
+export const U2 = testUuid(2);
+export const U3 = testUuid(3);
+export const U4 = testUuid(4);
+export const U5 = testUuid(5);
+
+export const row = (
+  uuid: string,
+  status: TaskState['status'],
+  ownerId = OWNER,
+  assigneeId?: string,
+): TaskState => ({
+  uuid,
+  ownerId,
+  title: 'Задача',
+  status,
+  createdAt: T0,
+  updatedAt: T0,
+  version: 0,
+  ...(assigneeId && { assignment: { assigneeId, assignedAt: T0 } }),
+});
+
+export const taskQueries: readonly RepoQuery<TaskState, TaskRepo>[] = [
+  {
+    name: 'findActiveByOwner',
+    rows: [
+      row(U1, 'open'),
+      row(U2, 'done'),
+      row(U3, 'archived'),
+      row(U4, 'open', STRANGER),
+    ],
+    ask: (repo) => repo.findActiveByOwner(OWNER),
+    expect: [U1, U2],
+  },
+  {
+    name: 'findActiveByAssignee',
+    rows: [
+      row(U1, 'open', OWNER, USER),
+      row(U2, 'archived', OWNER, USER),
+      row(U3, 'open', USER),
+      row(U4, 'open', OWNER, STRANGER),
+      row(U5, 'done', OWNER, USER),
+    ],
+    ask: (repo) => repo.findActiveByAssignee(USER),
+    expect: [U1, U5],
+  },
+  {
+    name: 'findDone',
+    rows: [row(U1, 'open'), row(U2, 'done'), row(U3, 'archived')],
+    ask: (repo) => repo.findDone(),
+    expect: [U2],
+  },
+  {
+    name: 'findOpenAssigned',
+    rows: [
+      row(U1, 'open', OWNER, USER),
+      row(U2, 'open'),
+      row(U3, 'done', OWNER, USER),
+      row(U4, 'archived', OWNER, USER),
+      row(U5, 'open', USER, STRANGER),
+    ],
+    ask: (repo) => repo.findOpenAssigned(),
+    expect: [U1, U5],
+  },
+  {
+    name: 'findActiveByParticipant',
+    rows: [
+      row(U1, 'open', USER),
+      row(U2, 'done', USER, USER),
+      row(U3, 'open', OWNER, USER),
+      row(U4, 'archived', USER, USER),
+      row(U5, 'open', OWNER, STRANGER),
+    ],
+    ask: (repo) => repo.findActiveByParticipant(USER),
+    expect: [U1, U2, U3],
+    on: 'real',
+  },
+];
