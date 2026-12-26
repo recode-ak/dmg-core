@@ -43,12 +43,14 @@ verified: c4a0482
 | приложение с агентом: подключение к модели (`ClaudeModel`) | `agent/agent-example.claude-model.ts` |
 | приложение с агентом: промпт | `agent/agent-example.prompt.ts` |
 | вход `dmg-core/testing/example-agent` | `agent/index.ts` |
-| лента событий, приложение-читатель: `AppDef`, вход графа | `feed/feed-example.{app,graph}.ts` |
-| лента событий: что отдаёт читателю пакет сервиса (`usersModule`, `usersEvents`) | `feed/feed-example.users.ts` |
-| лента событий: сборка сервиса-издателя (`UsersServiceApp`) | `feed/feed-example.service.ts` |
-| лента событий: сборка приложения-читателя (`FeedExampleApp`) | `feed/feed-example.assembly.ts` |
-| лента событий: общий контекст двух сборок | `feed/feed-example.context.ts` |
-| лента событий: «где застряло» командами | `feed/feed-example.where-stuck.test.ts` |
+| шина, приложение задач (издатель и читатель): `AppDef`, договор для соседей, вход графа | `feed/feed-example.{app,graph}.ts` |
+| шина: что отдают подключающимся пакеты сервисов (`usersModule`, `usersEvents`; `tasksModule`, `tasksEvents`) | `feed/feed-example.{users,tasks}.ts` |
+| шина: сборка `users` — издателя на JSON (`UsersServiceApp`) | `feed/feed-example.service.ts`; репозиторий — `backend/users/infra/user.json-repo.ts` |
+| шина: сборка задач — издателя на SQLite (`FeedExampleApp`) | `feed/feed-example.assembly.ts` |
+| шина: сборка бота — читателя обоих (`FeedBotApp`) | `feed/feed-example.bot.ts` |
+| шина: общее сборок — контекст и вход команд | `feed/feed-example.context.ts` |
+| шина: приложения настоящими процессами (раннер-образец) | `feed/feed-example.processes.test.ts`, `feed/feed-example.process.test-kit.ts` |
+| шина: «где застряло» командами | `feed/feed-example.where-stuck.test.ts` |
 
 Расширение графа и проверок (`screen/`, `screen-code/`) читается как образец, стабильным входом не является; как его писать — `guides/graph-extension.md`. Правило `SCR-01` («экран без UC») объявляет `debt` и возвращает `GraphFinding` — образец отступления по узлу (D-120).
 
@@ -63,7 +65,15 @@ verified: c4a0482
 - `ClaudeModel` (типы `ClaudeModelSpec`, `ClaudeUsage`) — порт `AgentModel` поверх Messages API Claude на `fetch`: `new ClaudeModel({ apiKey, model, baseUrl?, onUsage? })`. Ключ приходит аргументом из точки входа (ARC-09); `baseUrl` — только `https` или `http` на `localhost` и `127.0.0.1`; перенаправление не выполняется. Ответ до 4000 токенов, усилие `medium`, кеш промпта. Один повтор — на 429 с названным сроком до 5 с и на 5xx. Ход модели кроме конца ответа и вызовов — неудача с кодом `stop_reason`, отказ HTTP — `http_<код>`, тело отказа не читается. Токены обращения — в `onUsage`; цену считает продукт. Имя модели не проверяется: ошибка в нём — `http_404` на каждом вопросе. Ключ — печатные знаки ASCII без пробелов, `baseUrl` — без `?` и `#`: иначе отказ конструктора.
 - `AGENT_EXAMPLE_RULES` — общие правила ответа, `AGENT_EXAMPLE_PROMPT` — они же с первой строкой о приложении; сборка примера берёт его.
 
-`feed/` — вторая сборка тех же модулей: сервис `users` сообщает «пользователь удалён» лентой событий, приложение `todo` слушает. Весть — реакция `releaseRemovedUserTasks`, сверка — задание `releaseInactiveAssignees`: оно делает меньше реакции — собственные задачи удалённого в архив не уберёт, а сверка продукта обязана покрыть всё; реакция, задание и агрегаты те же, что в основном приложении, отличаются `dependsOn` паспорта `todo` и проводка сборки. У издателя — `feed-example.service.ts` и тест рядом, у читателя — `feed-example.assembly.ts` и тест; что отдаёт пакет сервиса — `feed-example.users.ts`, общий контекст — `feed-example.context.ts`. Входа пакета у `feed/` нет: читается как образец. Где застряло событие, которое не дошло, — командами в `feed-example.where-stuck.test.ts`.
+`feed/` — три приложения на шине событий из тех же модулей; сборки берут порт `Feed` из окружения (`dmg-core feed` по HTTP или `MemoryFeed` в одном процессе):
+
+| Приложение | Хранит | Отдаёт | Слушает |
+|---|---|---|---|
+| `users` — `UsersServiceApp` | `users.json`, исходящие `outgoing.db` | `users.user.removed` | — |
+| `example-tasks` — `FeedExampleApp` | `todo.db` (`SqliteStore`) | `todo.task.assigned` | `users` |
+| `example-bot` — `FeedBotApp` | `chats.json` | — | обоих |
+
+У задач весть — реакция `releaseRemovedUserTasks`, сверка — задание `releaseInactiveAssignees`: оно делает меньше реакции — собственные задачи удалённого в архив не уберёт, а сверка продукта обязана покрыть всё; реакция, задание и агрегаты те же, что в основном приложении, отличаются `dependsOn` паспорта `todo` и проводка сборки. Бот своих модулей не имеет: оба соседа — удалённые; получив весть о назначении, переспрашивает `getTaskAssignee` (весть могла пролежать), а сверкой `users` забывает чаты тех, кого нет. Издатель открывает `sender`: раннер зовёт `sender.start()`, когда вход уже слушает, и `sender.stop()` при остановке. Входа пакета у `feed/` нет: читается как образец. Где застряло событие, которое не дошло, — командами в `feed-example.where-stuck.test.ts`.
 
 ## 3. Фикстура поставщика `example-provider`
 

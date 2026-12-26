@@ -1,14 +1,13 @@
 import { join } from 'node:path';
-import * as v from 'valibot';
 import { ApiApp } from '#core/app/api-app/api-app';
 import { systemClock } from '#core/app/context';
-import type { EventFeed } from '#core/app/feed/feed.types';
-import { FeedOutbox } from '#core/app/feed/feed-outbox';
+import { InProcOutbox } from '#core/app/events/outbox';
+import type { Feed } from '#core/app/feed/feed.types';
+import { FeedSender } from '#core/app/feed/feed-sender';
 import { route } from '#core/app/feed/route';
-import { CommandEndpoint } from '#core/app/remote/command-endpoint';
-import { SqliteEventFeed } from '#core/app/sqlite/sqlite-event-feed';
-import { Caller } from '#core/kernel/caller/caller';
-import { createUsersModule, UserMemoryRepo } from '../backend/users/index';
+import { StoredOutbox } from '#core/app/feed/stored-outbox';
+import { SqliteStore } from '#core/app/sqlite/sqlite-store';
+import { createUsersModule, UserJsonRepo } from '../backend/users/index';
 import {
   ExternalUsersModuleDef,
   UserEvents,
@@ -16,47 +15,45 @@ import {
 } from '../platform/domain/users/contract';
 import type { AppUser } from '../platform/kernel/app-user';
 import type { AppEnv, AppPorts } from '../runners/assembly/app.types';
-import { feedContext } from './feed-example.context';
-
-const Subject = v.object({ uuid: v.string() });
-
-/** По сети приходит только `uuid`, а операции ждут `AppUser`: ролей нет. */
-const withoutRoles = (subject: unknown): AppUser => ({
-  uuid: v.parse(Subject, subject).uuid,
-  hasRole: () => false,
-});
+import { commandHandle, feedContext } from './feed-example.context';
+import { USERS_APP } from './feed-example.users';
 
 /**
- * Сервис `users` — издатель: его события уходят соседям лентой, команды —
- * по HTTP. Адрес и порт `handle` — дело раннера (`hostname: '127.0.0.1'`).
+ * Сервис `users` — издатель без своей базы: пользователи — в `users.json`,
+ * события — в файл исходящих `outgoing.db`, откуда их относит `sender`;
+ * команды — по HTTP. Раннер слушает `handle` (`hostname: '127.0.0.1'`), затем
+ * `sender.start()`, при остановке — `sender.stop()`.
  * @see src/testing/example/feed/feed-example.service.test.ts
  */
 export class UsersServiceApp {
   readonly api: ApiApp<AppUser>;
-  readonly feed: EventFeed;
+  readonly sender: FeedSender;
   readonly handle: (request: Request) => Promise<Response>;
 
-  constructor(
-    env: AppEnv,
-    ports: AppPorts & { readonly feed?: EventFeed } = {},
-  ) {
+  constructor(env: AppEnv & { readonly feed: Feed }, ports: AppPorts = {}) {
     const clock = ports.clock ?? systemClock;
-    const feed =
-      ports.feed ?? new SqliteEventFeed(join(env.dataDir, 'feed.db'), clock);
+    const outgoing = new SqliteStore({
+      path: join(env.dataDir, 'outgoing.db'),
+      modules: [UsersModuleDef],
+      clock,
+      outgoing: {
+        modules: [ExternalUsersModuleDef],
+        routes: [route(UserEvents.removed, 'all')],
+      },
+    });
     const context = feedContext(
       env,
       ports,
       (bus, logger) =>
-        new FeedOutbox({
-          bus,
-          feed,
+        new StoredOutbox({
+          store: outgoing,
+          next: new InProcOutbox(bus),
           logger,
-          modules: [ExternalUsersModuleDef],
-          routes: [route(UserEvents.removed, 'all')],
         }),
     );
     const startedAt = context.clock();
-    const users = new UserMemoryRepo(
+    const users = new UserJsonRepo(
+      join(env.dataDir, 'users.json'),
       env.users.map((uuid) => ({
         uuid,
         status: 'active' as const,
@@ -71,23 +68,22 @@ export class UsersServiceApp {
         create: (deps) => createUsersModule({ ...deps, users }),
       },
     ]);
-    this.feed = feed;
+    this.sender = new FeedSender({
+      app: USERS_APP,
+      feed: env.feed,
+      stores: [outgoing],
+      api: this.api,
+      logger: context.logger,
+      clock,
+    });
     // Договор открывает всё, что в нём названо, и `removeUser` тоже: система
     // проходит без Policy, а входу вызывающий известен только с его слов.
-    this.handle = new CommandEndpoint(
-      {
-        dispatchByName: (module, command, caller, trace) =>
-          this.api.dispatchByName(
-            module,
-            command,
-            Caller.fromJSON(caller.toJSON(), withoutRoles),
-            trace,
-          ),
-      },
+    this.handle = commandHandle(
+      (module, command, caller, trace) =>
+        this.api.dispatchByName(module, command, caller, trace),
       [ExternalUsersModuleDef],
       context.logger,
-      { feed },
-    ).handle;
+    );
   }
 
   /** Подписывает реакции всех модулей; возвращает остановку. */

@@ -2,4 +2,4 @@
 // пакета реализации (`example/backend/users`).
 export * from './contract';
 export { UserAr, UserArDef } from './user/user.ar';
-export type { UserState } from './user/user.state';
+export { UserState } from './user/user.state';

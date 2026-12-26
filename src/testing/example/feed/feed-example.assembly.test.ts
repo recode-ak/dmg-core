@@ -4,11 +4,10 @@ import * as v from 'valibot';
 import {
   type Audience,
   type CommandTransport,
-  type EventFeed,
-  MemoryEventFeed,
+  MemoryFeed,
 } from '#core/app/index';
 import { OperationLogReader } from '#core/app/oplog/operation-log-reader';
-import { UserCaller } from '#core/kernel/caller/caller';
+import { SystemCaller, UserCaller } from '#core/kernel/caller/caller';
 import { ok } from '#core/kernel/result/result';
 import { Trace } from '#core/kernel/trace/trace';
 import { TEST_NOW } from '#core/testing/app-context';
@@ -17,15 +16,16 @@ import { MemoryLogger } from '#core/testing/memory-logger';
 import { useTempDir } from '#core/testing/temp-dir';
 import { testEnvelope } from '#core/testing/test-envelope';
 import { testUuid } from '#core/testing/test-uuid';
-import { TaskJsonRepo } from '../backend/todo/index';
 import {
   AssignTaskUcDef,
   CreateTaskUcDef,
+  GetTaskAssigneeUcDef,
 } from '../platform/domain/todo/contract';
 import { GetUserUcDef, UserEvents } from '../platform/domain/users/contract';
 import type { AppUser } from '../platform/kernel/app-user';
 import { FEED_EXAMPLE_APP, FeedTodoModuleDef } from './feed-example.app';
 import { FeedExampleApp } from './feed-example.assembly';
+import { USERS_APP } from './feed-example.users';
 
 const ANNA = testUuid(1);
 const BORIS = testUuid(2);
@@ -35,51 +35,47 @@ describe('учебный пример ленты: читатель', () => {
   const dir = useTempDir('feed-example-assembly-');
   const clock = () => TEST_NOW;
 
-  /** Сервис `users` объектом теста: лента в памяти, ответы — из `removed`. */
+  /** Сервис `users` объектом теста: шина в памяти, ответы — из `removed`. */
   const world = () => {
     const removed = new Set<string>();
-    const feed = new MemoryEventFeed(clock);
+    const feed = new MemoryFeed({ clock, alive: [USERS_APP] });
     let down = false;
-    const alive = () => {
-      if (down) throw new Error('сервис лежит');
-    };
     const transport: CommandTransport<AppUser> = {
       send: async (_module, command) => {
-        alive();
+        if (down) throw new Error('сервис лежит');
         const { userId } = v.parse(GetUserUcDef.input, command.input);
         return ok({ userId, active: !removed.has(userId) });
       },
     };
-    const source: EventFeed = {
-      append: (entries) => feed.append(entries),
-      read: async (app, after) => {
-        alive();
-        return feed.read(app, after);
-      },
-    };
     const logger = new MemoryLogger();
-    const app = new FeedExampleApp(
-      { mode: 'test', dataDir: dir().path, users: { feed: source, transport } },
-      { logger, clock },
-    );
+    /** Новый запуск приложения на тех же данных и той же шине. */
+    const launch = () =>
+      new FeedExampleApp(
+        { mode: 'test', dataDir: dir().path, users: { transport }, feed },
+        { logger, clock },
+      );
     return {
-      app,
+      app: launch(),
+      launch,
       logger,
       removed,
-      setDown: (value: boolean) => {
+      /** Лежит — молчит и на шине, и на командах. */
+      setDown: async (value: boolean) => {
         down = value;
+        if (value) feed.silence(USERS_APP);
+        else await feed.send(USERS_APP, { run: 'memory', events: [] });
       },
-      /** Удаление у издателя: событие уходит в ленту. */
+      /** Удаление у издателя: событие уходит в шину. */
       remove: async (userId: string) => {
         removed.add(userId);
         const envelope = testEnvelope(UserEvents.removed, { userId });
-        await feed.append([{ envelope, to: 'all' }]);
+        await feed.put(USERS_APP, envelope);
         return envelope;
       },
       append: (
         envelope: ReturnType<typeof testEnvelope>,
         to: Audience = 'all',
-      ) => feed.append([{ envelope, to }]),
+      ) => feed.put(USERS_APP, envelope, to),
     };
   };
 
@@ -104,8 +100,20 @@ describe('учебный пример ленты: читатель', () => {
         trace(),
       ),
     );
-    const tasks = new TaskJsonRepo(dir().file('tasks.json'));
-    return async () => (await tasks.findById(taskId))?.assigneeId;
+    const system = new SystemCaller<AppUser>({
+      kind: 'app',
+      module: 'test',
+      name: 'assignee',
+    });
+    return async () =>
+      expectOk(
+        await app.api.dispatch(
+          FeedTodoModuleDef,
+          GetTaskAssigneeUcDef.command({ taskId }),
+          system,
+          trace(),
+        ),
+      ).assigneeId;
   };
 
   const reactions = async () =>
@@ -120,13 +128,17 @@ describe('учебный пример ленты: читатель', () => {
     const at = world();
     const assignee = await assigned(at);
     await at.app.feeds.catchUp();
+    const bookmark = dir().file('feed', 'users.json');
+    const before = await Bun.file(bookmark).text();
     const envelope = testEnvelope(UserEvents.removed, { userId: BORIS });
     await at.append(envelope);
     await at.app.feeds.catchUp();
     expect(await assignee()).toBeUndefined();
 
-    await at.append(envelope);
-    await at.app.feeds.catchUp();
+    // Шина повтор `eventId` не удваивает: то же событие приходит снова только
+    // тому, чья закладка отстала (копия из бэкапа).
+    await Bun.write(bookmark, before);
+    await at.launch().feeds.catchUp();
     expect(await assignee()).toBeUndefined();
     expect((await reactions()).map((r) => r.result.ok)).toEqual([true, true]);
     expect(loud(at)).toEqual([]);
@@ -153,12 +165,12 @@ describe('учебный пример ленты: читатель', () => {
   it('сервис лежит — catchUp возвращается с warn, задача на месте; ожил — освобождена', async () => {
     const at = world();
     const assignee = await assigned(at);
-    at.setDown(true);
+    await at.setDown(true);
     await at.app.feeds.catchUp();
     expect(loud(at).map((r) => r.level)).toContain('warn');
     expect(await assignee()).toBe(BORIS);
 
-    at.setDown(false);
+    await at.setDown(false);
     at.removed.add(BORIS);
     await at.app.feeds.catchUp();
     expect(await assignee()).toBeUndefined();
@@ -201,7 +213,8 @@ describe('учебный пример ленты: читатель', () => {
     await at.append(envelope, { app: 'other-app' });
     await at.app.feeds.catchUp();
     expect(await assignee()).toBe(BORIS);
-    await at.append(envelope, { app: FEED_EXAMPLE_APP });
+    const mine = testEnvelope(UserEvents.removed, { userId: BORIS });
+    await at.append(mine, { app: FEED_EXAMPLE_APP });
     await at.app.feeds.catchUp();
     expect(await assignee()).toBeUndefined();
   });

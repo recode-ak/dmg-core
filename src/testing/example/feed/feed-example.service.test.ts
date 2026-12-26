@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { type EventFeed, MemoryEventFeed } from '#core/app/index';
+import { mkdirSync } from 'node:fs';
+import { MemoryFeed } from '#core/app/index';
 import {
   APP_HEADER,
   CALLER_HEADER,
@@ -36,11 +37,12 @@ describe('учебный пример ленты: издатель', () => {
   const dir = useTempDir('feed-example-service-');
   const clock = () => TEST_NOW;
 
-  const service = (feed: EventFeed = new MemoryEventFeed(clock)) => {
+  const service = () => {
     const logger = new MemoryLogger();
+    const feed = new MemoryFeed({ clock });
     const app = new UsersServiceApp(
-      { mode: 'test', dataDir: dir().path, users: [ANNA, BORIS] },
-      { feed, logger, clock },
+      { mode: 'test', dataDir: dir().path, users: [ANNA, BORIS], feed },
+      { logger, clock },
     );
     app.start();
     return { app, feed, logger };
@@ -54,33 +56,31 @@ describe('учебный пример ленты: издатель', () => {
       Trace.fromRequest({ requestId: 'r-remove' }),
     );
 
-  const published = async (feed: EventFeed) => {
-    const page = await feed.read(FEED_EXAMPLE_APP, null);
-    if (page.kind !== 'page') throw new Error('лента потеряла место');
+  /** Что шина получила от сервиса. */
+  const published = async (feed: MemoryFeed) => {
+    const page = await feed.from('users').read(FEED_EXAMPLE_APP, null);
+    if (page.kind !== 'page') throw new Error('шина потеряла место');
     return page.events.map((e) => e.envelope);
   };
 
-  it('удалили — в ленте одно событие с этим userId; повторный отказ его не добавляет', async () => {
+  it('удалили — в журнале одно событие с этим userId; повторный отказ его не добавляет', async () => {
     const { app, feed } = service();
     expect((await remove(app, BORIS)).ok).toBe(true);
     expect((await remove(app, BORIS)).ok).toBe(false);
+    await app.sender.flush();
     expect(await published(feed)).toMatchObject([
       { name: UserEvents.removed.name, payload: { userId: BORIS } },
     ]);
   });
 
-  it('лента бросает — пользователь всё равно удалён, в логе error', async () => {
-    const broken: EventFeed = {
-      append: async () => {
-        throw new Error('диск');
-      },
-      read: async () => ({ kind: 'page', events: [], next: null }),
-    };
-    const { app, logger } = service(broken);
+  it('файл исходящих не пишется — пользователь всё равно удалён, в логе error', async () => {
+    // Каталог на месте базы: открыть её нельзя.
+    mkdirSync(dir().file('outgoing.db'));
+    const { app, logger } = service();
     expect((await remove(app, BORIS)).ok).toBe(true);
     expect((await remove(app, BORIS)).ok).toBe(false);
     expect(logger.records.filter((r) => r.level === 'error')).toMatchObject([
-      { source: 'feed-outbox' },
+      { source: 'stored-outbox' },
     ]);
   });
 

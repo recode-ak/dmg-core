@@ -32,6 +32,8 @@ export const TaskEvents = EventDef.define('todo.task', {
   assigned: {
     label: 'Задача назначена',
     description: 'Открытой задаче назначен исполнитель.',
+    // Уходит соседям шиной (сборка `feed/`).
+    exposed: true,
     payload: assignment,
   },
   unassigned: {
