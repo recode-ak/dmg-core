@@ -40,10 +40,16 @@ export const todoMap = {
   },
 } satisfies ModuleMap<typeof TodoModuleDef, TodoDeps, AppUser>;
 
-/** Модуль todo с зависимостями — для сборки приложения. */
-export function createTodoModule(deps: TodoDeps) {
+/**
+ * Модуль todo с зависимостями — для сборки приложения. `def` — тот же паспорт
+ * с другими `dependsOn` (`users` чужим сервисом).
+ */
+export function createTodoModule(
+  deps: TodoDeps,
+  def: typeof TodoModuleDef = TodoModuleDef,
+) {
   return new ModuleFromDef<typeof TodoModuleDef, TodoDeps, AppUser>(
-    TodoModuleDef,
+    def,
     todoMap,
     deps,
   );

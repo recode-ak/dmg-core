@@ -17,5 +17,9 @@ export { RemoveUserUcDef } from './user/uc/remove-user.uc';
 export { UserErrors } from './user/user.errors';
 /** Кто: реакции других модулей (`todo.releaseRemovedUserTasks`). Зачем: `on` по событию удаления. */
 export { UserEvents } from './user/user.events';
-/** Кто: `dependsOn` других модулей и сборка приложения. Зачем: паспорт модуля. */
-export { UsersModuleDef } from './users.module';
+/**
+ * Кто: `dependsOn` других модулей и сборка приложения; `External…` — где
+ * `users` — чужой сервис (`feed/`). Зачем: паспорт модуля; второй — без
+ * реализаций.
+ */
+export { ExternalUsersModuleDef, UsersModuleDef } from './users.module';
