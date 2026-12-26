@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { EventSubscriber } from '#core/app/events/event-subscriber';
 import { ModuleDef } from '#core/domain/contracts/module-def';
 import { CoreErrors } from '#core/kernel/errors/core-errors';
@@ -576,6 +576,115 @@ describe('FeedReader: несколько издателей и вызовов', 
 
     await reader.stop();
     await caught;
+  });
+
+  /** Два издателя на одной ленте: у каждого своё имя, договор и файл. */
+  async function pair() {
+    const s = setup();
+    const source = spied(s.feed);
+    const progress = watched(dir().file('people.json'));
+    const people = publisher(source, progress, {
+      name: 'people',
+      modules: [PeopleModuleDef],
+    });
+    const reader = new FeedReader({
+      app: 'school',
+      api: s.api,
+      context: s.app,
+      publishers: [s.board, people],
+    });
+    return { ...s, people: { source, progress }, reader };
+  }
+
+  test('этап после недошедшего запуска держит и другого издателя', async () => {
+    const s = await pair();
+    const one = added('раз');
+    await s.send(one);
+    await s.progress.file.write({
+      cursor: null,
+      event: {
+        eventId: one.eventId,
+        stages: { 'base/first': { launches: 1, done: false } },
+      },
+    });
+    await s.people.progress.file.write({ cursor: null });
+    const joined = { ...added('два'), name: PersonEvents.joined.name };
+    s.people.source.control.answer = async (after) => {
+      // Сосед получает событие, когда этап уже идёт в одиночку.
+      await until(() => s.calls.length === 1);
+      const next = { seq: 1, eventId: joined.eventId };
+      const events = after ? [] : [{ seq: 1, envelope: joined }];
+      return { kind: 'page', events, next };
+    };
+    const held = gate();
+    s.behaviour.set('first', () => held.opened);
+    let delivered = 0;
+    s.bus.subscribe(PersonEvents.joined, async () => {
+      delivered += 1;
+    });
+
+    const caught = s.reader.catchUp();
+    await until(() => s.people.source.asked.length === 1);
+    await Bun.sleep(30);
+
+    expect(delivered).toBe(0);
+    held.open();
+    await caught;
+    expect(delivered).toBe(1);
+  });
+
+  test('catchUp упал у одного — следующий вызов ждёт второго', async () => {
+    const s = await pair();
+    await s.progress.file.write({ cursor: null });
+    await s.send(added('раз'));
+    s.api.reactionsTo = () => {
+      throw new TypeError('сбой');
+    };
+    const held = gate();
+    s.people.source.control.answer = async () => {
+      await held.opened;
+      return { kind: 'page', events: [], next: null };
+    };
+
+    let failed = false;
+    const caught = s.reader.catchUp().catch(() => {
+      failed = true;
+    });
+    await Bun.sleep(30);
+
+    expect(failed).toBe(false);
+    held.open();
+    await caught;
+    expect(failed).toBe(true);
+  });
+
+  test('сроки по умолчанию: опрос 2 с, пропажа 10 с, этап 60 с, повторы 1 и 5 с', async () => {
+    const s = await pair();
+    await s.progress.file.write({ cursor: null });
+    await s.send(added('раз'));
+    s.people.source.control.answer = () => Promise.reject(new Error('нет'));
+    s.behaviour.set('first', () =>
+      Promise.resolve(CoreErrors.SERVER_INTERNAL.err()),
+    );
+    const real = globalThis.setTimeout;
+    const asked = new Set<number>();
+    // Большие паузы — сразу, но не срок: этап отвечает раньше него.
+    using _timers = spyOn(globalThis, 'setTimeout').mockImplementation(((
+      run: (...args: unknown[]) => void,
+      ms = 0,
+      ...args: unknown[]
+    ) => {
+      if (ms >= 1000) asked.add(ms);
+      return real(run, ms >= 1000 && ms < 60_000 ? 1 : ms, ...args);
+    }) as typeof setTimeout);
+
+    s.reader.start();
+    await until(() => asked.size === 5);
+    await s.reader.stop();
+
+    expect([...asked].sort((a, b) => a - b)).toEqual([
+      1000, 2000, 5000, 10_000, 60_000,
+    ]);
   });
 
   test('publishers пуст — законно', async () => {

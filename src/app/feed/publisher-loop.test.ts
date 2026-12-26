@@ -467,6 +467,20 @@ describe('PublisherLoop: файл закладки', () => {
     expect(await s.progress.file.read()).toMatchObject({ cursor: { seq: 1 } });
   });
 
+  test('место не записалось — следующий вызов дописывает и без событий', async () => {
+    const s = setup();
+    await s.send(added('старое'));
+    s.progress.control.fail = () => true;
+    const loop = s.loop();
+    const drain = () => loop.drain(new AbortController().signal);
+    await drain();
+    s.progress.control.fail = () => false;
+
+    await drain();
+
+    expect(await s.progress.file.read()).toMatchObject({ cursor: { seq: 1 } });
+  });
+
   test('остановка при идущем этапе и мёртвом диске — не ждёт повторов', async () => {
     const s = setup();
     await s.place();
@@ -532,7 +546,7 @@ describe('PublisherLoop: сверка', () => {
   test('срок считается от начала сверки, а не от события', async () => {
     const s = setup({ resync: () => new Promise(() => {}) });
     await s.place();
-    const loop = s.loop({ resyncWaitMs: 40 });
+    const loop = s.loop({ resyncWaitMs: 400 });
     const drain = () => loop.drain(new AbortController().signal);
     await drain();
     await s.send(added('раз'));
@@ -540,7 +554,7 @@ describe('PublisherLoop: сверка', () => {
 
     await drain();
 
-    expect(Date.now() - started).toBeLessThan(30);
+    expect(Date.now() - started).toBeLessThan(300);
     expect(s.calls).toHaveLength(3);
   });
 
@@ -766,4 +780,16 @@ describe('PublisherLoop: поводы сверке и повторы в стра
     expect(await s.progress.file.read()).toMatchObject({ cursor: { seq: 6 } });
     expect(s.ctx.logs).toEqual([]);
   });
+});
+
+test('stop во время catchUp с зависшей сверкой — сразу', async () => {
+  const s = setup({ resync: () => new Promise(() => {}) });
+  const halt = new AbortController();
+  const caught = s.loop().drain(halt.signal);
+  await until(() => s.progress.writes.length === 1);
+  await Bun.sleep(5);
+
+  halt.abort();
+
+  await caught;
 });

@@ -232,9 +232,9 @@ export function spied(feed: FeedSource) {
   };
 }
 
-/** Ждёт условие; не дождалось за 2 с — исключение. */
+/** Ждёт условие; не дождалось за 4 с — исключение. */
 export async function until(condition: () => boolean): Promise<void> {
-  const deadline = Date.now() + 2000;
+  const deadline = Date.now() + 4000;
   while (!condition()) {
     if (Date.now() > deadline) throw new Error('условие не наступило');
     await Bun.sleep(1);

@@ -3,7 +3,7 @@ import type { Logger } from '../context';
 import type { EventBus } from '../events/event-bus';
 import type { EventEnvelope } from '../events/event-envelope';
 import type { FeedApi } from './feed.types';
-import { Halted, pause } from './halt';
+import { pause } from './halt';
 import { FEED_RETRY_MS, FEED_STAGE_LAUNCHES, FEED_STAGE_MS } from './limits';
 import { StageLock } from './stage-lock';
 
@@ -20,7 +20,7 @@ export type StageMarks = {
   unfinished(stage: string): number;
   /** «Начата»: счёт растёт раз за запуск процесса, а не на попытку. */
   start(stage: string): Promise<void>;
-  /** Возвращает счёт: остановка — не недошедший запуск. */
+  /** Возвращает счёт: попытка кончилась, перед повтором — новый `start`. */
   cancel(stage: string): Promise<void>;
   pass(stage: string): Promise<void>;
 };
@@ -130,23 +130,20 @@ export class EventStages {
     const { name } = stage;
     const { marks, stopped } = event;
     if (marks.done(name)) return;
-    if (stopped.aborted) throw new Halted();
     const crashed = marks.unfinished(name);
     if (crashed >= FEED_STAGE_LAUNCHES) {
       return this.skip(name, 'процесс трижды не пережил этот этап', event);
     }
     for (let attempt = 0; ; attempt++) {
-      let release: () => void;
-      try {
-        release = await this.lock.acquire(crashed > 0, stopped);
-      } catch (error) {
-        // Остановка перед повтором: этап начат, но процесс его не уронил.
-        if (attempt > 0) await marks.cancel(name);
-        throw error;
-      }
+      const release = await this.lock.acquire(crashed > 0, stopped);
       const delay = this.times.retryMs[attempt];
       try {
         if (this.hung.has(name)) {
+          if (name === SUBSCRIBERS) {
+            // Прежняя рассылка ещё идёт: эту зовём, но не ждём.
+            void stage.call();
+            return await marks.pass(name);
+          }
           return await this.skip(name, 'прежний вызов ещё не вернулся', event);
         }
         await marks.start(name);
@@ -159,6 +156,8 @@ export class EventStages {
         if (!failure.temporary || delay === undefined) {
           return await this.skip(name, failure.error, event);
         }
+        // В паузе этап не идёт: ни остановка, ни падение соседа — не его.
+        await marks.cancel(name);
       } finally {
         release();
       }

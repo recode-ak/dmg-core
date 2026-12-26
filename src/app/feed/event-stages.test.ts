@@ -434,23 +434,26 @@ describe('EventStages: срок этапа', () => {
     },
   );
 
-  test('зависшие подписчики: пропуск по сроку, следующее событие их не зовёт', async () => {
+  test('зависшие подписчики: пропуск по сроку; следующее событие зовёт всех и не ждёт', async () => {
+    using need = spyOn(Resync.prototype, 'need');
     const s = await setup({ stageMs: DEADLINE });
-    let delivered = 0;
-    s.bus.subscribe(CardEvents.added, () => {
-      delivered += 1;
-      return new Promise<void>(() => {});
+    const other = await s.reader('other');
+    const healthy: string[] = [];
+    s.bus.subscribe(CardEvents.added, () => new Promise<void>(() => {}));
+    s.bus.subscribe(CardEvents.added, async (e) => {
+      healthy.push(titleOf(e));
     });
-    await s.send('раз', 'два');
-
+    await s.send('раз');
     await s.drain();
 
-    expect(delivered).toBe(1);
-    expect(s.called('два')).toEqual(['first', 'second', 'wide']);
-    expect(s.errors()).toEqual([
-      ['subscribers', 'не ответил вовремя'],
-      ['subscribers', 'прежний вызов ещё не вернулся'],
-    ]);
+    await s.send('два');
+    await s.drain();
+    await other.send('сосед');
+    await other.drain();
+
+    expect(healthy).toEqual(['раз', 'два', 'сосед']);
+    expect(s.errors()).toEqual([['subscribers', 'не ответил вовремя']]);
+    expect(need.mock.calls).toEqual([['start'], ['skipped'], ['start']]);
   });
 });
 
@@ -515,6 +518,28 @@ describe('EventStages: этап идёт один', () => {
     expect(s.called('раз')).toEqual(['first', 'second', 'wide']);
   });
 
+  test('подписчики после недошедшего запуска — тоже одни', async () => {
+    const s = await two('никто');
+    await s.crashed('subscribers', 1);
+    await s.other.send('сосед');
+    const delivering = gate();
+    let delivered = 0;
+    s.bus.subscribe(CardEvents.added, (e) => {
+      delivered += 1;
+      return titleOf(e) === 'раз' ? delivering.opened : Promise.resolve();
+    });
+
+    const alone = s.drain();
+    await until(() => delivered === 1);
+    const next = s.other.drain();
+    await Bun.sleep(30);
+
+    expect(s.called('сосед')).toEqual([]);
+    delivering.open();
+    await Promise.all([alone, next]);
+    expect(delivered).toBe(2);
+  });
+
   test('зависший в одиночку отпускает соседа по сроку', async () => {
     const s = await two('раз', { stageMs: DEADLINE });
     await s.crashed('base/first', 1);
@@ -544,6 +569,24 @@ describe('EventStages: этап идёт один', () => {
     expect(s.called('сосед')).toEqual(['first', 'second', 'wide']);
     await run.stop();
   });
+});
+
+describe('EventStages: пауза и падение соседа', () => {
+  test.each([0, 1])(
+    'в паузе этап недошедшим не числится (было %i)',
+    async (launches) => {
+      const s = await setup({ retryMs: [NEVER, NEVER] });
+      s.behaviour.set('first', answer(internal()));
+      await s.crashed('base/first', launches);
+      const run = s.start();
+      await until(() => s.calls.length === 1);
+      await Bun.sleep(10);
+
+      // Процесс, убитый сейчас, оставит такой файл.
+      expect(await s.stored()).toEqual({ 'base/first': started(launches) });
+      await run.stop();
+    },
+  );
 });
 
 describe('EventStages: остановка', () => {
