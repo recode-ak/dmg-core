@@ -19,6 +19,7 @@ import {
   routesOf,
   type Verdict,
 } from './outgoing-queue';
+import { quietly } from './quietly';
 
 export type SenderTimes = {
   readonly pollMs: number;
@@ -267,13 +268,6 @@ export class FeedSender {
       { app, reason },
     );
   }
-}
-
-/** Логгер бросил — писать некуда, а события ждать не должны. */
-function quietly(say: () => void): void {
-  try {
-    say();
-  } catch {}
 }
 
 /** Без причины — принято. */

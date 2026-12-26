@@ -23,6 +23,8 @@ import type { EventEnvelope } from '../events/event-envelope';
 import type { Outbox } from '../events/outbox';
 import {
   DocAr,
+  DocArDef,
+  DocEvents,
   DocRepo,
   docStore,
   moduleWith,
@@ -63,13 +65,15 @@ const path = () => dir().file('outgoing.db');
 const open = (spec: { outgoing?: FeedRoutes } = { outgoing }) =>
   new SqliteStore({
     path: path(),
-    modules: [ShopModuleDef],
+    modules: [ShopModuleDef, moduleWith('docs', [DocArDef])],
     clock: () => AT,
     ...spec,
   });
 
 const routed = (n: number) => envelope(n, SECRET, RecEvents.changed.name);
 const internal = (n: number) => envelope(n, SECRET, RecEvents.noted.name);
+/** Событие второго модуля файла. */
+const beside = (n: number) => envelope(n, SECRET, DocEvents.changed.name);
 const foreign = () => added(SECRET);
 
 const stored = () =>
@@ -129,14 +133,15 @@ describe('StoredOutbox: объявление', () => {
 });
 
 describe('StoredOutbox: партия', () => {
-  test('своё — в файл, и внутреннее; next получил всю партию тем же массивом', async () => {
+  test('события обоих модулей — в файл, и внутренние; next получил всю партию тем же массивом', async () => {
     const { box, store, batches, logger } = setup();
-    const batch = [routed(1), internal(2), foreign()];
+    const batch = [routed(1), internal(2), foreign(), beside(3)];
     await box.put(batch);
-    expect(store.commits).toEqual([[testUuid(1), testUuid(2)]]);
+    expect(store.commits).toEqual([[testUuid(1), testUuid(2), testUuid(3)]]);
     expect(stored()).toEqual([
       { id: testUuid(1), status: 'new' },
       { id: testUuid(2), status: 'own' },
+      { id: testUuid(3), status: 'own' },
     ]);
     expect(batches).toHaveLength(1);
     expect(batches[0]).toBe(batch);
@@ -245,6 +250,25 @@ describe('StoredOutbox: сбои', () => {
         meta: { event: RecEvents.changed.name, eventId: testUuid(2) },
       }),
     ]);
+  });
+
+  test('чужой негодный конверт — не его дело: в логе пусто', async () => {
+    const { box, batches, logger } = setup();
+    const batch = [envelope(1, 1n as never, 'board.card.added')];
+    await box.put(batch);
+    expect(batches[0]).toBe(batch);
+    expect(logger.records).toEqual([]);
+  });
+
+  test('логгер бросает — next позван и при негодном конверте, и при сбое файла', async () => {
+    const { box, store, batches, logger } = setup();
+    logger.error = () => {
+      throw new Error('писать некуда');
+    };
+    await box.put([unwritable(1)]);
+    store.control.commit = locked;
+    await box.put([routed(2)]);
+    expect(batches).toHaveLength(2);
   });
 
   test('негодны все — фиксации нет, next позван', async () => {

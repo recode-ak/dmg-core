@@ -5,6 +5,7 @@ import { Lock } from '../uow/lock';
 import type { ModuleStore } from '../uow/repository';
 import { nameOf } from './event-stages';
 import type { Outgoing } from './feed.types';
+import { quietly } from './quietly';
 
 /** Источник записей в логгере. */
 const SOURCE = 'stored-outbox';
@@ -67,15 +68,11 @@ export class StoredOutbox implements Outbox {
     try {
       await this.store.commit([], own);
     } catch (error) {
-      this.logger.error(
-        SOURCE,
-        'Исходящие не записаны: события не уйдут шине',
-        {
-          events: own.map((e) => e.name),
-          eventIds: own.map((e) => e.eventId),
-          reason: error instanceof Error ? error.message : String(error),
-        },
-      );
+      this.lost('Исходящие не записаны: события не уйдут шине', {
+        events: own.map((e) => e.name),
+        eventIds: own.map((e) => e.eventId),
+        reason: error instanceof Error ? error.message : String(error),
+      });
     }
   }
 
@@ -86,12 +83,15 @@ export class StoredOutbox implements Outbox {
       JSON.stringify(envelope);
       return true;
     } catch (error) {
-      this.logger.error(
-        SOURCE,
+      this.lost(
         `Событие ${name} не в исходящих: конверт не сериализуется (${nameOf(error)})`,
         { event: name, eventId },
       );
       return false;
     }
+  }
+
+  private lost(message: string, meta: Record<string, unknown>): void {
+    quietly(() => this.logger.error(SOURCE, message, meta));
   }
 }
