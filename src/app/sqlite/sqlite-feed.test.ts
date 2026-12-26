@@ -27,6 +27,7 @@ import {
   FEED_SILENT_MS,
 } from '../feed/limits';
 import { SqliteFeed } from './sqlite-feed';
+import { isBusy } from './sqlite-file';
 
 const KILLED = join(import.meta.dir, 'sqlite-feed.kill.test-kit.ts');
 const WRITER = join(import.meta.dir, 'feed-writer.test-kit.ts');
@@ -424,6 +425,8 @@ describe('SqliteFeed — файл', () => {
           ],
         );
       } catch (error) {
+        // Прочее — поломка самого теста, а не занятый файл.
+        if (!isBusy(error)) throw error;
         refused = error;
       } finally {
         other.close();

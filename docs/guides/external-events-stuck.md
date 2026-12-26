@@ -35,7 +35,7 @@ dmg-core oplog <данные сервиса>/oplog --aggregate <id записи>
 bun -e 'import { Database } from "bun:sqlite"; const rows = new Database(process.argv[1], { readonly: true }).query("SELECT status, reason, name, event_id, envelope ->> ?2 AS chain FROM dmg_event WHERE event_id = ?1 OR aggregate_id = ?1 ORDER BY seq").all(process.argv[2], "correlationId"); for (const r of rows) console.log(r.status, r.reason ?? "-", r.name, r.event_id, r.chain); console.log("строк:", rows.length)' <данные сервиса>/outgoing.db <id записи или eventId>
 ```
 
-Строка: статус, причина (`-` — нет), имя, `eventId`, цепочка.
+Строка: статус, причина (`-` — нет), имя, `eventId`, цепочка. У модуля с базой вместо `outgoing.db` — файл базы.
 
 - **Строк нет** — событие не записано в исходящие: в логе сервиса `error` от `stored-outbox` «Исходящие не записаны …» с этим `eventId` (файл занят дольше 2 с, диск, негодный конверт). Наружу оно не уйдёт, поднимет сверка. Нет и записи в логе — процесс умер между записью данных и исходящими либо событию больше 30 дней.
 - **`new`** — ждёт отправки. Отправитель не запущен (`sender.start()` после того, как сервис начал слушать) либо шина не принимает: в логе сервиса (`feed-sender`) `Шина не принимает события: <причина>` — раз за перерыв; `Исходящие <модули> не читаются …` — не читается база.

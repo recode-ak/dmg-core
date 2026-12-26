@@ -4,14 +4,20 @@ import { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, it } from 'bun:test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { EventEnvelope } from '#core/app/events/event-envelope';
+import { FeedSender } from '#core/app/feed/feed-sender';
 import { HttpFeed } from '#core/app/feed/http-feed';
+import { MemoryFeed } from '#core/app/feed/memory-feed';
+import { route } from '#core/app/feed/route';
 import { FeedEndpoint } from '#core/app/remote/feed-endpoint';
 import { SqliteFeed } from '#core/app/sqlite/sqlite-feed';
+import { SqliteStore } from '#core/app/sqlite/sqlite-store';
 import { SystemCaller, UserCaller } from '#core/kernel/caller/caller';
 import { Trace } from '#core/kernel/trace/trace';
 import { expectOk } from '#core/testing/expect-result';
 import { MemoryLogger } from '#core/testing/memory-logger';
 import { useTempDir } from '#core/testing/temp-dir';
+import { testEnvelope } from '#core/testing/test-envelope';
 import { testUuid } from '#core/testing/test-uuid';
 import {
   AssignTaskUcDef,
@@ -19,7 +25,9 @@ import {
   GetTaskAssigneeUcDef,
 } from '../platform/domain/todo/contract';
 import {
+  ExternalUsersModuleDef,
   RemoveUserUcDef,
+  UserEvents,
   UsersModuleDef,
 } from '../platform/domain/users/contract';
 import type { AppUser } from '../platform/kernel/app-user';
@@ -325,6 +333,51 @@ describe('учебный пример шины: где застряло', () => 
     expect(await onBus(at, BORIS)).toContain(`кому: всем ${eventId}`);
     await at.app.feeds.catchUp();
     expect(await at.assignee()).toBeUndefined();
+  });
+
+  it('наружу не ушло: own — маршрут ответил «никому», refused — с причиной', async () => {
+    const service = dir().path;
+    const clock = Date.now;
+    const store = new SqliteStore({
+      path: join(service, 'outgoing.db'),
+      modules: [UsersModuleDef],
+      clock,
+      outgoing: {
+        modules: [ExternalUsersModuleDef],
+        routes: [
+          route(UserEvents.removed, ({ payload }) => {
+            if (payload.userId === ANNA) return null;
+            throw new TypeError('маршрут сломан');
+          }),
+        ],
+      },
+    });
+    const [nobody, broken] = [ANNA, BORIS].map((userId) =>
+      testEnvelope(UserEvents.removed, { userId }),
+    ) as [EventEnvelope, EventEnvelope];
+    await store.commit([], [nobody, broken]);
+    await new FeedSender({
+      app: 'users',
+      feed: new MemoryFeed({ clock }),
+      stores: [store],
+      api: { defs: [UsersModuleDef] },
+      logger: new MemoryLogger(),
+      clock,
+    }).flush();
+
+    const status = (id: string) =>
+      run(COMMANDS.outgoing, {
+        'данные сервиса': service,
+        'id записи или eventId': id,
+      });
+    const [own, refused] = await Promise.all([
+      status(nobody.eventId),
+      status(broken.eventId),
+    ]);
+    expect(own).toStartWith(`own - users.user.removed ${nobody.eventId}`);
+    expect(refused).toStartWith(
+      `refused маршрут бросил TypeError users.user.removed ${broken.eventId}`,
+    );
   });
 
   it('не забрано: sent, на шине есть, закладка меньше номера, warn приложения; перезапуск освобождает', async () => {

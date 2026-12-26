@@ -245,6 +245,8 @@ describe('учебный пример шины процессами', () => {
 
     // Занятый файл исходящих держит запись события: `users.json` уже записан.
     const lock = new Database(dir().file('users', 'outgoing.db'));
+    // Отправитель опрашивает тот же файл: замок может быть занят на миг.
+    lock.run('PRAGMA busy_timeout = 10000');
     lock.run('BEGIN EXCLUSIVE');
     const removing = remove(at.users.url, BORIS).catch(() => undefined);
     const file = dir().file('users', 'users.json');

@@ -32,8 +32,8 @@ covers:
 4. Где лежат события до отправки. Модуль с базой — `SqliteStore` с `outgoing`: записи и события одной фиксацией. Модуль на JSON-файлах — `StoredOutbox` над отдельным файлом ([transport-bus.md](../reference/transport-bus.md), «Модуль на JSON-файлах»).
 5. `FeedSender({ app, feed, stores, api, logger, clock })`: `feed` — `new HttpFeed({ url })` шины; `start()` — после того, как приложение начало слушать, `stop()` — при остановке.
 6. Подключающимся отдай `Published` — `{ name, modules }`; `name` равно `app` отправителя. Адрес шины приложение называет само.
-7. Сервис, который пакет поднимает в процессе приложения, берёт **свою** `InProcEventBus` и `MemoryFeed` (издателю в читателе — его `feed`): на шине приложения реакция исполнится дважды.
-8. `outgoing.db` — в бэкап и описание данных сервиса, `feed.db` — шины.
+7. Сервис, который пакет поднимает в процессе приложения, берёт **свою** `InProcEventBus` и `MemoryFeed` (издателю в читателе — его `feed`): на шине приложения реакция исполнится дважды. Отправитель подключается `feed.attach('users', sender)`: чтение само его дожидается, `start()` не нужен.
+8. В бэкап — база модуля (`VACUUM INTO`, а не `cp`); `outgoing.db` и `feed.db` не нужны: их потерю поднимает сверка. В описание данных — все три.
 
 Образец: [feed-example.service.ts](../../src/testing/example/feed/feed-example.service.ts), [feed-example.users.ts](../../src/testing/example/feed/feed-example.users.ts).
 
@@ -111,19 +111,19 @@ off();
 Обе стороны — без сети и ожидания по часам, на одном порте `Feed` ([transport-bus.md](../reference/transport-bus.md)): шину заменяет `MemoryFeed`. По порядку:
 
 1. Шина теста — `new MemoryFeed({ clock, logger })`.
-2. Издатель получает её в окружении сборки как `feed`; после действия — `await sender.flush()` (вне сервиса `flush()` — только для тестов).
+2. Издатель получает её в окружении сборки как `feed`; его отправитель — `feed.attach(<имя издателя>, sender)`, **до первого `catchUp()`**: издателя, который ни разу не отметился, для читателя нет, и он встал бы на конец журнала уже за событием.
 3. Приложение получает её же в `FeedReader`; первый `await feeds.catchUp()` — подключились, сверка прошла.
-4. Действие у издателя, `flush()`, ещё раз `catchUp()` — реакция исполнена.
+4. Действие у издателя, ещё раз `catchUp()` — реакция исполнена.
 
 ```ts
 const feed = new MemoryFeed({ clock, logger });
+feed.attach('users', sender); // sender — FeedSender издателя на этой же шине
 await feeds.catchUp(); // feeds — FeedReader({ …, feed })
 // действие у издателя
-await sender.flush();
 await feeds.catchUp();
 ```
 
-`catchUp()` дочитывает без пауз и не зовётся после `start()` и `stop()`. Без самого издателя весть кладут в шину `send` партией от его имени, конверт — `testEnvelope` из `dmg-core/testing` (свой `aggregateId`: у `testEnvelope` он один). Образец: [издатель](../../src/testing/example/feed/feed-example.service.test.ts), [читатель](../../src/testing/example/feed/feed-example.assembly.test.ts).
+`catchUp()` дочитывает без пауз и не зовётся после `start()` и `stop()`. Без самого издателя — `new MemoryFeed({ clock, alive: ['users'] })` и `feed.put('users', конверт)`; конверт — `testEnvelope` из `dmg-core/testing` (свой `aggregateId`: у `testEnvelope` он один). Образец: [издатель](../../src/testing/example/feed/feed-example.service.test.ts), [читатель](../../src/testing/example/feed/feed-example.assembly.test.ts).
 
 ## 7. Данные и доступ
 
