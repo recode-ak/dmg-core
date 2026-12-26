@@ -26,7 +26,7 @@ verified: c3ce56c
 
 ## 2. HTTP
 
-Раздел — контракт. В пакете его держат клиенты `HttpCommandTransport` (команды) и `HttpFeedSource` (лента событий) и вход сервиса `CommandEndpoint` (`dmg-core/app`); другой раннер или генератор пишет по нему же.
+Раздел — контракт. В пакете его держат клиенты `HttpCommandTransport` (команды), `HttpFeedSource` (лента событий) и вход сервиса `CommandEndpoint` (`dmg-core/app`); другой раннер или генератор пишет по нему же. Провод шины (`/events`: `HttpFeed`, `FeedEndpoint`) — [отдельный лист](./transport-bus.md).
 
 - Команда — всегда `POST /api/<module>` с телом JSON-команды:
   ```json

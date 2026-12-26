@@ -14,6 +14,7 @@ import { FeedError } from './feed-error';
 import { FEED_RETENTION_MS, FEED_RUN_MS } from './limits';
 import { FEED_SELECT_LIMIT, pageOf } from './page';
 import {
+  ABSENT,
   checkReader,
   FeedWarnings,
   onAir,
@@ -145,7 +146,8 @@ export class MemoryFeed implements Feed {
       this.sign(publisher, state?.run ?? OWN_RUN, false, now);
     }
     const presence = this.publishers.get(publisher)?.presence;
-    const found = silenced && !presence?.gone ? 'молчит' : onAir(presence, now);
+    const found =
+      silenced && !presence?.gone ? ABSENT.silent : onAir(presence, now);
     if (typeof found === 'string') {
       throw new FeedError('unavailable', found);
     }

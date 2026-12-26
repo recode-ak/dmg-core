@@ -1,7 +1,7 @@
 /**
  * Провод между приложением и сервисом (docs/reference/transport.md § 2):
- * общее для `HttpCommandTransport`, `HttpFeedSource` и `CommandEndpoint`. Из
- * пакета не экспортируется.
+ * общее для `HttpCommandTransport`, `HttpFeedSource`, `HttpFeed` и входов
+ * `CommandEndpoint`, `FeedEndpoint`. Из пакета не экспортируется.
  */
 import * as v from 'valibot';
 import type {
@@ -114,7 +114,10 @@ export function traceJson(trace: Trace, app: string): TraceJson {
 /** Тело как JSON; размер считается по мере чтения, `Content-Length` не в счёт. */
 export async function readJson(
   message: Request | Response,
-): Promise<{ readonly json: unknown } | { readonly fault: string }> {
+): Promise<
+  | { readonly json: unknown }
+  | { readonly fault: 'тело больше предела' | 'не JSON' }
+> {
   const decoder = new TextDecoder();
   let text = '';
   let size = 0;

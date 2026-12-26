@@ -9,7 +9,7 @@ import { serializeError } from '#core/kernel/errors/serialize-error';
 import { err, type Result } from '#core/kernel/result/result';
 import { Trace } from '#core/kernel/trace/trace';
 import type { Logger } from '../context';
-import type { FeedCursor, FeedSource } from '../feed/feed.types';
+import type { FeedSource } from '../feed/feed.types';
 import {
   APP_HEADER,
   bare,
@@ -20,6 +20,7 @@ import {
   TRACE_HEADER,
   WireCommand,
 } from './command-wire';
+import { cursorOf } from './feed-wire';
 
 /**
  * То, что входу нужно от `ApiApp`. Свойство, а не метод: приложение с
@@ -238,20 +239,4 @@ function named(trace: Trace, app: string): Trace {
     ...trace.toJSON(),
     channel: { ...trace.channel, name: app },
   });
-}
-
-/**
- * Закладка из `after` и `last`; `after: undefined` — первое подключение.
- * Неверная — `undefined`.
- */
-function cursorOf(
-  params: URLSearchParams,
-): { readonly after: FeedCursor | null | undefined } | undefined {
-  const after = params.get('after');
-  if (after === null) return { after: undefined };
-  const seq = Number(after);
-  if (!/^\d+$/.test(after) || !Number.isSafeInteger(seq)) return undefined;
-  const eventId = params.get('last');
-  if (eventId) return { after: { seq, eventId } };
-  return seq === 0 ? { after: null } : undefined;
 }

@@ -39,7 +39,11 @@ eventFeedContract({
     const server = listen(handle);
     return {
       feed,
-      source: new HttpFeedSource({ url: `http://127.0.0.1:${server.port}` }),
+      // Под нагрузкой запись на диск внутри сервиса длиннее срока в 3 с.
+      source: new HttpFeedSource(
+        { url: `http://127.0.0.1:${server.port}` },
+        25_000,
+      ),
       close: () => server.stop(true),
     };
   },

@@ -71,6 +71,7 @@ export { FeedError } from './feed/feed-error';
 export { FeedOutbox } from './feed/feed-outbox';
 export { FeedReader } from './feed/feed-reader';
 export { FeedSourceError } from './feed/feed-source-error';
+export { HttpFeed } from './feed/http-feed';
 export { HttpFeedSource } from './feed/http-feed-source';
 export { MemoryEventFeed } from './feed/memory-event-feed';
 export { MemoryFeed } from './feed/memory-feed';
@@ -130,6 +131,7 @@ export {
   ReactionFromDef,
 } from './reaction/reaction-from-def';
 export { CommandEndpoint, type EndpointApi } from './remote/command-endpoint';
+export { FeedEndpoint } from './remote/feed-endpoint';
 export {
   HttpCommandTransport,
   type HttpCommandTransportSpec,

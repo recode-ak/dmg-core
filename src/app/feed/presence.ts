@@ -5,6 +5,13 @@ import { FEED_SILENT_MS } from './limits';
 /** Источник записей шины в логе. */
 export const FEED_SOURCE = 'feed';
 
+/** Почему издателя нет на связи: код провода и слова. */
+export const ABSENT = {
+  unknown: 'ещё не подключался к шине',
+  stopped: 'остановлен',
+  silent: 'молчит',
+} as const;
+
 /** Что шина помнит об издателе. */
 export type Presence = {
   /** Последний впервые встреченный запуск. */
@@ -54,10 +61,10 @@ export function onAir(
   now: number,
   since = Number.NEGATIVE_INFINITY,
 ): Presence | string {
-  if (presence === undefined) return 'ещё не подключался к шине';
-  if (presence.gone) return 'остановлен';
+  if (presence === undefined) return ABSENT.unknown;
+  if (presence.gone) return ABSENT.stopped;
   const recent = (at: number) => Math.abs(now - at) <= FEED_SILENT_MS;
-  if (!recent(presence.at) && !recent(since)) return 'молчит';
+  if (!recent(presence.at) && !recent(since)) return ABSENT.silent;
   return presence;
 }
 
