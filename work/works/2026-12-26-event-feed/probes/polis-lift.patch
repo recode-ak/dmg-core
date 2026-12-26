@@ -32,20 +32,57 @@ index 8c275f9..2ffb702 100644
  export { PolisJsonRepo } from './infra/polis.json-repo';
  export { PolisMemoryRepo } from './infra/polis.memory-repo';
  export {
+diff --git a/backend/projects/src/feed.ts b/backend/projects/src/feed.ts
+new file mode 100644
+index 0000000..4457d83
+--- /dev/null
++++ b/backend/projects/src/feed.ts
+@@ -0,0 +1,14 @@
++import {
++  ExternalProjectsModuleDef,
++  ProjectEvents,
++} from '@polis/domain/projects/contract';
++import { type FeedRoute, route } from 'dmg-core/app';
++
++/** Что «Проекты» отдают другим приложениям лентой и кому. */
++export const ProjectsFeed: {
++  readonly modules: readonly [typeof ExternalProjectsModuleDef];
++  readonly routes: readonly FeedRoute[];
++} = {
++  modules: [ExternalProjectsModuleDef],
++  routes: [route(ProjectEvents.stageAccepted, 'all')],
++};
+diff --git a/backend/projects/src/index.ts b/backend/projects/src/index.ts
+index 5238f16..e700d16 100644
+--- a/backend/projects/src/index.ts
++++ b/backend/projects/src/index.ts
+@@ -1,5 +1,6 @@
+ // Вход пакета реализации projects для корня сборки (ARC-07, D-52): фабрика
+ // модуля, репозитории и примеры проектов. UC, ER и Job снаружи не видны.
++export { ProjectsFeed } from './feed';
+ export { ProjectJsonRepo } from './infra/project.json-repo';
+ export { ProjectMemoryRepo } from './infra/project.memory-repo';
+ export type { ProjectRepo } from './project/project.repo';
 diff --git a/connect/src/companies-transport.ts b/connect/src/companies-transport.ts
-index 0798024..ed1f1e2 100644
+index 0798024..d495743 100644
 --- a/connect/src/companies-transport.ts
 +++ b/connect/src/companies-transport.ts
-@@ -2,7 +2,7 @@ import { EventMemory } from '@polis/be-app';
+@@ -2,8 +2,12 @@ import { EventMemory } from '@polis/be-app';
  import { createArtifactsModule, SessionSqliteRepo } from '@polis/be-artifacts';
  import { createHistoryModule } from '@polis/be-history';
  import { createLaborModule, WorkSqliteRepo } from '@polis/be-labor';
 -import { createPolisModule, PolisMemoryRepo } from '@polis/be-polis';
+-import { createProjectsModule, ProjectMemoryRepo } from '@polis/be-projects';
 +import { createPolisModule, PolisFeed, PolisMemoryRepo } from '@polis/be-polis';
- import { createProjectsModule, ProjectMemoryRepo } from '@polis/be-projects';
++import {
++  createProjectsModule,
++  ProjectMemoryRepo,
++  ProjectsFeed,
++} from '@polis/be-projects';
  import { ArtifactsModuleDef } from '@polis/domain/artifacts/contract';
  import { HistoryModuleDef } from '@polis/domain/history/contract';
-@@ -24,7 +24,12 @@ import {
+ import { LaborModuleDef } from '@polis/domain/labor/contract';
+@@ -24,7 +28,12 @@ import {
    ApiApp,
    type AppContext,
    type CommandTransport,
@@ -58,7 +95,7 @@ index 0798024..ed1f1e2 100644
  } from 'dmg-core/app';
  import { person, users } from 'open-users/connect';
  import { examplesOf } from './examples';
-@@ -53,6 +58,8 @@ export class CompaniesTransport implements CommandTransport<Identified> {
+@@ -53,6 +62,8 @@ export class CompaniesTransport implements CommandTransport<Identified> {
      Map<CompaniesSource, CompaniesTransport>
    >();
  
@@ -67,7 +104,7 @@ index 0798024..ed1f1e2 100644
    private readonly service: ApiApp<Identified>;
    /** Записи кладутся в хранилище до первого ответа. */
    private readonly seeded: Promise<unknown>;
-@@ -89,17 +96,30 @@ export class CompaniesTransport implements CommandTransport<Identified> {
+@@ -89,17 +100,33 @@ export class CompaniesTransport implements CommandTransport<Identified> {
      // Хранилища «Труда» и «Артефактов» — настоящие, база в памяти.
      const workRepo = new WorkSqliteRepo(':memory:');
      const sessionRepo = new SessionSqliteRepo(':memory:');
@@ -83,7 +120,10 @@ index 0798024..ed1f1e2 100644
 +      bus: new InProcEventBus(app.logger),
 +      feed,
 +      logger: app.logger,
-+      ...PolisFeed,
++      ...{
++        modules: [...PolisFeed.modules, ...ProjectsFeed.modules],
++        routes: [...PolisFeed.routes, ...ProjectsFeed.routes],
++      },
 +    });
 +    const outbox: Outbox = {
 +      put: async (envelopes) => {
@@ -115,7 +155,7 @@ index 88356d8..6a86b25 100644
    projects,
    type ServiceSource,
 diff --git a/connect/src/open-polis.ts b/connect/src/open-polis.ts
-index 6dd0cf4..3a024cd 100644
+index 6dd0cf4..8c7d51a 100644
 --- a/connect/src/open-polis.ts
 +++ b/connect/src/open-polis.ts
 @@ -5,7 +5,10 @@ import { ExternalPolisModuleDef } from '@polis/domain/polis/contract';
@@ -147,7 +187,7 @@ index 6dd0cf4..3a024cd 100644
 +} {
 +  return {
 +    name: ExternalPolisModuleDef.name,
-+    modules: [ExternalPolisModuleDef],
++    modules: [ExternalPolisModuleDef, ExternalProjectsModuleDef],
 +    source:
 +      'companies' in source
 +        ? CompaniesTransport.of(source, app).feed
@@ -158,6 +198,16 @@ index 6dd0cf4..3a024cd 100644
  /** Модуль «Полис» для сборки приложения: строка в списке модулей `ApiApp`. */
  export function polis<U extends Identified>(
    source: OpenPolisSource,
+diff --git a/connect/src/projects.ts b/connect/src/projects.ts
+index 1a8ca16..97d4de5 100644
+--- a/connect/src/projects.ts
++++ b/connect/src/projects.ts
+@@ -20,4 +20,5 @@ export {
+   ExternalStopProjectUcDef as StopProjectUcDef,
+   ExternalSubmitStageUcDef as SubmitStageUcDef,
+   ProjectErrors,
++  ProjectEvents,
+ } from '@polis/domain/projects/contract';
 diff --git a/docs/state/polis/polis/events.md b/docs/state/polis/polis/events.md
 index 9cef1e3..0aa522e 100644
 --- a/docs/state/polis/polis/events.md
@@ -171,6 +221,19 @@ index 9cef1e3..0aa522e 100644
  | <a id="polis/left"></a>Человек вышел `polis/polis/polis/left` | Член вышел сам. Был голос или место среди организаторов — их тоже больше нет, отдельных событий нет. | name: polis.polis.left; payload: { no: integer — Номер записи в истории; at: integer — Время записи; by: string (uuid) — Кто записал, человек; нет — записало приложение, его называет app; app: string — Какое приложение записало само; нет — записал человек, его называет by; basis: string — Основание; personId: string (uuid) — Идентификатор вышедшего, он же автор } | ← Публикует: [Выйти из компании](leavePolis.md) |
  | <a id="polis/organizerAdded"></a>Взят в организаторы `polis/polis/polis/organizerAdded` | Член компании стал организатором: ведёт её наравне с руководителем. | name: polis.polis.organizerAdded; payload: { no: integer — Номер записи в истории; at: integer — Время записи; by: string (uuid) — Кто записал, человек; нет — записало приложение, его называет app; app: string — Какое приложение записало само; нет — записал человек, его называет by; personId: string (uuid) — Идентификатор человека, о котором запись; basis: string — Основание } | ← Публикует: [Взять в организаторы](addOrganizer.md) |
  | <a id="polis/organizerRemoved"></a>Выведен из организаторов `polis/polis/polis/organizerRemoved` | Человек больше не организатор, но остался членом. Вышел или исключён — этого события нет. | name: polis.polis.organizerRemoved; payload: { no: integer — Номер записи в истории; at: integer — Время записи; by: string (uuid) — Кто записал, человек; нет — записало приложение, его называет app; app: string — Какое приложение записало само; нет — записал человек, его называет by; personId: string (uuid) — Идентификатор человека, о котором запись; basis: string — Основание } | ← Публикует: [Вывести из организаторов](removeOrganizer.md) |
+diff --git a/docs/state/polis/projects/events.md b/docs/state/polis/projects/events.md
+index 87a35b0..641169d 100644
+--- a/docs/state/polis/projects/events.md
++++ b/docs/state/polis/projects/events.md
+@@ -8,7 +8,7 @@
+ | <a id="project/completed"></a>Проект выполнен `polis/projects/project/completed` | Организатор компании закрыл проект: приняты все стадии плана. Закрытый не открывается. | name: projects.project.completed; payload: { no: integer — Номер записи в истории; at: integer — Время записи; by: string (uuid) — Кто записал, человек; нет — записало приложение, его называет app; app: string — Какое приложение записало само; нет — записал человек, его называет by } | ← Публикует: [Закрыть проект выполненным](completeProject.md) |
+ | <a id="project/created"></a>Проект заведён `polis/projects/project/created` | Организатор компании завёл проект и назвал, кто его ведёт. Стадий в нём ещё нет. | name: projects.project.created; payload: { no: integer — Номер записи в истории; at: integer — Время записи; by: string (uuid) — Кто записал, человек; нет — записало приложение, его называет app; app: string — Какое приложение записало само; нет — записал человек, его называет by; name: string — Имя проекта; result: string — Результат проекта; managerId: string (uuid) — Идентификатор руководителя проекта; customer: string — Заказчик, как его назвали; нет — проект для себя; due: string (date) — Срок, день в виде ГГГГ-ММ-ДД; нет — не назван } | ← Публикует: [Завести проект](createProject.md) |
+ | <a id="project/managerAssigned"></a>Сменён руководитель проекта `polis/projects/project/managerAssigned` | Проект ведёт другой член компании. | name: projects.project.managerAssigned; payload: { no: integer — Номер записи в истории; at: integer — Время записи; by: string (uuid) — Кто записал, человек; нет — записало приложение, его называет app; app: string — Какое приложение записало само; нет — записал человек, его называет by; managerId: string (uuid) — Идентификатор руководителя проекта; reason: string — Причина; was: object (поля — в Def, отпечаток be32) — Что было до этой записи } | ← Публикует: [Сменить руководителя проекта](assignManager.md) |
+-| <a id="project/stageAccepted"></a>Стадия принята `polis/projects/project/stageAccepted` | Организатор компании принял сданную стадию. Приёмка не откатывается: второй раз о той же стадии события не будет. | name: projects.project.stageAccepted; payload: { no: integer — Номер записи в истории; at: integer — Время записи; by: string (uuid) — Кто записал, человек; нет — записало приложение, его называет app; app: string — Какое приложение записало само; нет — записал человек, его называет by; stage: integer — Номер стадии в проекте; words: string — Слова приёмки; customer: string — С чьих слов приняли; нет — своими } | ← Публикует: [Принять стадию](acceptStage.md) |
++| <a id="project/stageAccepted"></a>Стадия принята `polis/projects/project/stageAccepted` | Организатор компании принял сданную стадию. Приёмка не откатывается: второй раз о той же стадии события не будет. | name: projects.project.stageAccepted; exposed: true; payload: { no: integer — Номер записи в истории; at: integer — Время записи; by: string (uuid) — Кто записал, человек; нет — записало приложение, его называет app; app: string — Какое приложение записало само; нет — записал человек, его называет by; stage: integer — Номер стадии в проекте; words: string — Слова приёмки; customer: string — С чьих слов приняли; нет — своими } | ← Публикует: [Принять стадию](acceptStage.md) |
+ | <a id="project/stageAdded"></a>Стадия добавлена `polis/projects/project/stageAdded` | В плане новая стадия. Часть разделённой называет, из какой она выделена. | name: projects.project.stageAdded; payload: { no: integer — Номер записи в истории; at: integer — Время записи; by: string (uuid) — Кто записал, человек; нет — записало приложение, его называет app; app: string — Какое приложение записало само; нет — записал человек, его называет by; stage: integer — Номер стадии в проекте; name: string — Имя стадии; result: string — Что будет готово; check: string — Как проверить, что готово; due: string (date) — Срок, день в виде ГГГГ-ММ-ДД; нет — не назван; before: integer — Перед какой стадией поставить; нет — в конец плана; splitFrom: integer — Из какой стадии выделена; нет — добавлена сама } | ← Публикует: [Добавить стадию](addStage.md), [Разделить стадию](splitStage.md) |
+ | <a id="project/stageChanged"></a>Стадия изменена `polis/projects/project/stageChanged` | У стадии новое имя, обещанное или способ проверки; названо только то, что изменилось. | name: projects.project.stageChanged; payload: { no: integer — Номер записи в истории; at: integer — Время записи; by: string (uuid) — Кто записал, человек; нет — записало приложение, его называет app; app: string — Какое приложение записало само; нет — записал человек, его называет by; stage: integer — Номер стадии в проекте; name: string — Новое имя стадии; нет — прежнее; result: string — Что теперь будет готово; нет — прежнее; check: string — Как теперь проверить, что готово; нет — по-прежнему; reason: string — Причина; нет — не назвали, позже не добавить; was: object (поля — в Def, отпечаток 5dac) — Что было до этой записи } | ← Публикует: [Изменить стадию](changeStage.md) |
+ | <a id="project/stageDueMoved"></a>Срок стадии изменён `polis/projects/project/stageDueMoved` | Срок стадии назвали, перенесли или сняли. | name: projects.project.stageDueMoved; payload: { no: integer — Номер записи в истории; at: integer — Время записи; by: string (uuid) — Кто записал, человек; нет — записало приложение, его называет app; app: string — Какое приложение записало само; нет — записал человек, его называет by; stage: integer — Номер стадии в проекте; due: string (date) \| null — Новый срок, день в виде ГГГГ-ММ-ДД; null — снять срок; reason: string — Причина; нужна, чтобы перенести или снять срок; нет — не назвали, позже не добавить; was: object (поля — в Def, отпечаток 5acb) — Что было до этой записи } | ← Публикует: [Перенести срок стадии](moveStageDue.md) |
 diff --git a/platform/domain/src/polis/polis/polis.events.ts b/platform/domain/src/polis/polis/polis.events.ts
 index a40af47..cb9162b 100644
 --- a/platform/domain/src/polis/polis/polis.events.ts
@@ -183,20 +246,38 @@ index a40af47..cb9162b 100644
      description:
        'Компанией руководит другой организатор; прежний остался в организаторах.',
      payload: v.object({
+diff --git a/platform/domain/src/projects/project/project.events.ts b/platform/domain/src/projects/project/project.events.ts
+index a2e68e1..ec7e88e 100644
+--- a/platform/domain/src/projects/project/project.events.ts
++++ b/platform/domain/src/projects/project/project.events.ts
+@@ -152,6 +152,7 @@ export const ProjectEvents = EventDef.define('projects.project', {
+     }),
+   },
+   stageAccepted: {
++    exposed: true,
+     label: 'Стадия принята',
+     description:
+       'Организатор компании принял сданную стадию. Приёмка не откатывается: второй раз о той же стадии события не будет.',
 diff --git a/runners/assembly/src/app.ts b/runners/assembly/src/app.ts
-index 98f2116..465b901 100644
+index 98f2116..d14d3f8 100644
 --- a/runners/assembly/src/app.ts
 +++ b/runners/assembly/src/app.ts
-@@ -11,7 +11,7 @@ import {
+@@ -11,8 +11,12 @@ import {
  } from '@polis/be-artifacts';
  import { createHistoryModule } from '@polis/be-history';
  import { createLaborModule, WorkSqliteRepo } from '@polis/be-labor';
 -import { createPolisModule, PolisJsonRepo } from '@polis/be-polis';
+-import { createProjectsModule, ProjectJsonRepo } from '@polis/be-projects';
 +import { createPolisModule, PolisFeed, PolisJsonRepo } from '@polis/be-polis';
- import { createProjectsModule, ProjectJsonRepo } from '@polis/be-projects';
++import {
++  createProjectsModule,
++  ProjectJsonRepo,
++  ProjectsFeed,
++} from '@polis/be-projects';
  import {
    ArtifactsModuleDef,
-@@ -39,16 +39,19 @@ import {
+   ParseQuietSessionsJobDef,
+@@ -39,16 +43,19 @@ import {
    type AppContext,
    ConsoleLogger,
    type EventBus,
@@ -217,7 +298,7 @@ index 98f2116..465b901 100644
  import { users } from 'open-users/connect';
  import type { AppEnv, AppPorts, CallerResolver } from './app.types';
  import { AppCallerResolver } from './app-caller-resolver';
-@@ -72,6 +75,8 @@ const NO_MODEL: LanguageModel = {
+@@ -72,6 +79,8 @@ const NO_MODEL: LanguageModel = {
   */
  export class App {
    readonly callers: CallerResolver;
@@ -226,7 +307,7 @@ index 98f2116..465b901 100644
    private readonly api: ApiApp<AppUser>;
    private readonly lock: DataLock;
    private readonly polisRepo: PolisJsonRepo;
-@@ -88,7 +93,9 @@ export class App {
+@@ -88,7 +97,9 @@ export class App {
      this.polisFile = join(env.dataDir, 'polis.polis.json');
      this.polisRepo = new PolisJsonRepo(this.polisFile);
      const events = new EventFile(join(env.dataDir, 'events.json'));
@@ -237,7 +318,7 @@ index 98f2116..465b901 100644
      this.context = context;
      // Фабрики модулей — из входа пакета реализации @polis/be-<m> (backend/<m>/src/index.ts)
      // с замыканием на репозитории. Вставляет `dmg-core gen module`
-@@ -279,12 +286,18 @@ export class App {
+@@ -279,12 +290,26 @@ export class App {
    }
  
    /** Событие сначала в файл, затем в шину: реакция найдёт его записанным. */
@@ -250,7 +331,15 @@ index 98f2116..465b901 100644
 +    logger: Logger,
 +  ): Outbox {
 +    // Пишет в ленту и сам публикует в шину: InProcOutbox рядом не нужен.
-+    const published = new FeedOutbox({ bus, feed, logger, ...PolisFeed });
++    const published = new FeedOutbox({
++      bus,
++      feed,
++      logger,
++      ...{
++        modules: [...PolisFeed.modules, ...ProjectsFeed.modules],
++        routes: [...PolisFeed.routes, ...ProjectsFeed.routes],
++      },
++    });
      return {
        put: async (envelopes) => {
          await events.put(envelopes);
@@ -259,7 +348,7 @@ index 98f2116..465b901 100644
        },
      };
    }
-@@ -293,13 +306,14 @@ export class App {
+@@ -293,13 +318,14 @@ export class App {
      env: AppEnv,
      ports: AppPorts,
      events: EventFile,

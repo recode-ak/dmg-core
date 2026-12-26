@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { eventFeedContract } from '#core/testing/event-feed-contract';
 import { TempDir } from '#core/testing/temp-dir';
-import type { EventFeed, FeedPage } from './feed.types';
+import type { EventFeed, FeedCursor, FeedPage } from './feed.types';
 import { MemoryEventFeed } from './memory-event-feed';
 
 eventFeedContract({
@@ -42,6 +42,27 @@ describe('контракт ленты ловит поломки', () => {
       },
     }));
     expect(red).toContain('4');
+  });
+
+  test('номера с нуля — случай 2а', async () => {
+    const lower = (cursor: FeedCursor | null) =>
+      cursor && { ...cursor, seq: cursor.seq - 1 };
+    const red = await failed((feed) => ({
+      append: (entries) => feed.append(entries),
+      read: async (app, after) => {
+        const asked = after && { ...after, seq: after.seq + 1 };
+        const page = await feed.read(app, asked);
+        if (page.kind === 'lost') {
+          return { kind: 'lost', head: lower(page.head) };
+        }
+        return {
+          kind: 'page',
+          events: page.events.map((e) => ({ ...e, seq: e.seq - 1 })),
+          next: lower(page.next),
+        };
+      },
+    }));
+    expect(red).toEqual(['2а']);
   });
 
   test('адресат не различается — случаи 7 и 8а', async () => {

@@ -10,7 +10,7 @@ import type { JsonFile } from '../storage/json-file';
 /** Кому событие: всем читателям или одному приложению по имени. */
 export type Audience = 'all' | { readonly app: string };
 
-/** Место в ленте: номер и `eventId` события под ним. */
+/** Место в ленте: номер — целое ≥ 1 — и `eventId` события под ним. */
 export type FeedCursor = { readonly seq: number; readonly eventId: string };
 
 /** Ответ ленты читателю. */

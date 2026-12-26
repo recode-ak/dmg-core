@@ -156,6 +156,16 @@ const SCENARIOS: readonly (readonly [string, (s: Stage) => Promise<void>])[] = [
     },
   ],
   [
+    '2а номера — целые с 1',
+    async (s) => {
+      await s.send('all', 10, 11);
+      const { events } = await s.page(null);
+      const seqs = events.map((e) => e.seq);
+      expect(seqs.every((n) => Number.isSafeInteger(n) && n >= 1)).toBe(true);
+      expect(seqs).toHaveLength(2);
+    },
+  ],
+  [
     '3 порядок записи, страницы без пропусков и повторов',
     async (s) => {
       const ids = range(100, FEED_PAGE_EVENTS * 2 + 50);

@@ -1,0 +1,636 @@
+diff --git a/backend/member/src/member.module.ts b/backend/member/src/member.module.ts
+index a61212b49..bc6f5c9a1 100644
+--- a/backend/member/src/member.module.ts
++++ b/backend/member/src/member.module.ts
+@@ -1,5 +1,7 @@
+ import { MemberModuleDef, type MemberSubject } from '@o-scl/domain/member';
+ import { type ModuleDeps, ModuleFromDef, type ModuleMap } from 'dmg-core/app';
++import { OpenStageTaskEr } from './member/er/open-stage-task.er';
++import { SyncStageTasksJob } from './member/job/sync-stage-tasks.job';
+ import type { MemberRepo } from './member/member.repo';
+ import { GetMeUc } from './member/uc/get-me.uc';
+ import { GetMemberUc } from './member/uc/get-member.uc';
+@@ -30,9 +32,11 @@ export const memberMap = {
+     // gen:defs:useCases
+   },
+   reactions: {
++    openStageTask: OpenStageTaskEr,
+     // gen:defs:reactions
+   },
+   jobs: {
++    syncStageTasks: SyncStageTasksJob,
+     // gen:defs:jobs
+   },
+ } satisfies ModuleMap<typeof MemberModuleDef, MemberDeps, MemberSubject>;
+diff --git a/backend/member/src/member/er/open-stage-task.er.ts b/backend/member/src/member/er/open-stage-task.er.ts
+new file mode 100644
+index 000000000..9f20f8450
+--- /dev/null
++++ b/backend/member/src/member/er/open-stage-task.er.ts
+@@ -0,0 +1,56 @@
++import {
++  type MemberModuleDef,
++  OpenStageTaskErDef,
++  STAGE_TASK_KIND,
++  StageTask,
++} from '@o-scl/domain/member';
++import { GetProjectUcDef } from '@o-scl/domain/projects/contract';
++import { OpenTasksUcDef } from '@o-scl/domain/task/contract';
++import { ok, type SystemCaller } from 'dmg-core';
++import {
++  type ReactionEnvelopeOf,
++  ReactionFromDef,
++  type Trace,
++  type UnitOfWork,
++} from 'dmg-core/app';
++import type { MemberDeps } from '../../member.module';
++
++type Def = typeof OpenStageTaskErDef;
++
++/** Принятая стадия → задача руководителю проекта; повтор ничего не меняет. */
++export class OpenStageTaskEr extends ReactionFromDef<Def, MemberDeps> {
++  constructor(deps: MemberDeps, module: typeof MemberModuleDef) {
++    super(OpenStageTaskErDef, deps, module);
++  }
++
++  protected async react(
++    event: ReactionEnvelopeOf<Def>,
++    _uow: UnitOfWork,
++    caller: SystemCaller,
++    trace: Trace,
++  ) {
++    const projectId = event.aggregateId;
++    const project = await this.call(
++      GetProjectUcDef,
++      { projectId },
++      caller,
++      trace,
++    );
++    if (!project.ok) return project;
++    const opened = await this.call(
++      OpenTasksUcDef,
++      {
++        kind: STAGE_TASK_KIND,
++        ...StageTask.of(
++          projectId,
++          event.payload.stage,
++          project.value.manager.personId,
++        ),
++        quiet: true,
++      },
++      caller,
++      trace,
++    );
++    return opened.ok ? ok() : opened;
++  }
++}
+diff --git a/backend/member/src/member/job/sync-stage-tasks.job.ts b/backend/member/src/member/job/sync-stage-tasks.job.ts
+new file mode 100644
+index 000000000..2b4eaa06f
+--- /dev/null
++++ b/backend/member/src/member/job/sync-stage-tasks.job.ts
+@@ -0,0 +1,80 @@
++import {
++  type MemberModuleDef,
++  STAGE_TASK_KIND,
++  StageTask,
++  SyncStageTasksJobDef,
++} from '@o-scl/domain/member';
++import { ListPolisesUcDef } from '@o-scl/domain/polis/contract';
++import {
++  GetProjectUcDef,
++  ListProjectsUcDef,
++} from '@o-scl/domain/projects/contract';
++import { SyncTasksUcDef } from '@o-scl/domain/task/contract';
++import { type InputOf, ok } from 'dmg-core';
++import { JobFromDef, type JobReport, type JobRun } from 'dmg-core/app';
++import type { MemberDeps } from '../../member.module';
++
++type Items = InputOf<typeof SyncTasksUcDef>['items'];
++
++/**
++ * Сверка задач о стадиях: все принятые стадии всех компаний. Сбой любого
++ * чтения — отказ прогона целиком: по неполному списку `syncTasks` закрыл бы
++ * лишнее.
++ */
++export class SyncStageTasksJob extends JobFromDef<
++  typeof SyncStageTasksJobDef,
++  MemberDeps
++> {
++  constructor(deps: MemberDeps, module: typeof MemberModuleDef) {
++    super(SyncStageTasksJobDef, deps, module);
++  }
++
++  protected async run(job: JobRun): Promise<JobReport> {
++    return job.forEach([STAGE_TASK_KIND], async (kind) => {
++      const items: Items[number][] = [];
++      const polises = await this.call(
++        ListPolisesUcDef,
++        {},
++        this.caller,
++        job.trace,
++      );
++      if (!polises.ok) return polises;
++      for (const { polisId } of polises.value) {
++        const projects = await this.call(
++          ListProjectsUcDef,
++          { polisId },
++          this.caller,
++          job.trace,
++        );
++        if (!projects.ok) return projects;
++        for (const { projectId } of projects.value) {
++          const project = await this.call(
++            GetProjectUcDef,
++            { projectId },
++            this.caller,
++            job.trace,
++          );
++          if (!project.ok) return project;
++          for (const stage of project.value.stages) {
++            if (stage.acceptance === undefined) continue;
++            items.push({
++              ...StageTask.of(
++                projectId,
++                stage.stage,
++                project.value.manager.personId,
++              ),
++              since: stage.acceptance.at,
++            });
++          }
++        }
++      }
++      const synced = await this.call(
++        SyncTasksUcDef,
++        { kind, items },
++        this.caller,
++        job.trace,
++      );
++      return synced.ok ? ok() : synced;
++    });
++  }
++}
+diff --git a/biome.json b/biome.json
+index 7a0d811c9..138e83439 100644
+--- a/biome.json
++++ b/biome.json
+@@ -285,6 +285,8 @@
+                       "!./**",
+                       "!../**",
+                       "!open-users",
++                      "!open-polis/polis",
++                      "!open-polis/projects",
+                       "!dmg-core/agent",
+                       "!@o-scl/kernel",
+                       "!@o-scl/domain/**"
+@@ -324,6 +326,8 @@
+                       "!./**",
+                       "!../**",
+                       "!open-users",
++                      "!open-polis/polis",
++                      "!open-polis/projects",
+                       "!dmg-core/agent",
+                       "!@o-scl/kernel",
+                       "!@o-scl/domain/**"
+diff --git a/platform/domain/package.json b/platform/domain/package.json
+index 96da857dd..6a8c52a8a 100644
+--- a/platform/domain/package.json
++++ b/platform/domain/package.json
+@@ -14,6 +14,7 @@
+   "dependencies": {
+     "@o-scl/kernel": "workspace:*",
+     "dmg-core": "git+ssh://git@github.com/recode-ak/dmg-core.git#v0.33.0",
++    "open-polis": "git+ssh://git@github.com/recode-ak/polis.git#<тег с лентой>",
+     "open-users": "git+ssh://git@github.com/recode-ak/open-users.git#v0.3.2",
+     "valibot": "^1.0.0"
+   },
+diff --git a/platform/domain/src/member/contract.ts b/platform/domain/src/member/contract.ts
+index 663c683c3..4c5d1aa12 100644
+--- a/platform/domain/src/member/contract.ts
++++ b/platform/domain/src/member/contract.ts
+@@ -8,6 +8,8 @@
+  * агрегата и субъекта вызова.
+  */
+ export { DirectChannel } from './member/direct-channel';
++/** Кто: сборка — сверка ленты polis. */
++export { SyncStageTasksJobDef } from './member/job/sync-stage-tasks.job';
+ /** Кто: резолвер сборки. Зачем: выход `getMember` — источник субъекта вызова. */
+ export type { MemberView } from './member/member.ar';
+ /** Кто: резолвер сборки. Зачем: «записи участника нет» — не сбой. */
+diff --git a/platform/domain/src/member/index.ts b/platform/domain/src/member/index.ts
+index f0816955a..6b330f8d1 100644
+--- a/platform/domain/src/member/index.ts
++++ b/platform/domain/src/member/index.ts
+@@ -1,7 +1,10 @@
+ // API домена модуля member для своего пакета реализации (включая контракт).
+ 
+ export * from './contract';
++export { OpenStageTaskErDef } from './member/er/open-stage-task.er';
++export { SyncStageTasksJobDef } from './member/job/sync-stage-tasks.job';
+ export { type CreateMember, MemberAr, MemberArDef } from './member/member.ar';
+ export { MemberPolicy, type MemberSubject } from './member/member.policy';
+ export type { MemberState } from './member/member.state';
+ // gen:exports
++export { STAGE_TASK_KIND, StageTask } from './member/stage-task';
+diff --git a/platform/domain/src/member/member.module.ts b/platform/domain/src/member/member.module.ts
+index d1e1ad492..e52905af1 100644
+--- a/platform/domain/src/member/member.module.ts
++++ b/platform/domain/src/member/member.module.ts
+@@ -1,5 +1,10 @@
++import { PolisModuleDef } from '@o-scl/domain/polis/contract';
++import { ProjectsModuleDef } from '@o-scl/domain/projects/contract';
++import { TaskModuleDef } from '@o-scl/domain/task/contract';
+ import { UserModuleDef } from '@o-scl/domain/user/contract';
+ import { ModuleDef } from 'dmg-core';
++import { OpenStageTaskErDef } from './member/er/open-stage-task.er';
++import { SyncStageTasksJobDef } from './member/job/sync-stage-tasks.job';
+ import { MemberArDef } from './member/member.ar';
+ import { GetMeUcDef } from './member/uc/get-me.uc';
+ import { GetMemberUcDef } from './member/uc/get-member.uc';
+@@ -21,6 +26,9 @@ export const MemberModuleDef = ModuleDef.define({
+     'Кто человек в Open School: роли платформы, личка бота и субъект вызова, которого спрашивают права модулей.',
+   dependsOn: [
+     UserModuleDef,
++    PolisModuleDef,
++    ProjectsModuleDef,
++    TaskModuleDef,
+     // gen:defs:dependsOn
+   ],
+   aggregates: [
+@@ -37,9 +45,11 @@ export const MemberModuleDef = ModuleDef.define({
+     // gen:defs:useCases
+   ],
+   reactions: [
++    OpenStageTaskErDef,
+     // gen:defs:reactions
+   ],
+   jobs: [
++    SyncStageTasksJobDef,
+     // gen:defs:jobs
+   ],
+ });
+diff --git a/platform/domain/src/member/member/er/open-stage-task.er.ts b/platform/domain/src/member/member/er/open-stage-task.er.ts
+new file mode 100644
+index 000000000..ed67cbbae
+--- /dev/null
++++ b/platform/domain/src/member/member/er/open-stage-task.er.ts
+@@ -0,0 +1,21 @@
++import {
++  GetProjectUcDef,
++  ProjectEvents,
++} from '@o-scl/domain/projects/contract';
++import { OpenTasksUcDef } from '@o-scl/domain/task/contract';
++import { EventReactionDef } from 'dmg-core';
++
++/**
++ * Стадия принята в polis — руководителю проекта задача. Тихо: карточки вида в
++ * UI нет, след — в `tasks.json`.
++ */
++export const OpenStageTaskErDef = EventReactionDef.define({
++  name: 'openStageTask',
++  label: 'Задача о принятой стадии',
++  description:
++    'Когда в polis принята стадия проекта, руководителю проекта открывается задача.',
++  on: [ProjectEvents.stageAccepted],
++  touches: [],
++  calls: [GetProjectUcDef, OpenTasksUcDef],
++  emits: [],
++});
+diff --git a/platform/domain/src/member/member/job/sync-stage-tasks.job.ts b/platform/domain/src/member/member/job/sync-stage-tasks.job.ts
+new file mode 100644
+index 000000000..36359b5c2
+--- /dev/null
++++ b/platform/domain/src/member/member/job/sync-stage-tasks.job.ts
+@@ -0,0 +1,18 @@
++import { ListPolisesUcDef } from '@o-scl/domain/polis/contract';
++import {
++  GetProjectUcDef,
++  ListProjectsUcDef,
++} from '@o-scl/domain/projects/contract';
++import { SyncTasksUcDef } from '@o-scl/domain/task/contract';
++import { JobDef } from 'dmg-core';
++
++export const SyncStageTasksJobDef = JobDef.define({
++  name: 'syncStageTasks',
++  label: 'Сверить задачи о принятых стадиях',
++  description:
++    'Раз в сутки и по требованию ленты приводит задачи о принятых стадиях к тому, что сейчас принято в polis.',
++  schedule: { kind: 'interval', intervalMs: 24 * 60 * 60 * 1000 },
++  scans: [],
++  calls: [ListPolisesUcDef, ListProjectsUcDef, GetProjectUcDef, SyncTasksUcDef],
++  emits: [],
++});
+diff --git a/platform/domain/src/member/member/stage-task.ts b/platform/domain/src/member/member/stage-task.ts
+new file mode 100644
+index 000000000..ae375cd3e
+--- /dev/null
++++ b/platform/domain/src/member/member/stage-task.ts
+@@ -0,0 +1,22 @@
++import type { OpenTasksUcDef } from '@o-scl/domain/task/contract';
++import type { InputOf } from 'dmg-core';
++
++/** Вид задачи о принятой стадии. */
++export const STAGE_TASK_KIND = 'member.stageAccepted';
++
++/** Повод задачи о стадии — один на реакцию и сверку. */
++export class StageTask {
++  private constructor() {}
++
++  static of(
++    projectId: string,
++    stage: number,
++    managerId: string,
++  ): Omit<InputOf<typeof OpenTasksUcDef>, 'kind' | 'quiet' | 'expiresAt'> {
++    return {
++      key: `${projectId}:${stage}`,
++      refs: { projectId, stage: String(stage) },
++      executorIds: [managerId],
++    };
++  }
++}
+diff --git a/platform/domain/src/open-school.agent.test.ts b/platform/domain/src/open-school.agent.test.ts
+index 42e8b4f26..607bc8077 100644
+--- a/platform/domain/src/open-school.agent.test.ts
++++ b/platform/domain/src/open-school.agent.test.ts
+@@ -56,7 +56,14 @@ describe('OpenSchoolAgentManifest: открытые чтения', () => {
+ 
+     expect(
+       readable.filter((def) => !open.has(def)).map(({ name }) => name),
+-    ).toEqual(['listStreams']);
++    ).toEqual([
++      // Договор open-polis: вход не объект — инструмент агента не соберётся.
++      'listStreams',
++      'getPolis',
++      'listPolises',
++      'getProject',
++      'listProjects',
++    ]);
+     expect(open.size).toBe(55);
+   });
+ 
+diff --git a/platform/domain/src/open-school.app.ts b/platform/domain/src/open-school.app.ts
+index 624f2deaf..625023d81 100644
+--- a/platform/domain/src/open-school.app.ts
++++ b/platform/domain/src/open-school.app.ts
+@@ -4,11 +4,13 @@ import { CourseModuleDef } from './course/contract';
+ import { DossierModuleDef } from './dossier/contract';
+ import { MemberModuleDef } from './member/contract';
+ import { PeerReviewModuleDef } from './peer-review/contract';
++import { PolisModuleDef } from './polis/contract';
+ import { IdleProcessDef } from './processes/idle.process';
+ import { MentorStreamProcessDef } from './processes/mentor-stream.process';
+ import { ReviewProcessDef } from './processes/review.process';
+ import { StudentPathProcessDef } from './processes/student-path.process';
+ import { SurveyProcessDef } from './processes/survey.process';
++import { ProjectsModuleDef } from './projects/contract';
+ import { QuestionnaireModuleDef } from './questionnaire/contract';
+ import { StreamModuleDef } from './stream/contract';
+ import { TaskModuleDef } from './task/contract';
+@@ -34,6 +36,8 @@ export const OpenSchoolAppDef = AppDef.define({
+     DossierModuleDef,
+     TaskModuleDef,
+     AgentModuleDef,
++    PolisModuleDef,
++    ProjectsModuleDef,
+     // gen:modules
+   ],
+   processes: [
+diff --git a/platform/domain/src/polis/contract.ts b/platform/domain/src/polis/contract.ts
+new file mode 100644
+index 000000000..b29fe793d
+--- /dev/null
++++ b/platform/domain/src/polis/contract.ts
+@@ -0,0 +1 @@
++export * from 'open-polis/polis';
+diff --git a/platform/domain/src/projects/contract.ts b/platform/domain/src/projects/contract.ts
+new file mode 100644
+index 000000000..6e2be9fca
+--- /dev/null
++++ b/platform/domain/src/projects/contract.ts
+@@ -0,0 +1 @@
++export * from 'open-polis/projects';
+diff --git a/runners/assembly/package.json b/runners/assembly/package.json
+index 66d0ddd87..2f5d33448 100644
+--- a/runners/assembly/package.json
++++ b/runners/assembly/package.json
+@@ -27,6 +27,7 @@
+     "@o-scl/domain": "workspace:*",
+     "@o-scl/kernel": "workspace:*",
+     "dmg-core": "git+ssh://git@github.com/recode-ak/dmg-core.git#v0.33.0",
++    "open-polis": "git+ssh://git@github.com/recode-ak/polis.git#<тег с лентой>",
+     "open-users": "git+ssh://git@github.com/recode-ak/open-users.git#v0.3.2",
+     "valibot": "^1.0.0"
+   }
+diff --git a/runners/assembly/src/open-school-app.ts b/runners/assembly/src/open-school-app.ts
+index e51331391..532a2755b 100644
+--- a/runners/assembly/src/open-school-app.ts
++++ b/runners/assembly/src/open-school-app.ts
+@@ -48,6 +48,7 @@ import { DossierModuleDef } from '@o-scl/domain/dossier/contract';
+ import {
+   MemberModuleDef,
+   type OpenSchoolSubject,
++  SyncStageTasksJobDef,
+ } from '@o-scl/domain/member/contract';
+ import { PeerReviewModuleDef } from '@o-scl/domain/peer-review/contract';
+ import {
+@@ -74,15 +75,23 @@ import {
+   type AppContext,
+   type Clock,
+   type EventBus,
++  FeedReader,
+   InProcEventBus,
+   InProcInbox,
+   InProcJobScheduler,
+   InProcOutbox,
+   InProcReplayStore,
++  JsonFile,
+   JsonlOperationLog,
+   type ModuleFactory,
+-  type Trace,
++  Trace,
+ } from 'dmg-core/app';
++import {
++  type OpenPolisSource,
++  polis,
++  polisEvents,
++  projects,
++} from 'open-polis/connect';
+ import { type UsersSource, users } from 'open-users/connect';
+ import { AgentUsage } from './agent/agent-usage';
+ import type { AgentAsker, AgentTokens } from './agent/agent-usage.types';
+@@ -149,6 +158,9 @@ export class OpenSchoolApp {
+    */
+   readonly groupSetup: GroupSetupSlot;
+ 
++  /** Лента событий polis: слушает только `listen()`. */
++  private readonly feeds: FeedReader;
++
+   /** Модель агента; `stop()` — новых вопросов не брать. */
+   readonly agent: SchoolAgentModel;
+ 
+@@ -255,7 +267,9 @@ export class OpenSchoolApp {
+ 
+     // ══ DMG: модули по `dependsOn` — каждый на своих репозиториях ══
+     const context = OpenSchoolApp.dmgContext(env, bus, clock, logger);
++    const openPolis = env.openPolis ?? { companies: [] };
+     const dmg = OpenSchoolApp.dmgApp(context, {
++      openPolis,
+       people: env.users,
+       members: new MemberJsonRepo(`${dbDir}/${DATA_FILES.member}`),
+       courses: new CourseJsonRepo(`${dbDir}/${DATA_FILES.course}`),
+@@ -339,6 +353,24 @@ export class OpenSchoolApp {
+         : undefined;
+     this.agentOff = model instanceof DisabledModel ? model : undefined;
+ 
++    this.feeds = new FeedReader({
++      app: 'open-school',
++      api: dmg.api,
++      context,
++      publishers: [
++        {
++          ...polisEvents(openPolis, context),
++          progress: new JsonFile(`${dbDir}/feed/polis.json`),
++          resync: () =>
++            dmg.api.runJob(
++              MemberModuleDef,
++              SyncStageTasksJobDef,
++              Trace.forJob(SyncStageTasksJobDef),
++            ),
++        },
++      ],
++    });
++
+     // Реакции модулей — на шину до первого `dispatch` (события UC идут в outbox).
+     dmg.api.subscribe();
+   }
+@@ -360,6 +392,14 @@ export class OpenSchoolApp {
+     this.scheduler.start();
+   }
+ 
++  /**
++   * Слушать polis. Зовёт только бот, после подписок уведомлений: разовая CLI
++   * забрала бы событие, а сообщить о нём ей нечем.
++   */
++  listen(): void {
++    this.feeds.start();
++  }
++
+   /**
+    * Останавливает задания и проверку баланса: новых прогонов нет, обещание — после идущих
+    * прогонов и записи их истории (D-149). Перевзвод после неё не идёт.
+@@ -367,6 +407,7 @@ export class OpenSchoolApp {
+   async stop(): Promise<void> {
+     this.stopping = true;
+     this.agentWatch?.stop();
++    await this.feeds.stop();
+     await this.rescheduling;
+     await this.scheduler.stop();
+   }
+@@ -466,6 +507,7 @@ export class OpenSchoolApp {
+   private static dmgApp(
+     context: AppContext,
+     repos: {
++      readonly openPolis: OpenPolisSource;
+       readonly people: UsersSource;
+       readonly members: MemberRepo;
+       readonly courses: CourseRepo;
+@@ -497,6 +539,8 @@ export class OpenSchoolApp {
+   ) {
+     const factories: ModuleFactory<Identified>[] = [
+       users(repos.people),
++      polis(repos.openPolis),
++      projects(repos.openPolis),
+       {
+         def: MemberModuleDef,
+         create: (deps) =>
+diff --git a/runners/assembly/src/open-school-app.types.ts b/runners/assembly/src/open-school-app.types.ts
+index 2e19ad80e..62a13929a 100644
+--- a/runners/assembly/src/open-school-app.types.ts
++++ b/runners/assembly/src/open-school-app.types.ts
+@@ -1,5 +1,6 @@
+ import type { AgentModel } from 'dmg-core/agent/app';
+ import type { AppMode, Clock, EventBus, ReplayStore } from 'dmg-core/app';
++import type { OpenPolisSource } from 'open-polis/connect';
+ import type { UsersSource } from 'open-users/connect';
+ import type { Logger } from './logger';
+ import type { School } from './school';
+@@ -13,6 +14,8 @@ export type OpenSchoolAppEnv = {
+   readonly dbDir: string;
+   /** Откуда люди: сервис или файл каталога — `usersSource`. */
+   readonly users: UsersSource;
++  /** Откуда компании и проекты polis; не задан — пустая подмена в памяти (не для production). */
++  readonly openPolis?: OpenPolisSource;
+   /** Группа сообщества школы. */
+   readonly communityGroup: { readonly id: number; readonly url: string };
+   /** Группа студентов школы. */
+diff --git a/runners/assembly/tests/open-school-app.agent.test.ts b/runners/assembly/tests/open-school-app.agent.test.ts
+index 9ca13f3d5..5d66e3360 100644
+--- a/runners/assembly/tests/open-school-app.agent.test.ts
++++ b/runners/assembly/tests/open-school-app.agent.test.ts
+@@ -156,11 +156,14 @@ describe('OpenSchoolApp: что уходит модели', () => {
+ describe('OpenSchoolApp: модель агента', () => {
+   /** Записи `error` после старта сборки. */
+   const startErrors = async (one: OpenSchoolAppEnv, model?: AgentModel) => {
+-    const app = new OpenSchoolApp(one, {
+-      logger,
+-      jobStartDelayMs: 60_000,
+-      ...(model ? { model } : {}),
+-    });
++    const app = new OpenSchoolApp(
++      { ...one, openPolis: { url: 'http://127.0.0.1:9', app: 'open-school' } },
++      {
++        logger,
++        jobStartDelayMs: 60_000,
++        ...(model ? { model } : {}),
++      },
++    );
+     app.start();
+     await app.stop();
+     await app.settled();
+diff --git a/runners/assembly/tests/open-school-app.school.test.ts b/runners/assembly/tests/open-school-app.school.test.ts
+index be9bab8ca..c7746cc14 100644
+--- a/runners/assembly/tests/open-school-app.school.test.ts
++++ b/runners/assembly/tests/open-school-app.school.test.ts
+@@ -59,6 +59,7 @@ describe('OpenSchoolApp: список школы из сборки', () => {
+         // Люди из файла — не для production: сервис, до которого дело не доходит.
+         users: usersSource(tmp.path, 'http://127.0.0.1:9'),
+         mentors: ['from-env'],
++        openPolis: { url: 'http://127.0.0.1:9', app: 'open-school' },
+       } as never,
+       { logger: new ConsoleLogger() },
+     );
+diff --git a/runners/bot/src/main.ts b/runners/bot/src/main.ts
+index b4a1a460d..a89f6971d 100644
+--- a/runners/bot/src/main.ts
++++ b/runners/bot/src/main.ts
+@@ -152,6 +152,9 @@ const app = new OpenSchoolApp(
+       inviteUrl: config.studentGroupInvite,
+     },
+     replay,
++    ...(process.env.POLIS_URL
++      ? { openPolis: { url: process.env.POLIS_URL, app: 'open-school' } }
++      : {}),
+     ...(config.deepseekApiKey === undefined
+       ? {}
+       : { agent: { apiKey: config.deepseekApiKey } }),
+@@ -221,6 +224,8 @@ openSchoolBot.start(); // подписки уведомлений dmg-ui — р
+ // ══ Старт периодических заданий (Job) ══
+ // Ошибка одиночного прогона логируется внутри планировщика, процесс не падает.
+ app.start();
++// Лента polis — после подписок уведомлений.
++app.listen();
+ 
+ // ══ Приём апдейтов: единственный middleware бота ══
+ // Порядок внутри очереди чата: dev-режим (команды, подмена автора, отказ) →
+diff --git a/scripts/gen-e2e.e2e.ts b/scripts/gen-e2e.e2e.ts
+index 3c8eb4a96..3bd87da14 100644
+--- a/scripts/gen-e2e.e2e.ts
++++ b/scripts/gen-e2e.e2e.ts
+@@ -33,6 +33,7 @@ const COPIED = ['platform/kernel', 'platform/domain', 'backend/*'];
+ const VENDORS = [
+   'dmg-core',
+   'dmg-ui',
++  'open-polis',
+   'open-users',
+   'valibot',
+   '@valibot/to-json-schema',

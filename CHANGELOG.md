@@ -4,6 +4,15 @@
 
 ## [Готовится]
 
+**Ломает:** D-177 — события между приложениями: 401 запросу без имени приложения, одно задание за раз, `EventBus.deliver`, MAN-06 на реакцию без `exposed`, адрес с `?` и `#`. Пара `dmg-ui` — новый выпуск: прежние требуют ядро `<0.34.0`
+
+- события другого приложения: сервис отдаёт их лентой (`FeedOutbox`, `route`, `MemoryEventFeed`), приложение слушает (`FeedReader`, `HttpFeedSource`, сверка) — [гайд](docs/guides/external-events.md), [«где застряло»](docs/guides/external-events-stuck.md)
+- новый вход `dmg-core/app/sqlite` — `SqliteEventFeed`
+- `CommandEndpoint`: лента `GET /feed` и `identify` — кто спрашивает; без имени приложения — 401
+- `dmg-core/testing`: `eventFeedContract`, `testEnvelope`; у `eventBusContract` — `deliver`
+- одно задание одновременно идёт один раз, откуда бы ни позвали
+- `arch:check`: реакция на событие внешнего модуля без `exposed` — MAN-06
+- `dmg-core/testing/example`: `ExternalUsersModuleDef` и `exposed` у `user.removed`
 - `design.md`, «Спайк»: поведение чужого клиента — мессенджера, браузера — проверяется прогоном, и до утверждения решения, которое на нём стоит
 - `common.md`, «Утверждение — с источником»: последствие варианта в вопросе человеку проверяется до вопроса, непроверенное так и называется
 - `reviewer.md`, «Выход»: скрипт, на котором держится находка, — в `probes/` работы
