@@ -44,20 +44,23 @@ describe('контракт ленты ловит поломки', () => {
     expect(red).toContain('4');
   });
 
-  test('номера с нуля — случай 2а', async () => {
+  test.each([
+    ['с нуля', 1],
+    ['дробные', 0.5],
+  ])('номера %s — случай 2а', async (_, shift) => {
     const lower = (cursor: FeedCursor | null) =>
-      cursor && { ...cursor, seq: cursor.seq - 1 };
+      cursor && { ...cursor, seq: cursor.seq - shift };
     const red = await failed((feed) => ({
       append: (entries) => feed.append(entries),
       read: async (app, after) => {
-        const asked = after && { ...after, seq: after.seq + 1 };
+        const asked = after && { ...after, seq: after.seq + shift };
         const page = await feed.read(app, asked);
         if (page.kind === 'lost') {
           return { kind: 'lost', head: lower(page.head) };
         }
         return {
           kind: 'page',
-          events: page.events.map((e) => ({ ...e, seq: e.seq - 1 })),
+          events: page.events.map((e) => ({ ...e, seq: e.seq - shift })),
           next: lower(page.next),
         };
       },
