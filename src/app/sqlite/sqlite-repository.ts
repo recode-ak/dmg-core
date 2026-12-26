@@ -1,4 +1,4 @@
-import type { Database, SQLQueryBindings } from 'bun:sqlite';
+import { type Database, SQLiteError, type SQLQueryBindings } from 'bun:sqlite';
 import * as v from 'valibot';
 import type { Aggregate } from '#core/domain/aggregate/aggregate';
 import type { StateOf } from '#core/domain/aggregate/aggregate.types';
@@ -48,7 +48,8 @@ export abstract class SqliteRepository<
 
   /**
    * Снимок, версии и столбцы берутся сразу; `writeBeside` исполняется в
-   * транзакции. Строк не записано — версия не та или место занято.
+   * транзакции. Версия не та, uuid или другой уникальный столбец занят —
+   * `VersionConflict`.
    */
   writeOf(ar: A): SqliteWrite {
     const { uuid, version, storedVersion } = ar;
@@ -70,7 +71,7 @@ export abstract class SqliteRepository<
             [uuid, storedVersion],
           ];
     return (db) => {
-      if (db.query(sql).run(...values, ...key).changes === 0) {
+      if (!written(db, sql, [...values, ...key])) {
         throw new VersionConflict(this.aggregate, uuid);
       }
       // `Promise` от асинхронной `writeBeside` уходит базе — та откажет.
@@ -89,7 +90,8 @@ export abstract class SqliteRepository<
 
   /**
    * Все записи по одной проходят разбор и схему; ответ — сколько их, негодная —
-   * исключение. Так выкатка узнаёт, читает ли эта версия лежащее.
+   * исключение. Так выкатка узнаёт, читает ли эта версия лежащее. Одной
+   * транзакцией: пока идёт, стоят и процесс, и записи в базу.
    */
   checkRecords(): Promise<number> {
     return this.read(0, (db) => {
@@ -106,7 +108,11 @@ export abstract class SqliteRepository<
   /** Столбцы записи, кроме `uuid`, `version` и `state`. */
   protected abstract columns(ar: A): SqliteColumns;
 
-  /** Что пишется вместе с агрегатом: синхронно, меняет только базу. */
+  /**
+   * Что пишется вместе с агрегатом: синхронно, меняет только базу; может
+   * исполниться несколько раз. `ar` — сам агрегат в этот миг, а не снимок
+   * `writeOf`.
+   */
   protected writeBeside(_db: Database, _ar: A): void {}
 
   protected encode(state: StateOf<D>): SQLQueryBindings {
@@ -148,11 +154,37 @@ export abstract class SqliteRepository<
       throw broken('запись повреждена');
     }
     const parsed = v.safeParse(schema, decoded);
-    if (parsed.success) return this.restore(parsed.output as StateOf<D>);
+    if (parsed.success) {
+      try {
+        return this.restore(parsed.output as StateOf<D>);
+      } catch (error) {
+        const name = error instanceof Error ? error.name : typeof error;
+        throw broken(`не восстановить (${name})`);
+      }
+    }
     // Незнакомое поле само бывает словом: называем только поля схемы.
     const wrong = parsed.issues.map((i) => i.path?.[0]?.key);
     const known = fieldsOf(schema).filter((name) => wrong.includes(name));
     throw broken(`не по схеме — ${known.join(', ') || 'незнакомое поле'}`);
+  }
+}
+
+/**
+ * Строка записана. Занятый уникальный столбец `UPDATE` отвечает исключением;
+ * `UPDATE OR IGNORE` проглотил бы и `NOT NULL`.
+ */
+function written(
+  db: Database,
+  sql: string,
+  values: SQLQueryBindings[],
+): boolean {
+  try {
+    return db.query(sql).run(...values).changes > 0;
+  } catch (error) {
+    const taken =
+      error instanceof SQLiteError && error.code === 'SQLITE_CONSTRAINT_UNIQUE';
+    if (taken) return false;
+    throw error;
   }
 }
 

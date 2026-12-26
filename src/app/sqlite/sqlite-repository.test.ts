@@ -6,9 +6,12 @@ import { expectErr, expectOk } from '#core/testing/expect-result';
 import { useTempDir } from '#core/testing/temp-dir';
 import { FEED_RETENTION_MS } from '../feed/limits';
 import { VersionConflict } from '../uow/repository';
+import { SqliteRepository } from './sqlite-repository';
 import {
   AT,
+  DOC_SCHEMA,
   DocAr,
+  DocArDef,
   DocModuleDef,
   DocRepo,
   type DocState,
@@ -229,6 +232,33 @@ describe('SqliteRepository — версии и столбцы', () => {
     ).rejects.toBeInstanceOf(VersionConflict);
     expect(docs(file()).map((r) => r.uuid)).toEqual([A]);
   });
+
+  test('правка заняла чужой уникальный столбец — VERSION_CONFLICT, прежнее цело', async () => {
+    const repo = open();
+    await commit(repo, DocAr.create(A, 'раз', { slug: 'a' }));
+    await commit(repo, DocAr.create(B, 'два', { slug: 'b' }));
+    const second = await repo.findById(B);
+    if (!second) throw new Error('нет записи');
+    second.write('три', 'a');
+    const uow = unitOfWork();
+    uow.register(second, repo);
+    expectErr(await uow.commit(), 'VERSION_CONFLICT');
+    expect((await repo.findById(B))?.text).toBe('два');
+  });
+
+  test('UNIQUE в соседней таблице — исключение SQLite, а не VersionConflict', async () => {
+    class Beside extends DocRepo {
+      protected override writeBeside(db: Database): void {
+        db.run('CREATE UNIQUE INDEX IF NOT EXISTS one ON doc_log (version)');
+        db.run('INSERT INTO doc_log VALUES (?, 7), (?, 7)', [A, B]);
+      }
+    }
+    const failing = commit(
+      new Beside(docStore(file())),
+      DocAr.create(A, 'раз'),
+    );
+    await expect(failing).rejects.toBeInstanceOf(SQLiteError);
+  });
 });
 
 /** Состояние в файле сжато. */
@@ -337,6 +367,25 @@ describe('SqliteRepository — не прочесть', () => {
       expect((await repo.findById(B))?.text).toBe('три');
     },
   );
+
+  test('restore бросил — отказ называет запись и имя ошибки, но не её слова', async () => {
+    class Strict extends SqliteRepository<typeof DocArDef, DocAr> {
+      constructor() {
+        super(DocArDef, docStore(file()), DOC_SCHEMA, ({ text }) => {
+          throw new RangeError(`нет такого: ${text}`);
+        });
+      }
+
+      protected columns(ar: DocAr) {
+        return { tag: ar.tag };
+      }
+    }
+    const repo = new Strict();
+    await repo.store.commit([repo.writeOf(DocAr.create(A, 'Иванова'))], []);
+    await expect(repo.findById(A)).rejects.toThrow(
+      new Error(`Документ ${A} — не прочесть: не восстановить (RangeError)`),
+    );
+  });
 
   test('состояние вариантами: поля называются по всем вариантам', async () => {
     const repo = new ShapeRepo(docStore(file()));
@@ -451,6 +500,19 @@ describe('SqliteRepository — объявление', () => {
         ),
     ).toThrow(text);
     expect(() => new PlainRepo(other, store)).toThrow(text);
+  });
+
+  test('имена, различные только регистром, — одна таблица: отказ', () => {
+    const other = plain('Order');
+    const store = new SqliteStore({
+      path: file(),
+      modules: [DocModuleDef, moduleWith('own', [other])],
+      clock: () => AT,
+    });
+    new PlainRepo(OrderArDef, store);
+    expect(() => new PlainRepo(other as never, store)).toThrow(
+      'SqliteRepository: таблица Order уже объявлена иначе',
+    );
   });
 
   test('schema без нужной таблицы — исключение SQLite', async () => {

@@ -98,7 +98,7 @@ export class SqliteStore implements ModuleStore<SqliteWrite>, Outgoing {
   private readonly events: ReadonlyMap<string, AnyEventDef>;
   /** Имена событий с маршрутом: при записи они `new`, прочие — `own`. */
   private readonly routed: ReadonlySet<string>;
-  /** Объявленные репозиториями таблицы по именам. */
+  /** Таблицы репозиториев по именам строчными: регистра SQLite не различает. */
   private readonly tables = new Map<string, Table>();
   /** Схемы, ещё не применённые к соединению. */
   private readonly unapplied = new Set<string>();
@@ -250,9 +250,10 @@ export class SqliteStore implements ModuleStore<SqliteWrite>, Outgoing {
   }
 
   private declare({ aggregate, schema }: Table): Read {
-    const known = this.tables.get(aggregate.name);
+    const name = aggregate.name.toLowerCase();
+    const known = this.tables.get(name);
     if (known === undefined) {
-      this.tables.set(aggregate.name, { aggregate, schema });
+      this.tables.set(name, { aggregate, schema });
       this.unapplied.add(schema);
     } else if (known.aggregate !== aggregate || known.schema !== schema) {
       throw new Error(
