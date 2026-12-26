@@ -143,7 +143,7 @@
 - `probes/docs/guide.ts` — блоки гайдов дословно и исполнены, новые случаи базы модуля; `tsc` по ней — код 0.
 - `flock "$HEAVY_RUN_LOCK" bun run check` (менеджер, `5d2d9a2`) — код 0, 6884 теста, 0 красных.
 - bun run e2e — код 0 (`5d2d9a2`).
-- `bun run docs:covers --strict` — @COVERS@.
+- `bun run docs:covers --strict` — код 0.
 
 **Документы (`bun run docs:impact`):**
 
