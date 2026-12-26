@@ -1,0 +1,13 @@
+diff --git a/src/app/feed/limits.ts b/src/app/feed/limits.ts
+index 7562dbb..499a8cd 100644
+--- a/src/app/feed/limits.ts
++++ b/src/app/feed/limits.ts
+@@ -26,7 +26,7 @@ export const FEED_POLL_MS = 2000;
+  * Читатель: пауза, пока издатель пропал или не пишется файл закладки;
+  * отправитель: пока шина не принимает или база не отмечается.
+  */
+-export const FEED_DOWN_MS = 10_000;
++export const FEED_DOWN_MS = 40_000;
+ 
+ /** Читатель: сколько события ждут сверку, считая от её начала. */
+ export const FEED_RESYNC_WAIT_MS = 60_000;

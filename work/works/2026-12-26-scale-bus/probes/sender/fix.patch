@@ -1,0 +1,40 @@
+diff --git a/src/app/feed/feed-sender.ts b/src/app/feed/feed-sender.ts
+index d209e8d..56933d5 100644
+--- a/src/app/feed/feed-sender.ts
++++ b/src/app/feed/feed-sender.ts
+@@ -152,10 +152,15 @@ export class FeedSender {
+       const delay = await this.turns.run(async () => {
+         // Пока ждали очереди, могли остановить.
+         if (stopped.aborted) return 0;
+-        const turn = await this.turn();
+-        if (turn.down) this.missed(turn.down.error);
+-        this.queue.report(turn.faults);
+-        return turn.delay;
++        try {
++          const turn = await this.turn();
++          if (turn.down) this.missed(turn.down.error);
++          this.queue.report(turn.faults);
++          return turn.delay;
++        } catch {
++          // Неожиданное не останавливает цикл; запись — по образцу `PublisherLoop.broken`.
++          return this.times.downMs;
++        }
+       });
+       await pause(delay, stopped);
+     }
+diff --git a/src/app/sqlite/sqlite-store.ts b/src/app/sqlite/sqlite-store.ts
+index 8344ee8..e6ccc09 100644
+--- a/src/app/sqlite/sqlite-store.ts
++++ b/src/app/sqlite/sqlite-store.ts
+@@ -390,7 +390,10 @@ function apply(write: SqliteWrite, db: Database): void {
+ 
+ function envelopeOf({ eventId, name, envelope }: StoredEvent): EventEnvelope {
+   try {
+-    return JSON.parse(envelope) as EventEnvelope;
++    const parsed = JSON.parse(envelope) as EventEnvelope;
++    if (parsed.eventId !== eventId) throw new Error('чужой eventId');
++    if (!Number.isFinite(parsed.occurredAt)) throw new Error('нет времени');
++    return parsed;
+   } catch {
+     // Причину не прикладываем: в тексте разбора бывают слова события.
+     throw new Error(

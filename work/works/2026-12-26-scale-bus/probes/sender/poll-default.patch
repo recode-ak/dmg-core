@@ -1,0 +1,13 @@
+diff --git a/src/app/feed/feed-sender.ts b/src/app/feed/feed-sender.ts
+index d209e8d..ecd1451 100644
+--- a/src/app/feed/feed-sender.ts
++++ b/src/app/feed/feed-sender.ts
+@@ -27,7 +27,7 @@ export type SenderTimes = {
+ };
+ 
+ const TIMES: SenderTimes = {
+-  pollMs: FEED_SEND_MS,
++  pollMs: FEED_DOWN_MS * 6,
+   markMs: FEED_MARK_MS,
+   downMs: FEED_DOWN_MS,
+ };

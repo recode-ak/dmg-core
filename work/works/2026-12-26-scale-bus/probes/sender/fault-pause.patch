@@ -1,0 +1,13 @@
+diff --git a/src/app/feed/feed-sender.ts b/src/app/feed/feed-sender.ts
+index d209e8d..484b84a 100644
+--- a/src/app/feed/feed-sender.ts
++++ b/src/app/feed/feed-sender.ts
+@@ -168,7 +168,7 @@ export class FeedSender {
+     const offer = await this.offer(batch);
+     unmarked.push(...(await this.queue.mark(offer.verdicts)));
+     // Не отмеченное уйдёт снова: не сразу.
+-    const paused = offer.down !== undefined || unmarked.length > 0;
++    const paused = offer.down !== undefined || unmarked.length > 0 || faults.length > 0;
+     let delay = waited ? 0 : this.times.pollMs;
+     if (paused) delay = this.times.downMs;
+     const { sent, down } = offer;

@@ -1,0 +1,13 @@
+diff --git a/src/app/feed/limits.ts b/src/app/feed/limits.ts
+index 7562dbb..2d8d4ef 100644
+--- a/src/app/feed/limits.ts
++++ b/src/app/feed/limits.ts
+@@ -50,7 +50,7 @@ export const FEED_STAGE_LAUNCHES = 3;
+ export const FEED_SEND_MS = 1000;
+ 
+ /** Отправитель: без событий — отметка «жив» не реже этого. */
+-export const FEED_MARK_MS = 10_000;
++export const FEED_MARK_MS = 100_000;
+ 
+ /** Отправитель: событий в партии не больше. */
+ export const FEED_BATCH_EVENTS = 100;

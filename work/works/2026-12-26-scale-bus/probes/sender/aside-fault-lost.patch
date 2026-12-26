@@ -1,0 +1,13 @@
+diff --git a/src/app/feed/feed-sender.ts b/src/app/feed/feed-sender.ts
+index d209e8d..79f88a1 100644
+--- a/src/app/feed/feed-sender.ts
++++ b/src/app/feed/feed-sender.ts
+@@ -164,7 +164,7 @@ export class FeedSender {
+   /** Одна партия: разбор баз, отметки до отправки, отправка, отметки после. */
+   private async turn(): Promise<Turn> {
+     const { batch, aside, waited, faults } = await this.queue.take(this.limit);
+-    const unmarked = await this.queue.mark(aside);
++    const unmarked: Fault[] = []; await this.queue.mark(aside);
+     const offer = await this.offer(batch);
+     unmarked.push(...(await this.queue.mark(offer.verdicts)));
+     // Не отмеченное уйдёт снова: не сразу.
