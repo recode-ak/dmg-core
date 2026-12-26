@@ -1,6 +1,7 @@
 /**
  * Приложение отдельным процессом: `bun feed-reader.process.test-kit.ts
- * <каталог> <адрес издателя> <ускорение> [die]`. Настоящий `FeedReader`; своё
+ * <каталог> <адрес шины> <адрес издателя> <ускорение> [die]`. Настоящий
+ * `FeedReader`; своё
  * — `cards.json`, что происходило — `journal.log`. Stdin закрыт — остановка и
  * выход с кодом 0.
  *
@@ -19,9 +20,10 @@ import { Lock } from '../uow/lock';
 import { FEED_READER_SOURCE } from './event-stages';
 import { FeedReader } from './feed-reader';
 import { BoardModuleDef, CardEvents, world } from './feed-reader.test-kit';
-import { HttpFeedSource } from './http-feed-source';
+import { HttpFeed } from './http-feed';
 
-const [dir = '', url = '', speed = '1', die] = process.argv.slice(2);
+const [dir = '', busUrl = '', publisherUrl = '', speed = '1', die] =
+  process.argv.slice(2);
 
 /** Паузы и сроки от секунды — в `speed` раз короче. */
 const realTimeout = globalThis.setTimeout;
@@ -96,11 +98,11 @@ const reader = new FeedReader({
       error: log('error'),
     },
   },
+  feed: new HttpFeed({ url: busUrl }, 25_000),
   publishers: [
     {
       name: 'board',
       modules: [BoardModuleDef],
-      source: new HttpFeedSource({ url }),
       progress: {
         read: () => bookmark.read(),
         write: async (value) => {
@@ -113,7 +115,7 @@ const reader = new FeedReader({
         own.run(async () => {
           journal('resync');
           crash('resync');
-          const response = await fetch(`${url}/records`, {
+          const response = await fetch(`${publisherUrl}/records`, {
             keepalive: false,
             signal: AbortSignal.timeout(3000),
           });

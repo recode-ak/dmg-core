@@ -78,6 +78,7 @@ function setup() {
   const loop = (spec: Publisher, times: Partial<FeedTimes> = {}) =>
     new PublisherLoop({
       app: 'school',
+      feed: bus,
       publisher: spec,
       stages,
       logger: w.app.logger,
@@ -106,7 +107,14 @@ function setup() {
     publishers: readonly Publisher[];
     feed?: Feed;
     app?: string;
-  }) => new FeedReader({ app: 'school', api: w.api, context: w.app, ...spec });
+  }) =>
+    new FeedReader({
+      app: 'school',
+      api: w.api,
+      context: w.app,
+      feed: bus,
+      ...spec,
+    });
   return { ...w, feed: w.feed, shared: bus, member, loop, start, reader };
 }
 
@@ -150,7 +158,7 @@ const needed = (need: {
     .map(([reasons]) => [...reasons].sort())
     .filter((reasons) => reasons.length > 0);
 
-/** Что издатель дал объявить без `source`. */
+/** Что издатель дал объявить без своей шины. */
 const bare = (name: 'board' | 'people'): Publisher => ({
   name,
   modules: [name === 'board' ? BoardModuleDef : PeopleModuleDef],
@@ -159,26 +167,15 @@ const bare = (name: 'board' | 'people'): Publisher => ({
 });
 
 describe('FeedReader: сборка на шине', () => {
-  test.each([
-    [
-      'имя издателя равно приложению',
-      (s: ReturnType<typeof setup>) =>
-        s.reader({ feed: s.shared, app: 'board', publishers: [bare('board')] }),
-      'FeedReader: издатель board — это само приложение',
-    ],
-    [
-      'шина не названа ни у издателя, ни у читателя',
-      (s: ReturnType<typeof setup>) =>
-        s.reader({ publishers: [bare('board')] }),
-      'FeedReader: издатель board: шина не названа',
-    ],
-  ] as const)('%s', (_case, build, message) => {
+  test('имя издателя равно приложению', () => {
     const s = setup();
 
-    expect(() => build(s)).toThrow(message);
+    expect(() =>
+      s.reader({ feed: s.shared, app: 'board', publishers: [bare('board')] }),
+    ).toThrow('FeedReader: издатель board — это само приложение');
   });
 
-  test('без source и feed у издателя типы принимают, лишний ключ — нет', () => {
+  test('без feed у издателя типы принимают, лишний ключ — нет', () => {
     const s = setup();
     const loose: Publisher = bare('board');
     // @ts-expect-error лишний ключ объявления издателя
@@ -236,20 +233,6 @@ describe('FeedReader: издатели на одной шине', () => {
     expect(s.calls).toContain('hello:из своей');
     expect(s.calls).not.toContain('hello:с шины читателя');
     expect(s.calls).toContain('first:раз');
-  });
-
-  test('source издателя важнее шины читателя', async () => {
-    const s = setup();
-    const own = s.member('board', s.feed);
-    const reader = s.reader({ feed: s.shared, publishers: [own] });
-    await reader.catchUp();
-
-    await s.shared.put('board', added('с шины'));
-    await s.send(added('из ленты'));
-    await reader.catchUp();
-
-    expect(s.calls).toContain('first:из ленты');
-    expect(s.calls).not.toContain('first:с шины');
   });
 
   test('один молчит — другой идёт, одна запись; вернулся — одна сверка и событие', async () => {
@@ -702,21 +685,6 @@ describe('FeedReader: пропуск реакции', () => {
     expect(s.errors()).toHaveLength(1);
   });
 
-  test('страница без publisher — пропуск без вопросов', async () => {
-    const s = sick();
-    const plain = s.member('board', s.feed);
-    s.behaviour.set('first', temporary);
-    await plain.progress.file.write({ cursor: null });
-    await s.send(added('раз'));
-
-    await s.loop(plain).drain(new AbortController().signal);
-
-    expect(plain.asked.asked.filter((after) => after === undefined)).toEqual(
-      [],
-    );
-    expect(s.errors()).toHaveLength(1);
-  });
-
   test('ждущая отметки реакция не держит этапы и события соседа', async () => {
     const s = sick();
     const people = s.member('people');
@@ -990,6 +958,7 @@ test('логгер бросил — цикл идёт, событие доход
     app: 'school',
     api: s.api,
     context: { ...s.app, logger },
+    feed: s.shared,
     publishers: [board],
   });
   await board.progress.file.write({ cursor: null });

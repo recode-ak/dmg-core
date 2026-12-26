@@ -1,11 +1,16 @@
-// Писатель ленты вторым процессом: `bun <файл> <feed.db> <имя> <сколько>`.
+// Писатель шины вторым процессом: `bun <файл> <feed.db> <имя> <сколько>` —
+// издатель `магазин`, запуск `<имя>`.
 import { SQLiteError } from 'bun:sqlite';
+import { MemoryLogger } from '#core/testing/memory-logger';
 import type { EventEnvelope } from '../events/event-envelope';
-import type { FeedEntry } from '../feed/feed.types';
-import { SqliteEventFeed } from './sqlite-event-feed';
+import { SqliteFeed } from './sqlite-feed';
 
 const [path = '', name = '', count = '0'] = process.argv.slice(2);
-const feed = new SqliteEventFeed(path, Date.now);
+const feed = new SqliteFeed({
+  path,
+  clock: Date.now,
+  logger: new MemoryLogger(),
+});
 
 for (let i = 0; i < Number(count); i++) {
   const envelope = {
@@ -17,7 +22,7 @@ for (let i = 0; i < Number(count); i++) {
     cause: { kind: 'request', requestId: `${name}-${i}` },
     correlationId: name,
   } as EventEnvelope;
-  await written({ envelope, to: 'all' });
+  await written(envelope);
   // Пауза перемешивает писателей: без неё кончивший запись тут же берёт
   // замок снова, и остальные ждут его до отказа.
   await Bun.sleep(Math.random() * 4);
@@ -27,10 +32,12 @@ for (let i = 0; i < Number(count); i++) {
  * На занятой машине партия может не дождаться замка за 2 с — тогда она не
  * записана вовсе, и повтор дубля не даёт.
  */
-async function written(entry: FeedEntry): Promise<void> {
+async function written(envelope: EventEnvelope): Promise<void> {
+  const events = [{ from: 'магазин', envelope, to: 'all' as const }];
   for (;;) {
     try {
-      return await feed.append([entry]);
+      await feed.send('магазин', { run: name, events });
+      return;
     } catch (error) {
       if (!(error instanceof SQLiteError) || error.code !== 'SQLITE_BUSY') {
         throw error;

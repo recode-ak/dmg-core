@@ -1,32 +1,36 @@
 /**
  * Издатель отдельным процессом: `bun feed-publisher.process.test-kit.ts
- * <каталог> [порт]`. Записи — `records.json`, лента — `feed.db`, своя шина
- * пишет названия в `own.log`. По HTTP: `/feed`, `GET /records`,
- * `POST /write` `{ title, die? }`. Первая строка stdout — порт; живёт, пока
- * открыт stdin.
+ * <каталог> <адрес шины> <ускорение> [порт]`. Записи — `records.json`,
+ * исходящие — `outgoing.db` (`StoredOutbox`), шине их относит настоящий
+ * `FeedSender`, своя шина пишет названия в `own.log`. По HTTP: `GET /records`,
+ * `POST /write` `{ title, die? }` — ответ после записи исходящего. Первая
+ * строка stdout — порт. Stdin закрыт — прощание с шиной и выход с кодом 0.
  */
 import { randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as v from 'valibot';
+import { ModuleDef } from '#core/domain/contracts/module-def';
 import { testAppContext } from '#core/testing/app-context';
 import { testEnvelope } from '#core/testing/test-envelope';
 import { InProcEventBus } from '../events/in-proc-event-bus';
-import { CommandEndpoint } from '../remote/command-endpoint';
-import { SqliteEventFeed } from '../sqlite/sqlite-event-feed';
+import { InProcOutbox } from '../events/outbox';
+import { SqliteStore } from '../sqlite/sqlite-store';
 import { JsonFile } from '../storage/json-file';
 import { Lock } from '../uow/lock';
-import { FeedOutbox } from './feed-outbox';
 import { BoardModuleDef, CardEvents } from './feed-reader.test-kit';
+import { FeedSender, SENDER_TIMES } from './feed-sender';
+import { HttpFeed } from './http-feed';
 import { route } from './route';
+import { StoredOutbox } from './stored-outbox';
 
 const Write = v.object({
   title: v.string(),
-  die: v.optional(v.picklist(['before-feed', 'after-feed'])),
+  die: v.optional(v.picklist(['before-outbox', 'after-outbox'])),
 });
 type Die = v.InferOutput<typeof Write>['die'];
 
-const [dir = '', port = '0'] = process.argv.slice(2);
+const [dir = '', busUrl = '', speed = '1', port = '0'] = process.argv.slice(2);
 const kill = () => process.kill(process.pid, 'SIGKILL');
 
 const file = new JsonFile(join(dir, 'records.json'));
@@ -34,34 +38,69 @@ const records = async () =>
   v.parse(v.array(v.string()), (await file.read()) ?? []);
 
 const { app } = testAppContext();
-const bus = new InProcEventBus(app.logger);
-bus.subscribe(CardEvents.added, async ({ payload }) => {
+const own = new InProcEventBus(app.logger);
+own.subscribe(CardEvents.added, async ({ payload }) => {
   appendFileSync(join(dir, 'own.log'), `${payload.title}\n`);
 });
 
-const feed = new SqliteEventFeed(join(dir, 'feed.db'), Date.now);
+/** Свой модуль издателя: те же события, что в его договоре. */
+const Board = ModuleDef.define({
+  name: 'board',
+  label: 'board',
+  description: 'Доска издателя.',
+  dependsOn: [],
+  aggregates: BoardModuleDef.aggregates,
+  useCases: [],
+  reactions: [],
+  jobs: [],
+});
+const store = new SqliteStore({
+  path: join(dir, 'outgoing.db'),
+  modules: [Board],
+  clock: Date.now,
+  outgoing: {
+    modules: [BoardModuleDef],
+    routes: [route(CardEvents.added, 'all'), route(CardEvents.closed, 'all')],
+  },
+});
+
 /** Точка падения идущей записи. */
 let die: Die;
-const outbox = new FeedOutbox({
-  bus,
+const inProc = new InProcOutbox(own);
+const outbox = new StoredOutbox({
+  store,
   logger: app.logger,
-  modules: [BoardModuleDef],
-  routes: [route(CardEvents.added, 'all'), route(CardEvents.closed, 'all')],
-  feed: {
-    read: (name, after) => feed.read(name, after),
-    append: async (entries) => {
-      await feed.append(entries);
-      if (die === 'after-feed') kill();
+  next: {
+    put: async (envelopes) => {
+      if (die === 'after-outbox') kill();
+      await inProc.put(envelopes);
     },
   },
 });
+
+/** Сроки отправителя — в `speed` раз короче, как часы шины. */
+const sender = new FeedSender(
+  {
+    app: 'board',
+    feed: new HttpFeed({ url: busUrl }, 25_000),
+    stores: [store],
+    api: { defs: [] },
+    logger: app.logger,
+    clock: Date.now,
+  },
+  {
+    pollMs: SENDER_TIMES.pollMs / Number(speed),
+    markMs: SENDER_TIMES.markMs / Number(speed),
+    downMs: SENDER_TIMES.downMs / Number(speed),
+  },
+);
 
 const writing = new Lock();
 const write = (body: v.InferOutput<typeof Write>) =>
   writing.run(async () => {
     die = body.die;
     await file.write([...(await records()), body.title]);
-    if (die === 'before-feed') kill();
+    if (die === 'before-outbox') kill();
     // `eventId` свой у каждого запуска: счётчик заготовки начинается заново.
     const envelope = {
       ...testEnvelope(CardEvents.added, { title: body.title }),
@@ -71,15 +110,10 @@ const write = (body: v.InferOutput<typeof Write>) =>
     return envelope.eventId;
   });
 
-const api = {
-  dispatchByName: () => Promise.reject(new Error('команд у издателя нет')),
-};
-const endpoint = new CommandEndpoint(api, [], app.logger, { feed });
-
 async function fetchRequest(request: Request): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (pathname === '/records') return Response.json(await records());
-  if (pathname !== '/write') return endpoint.handle(request);
+  if (pathname !== '/write') return new Response('нет', { status: 404 });
   const eventId = await write(v.parse(Write, await request.json()));
   return Response.json({ eventId });
 }
@@ -101,6 +135,9 @@ async function serve() {
   }
 }
 
-console.log((await serve()).port);
+const served = await serve();
+sender.start();
+console.log(served.port);
 for await (const _ of Bun.stdin.stream());
+await sender.stop();
 process.exit(0);

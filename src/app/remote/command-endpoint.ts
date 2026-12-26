@@ -9,7 +9,6 @@ import { serializeError } from '#core/kernel/errors/serialize-error';
 import { err, type Result } from '#core/kernel/result/result';
 import { Trace } from '#core/kernel/trace/trace';
 import type { Logger } from '../context';
-import type { FeedSource } from '../feed/feed.types';
 import {
   APP_HEADER,
   bare,
@@ -21,7 +20,6 @@ import {
   targetOf,
   WireCommand,
 } from './command-wire';
-import { cursorOf } from './feed-wire';
 
 /**
  * То, что входу нужно от `ApiApp`. Свойство, а не метод: приложение с
@@ -38,13 +36,10 @@ export type EndpointApi = {
 };
 
 const PATH = /^\/api\/([^/]+)$/;
-const FEED_PATH = '/feed';
 
 type EndpointOptions = {
-  /** Лента издателя: открывает `GET /feed`. */
-  readonly feed?: FeedSource;
   /**
-   * Имя приложения, которое спрашивает, — и ленты, и команды; `undefined` или
+   * Имя приложения, которое зовёт команду; `undefined` или
    * пусто — 401. Нужно тело — `request.clone()`: прочитанное входу уже не
    * достанется, команда получит 400. По умолчанию — `dmg-app`, нет его —
    * канал следа.
@@ -57,9 +52,8 @@ type EndpointOptions = {
 /**
  * Вход верит вызывающему: раннер обязан задать `hostname: '127.0.0.1'` — без
  * него `Bun.serve` слушает все адреса. Адрес и `Origin` вход не проверяет.
- * Принимает команды `POST /api/<module>` и, с `feed`, отдаёт ленту
- * `GET /feed`; открыты только операции договоров `modules`; внутренний Def
- * вместо договора открыл бы все — отказ сборки.
+ * Принимает команды `POST /api/<module>`; открыты только операции договоров
+ * `modules`; внутренний Def вместо договора открыл бы все — отказ сборки.
  * @see docs/reference/transport.md
  */
 export class CommandEndpoint {
@@ -79,18 +73,11 @@ export class CommandEndpoint {
 
   readonly handle = async (request: Request): Promise<Response> => {
     const url = targetOf(request);
-    const { feed } = this.options;
-    if (feed !== undefined && url.pathname === FEED_PATH) {
-      if (request.method !== 'GET') return onlyMethod('GET');
-      const named = await this.appOf(request, 'feed');
-      if (named instanceof Response) return named;
-      return this.page(feed, named, url.searchParams);
-    }
     const module = PATH.exec(url.pathname)?.[1];
     if (module === undefined) {
       return new Response('нет такого адреса', { status: 404 });
     }
-    if (request.method !== 'POST') return onlyMethod('POST');
+    if (request.method !== 'POST') return onlyPost();
     const app = await this.appOf(request, module);
     if (app instanceof Response) return app;
     let body: Awaited<ReturnType<typeof readJson>>;
@@ -156,26 +143,6 @@ export class CommandEndpoint {
     return this.refuse(target, 'приложение не названо', undefined, 401);
   }
 
-  /** `GET /feed`: чтение — не операция, ни лога, ни журнала. */
-  private async page(
-    feed: FeedSource,
-    app: string,
-    params: URLSearchParams,
-  ): Promise<Response> {
-    const asked = cursorOf(params);
-    if (asked === undefined) return this.refuse('feed', 'неверная закладка');
-    try {
-      return Response.json(await feed.read(app, asked.after));
-    } catch (error) {
-      this.logger.error(
-        'api.feed',
-        'Лента не прочиталась',
-        serializeError(error),
-      );
-      return this.respond(CoreErrors.SERVER_INTERNAL.err());
-    }
-  }
-
   private execute(
     module: string,
     command: Command,
@@ -212,10 +179,10 @@ export class CommandEndpoint {
   }
 }
 
-function onlyMethod(method: 'GET' | 'POST'): Response {
-  return new Response(`только ${method}`, {
+function onlyPost(): Response {
+  return new Response('только POST', {
     status: 405,
-    headers: { allow: method },
+    headers: { allow: 'POST' },
   });
 }
 

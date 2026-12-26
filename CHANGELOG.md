@@ -6,8 +6,8 @@
 
 **Ломает:** D-177 — события между приложениями: 401 запросу без имени приложения, одно задание за раз, `EventBus.deliver`, MAN-06 на реакцию без `exposed`, адрес с `?` и `#`. Пара `dmg-ui` — новый выпуск: прежние требуют ядро `<0.34.0`
 
-- события другого приложения: сервис отдаёт их лентой (`FeedOutbox`, `route`, `MemoryEventFeed`), приложение слушает (`FeedReader`, `HttpFeedSource`, сверка) — [гайд](docs/guides/external-events.md), [«где застряло»](docs/guides/external-events-stuck.md)
-- новый вход `dmg-core/app/sqlite` — `SqliteEventFeed` и база модуля `SqliteStore`: записи и события одной фиксации лежат в файле целиком или не лежат вовсе, у события статус отправки и срок 30 дней
+- события другого приложения: сервис отдаёт их шине (`route`, `FeedSender`), приложение слушает (`FeedReader`, сверка) — [гайд](docs/guides/external-events.md), [«где застряло»](docs/guides/external-events-stuck.md)
+- новый вход `dmg-core/app/sqlite` — база модуля `SqliteStore`: записи и события одной фиксации лежат в файле целиком или не лежат вовсе, у события статус отправки и срок 30 дней
 - `dmg-core/app/sqlite`: `SqliteRepository` — основа репозитория агрегата в базе модуля: пишет фиксация `UoW` вместе с событиями; образец — `TaskSqliteRepo`
 - порт шины `Feed` — журнал, общий для издателей: повтор события не удваивается, молчащий издатель виден; `MemoryFeed`, `SqliteFeed` (`dmg-core/app/sqlite`) и набор `feedContract` в `dmg-core/testing`
 - шина по HTTP: `FeedEndpoint` отдаёт любой `Feed`, `HttpFeed` — тот же порт у приложения; негодное, слишком большое и пропавший издатель различимы — [провод](docs/reference/transport-bus.md)
@@ -16,9 +16,9 @@
 - `StoredOutbox`: события модулей на JSON-файлах ложатся в файл исходящих и уходят шине тем же `FeedSender`, модуль не меняется — [модуль на JSON-файлах](docs/reference/transport-bus.md)
 - `FeedReader` слушает шину: `feed` на приложение или на издателя; пропуск реакции — только когда издатель пережил последнюю попытку; записи о пропаже — `События издателя <имя> не приходят: <причина>` — [читатель](docs/reference/transport-bus.md)
 - `dmg-core/testing`: `RepoContract` проверяет и репозиторий в базе модуля — тем же вызовом, что JSON
-- `CommandEndpoint`: лента `GET /feed` и `identify` — кто спрашивает; без имени приложения — 401
+- `CommandEndpoint`: `identify` — кто зовёт; без имени приложения — 401
 - `CommandEndpoint`: запрос без `Host` (HTTP/1.0) или с негодным отвечен как обычно, а не 500
-- `dmg-core/testing`: `eventFeedContract`, `testEnvelope`; у `eventBusContract` — `deliver`
+- `dmg-core/testing`: `testEnvelope`; у `eventBusContract` — `deliver`
 - одно задание одновременно идёт один раз, откуда бы ни позвали
 - `arch:check`: реакция на событие внешнего модуля без `exposed` — MAN-06
 - `dmg-core/testing/example`: `ExternalUsersModuleDef` и `exposed` у `user.removed`

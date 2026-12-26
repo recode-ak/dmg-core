@@ -1,5 +1,5 @@
 // Общее тестов читателя: два издателя-договора и приложение с тремя реакциями
-// на настоящем `ApiApp`, лента в памяти, закладка — `JsonFile`.
+// на настоящем `ApiApp`, шина в памяти, закладка — `JsonFile`.
 import * as v from 'valibot';
 import { AggregateDef } from '#core/domain/aggregate/aggregate-def';
 import { EventReactionDef } from '#core/domain/contracts/event-reaction-def';
@@ -23,8 +23,18 @@ import type { JobReport } from '../job/job-from-def';
 import { ModuleFromDef } from '../module/module-from-def';
 import { ReactionFromDef } from '../reaction/reaction-from-def';
 import { JsonFile } from '../storage/json-file';
-import type { FeedCursor, FeedPage, FeedSource, Publisher } from './feed.types';
-import { MemoryEventFeed } from './memory-event-feed';
+import { EnvelopeSchema } from './envelope-schema';
+import type {
+  Audience,
+  Feed,
+  FeedCursor,
+  FeedPage,
+  FeedSource,
+  Publisher,
+  PublisherSign,
+} from './feed.types';
+import { MemoryFeed } from './memory-feed';
+import type { UnsignedPage } from './page';
 
 const event = <P extends v.GenericSchema>(payload: P) => ({
   label: 'Событие',
@@ -175,7 +185,7 @@ export function world(options: { bus?: EventBus; people?: boolean } = {}) {
     factory(Base, [First, Second]),
     ...greet,
   ]);
-  const feed = new MemoryEventFeed(app.clock);
+  const feed = journal(app.clock);
   /** Записи самого читателя: у реакций и шины свой источник. */
   const logged = () =>
     ctx.logs
@@ -204,6 +214,20 @@ export function watched(path: string) {
   };
 }
 
+/** Шина, у которой есть только этот источник. */
+export function behind(source: FeedSource): Feed {
+  return {
+    send: () => Promise.reject(new Error('издатель пишет мимо стенда')),
+    from: () => source,
+  };
+}
+
+/** Ответ подменённого источника: отметку издателя допишет `spied`. */
+type Stub = UnsignedPage & { readonly publisher?: PublisherSign };
+
+/** Запуск тот же, что у `journal`: смена запуска была бы поводом сверке. */
+const STUB_SIGN: PublisherSign = { run: 'memory', mark: 1 };
+
 /** Издатель с подсчётом сверок. */
 export function publisher(
   source: FeedSource,
@@ -214,7 +238,7 @@ export function publisher(
   const value: Publisher = {
     name: 'board',
     modules: [BoardModuleDef],
-    source,
+    feed: behind(source),
     progress,
     resync: async () => {
       resyncs.count += 1;
@@ -229,14 +253,18 @@ export function publisher(
 export function spied(feed: FeedSource) {
   const asked: (FeedCursor | null | undefined)[] = [];
   const control: {
-    answer?: (after: FeedCursor | null | undefined) => Promise<FeedPage>;
+    answer?: (after: FeedCursor | null | undefined) => Promise<Stub>;
   } = {};
   return {
     asked,
     control,
     read(app: string, after?: FeedCursor | null): Promise<FeedPage> {
       asked.push(after);
-      const page = control.answer?.(after) ?? feed.read(app, after);
+      const page =
+        control
+          .answer?.(after)
+          .then((stub): FeedPage => ({ publisher: STUB_SIGN, ...stub })) ??
+        feed.read(app, after);
       // Ответ — через таймер, как по сети: цикл без паузы не запирает тест.
       return page.then(async (ready) => {
         await Bun.sleep(0);
@@ -261,4 +289,39 @@ export function gate() {
     open = resolve;
   });
   return { open, opened };
+}
+
+/**
+ * Шина в памяти глазами читателя `board`. «Не конверт» шина не принимает:
+ * вместо него она пишет заготовку, а на странице источник подменяет обратно.
+ */
+export function journal(clock: () => number, name = 'board') {
+  const bus = new MemoryFeed({ clock, alive: [name] });
+  /** Что отдать вместо заготовки, по её `eventId`. */
+  const spoiled = new Map<string, unknown>();
+  const stand = (envelope: EventEnvelope): EventEnvelope => {
+    if (v.is(EnvelopeSchema, envelope)) return envelope;
+    const placeholder = added('заготовка');
+    spoiled.set(placeholder.eventId, envelope);
+    return placeholder;
+  };
+  return {
+    bus,
+    async read(app: string, after?: FeedCursor | null): Promise<FeedPage> {
+      const page = await bus.from(name).read(app, after);
+      if (page.kind !== 'page') return page;
+      const events = page.events.map(({ seq, envelope }) => {
+        const { eventId } = envelope as EventEnvelope;
+        return { seq, envelope: spoiled.get(eventId) ?? envelope };
+      });
+      return { ...page, events };
+    },
+    async append(
+      entries: readonly { envelope: EventEnvelope; to: Audience }[],
+    ) {
+      for (const { envelope, to } of entries) {
+        await bus.put(name, stand(envelope), to);
+      }
+    },
+  };
 }

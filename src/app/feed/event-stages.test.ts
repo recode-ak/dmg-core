@@ -7,12 +7,12 @@ import {
   added,
   CardEvents,
   gate,
+  journal,
   publisher,
   until,
   watched,
   world,
 } from './feed-reader.test-kit';
-import { MemoryEventFeed } from './memory-event-feed';
 import { PublisherLoop } from './publisher-loop';
 import { Resync } from './resync';
 
@@ -32,7 +32,7 @@ const needed = (need: { mock: { calls: unknown[][] } }) =>
 const titleOf = (e: EventEnvelope) => (e.payload as { title: string }).title;
 
 /** Читатели одного приложения: этапы общие, лента и закладка — свои. */
-async function setup(times: Partial<StageTimes> = {}) {
+async function setup(times: Partial<StageTimes> = {}, pollMs = NEVER) {
   const w = world();
   const stages = new EventStages({
     api: w.api,
@@ -41,17 +41,18 @@ async function setup(times: Partial<StageTimes> = {}) {
     times: { stageMs: NEVER, retryMs: [0, 0], ...times },
   });
   const reader = async (name: string) => {
-    const feed = new MemoryEventFeed(w.app.clock);
+    const feed = journal(w.app.clock, name);
     const progress = watched(dir().file(`${name}.json`));
     await progress.file.write({ cursor: null });
     const loop = new PublisherLoop({
       app: 'school',
+      feed: feed.bus,
       publisher: publisher(feed, progress, { name }),
       stages,
       logger: w.app.logger,
       clock: w.app.clock,
       times: {
-        pollMs: NEVER,
+        pollMs,
         downMs: NEVER,
         resyncWaitMs: NEVER,
         resyncMs: NEVER,
@@ -201,7 +202,8 @@ describe('EventStages: попытки', () => {
   });
 
   test('между попытками — паузы по порядку', async () => {
-    const s = await setup({ retryMs: [30, 90] });
+    // После попыток читатель ждёт двух отметок издателя — опросами.
+    const s = await setup({ retryMs: [30, 90] }, 1);
     const at: number[] = [];
     s.behaviour.set('first', () => {
       at.push(performance.now());
@@ -242,7 +244,8 @@ describe('EventStages: счёт запусков', () => {
     await s.drain();
 
     expect(seen).toEqual([started(1), started(1), started(1)]);
-    expect(s.history('base/first').at(-1)).toEqual(passed(1));
+    // Повторы кончены: счёт возвращён, пока спрашивают издателя.
+    expect(s.history('base/first').at(-1)).toEqual(passed(0));
   });
 
   test('у следующего события счёт свой и тоже записан до вызова', async () => {

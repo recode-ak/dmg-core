@@ -9,9 +9,11 @@ import { ok } from '#core/kernel/result/result';
 import { MemoryBus } from '#core/testing/memory-bus';
 import { useTempDir } from '#core/testing/temp-dir';
 import { testEnvelope } from '#core/testing/test-envelope';
+import { InProcOutbox } from '../events/outbox';
+import { SqliteStore } from '../sqlite/sqlite-store';
+import { moduleOf } from '../sqlite/sqlite-store.test-kit';
 import { JsonFile } from '../storage/json-file';
 import type { FeedApi, Publisher } from './feed.types';
-import { FeedOutbox } from './feed-outbox';
 import { FeedReader } from './feed-reader';
 import {
   added,
@@ -28,8 +30,9 @@ import {
   watched,
   world,
 } from './feed-reader.test-kit';
-import { MemoryEventFeed } from './memory-event-feed';
+import { FeedSender } from './feed-sender';
 import { route } from './route';
+import { StoredOutbox } from './stored-outbox';
 
 const dir = useTempDir();
 
@@ -44,6 +47,7 @@ function setup(w = world()) {
       app: 'school',
       api: w.api,
       context: w.app,
+      feed: w.feed.bus,
       publishers: [p],
     });
   const stored = () => new JsonFile(path).read();
@@ -602,6 +606,7 @@ describe('FeedReader: несколько издателей и вызовов', 
       app: 'school',
       api: s.api,
       context: s.app,
+      feed: s.feed.bus,
       publishers: [people, s.board],
     });
 
@@ -649,6 +654,7 @@ describe('FeedReader: несколько издателей и вызовов', 
       app: 'school',
       api: w.api,
       context: w.app,
+      feed: w.feed.bus,
       publishers: [people, s.board],
     });
     reader.start();
@@ -659,7 +665,7 @@ describe('FeedReader: несколько издателей и вызовов', 
     await reader.stop();
   });
 
-  test('читает двух издателей и само издаёт: в своей ленте — только своё', async () => {
+  test('читает двух издателей и само издаёт: в шине от него — только своё', async () => {
     const NoteEvents = EventDef.define('desk.note', {
       made: {
         label: 'Записано',
@@ -670,18 +676,32 @@ describe('FeedReader: несколько издателей и вызовов', 
     });
     const w = world();
     const s = setup(w);
-    const own = new MemoryEventFeed(w.app.clock);
-    const outbox = new FeedOutbox({
-      bus: w.bus,
-      feed: own,
+    const store = new SqliteStore({
+      path: ':memory:',
+      modules: [moduleOf(NoteEvents).module],
+      clock: w.app.clock,
+      outgoing: {
+        modules: [moduleOf(NoteEvents, true).module],
+        routes: [route(NoteEvents.made, 'all')],
+      },
+    });
+    const outbox = new StoredOutbox({
+      store,
       logger: w.app.logger,
-      modules: [contract('desk', 'note', NoteEvents)],
-      routes: [route(NoteEvents.made, 'all')],
+      next: new InProcOutbox(w.bus),
+    });
+    const sender = new FeedSender({
+      app: 'school',
+      feed: w.feed.bus,
+      stores: [store],
+      api: { defs: [] },
+      logger: w.app.logger,
+      clock: w.app.clock,
     });
     w.behaviour.set('first', () =>
       outbox.put([testEnvelope(NoteEvents.made, { title: 'по карточке' })]),
     );
-    const down = spied(new MemoryEventFeed(w.app.clock));
+    const down = spied(w.feed);
     down.control.answer = () => Promise.reject(new Error('издатель лежит'));
     const people = publisher(down, watched(dir().file('people.json')), {
       name: 'people',
@@ -691,6 +711,7 @@ describe('FeedReader: несколько издателей и вызовов', 
       app: 'school',
       api: w.api,
       context: w.app,
+      feed: w.feed.bus,
       publishers: [people, s.board],
     });
     await s.progress.file.write({ cursor: null });
@@ -699,11 +720,14 @@ describe('FeedReader: несколько издателей и вызовов', 
     reader.start();
     await until(() => w.calls.includes('wide:раз'));
     await reader.stop();
+    await sender.flush();
 
     expect(down.asked).toHaveLength(1);
-    expect(await own.read('кто угодно', null)).toMatchObject({
-      events: [{ seq: 1, envelope: { name: 'desk.note.made' } }],
+    const own = await w.feed.bus.from('school').read('кто угодно', null);
+    expect(own).toMatchObject({
+      events: [{ envelope: { name: 'desk.note.made' } }],
     });
+    expect(own.kind === 'page' && own.events).toHaveLength(1);
   });
 
   test.each(['start', 'catchUp'] as const)(
@@ -746,6 +770,7 @@ describe('FeedReader: несколько издателей и вызовов', 
       app: 'school',
       api: s.api,
       context: s.app,
+      feed: s.feed.bus,
       publishers: [people, s.board],
     });
 
@@ -769,6 +794,7 @@ describe('FeedReader: несколько издателей и вызовов', 
       app: 'school',
       api: s.api,
       context: s.app,
+      feed: s.feed.bus,
       publishers: [s.board, people],
     });
     return { ...s, people: { source, progress }, reader };
@@ -871,6 +897,7 @@ describe('FeedReader: несколько издателей и вызовов', 
       app: 'school',
       api: w.api,
       context: w.app,
+      feed: w.feed.bus,
       publishers: [],
     });
 
@@ -940,7 +967,13 @@ describe('FeedReader: сборка', () => {
   const build =
     (publishers: readonly Publisher[], app = 'school') =>
     () =>
-      new FeedReader({ app, api: w.api, context: w.app, publishers });
+      new FeedReader({
+        app,
+        api: w.api,
+        context: w.app,
+        feed: w.feed.bus,
+        publishers,
+      });
   const jsonAt = (path: string, p: Publisher): Publisher => ({
     ...p,
     progress: new JsonFile(path),
@@ -983,6 +1016,7 @@ describe('FeedReader: сборка', () => {
       app: 'school',
       api: own.api,
       context: own.app,
+      feed: own.feed.bus,
       publishers: [other],
     });
 
@@ -1002,6 +1036,7 @@ describe('FeedReader: сборка', () => {
       app: 'school',
       api: own.api,
       context: own.app,
+      feed: own.feed.bus,
       publishers: [base, other],
     });
 
@@ -1038,6 +1073,7 @@ describe('FeedReader: сборка', () => {
       app: 'school',
       api: only([Own]),
       context: own.app,
+      feed: own.feed.bus,
       publishers: [],
     });
 
@@ -1050,13 +1086,14 @@ describe('FeedReader: сборка', () => {
       app: 'school',
       api: only([BoardModuleDef, ...own.api.defs]),
       context: own.app,
+      feed: own.feed.bus,
       publishers: [],
     });
 
     expect(own.logged()).toHaveLength(4);
   });
 
-  test('типы: без resync, progress и с лишним ключом не собирается', () => {
+  test('типы: без resync, progress, feed читателя и с лишним ключом не собирается', () => {
     const { resync, progress, ...rest } = base;
     const wrong = () => {
       // @ts-expect-error нет resync
@@ -1065,7 +1102,13 @@ describe('FeedReader: сборка', () => {
       const b: Publisher = { ...rest, resync };
       // @ts-expect-error лишний ключ
       const c: Publisher = { ...rest, progress, resync, extra: 1 };
-      return [a, b, c, PersonEvents];
+      // @ts-expect-error своей ленты у издателя нет
+      const d: Publisher = { ...rest, progress, resync, source: base.feed };
+      const e = new FeedReader(
+        // @ts-expect-error читатель без шины
+        { app: 'school', api: w.api, context: w.app, publishers: [] },
+      );
+      return [a, b, c, d, e, PersonEvents];
     };
     expect(wrong).toBeFunction();
   });

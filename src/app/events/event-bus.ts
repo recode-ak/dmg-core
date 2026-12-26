@@ -5,7 +5,7 @@ import type { EnvelopeOf, EventEnvelope } from './event-envelope';
 export type EventBus = {
   publish(envelope: EventEnvelope): void;
   /**
-   * Доставка с ожиданием — для чужого события, пришедшего из ленты: зовёт
+   * Доставка с ожиданием — для чужого события, пришедшего из шины: зовёт
    * подписчиков, кроме помеченных `'reaction'` (реакции читатель зовёт по
    * одной, `ApiApp.react`), и разрешается после всех.
    */

@@ -111,7 +111,7 @@ import {
 } from 'dmg-core/agent/app';
 import { Trace } from 'dmg-core';
 import { UnitOfWork } from 'dmg-core/app';
-import { SqliteEventFeed, SqliteStore } from 'dmg-core/app/sqlite';
+import { SqliteFeed, SqliteStore } from 'dmg-core/app/sqlite';
 import { ArchChecker } from 'dmg-core/arch';
 import { ExampleArch, Monorepo } from 'dmg-core/testing';
 import { ExampleApp, TaskAr, TodoModuleDef } from 'dmg-core/testing/example';
@@ -162,24 +162,32 @@ if (!AgentExampleAppDef.modules.includes(AgentModuleDef)) {
   console.error('consumer: в примере агента не тот модуль agent, что в dmg-core/agent');
   process.exit(1);
 }
-const feed = new SqliteEventFeed('feed.db', Date.now);
-await feed.append([
-  {
-    to: 'all',
-    envelope: {
-      name: 'consumer.smoke.sent',
-      payload: {},
-      eventId: 'e-1',
-      occurredAt: Date.now(),
-      aggregateId: 'a-1',
-      cause: { kind: 'request', requestId: 'r-1' },
-      correlationId: 'c-1',
+const bus = new SqliteFeed({
+  path: 'feed.db',
+  clock: Date.now,
+  logger: { debug() {}, info() {}, warn() {}, error() {} },
+});
+await bus.send('shop', {
+  run: 'run-1',
+  events: [
+    {
+      from: 'shop',
+      to: 'all',
+      envelope: {
+        name: 'consumer.smoke.sent',
+        payload: {},
+        eventId: 'e-1',
+        occurredAt: Date.now(),
+        aggregateId: 'a-1',
+        cause: { kind: 'request', requestId: 'r-1' },
+        correlationId: 'c-1',
+      },
     },
-  },
-]);
-const page = await feed.read('consumer', null);
+  ],
+});
+const page = await bus.from('shop').read('consumer', null);
 if (page.kind !== 'page' || page.events.length !== 1) {
-  console.error('consumer: лента dmg-core/app/sqlite не вернула записанное');
+  console.error('consumer: шина dmg-core/app/sqlite не вернула записанное');
   process.exit(1);
 }
 const store = new SqliteStore({

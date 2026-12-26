@@ -58,6 +58,7 @@ const byText: FeedRoutes = {
       if (payload.text.startsWith('бросить')) throw new TypeError(SECRET);
       if (payload.text.startsWith('адрес')) return { app: 'school' };
       if (payload.text.startsWith('кривой')) return { app: '' };
+      if (payload.text.startsWith('пусто')) return undefined as never;
       return 'all';
     }),
     route(ContractEvents.closed, 'all'),
@@ -189,6 +190,22 @@ describe('FeedSender: исходы событий', () => {
       refused(4, 'больше 256 КиБ'),
     ]);
     expect(JSON.stringify(sender.logger.records)).not.toContain(SECRET);
+  });
+
+  test('маршрут вернул undefined — refused, а не всем', async () => {
+    const { feed, batches } = bus();
+    await write(base('a.db', { outgoing: byText }), changed(1, 'пусто'));
+
+    await senderOf(feed, [base('a.db', { outgoing: byText })]).flush();
+
+    expect(statuses(dir().file('a.db'))).toEqual([
+      {
+        id: testUuid(1),
+        status: 'refused',
+        reason: 'незнакомый вид адресата',
+      },
+    ]);
+    expect(batches.flatMap((b) => b.events)).toEqual([]);
   });
 
   test('own и refused отмечены, и когда шина не принимает', async () => {

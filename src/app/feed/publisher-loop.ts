@@ -15,7 +15,6 @@ import type {
   PublisherSign,
 } from './feed.types';
 import { FeedError } from './feed-error';
-import { FeedSourceError } from './feed-source-error';
 import { Halted, halting, pause } from './halt';
 import {
   FEED_DOWN_MS,
@@ -84,7 +83,7 @@ export class PublisherLoop {
       app: string;
       publisher: Publisher;
       /** Шина читателя. */
-      feed?: Feed;
+      feed: Feed;
       stages: EventStages;
       logger: Logger;
       clock: Clock;
@@ -93,14 +92,7 @@ export class PublisherLoop {
   ) {
     const { publisher, logger, times = TIMES } = spec;
     this.times = times;
-    const source =
-      publisher.source ?? (publisher.feed ?? spec.feed)?.from(publisher.name);
-    if (source === undefined) {
-      throw new Error(
-        `FeedReader: издатель ${publisher.name}: шина не названа`,
-      );
-    }
-    this.source = source;
+    this.source = (publisher.feed ?? spec.feed).from(publisher.name);
     this.bookmark = new Bookmark({
       publisher: publisher.name,
       file: publisher.progress,
@@ -176,7 +168,7 @@ export class PublisherLoop {
     } catch (error) {
       if (error instanceof Halted) throw error;
       this.missed(error);
-      // Ленты может не быть долго, а сверка пройдёт и без неё; место запишем —
+      // Шины может не быть долго, а сверка пройдёт и без неё; место запишем —
       // `returned` сверит ещё раз.
       this.oweStart();
       this.announce();
@@ -207,8 +199,7 @@ export class PublisherLoop {
       if (seq <= (this.bookmark.cursor?.seq ?? 0)) continue;
       await halting(this.resync.settled(), stopped);
       try {
-        const signed = page.publisher !== undefined;
-        if (!(await this.take(seq, envelope, waiting, signed))) odd = true;
+        if (!(await this.take(seq, envelope, waiting))) odd = true;
       } catch (error) {
         if (!(error instanceof Gone)) throw error;
         // Закладка на месте: событие вернётся с того же этапа.
@@ -231,8 +222,7 @@ export class PublisherLoop {
    * Новый запуск — повод сверке и без пропажи: издатель мог перезапуститься
    * быстрее, чем шина заметит молчание.
    */
-  private notice(sign: PublisherSign | undefined): void {
-    if (sign === undefined) return;
+  private notice(sign: PublisherSign): void {
     if (this.seenRun !== undefined && this.seenRun !== sign.run) {
       this.owed.add('returned');
     }
@@ -275,17 +265,17 @@ export class PublisherLoop {
   private async standing({ stopped, retry }: Waiting): Promise<void> {
     let last = await this.sign(stopped);
     let changes = 0;
-    while (retry && last !== undefined && changes < 2) {
+    while (retry && changes < 2) {
       await pause(this.times.pollMs, stopped);
       const now = await this.sign(stopped);
-      if (now?.run !== last.run) changes = 0;
+      if (now.run !== last.run) changes = 0;
       else if (now.mark !== last.mark) changes += 1;
       last = now;
     }
   }
 
   /** Отметка издателя сейчас; пропал — `Gone`. */
-  private async sign(stopped: AbortSignal): Promise<PublisherSign | undefined> {
+  private async sign(stopped: AbortSignal): Promise<PublisherSign> {
     let page: FeedPage;
     try {
       page = await this.read(undefined, stopped);
@@ -315,10 +305,7 @@ export class PublisherLoop {
    */
   private missed(error: unknown): void {
     const { name } = this.spec.publisher;
-    const known =
-      error instanceof FeedError || error instanceof FeedSourceError
-        ? error
-        : undefined;
+    const known = error instanceof FeedError ? error : undefined;
     const reason = known?.reason ?? nameOf(error);
     this.outage.failed(
       known === undefined || known.kind === 'unavailable' ? 'warn' : 'error',
@@ -355,7 +342,7 @@ export class PublisherLoop {
   }
 
   /**
-   * Первое подключение и `lost`: встаём на конец ленты. Читать сразу незачем,
+   * Первое подключение и `lost`: встаём на конец журнала. Читать сразу незачем,
    * а чужой порт может отвечать `lost` без конца.
    */
   private async place(
@@ -382,7 +369,6 @@ export class PublisherLoop {
     seq: number,
     raw: unknown,
     waiting: Waiting,
-    signed: boolean,
   ): Promise<boolean> {
     const { publisher, logger } = this.spec;
     const parsed = v.safeParse(EnvelopeSchema, raw);
@@ -396,7 +382,7 @@ export class PublisherLoop {
       return false;
     }
     const envelope: EventEnvelope = parsed.output;
-    await this.handle(envelope, waiting, signed);
+    await this.handle(envelope, waiting);
     this.felled = 0;
     await this.bookmark.moveTo({ seq, eventId: envelope.eventId }, waiting);
     return true;
@@ -405,7 +391,6 @@ export class PublisherLoop {
   private async handle(
     envelope: EventEnvelope,
     waiting: Waiting,
-    signed: boolean,
   ): Promise<void> {
     const def = this.events.get(envelope.name);
     if (def === undefined) return this.skipUnknown(envelope);
@@ -418,10 +403,7 @@ export class PublisherLoop {
       skipped: () => this.owed.add('skipped'),
       pauses: waiting.retry,
       stopped: waiting.stopped,
-      // Лента одного издателя отметки не даёт: спрашивать некого.
-      ...(signed && {
-        giveUp: (error: string) => this.giveUp(error, waiting),
-      }),
+      giveUp: (error: string) => this.giveUp(error, waiting),
     });
   }
 

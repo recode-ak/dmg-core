@@ -12,7 +12,7 @@ import type {
 import { type Accepted, checkBatch, TAKEN } from './feed-batch';
 import { FeedError } from './feed-error';
 import { FEED_RETENTION_MS, FEED_RUN_MS } from './limits';
-import { FEED_SELECT_LIMIT, pageOf } from './page';
+import { FEED_SELECT_LIMIT, pageOf, type UnsignedPage } from './page';
 import {
   ABSENT,
   checkReader,
@@ -26,7 +26,7 @@ type Row = Omit<Accepted, 'envelope' | 'name'> & {
   readonly seq: number;
   readonly publisher: string;
   readonly at: number;
-  /** `undefined` — срок вышел: осталось только место в ленте. */
+  /** `undefined` — срок вышел: осталось только место в журнале. */
   readonly envelope: string | undefined;
 };
 
@@ -215,7 +215,7 @@ export class MemoryFeed implements Feed {
     publisher: string,
     app: string,
     after: FeedCursor | null | undefined,
-  ): FeedPage {
+  ): UnsignedPage {
     const last = this.rows.at(-1);
     const head = last ? { seq: last.seq, eventId: last.eventId } : null;
     if (after === undefined) return { kind: 'page', events: [], next: head };

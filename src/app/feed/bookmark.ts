@@ -60,7 +60,7 @@ export class Bookmark {
     this.outage = new Outage(spec.logger, spec.clock);
   }
 
-  /** `undefined` — места ещё нет; `null` — лента была пуста. */
+  /** `undefined` — места ещё нет; `null` — журнал был пуст. */
   get cursor(): FeedCursor | null | undefined {
     return this.saved?.cursor;
   }

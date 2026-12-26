@@ -1,6 +1,6 @@
 /**
  * Провод между приложением и сервисом (docs/reference/transport.md § 2):
- * общее для `HttpCommandTransport`, `HttpFeedSource`, `HttpFeed` и входов
+ * общее для `HttpCommandTransport`, `HttpFeed` и входов
  * `CommandEndpoint`, `FeedEndpoint`. Из пакета не экспортируется.
  */
 import * as v from 'valibot';

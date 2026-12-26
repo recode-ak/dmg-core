@@ -1,21 +1,23 @@
-// Издатель и приложение — настоящими процессами: их убивают `SIGKILL` и
-// поднимают из копий. Обещания — § 6 формы R-135.
+// Издатель и приложение — настоящими процессами, шина — в процессе теста: их
+// убивают `SIGKILL` и поднимают из копий. Обещания — § 6 формы R-135.
 import { expect, test } from 'bun:test';
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { MemoryLogger } from '#core/testing/memory-logger';
 import { TempDir } from '#core/testing/temp-dir';
+import { FeedEndpoint } from '../remote/feed-endpoint';
+import { SqliteFeed } from '../sqlite/sqlite-feed';
 import { Lock } from '../uow/lock';
+import { FeedError } from './feed-error';
 
 const PUBLISHER = `${import.meta.dir}/feed-publisher.process.test-kit.ts`;
 const READER = `${import.meta.dir}/feed-reader.process.test-kit.ts`;
 /** Минута читателя — за секунду. */
 const FAST = 60;
+/**
+ * Часы шины и сроки отправителя — в десять раз быстрее: при шестидесяти
+ * молчанием стала бы любая задержка диска.
+ */
+const BUS_FAST = 10;
 
 const readText = (path: string) =>
   existsSync(path) ? readFileSync(path, 'utf8') : '';
@@ -23,9 +25,12 @@ const readLines = (path: string) => readText(path).split('\n').filter(Boolean);
 const readJson = (path: string): unknown =>
   JSON.parse(readText(path) || 'null');
 
-async function until(condition: () => boolean, what: () => string) {
+async function until(
+  condition: () => boolean | Promise<boolean>,
+  what: () => string,
+) {
   const deadline = Date.now() + 8000;
-  while (!condition()) {
+  while (!(await condition())) {
     if (Date.now() > deadline) throw new Error(`не дождались: ${what()}`);
     await Bun.sleep(5);
   }
@@ -38,6 +43,69 @@ class Bench {
   readonly board = this.temp.file('board');
   readonly reader = this.temp.file('reader');
   readonly copy = this.temp.file('copy');
+
+  private server: ReturnType<typeof Bun.serve> | undefined;
+  private busPort = 0;
+  private readonly born = Date.now();
+  /** Во сколько раз часы шины и сроки отправителя быстрее настоящих. */
+  pace = BUS_FAST;
+  /** Шина, отвечающая сейчас. */
+  private feed: SqliteFeed | undefined;
+  readonly busDir = this.temp.file('bus');
+
+  /** Шина в процессе теста, над `busDir`: поднятая заново — тот же адрес. */
+  listen(): void {
+    const at = this.born;
+    const feed = new SqliteFeed({
+      path: `${this.busDir}/feed.db`,
+      clock: () => at + (Date.now() - at) * this.pace,
+      logger: new MemoryLogger(),
+    });
+    const endpoint = new FeedEndpoint({ feed, logger: new MemoryLogger() });
+    this.feed = feed;
+    this.server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: this.busPort,
+      fetch: endpoint.handle,
+    });
+    this.busPort = this.server.port ?? 0;
+  }
+
+  async unplug(): Promise<void> {
+    await this.server?.stop(true);
+  }
+
+  get busUrl(): string {
+    if (this.server === undefined) this.listen();
+    return `http://127.0.0.1:${this.busPort}`;
+  }
+
+  /** Страница издателя глазами стороннего; нет на связи — `undefined`. */
+  private async seen() {
+    try {
+      return await this.feed?.from('board').read('наблюдатель', null);
+    } catch (error) {
+      if (error instanceof FeedError) return undefined;
+      throw error;
+    }
+  }
+
+  /** Издатель на связи; с `eventId` — событие уже в шине. */
+  onBus(eventId?: string): Promise<void> {
+    return until(
+      async () => {
+        const page = await this.seen();
+        if (page?.kind !== 'page') return false;
+        return (
+          eventId === undefined ||
+          page.events.some(
+            (e) => (e.envelope as { eventId: string }).eventId === eventId,
+          )
+        );
+      },
+      () => `в шине: ${eventId ?? 'издатель'}`,
+    );
+  }
 
   spawn(command: string[]) {
     const child = Bun.spawn(['bun', ...command], {
@@ -53,6 +121,7 @@ class Bench {
   async [Symbol.asyncDispose]() {
     for (const child of this.started) child.kill('SIGKILL');
     await Promise.all(this.started.map((child) => child.exited));
+    await this.unplug();
     this.temp.dispose();
   }
 }
@@ -81,7 +150,14 @@ async function stop(child: ReturnType<Bench['spawn']>) {
 
 async function startPublisher(at: Bench, port = 0) {
   mkdirSync(at.board, { recursive: true });
-  const child = at.spawn([PUBLISHER, at.board, String(port)]);
+  const busUrl = at.busUrl;
+  const child = at.spawn([
+    PUBLISHER,
+    at.board,
+    busUrl,
+    String(at.pace),
+    String(port),
+  ]);
   const { value } = await child.stdout.getReader().read();
   const bound = Number(new TextDecoder().decode(value));
   const url = `http://127.0.0.1:${bound}`;
@@ -90,16 +166,20 @@ async function startPublisher(at: Bench, port = 0) {
       keepalive: false,
       ...(body && { method: 'POST', body: JSON.stringify(body) }),
     });
+  await at.onBus();
   return {
     url,
     port: bound,
     child,
+    /** Запись; кончается, когда событие в шине. */
     async write(title: string): Promise<string> {
       const response = await call('/write', { title });
-      return ((await response.json()) as { eventId: string }).eventId;
+      const { eventId } = (await response.json()) as { eventId: string };
+      await at.onBus(eventId);
+      return eventId;
     },
     /** Запись, на которой издатель убивает себя. */
-    async writeAndDie(title: string, die: 'before-feed' | 'after-feed') {
+    async writeAndDie(title: string, die: 'before-outbox' | 'after-outbox') {
       await call('/write', { title, die }).catch(() => {});
       await child.exited;
       expect(child.signalCode).toBe('SIGKILL');
@@ -125,6 +205,7 @@ function startApp(
   const child = at.spawn([
     READER,
     dir,
+    at.busUrl,
     publisher.url,
     String(speed),
     ...(die ? [die] : []),
@@ -188,6 +269,7 @@ async function connected(at: Bench) {
 scenario(
   'настоящие сроки: всё доходит меньше чем за 5 с; stdin закрыт — код 0',
   async (at) => {
+    at.pace = 1;
     const publisher = await startPublisher(at);
     const app = startApp(at, publisher, { speed: 1 });
     await app.ready();
@@ -205,11 +287,11 @@ scenario(
 );
 
 scenario(
-  'издатель убит между записью и лентой: сверка по возвращении',
+  'издатель убит между записью и исходящими: сверка по возвращении',
   async (at) => {
     const { publisher, app } = await connected(at);
 
-    await publisher.writeAndDie('X', 'before-feed');
+    await publisher.writeAndDie('X', 'before-outbox');
     await app.wait('log:warn');
     const again = await publisher.again();
     await app.wait('resync-ok', 2);
@@ -220,11 +302,11 @@ scenario(
 );
 
 scenario(
-  'издатель убит между лентой и своей шиной: приложение узнаёт',
+  'издатель убит между исходящими и своей шиной: приложение узнаёт',
   async (at) => {
     const { publisher, app } = await connected(at);
 
-    await publisher.writeAndDie('X', 'after-feed');
+    await publisher.writeAndDie('X', 'after-outbox');
     const again = await publisher.again();
     await app.delivered('X');
     await again.write('дальше');
@@ -342,38 +424,68 @@ scenario(
   },
 );
 
-scenario(
-  'издатель из копии: место потеряно, сверка, новое доходит',
-  async (at) => {
-    const seed = await startPublisher(at);
-    // X — до приложения: вставший на начало ленты исполнил бы его.
-    await seed.write('X');
-    await seed.stop();
-    cpSync(at.board, at.copy, { recursive: true });
-    const publisher = await seed.again();
-    const app = startApp(at, publisher);
-    await app.ready();
-    await publisher.write('Y');
-    await publisher.write('Z');
-    await app.delivered('Z');
+/** Приложение, прочитавшее `Y` и `Z`; в `copy` — каталог `from` до них. */
+async function copied(at: Bench, from: string) {
+  const seed = await startPublisher(at);
+  // X — до приложения: вставший на начало журнала исполнил бы его.
+  await seed.write('X');
+  await seed.stop();
+  cpSync(from, at.copy, { recursive: true });
+  const publisher = await seed.again();
+  const app = startApp(at, publisher);
+  await app.ready();
+  await publisher.write('Y');
+  await publisher.write('Z');
+  await app.delivered('Z');
+  return { publisher, app };
+}
 
-    // Приложение замерло: пропажи издателя оно не видит, только потерю места.
+/** Каталог `to` — как в копии. */
+function restore(at: Bench, to: string) {
+  rmSync(to, { recursive: true });
+  cpSync(at.copy, to, { recursive: true });
+}
+
+scenario(
+  'издатель из копии: новый запуск — сверка, новое доходит',
+  async (at) => {
+    const { publisher, app } = await copied(at, at.board);
+
+    // Приложение замерло: пропажи издателя оно не видит, только новый запуск.
     app.child.kill('SIGSTOP');
     const from = app.now();
     await publisher.stop();
-    rmSync(at.board, { recursive: true });
-    cpSync(at.copy, at.board, { recursive: true });
+    restore(at, at.board);
     const restored = await publisher.again();
     app.child.kill('SIGCONT');
-    await app.wait('log:warn', 1, from);
     await app.wait('resync-ok', 1, from);
     await restored.write('новое');
     await app.delivered('новое');
 
+    expect(app.count('log:warn', from)).toBe(0);
     expect(app.steps('X')).toEqual([]);
     await converged(at.reader, restored);
   },
 );
+
+scenario('шина из копии: место потеряно, сверка, новое доходит', async (at) => {
+  const { publisher, app } = await copied(at, at.busDir);
+
+  app.child.kill('SIGSTOP');
+  const from = app.now();
+  await at.unplug();
+  restore(at, at.busDir);
+  at.listen();
+  await at.onBus();
+  app.child.kill('SIGCONT');
+  await app.wait('log:warn', 1, from);
+  await app.wait('resync-ok', 1, from);
+  await publisher.write('новое');
+  await app.delivered('новое');
+
+  expect(app.steps('X')).toEqual([]);
+  await converged(at.reader, publisher);
+});
 
 scenario(
   'читатель из копии: событие после копии исполняется заново',
@@ -405,24 +517,27 @@ scenario(
   },
 );
 
-scenario('копия без feed.db: сверка, новое доходит', async (at) => {
+scenario('шина без feed.db: сверка, новое доходит', async (at) => {
   const { publisher, app } = await connected(at);
   await publisher.write('X');
   await app.delivered('X');
 
-  await publisher.stop();
-  await app.wait('log:warn');
+  app.child.kill('SIGSTOP');
   const from = app.now();
-  rmSync(`${at.board}/feed.db`);
-  // Запись, о которой приложение узнает только сверкой.
-  writeFileSync(`${at.board}/records.json`, JSON.stringify(['X', 'без ленты']));
-  const restored = await publisher.again();
+  // Запись, о которой приложение узнает только сверкой: шина её потеряла.
+  await publisher.write('без ленты');
+  await at.unplug();
+  rmSync(`${at.busDir}/feed.db`);
+  at.listen();
+  await at.onBus();
+  app.child.kill('SIGCONT');
+  await app.wait('log:warn', 1, from);
   await app.wait('resync-ok', 1, from);
-  await restored.write('новое');
+  await publisher.write('новое');
   await app.delivered('новое');
 
   expect(app.steps('без ленты')).toEqual([]);
-  await converged(at.reader, restored);
+  await converged(at.reader, publisher);
 });
 
 scenario(

@@ -77,7 +77,7 @@ export abstract class ReactionFromDef<
 
   /**
    * То же, что `handle`, но без `Inbox`: повтор того же `eventId` исполняется
-   * снова. Для того, кто сам помнит пройденное (читатель ленты, `ApiApp.react`).
+   * снова. Для того, кто сам помнит пройденное (читатель шины, `ApiApp.react`).
    */
   handleUnclaimed(
     event: ReactionEnvelopeOf<D>,

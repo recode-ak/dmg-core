@@ -486,6 +486,103 @@ describe('HttpFeed: ответы шины', () => {
   });
 });
 
+/** Страница и отказ по протоколу издателя `PUB` глазами `APP`. */
+describe('HttpFeed: страницы', () => {
+  const cursor = (seq: number) => ({ seq, eventId: testUuid(seq) });
+  const event = (seq: number) => ({
+    seq,
+    envelope: { eventId: testUuid(seq) },
+  });
+  const page = (seqs: number[], next: number | null) => ({
+    kind: 'page' as const,
+    events: seqs.map(event),
+    next: next === null ? null : cursor(next),
+  });
+  const sign = { run: 'r1', mark: 1 };
+  const OFF = 'unavailable: ответ не по протоколу';
+
+  /** Шина, отвечающая этой страницей; массив уходит как есть. */
+  const answering = (body: object) => {
+    const sent = Array.isArray(body) ? body : { ...body, publisher: sign };
+    const url = serve(() => Response.json(sent));
+    return new HttpFeed({ url }).from(PUB);
+  };
+
+  test.each<[string, object, ReturnType<typeof cursor> | null | undefined]>([
+    ['не объект', [SECRET], undefined],
+    ['чужой kind', { kind: SECRET }, undefined],
+    ['нет events', { kind: 'page', next: null }, undefined],
+    ['нет конверта', { ...page([], 1), events: [{ seq: 1 }] }, undefined],
+    ['нет next', { kind: 'page', events: [] }, undefined],
+    ['lost без head', { kind: 'lost' }, cursor(1)],
+    [
+      'номер не целый',
+      { ...page([], 2), events: [{ seq: 1.5, envelope: {} }] },
+      null,
+    ],
+    ['номер нулевой', page([0], 1), null],
+    [
+      'next не целый',
+      { ...page([], null), next: { seq: 1.5, eventId: 'e' } },
+      undefined,
+    ],
+    [
+      'next без eventId',
+      { ...page([], null), next: { seq: 1, eventId: '' } },
+      undefined,
+    ],
+    ['события при первом подключении', page([1], 1), undefined],
+    ['lost при первом подключении', { kind: 'lost', head: null }, undefined],
+    [
+      'lost для «было пусто», а лента пуста',
+      { kind: 'lost', head: null },
+      null,
+    ],
+    [
+      'lost, а конец — та же закладка',
+      { kind: 'lost', head: cursor(5) },
+      cursor(5),
+    ],
+    [
+      'тот же номер, другой eventId',
+      { ...page([], 5), next: { seq: 5, eventId: testUuid(9) } },
+      cursor(5),
+    ],
+    ['номера не растут', page([2, 2], 3), null],
+    ['номера убывают', page([3, 2], 3), null],
+    ['номер не больше after', page([5], 6), cursor(5)],
+    ['события без next', page([1], null), null],
+    ['next меньше последнего', page([1, 2], 1), null],
+    ['пустая страница, next назад', page([], 4), cursor(5)],
+    ['пустая страница без next при after', page([], null), cursor(5)],
+  ])('негодный ответ: %s', async (_name, body, after) => {
+    const source = answering(body);
+
+    expect(await refusal(source.read(APP, after))).toBe(OFF);
+  });
+
+  test.each<[string, object, ReturnType<typeof cursor> | null | undefined]>([
+    ['первое подключение', page([], 9), undefined],
+    ['пустая лента', page([], null), null],
+    ['новое после закладки', page([6, 9], 9), cursor(5)],
+    ['чужие события: next ушёл вперёд', page([], 8), cursor(5)],
+    ['ничего нового', page([], 5), cursor(5)],
+    ['lost', { kind: 'lost', head: cursor(2) }, cursor(5)],
+    ['lost для «было пусто»', { kind: 'lost', head: cursor(2) }, null],
+    [
+      'lost: под тем же номером другое событие',
+      { kind: 'lost', head: { seq: 5, eventId: testUuid(9) } },
+      cursor(5),
+    ],
+    ['lost пустой ленты', { kind: 'lost', head: null }, cursor(5)],
+  ])('законный ответ: %s', async (_name, body, after) => {
+    const source = answering(body);
+    const expected = { ...body, publisher: sign };
+
+    expect(await source.read(APP, after)).toStrictEqual(expected as never);
+  });
+});
+
 /** Шина, чей первый ответ ждёт `release`; `arrived` — тела пришедших. */
 function held(first: () => Response = accepted) {
   const arrived: string[] = [];

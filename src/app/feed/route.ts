@@ -3,7 +3,7 @@ import type { EnvelopeOf } from '../events/event-envelope';
 import type { Audience, FeedRoute } from './feed.types';
 
 /**
- * Маршрут публичного события в ленту: всем или тому, кого назвал `to`;
+ * Маршрут публичного события шине: всем или тому, кого назвал `to`;
  * `null` из `to` — никому.
  */
 export function route<D extends AnyEventDef>(

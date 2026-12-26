@@ -13,12 +13,13 @@ import { FeedError } from '../app/feed/feed-error';
 import {
   FEED_EVENT_BYTES,
   FEED_PAGE_BYTES,
+  FEED_PAGE_EVENTS,
   FEED_RETENTION_MS,
   FEED_RUN_MS,
   FEED_SILENT_MS,
 } from '../app/feed/limits';
+import type { UnsignedPage } from '../app/feed/page';
 import { TEST_NOW } from './app-context';
-import { type EventFeedKit, eventFeedContract } from './event-feed-contract';
 import { MemoryLogger } from './memory-logger';
 import { type TempDir, useTempDir } from './temp-dir';
 import { testUuid } from './test-uuid';
@@ -47,47 +48,13 @@ export type FeedScenario = {
 };
 
 type Page = Extract<FeedPage, { kind: 'page' }>;
+type PortEvents = Extract<UnsignedPage, { kind: 'page' }>;
 type Item = FeedBatch['events'][number];
 
 const APP = 'школа';
 const PUB = 'магазин';
 const OTHER = 'склад';
 const RUN = 'run-1';
-
-/**
- * Случаи порта читателя — поверх одного издателя: `append` — партия, чтение —
- * после отметки, чтобы издатель не молчал, пока случай двигает часы.
- */
-function asEventFeed(kit: FeedKit): EventFeedKit {
-  return {
-    name: kit.name,
-    open: ({ dir, clock }) => {
-      const handle = kit.open({ dir, clock, logger: new MemoryLogger() });
-      const send = (events: FeedBatch['events']) =>
-        handle.feed.send(PUB, { run: RUN, events });
-      return {
-        feed: {
-          append: async (entries) => {
-            const { refused } = await send(
-              entries.map((entry) => ({ from: PUB, ...entry })),
-            );
-            for (const { reason } of refused) throw new Error(reason);
-          },
-          read: async (app, after) => {
-            await send([]);
-            // Отметку издателя смотрят свои случаи шины.
-            const { publisher: _, ...page } = await handle.feed
-              .from(PUB)
-              .read(app, after);
-            return page;
-          },
-        },
-        ...(handle.busy && { busy: handle.busy }),
-        ...(handle.close && { close: handle.close }),
-      };
-    },
-  };
-}
 
 /** Шина одного случая с часами, которые двигает случай. */
 class Stage {
@@ -171,9 +138,7 @@ class Stage {
   }
 
   async sign(publisher = PUB): Promise<{ run: string; mark: number }> {
-    const { publisher: sign } = await this.page(undefined, { publisher });
-    if (sign === undefined) throw new Error('на странице нет издателя');
-    return sign;
+    return (await this.page(undefined, { publisher })).publisher;
   }
 
   /** Отказ чтения — вид и причина; прошло — `'отвечает'`. */
@@ -202,8 +167,8 @@ async function refusalOf(call: Promise<unknown>): Promise<string> {
   }
 }
 
-function idsOf(page: Page): string[] {
-  return page.events.map(({ envelope }) => (envelope as EventEnvelope).eventId);
+function idsOf({ events }: Pick<Page, 'events'>): string[] {
+  return events.map(({ envelope }) => (envelope as EventEnvelope).eventId);
 }
 
 const uuids = (...ids: number[]): string[] => ids.map((n) => testUuid(n));
@@ -221,6 +186,321 @@ function sized(s: Stage, n: number, bytes: number): EventEnvelope {
 
 /** Что эти случаи портят: значения в причине отказа быть не должно. */
 const SECRET = 'Иванова';
+
+/** Страниц в одном случае заведомо меньше. */
+const DRAIN_PAGES = 20;
+
+/**
+ * Порт читателя глазами одного приложения: запись — партия издателя `PUB`,
+ * чтение — после отметки, чтобы издатель не молчал, пока случай двигает часы.
+ */
+class PortStage {
+  private readonly bus: Stage;
+
+  constructor(kit: FeedKit, dir: TempDir) {
+    this.bus = new Stage(kit, dir);
+  }
+
+  get now(): number {
+    return this.bus.now;
+  }
+
+  set now(at: number) {
+    this.bus.now = at;
+  }
+
+  get busy(): FeedHandle['busy'] {
+    return this.bus.busy;
+  }
+
+  close(): Promise<void> {
+    return this.bus.close();
+  }
+
+  envelope(n: number, payload: Record<string, unknown> = {}): EventEnvelope {
+    return this.bus.envelope(n, payload);
+  }
+
+  /** Одна партия: события с номерами `ids` одному адресату. */
+  send(to: Audience, ...ids: number[]): Promise<void> {
+    return this.write(ids.map((n) => ({ envelope: this.envelope(n), to })));
+  }
+
+  append(envelopes: readonly EventEnvelope[]): Promise<void> {
+    return this.write(envelopes.map((envelope) => ({ envelope, to: 'all' })));
+  }
+
+  /** Отметку издателя смотрят свои случаи шины: здесь она отброшена. */
+  async read(after?: FeedCursor | null, app = APP): Promise<UnsignedPage> {
+    await this.bus.send();
+    const { publisher: _, ...page } = await this.bus.read(after, { app });
+    return page;
+  }
+
+  async page(after?: FeedCursor | null, app = APP): Promise<PortEvents> {
+    const page = await this.read(after, app);
+    if (page.kind !== 'page') throw new Error(`лента ответила ${page.kind}`);
+    return page;
+  }
+
+  /** Курсор конца ленты — тот, что получает первое подключение. */
+  async head(): Promise<FeedCursor> {
+    const { next } = await this.page();
+    if (next === null) throw new Error('лента пуста');
+    return next;
+  }
+
+  /** `eventId` всех страниц начиная с `after`. */
+  async drain(after: FeedCursor | null = null, app = APP): Promise<string[]> {
+    const ids: string[] = [];
+    let cursor = after;
+    // Предел: шина, что отдаёт одно и то же, — красный случай, а не цикл.
+    for (let turn = 0; turn < DRAIN_PAGES; turn++) {
+      const page = await this.page(cursor, app);
+      ids.push(...idsOf(page));
+      if (page.events.length === 0) return ids;
+      cursor = page.next;
+    }
+    throw new Error(`лента не кончилась за ${DRAIN_PAGES} страниц`);
+  }
+
+  /** Отказанное шиной — отказ записи. */
+  private async write(
+    entries: readonly { envelope: EventEnvelope; to: Audience }[],
+  ): Promise<void> {
+    const { refused } = await this.bus.send(
+      entries.map((entry) => ({ from: PUB, ...entry })),
+    );
+    for (const { reason } of refused) throw new Error(reason);
+  }
+}
+
+const range = (from: number, count: number): number[] =>
+  Array.from({ length: count }, (_, i) => from + i);
+
+/**
+ * Случаи порта читателя — поверх одного издателя; в именах — `1.N`. Номеров
+ * 4, 14а, 16 и 16а здесь нет: партия, пустая партия и предел страницы у шины
+ * свои, ниже.
+ */
+const PORT: readonly (readonly [string, (s: PortStage) => Promise<void>])[] = [
+  [
+    '1 первое подключение — событий нет, next — конец ленты',
+    async (s) => {
+      await s.send('all', 10, 11);
+      const page = await s.page();
+      expect(page.events).toEqual([]);
+      expect(page.next?.eventId).toBe(testUuid(11));
+      await s.send('all', 12);
+      expect(await s.drain(page.next)).toEqual(uuids(12));
+    },
+  ],
+  [
+    '2 пустая лента: next — null, первое событие после него приходит',
+    async (s) => {
+      expect(await s.page()).toEqual({ kind: 'page', events: [], next: null });
+      expect(await s.page(null)).toEqual({
+        kind: 'page',
+        events: [],
+        next: null,
+      });
+      await s.send('all', 10);
+      expect(await s.drain(null)).toEqual(uuids(10));
+    },
+  ],
+  [
+    '2а номера — целые с 1',
+    async (s) => {
+      await s.send('all', 10, 11);
+      const { events } = await s.page(null);
+      const seqs = events.map((e) => e.seq);
+      expect(seqs.every((n) => Number.isSafeInteger(n) && n >= 1)).toBe(true);
+      expect(seqs).toHaveLength(2);
+    },
+  ],
+  [
+    '3 порядок записи, страницы без пропусков и повторов',
+    async (s) => {
+      const ids = range(100, FEED_PAGE_EVENTS * 2 + 50);
+      await s.send('all', ...ids);
+      const first = await s.page(null);
+      expect(first.events).toHaveLength(FEED_PAGE_EVENTS);
+      expect(first.next).toEqual({
+        seq: first.events.at(-1)?.seq ?? -1,
+        eventId: idsOf(first).at(-1) ?? '',
+      });
+      expect(await s.drain()).toEqual(uuids(...ids));
+      const end = await s.head();
+      expect(await s.page(end)).toEqual({
+        kind: 'page',
+        events: [],
+        next: end,
+      });
+    },
+  ],
+  [
+    '5 номер виден только после меньших',
+    async (s) => {
+      const written = range(10, 30).map((n) => s.send('all', n));
+      const seen: number[] = [];
+      let cursor: FeedCursor | null = null;
+      for (let turn = 0; turn < 40; turn++) {
+        const page: PortEvents = await s.page(cursor);
+        seen.push(...page.events.map((e) => e.seq));
+        cursor = page.next;
+      }
+      await Promise.all(written);
+      seen.push(...(await s.page(cursor)).events.map((e) => e.seq));
+      expect(seen).toHaveLength(30);
+      expect(seen).toEqual(seen.toSorted((a, b) => a - b));
+    },
+  ],
+  [
+    '6 запись во время чтения не проходит мимо next',
+    async (s) => {
+      await s.send('all', 10);
+      const [page] = await Promise.all([s.page(null), s.send('all', 11)]);
+      const seen = [...idsOf(page), ...(await s.drain(page.next))];
+      expect(seen).toEqual(uuids(10, 11));
+    },
+  ],
+  [
+    '7 чужой адресат не отдан, next прошёл мимо него',
+    async (s) => {
+      await s.send({ app: APP }, 10);
+      await s.send({ app: 'бот' }, 11);
+      const page = await s.page(null);
+      expect(idsOf(page)).toEqual(uuids(10));
+      expect(page.next?.eventId).toBe(testUuid(11));
+      expect(await s.drain(page.next)).toEqual([]);
+      expect(await s.drain(null, 'бот')).toEqual(uuids(11));
+    },
+  ],
+  [
+    "8 'all' получают все",
+    async (s) => {
+      await s.send('all', 10);
+      expect(await s.drain(null, APP)).toEqual(uuids(10));
+      expect(await s.drain(null, 'бот')).toEqual(uuids(10));
+    },
+  ],
+  [
+    '8а { app: "all" } — приложение с таким именем, а не все',
+    async (s) => {
+      await s.send({ app: 'all' }, 10);
+      expect(await s.drain(null, 'all')).toEqual(uuids(10));
+      expect(await s.drain(null, APP)).toEqual([]);
+    },
+  ],
+  [
+    '9 конверт равен отданному после JSON',
+    async (s) => {
+      const sent = s.envelope(10, {
+        title: 'Задача «ё» 🙂',
+        nested: { list: [1, null, true] },
+        gone: undefined,
+      });
+      await s.append([sent]);
+      const page = await s.page(null);
+      expect(page.events.map((e) => e.envelope)).toStrictEqual([
+        JSON.parse(JSON.stringify(sent)),
+      ]);
+    },
+  ],
+  [
+    '10 тот же вопрос — тот же ответ',
+    async (s) => {
+      await s.send('all', 10, 11);
+      const first = await s.page(null);
+      expect(await s.page(null)).toEqual(first);
+    },
+  ],
+  [
+    '11 неизвестный номер — lost с концом ленты',
+    async (s) => {
+      await s.send('all', 10);
+      const head = await s.head();
+      const ahead = { seq: head.seq + 5, eventId: head.eventId };
+      expect(await s.read(ahead)).toEqual({ kind: 'lost', head });
+    },
+  ],
+  [
+    '12 другой eventId под тем же номером — lost',
+    async (s) => {
+      await s.send('all', 10);
+      const head = await s.head();
+      const other = { seq: head.seq, eventId: testUuid(99) };
+      expect(await s.read(other)).toEqual({ kind: 'lost', head });
+    },
+  ],
+  [
+    '12а лента пуста, а закладка есть — lost с head null',
+    async (s) => {
+      const gone = { seq: 3, eventId: testUuid(3) };
+      expect(await s.read(gone)).toEqual({ kind: 'lost', head: null });
+    },
+  ],
+  [
+    '13 отставание дальше срока — lost, и для «было пусто»',
+    async (s) => {
+      await s.send('all', 10);
+      const first = await s.head();
+      await s.send('all', 11);
+      s.now += FEED_RETENTION_MS + 1;
+      await s.send('all', 12);
+      const head = await s.head();
+      expect(await s.read(first)).toEqual({ kind: 'lost', head });
+      expect(await s.read(null)).toEqual({ kind: 'lost', head });
+    },
+  ],
+  [
+    '13а ровно срок — событие ещё в ленте',
+    async (s) => {
+      await s.send('all', 10);
+      s.now += FEED_RETENTION_MS;
+      await s.send('all', 11);
+      expect(await s.drain(null)).toEqual(uuids(10, 11));
+    },
+  ],
+  [
+    '14 тихая лента: последнее старше срока, пришло новое — оно, а не lost',
+    async (s) => {
+      await s.send('all', 10);
+      const last = await s.head();
+      s.now += FEED_RETENTION_MS * 3;
+      await s.send('all', 11);
+      expect(await s.drain(last)).toEqual(uuids(11));
+    },
+  ],
+  [
+    '15 номер после чистки не повторяется',
+    async (s) => {
+      const seqs: number[] = [];
+      for (const n of [10, 11, 12]) {
+        await s.send('all', n);
+        seqs.push((await s.head()).seq);
+        s.now += FEED_RETENTION_MS + 1;
+      }
+      expect(new Set(seqs).size).toBe(3);
+      expect(seqs).toEqual(seqs.toSorted((a, b) => a - b));
+    },
+  ],
+  [
+    '17 порядок записи — порядок вызовов, и при занятом хранилище',
+    async (s) => {
+      const release = s.busy?.();
+      const written: Promise<void>[] = [];
+      for (const n of range(10, 5)) {
+        written.push(s.send('all', n));
+        // Разнести вызовы во времени: без очереди поздний обгоняет ранний.
+        if (release) await Bun.sleep(15);
+      }
+      release?.();
+      await Promise.all(written);
+      expect(await s.drain()).toEqual(uuids(...range(10, 5)));
+    },
+  ],
+];
 
 type Case = readonly [string, (s: Stage) => Promise<void>];
 
@@ -610,24 +890,29 @@ export function feedContract(kit: FeedKit): {
   describe(): void;
   scenarios(): readonly FeedScenario[];
 } {
+  /** Случай над своей шиной; открытое освобождается и когда он упал. */
+  const scenario = <S extends { close(): Promise<void> }>(
+    name: string,
+    open: (dir: TempDir) => S,
+    run: (stage: S) => Promise<void>,
+  ): FeedScenario => ({
+    name,
+    run: async (dir) => {
+      const stage = open(dir);
+      try {
+        await run(stage);
+      } finally {
+        await stage.close();
+      }
+    },
+  });
   const scenarios = (): readonly FeedScenario[] => [
-    ...eventFeedContract(asEventFeed(kit))
-      .scenarios()
-      // Свои у шины: партия и пустая партия значат другое, а событие больше
-      // предела, на котором стоят случаи страницы, шина не берёт.
-      .filter(({ name }) => !/^(4|14а|16|16а) /.test(name))
-      .map(({ name, run }) => ({ name: `1.${name}`, run })),
-    ...OWN.map(([name, run]) => ({
-      name,
-      run: async (dir: TempDir) => {
-        const stage = new Stage(kit, dir);
-        try {
-          await run(stage);
-        } finally {
-          await stage.close();
-        }
-      },
-    })),
+    ...PORT.map(([name, run]) =>
+      scenario(`1.${name}`, (dir) => new PortStage(kit, dir), run),
+    ),
+    ...OWN.map(([name, run]) =>
+      scenario(name, (dir) => new Stage(kit, dir), run),
+    ),
   ];
   return {
     scenarios,

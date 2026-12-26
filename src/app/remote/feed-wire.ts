@@ -1,6 +1,5 @@
 /**
- * Провод лент (docs/reference/transport.md § 2) и шины (transport-bus.md):
- * общее для клиентов и входов. Из пакета не экспортируется.
+ * Провод шины (docs/reference/transport-bus.md): общее для клиента и входа. Из пакета не экспортируется.
  */
 import * as v from 'valibot';
 import type { FeedCursor } from '../feed/feed.types';
@@ -35,12 +34,9 @@ const Events = v.object({
 });
 const Lost = v.object({ kind: v.literal('lost'), head: v.nullable(Cursor) });
 
-/** Страница ленты одного издателя: ответ 200 на `GET /feed`. */
-export const Page = v.variant('kind', [Events, Lost]);
-
 const Sign = v.object({ run: v.pipe(v.string(), v.nonEmpty()), mark: Seq });
 
-/** Страница шины: та же с издателем, ответ 200 на `GET /events`. */
+/** Страница с издателем: ответ 200 на `GET /events`. */
 export const BusPage = v.variant('kind', [
   v.object({ ...Events.entries, publisher: Sign }),
   v.object({ ...Lost.entries, publisher: Sign }),
@@ -89,7 +85,7 @@ export function cursorOf(
  * событий, ни `lost`; `lost` с концом на той же закладке — тот же круг.
  */
 export function follows(
-  page: v.InferOutput<typeof Page>,
+  page: v.InferOutput<typeof BusPage>,
   after: FeedCursor | null | undefined,
 ): boolean {
   if (page.kind === 'lost') {

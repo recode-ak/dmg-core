@@ -50,12 +50,10 @@ export { type FacadeModule, ModuleFacade } from './facade/module-facade';
 export { ModuleFacades, type RoutableFacade } from './facade/module-facades';
 export type {
   Audience,
-  EventFeed,
   Feed,
   FeedApi,
   FeedBatch,
   FeedCursor,
-  FeedEntry,
   FeedPage,
   FeedReceipt,
   FeedRoute,
@@ -69,13 +67,9 @@ export type {
   PublisherSign,
 } from './feed/feed.types';
 export { FeedError } from './feed/feed-error';
-export { FeedOutbox } from './feed/feed-outbox';
 export { FeedReader } from './feed/feed-reader';
 export { FeedSender } from './feed/feed-sender';
-export { FeedSourceError } from './feed/feed-source-error';
 export { HttpFeed } from './feed/http-feed';
-export { HttpFeedSource } from './feed/http-feed-source';
-export { MemoryEventFeed } from './feed/memory-event-feed';
 export { MemoryFeed } from './feed/memory-feed';
 export { route } from './feed/route';
 export { StoredOutbox } from './feed/stored-outbox';

@@ -1,4 +1,4 @@
-import { Database } from 'bun:sqlite';
+import { Database, SQLiteError } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import {
   chmodSync,
@@ -11,7 +11,7 @@ import {
 import { dirname, join } from 'node:path';
 import { feedContract } from '#core/testing/feed-contract';
 import { MemoryLogger } from '#core/testing/memory-logger';
-import { useTempDir } from '#core/testing/temp-dir';
+import { TempDir, useTempDir } from '#core/testing/temp-dir';
 import { testUuid } from '#core/testing/test-uuid';
 import type { EventEnvelope } from '../events/event-envelope';
 import type {
@@ -20,15 +20,16 @@ import type {
   FeedCursor,
   FeedPage,
 } from '../feed/feed.types';
+import { FeedError } from '../feed/feed-error';
 import {
   FEED_RETENTION_MS,
   FEED_SEEN_MS,
   FEED_SILENT_MS,
 } from '../feed/limits';
-import { SqliteEventFeed } from './sqlite-event-feed';
 import { SqliteFeed } from './sqlite-feed';
 
 const KILLED = join(import.meta.dir, 'sqlite-feed.kill.test-kit.ts');
+const WRITER = join(import.meta.dir, 'feed-writer.test-kit.ts');
 const FILE = 'feed.db';
 const NOW = Date.UTC(2026, 11, 26);
 const PUB = 'магазин';
@@ -107,10 +108,13 @@ describe('SqliteFeed — файл', () => {
     expect(existsSync(file())).toBe(true);
   });
 
-  test('лента сервиса — отказ, и чтению, и записи', async () => {
-    await new SqliteEventFeed(file(), () => NOW).append([
-      { envelope: envelope(10), to: 'all' },
-    ]);
+  test('файл прежней ленты (user_version 1) — отказ, и чтению, и записи', async () => {
+    mkdirSync(dirname(file()), { recursive: true });
+    sql(
+      file(),
+      'CREATE TABLE events (seq INTEGER PRIMARY KEY, event_id TEXT, name TEXT, at INTEGER, app TEXT, envelope TEXT)',
+    );
+    sql(file(), 'PRAGMA user_version = 1');
     const feed = open();
     await expect(feed.send(PUB, batch())).rejects.toThrow(foreign());
     await expect(read(feed)).rejects.toThrow(foreign());
@@ -128,13 +132,6 @@ describe('SqliteFeed — файл', () => {
       expect(readFileSync(file()).equals(before)).toBe(true);
     },
   );
-
-  test('файл шины лента сервиса не берёт', async () => {
-    await open().send(PUB, batch());
-    await expect(
-      new SqliteEventFeed(file(), () => NOW).read('школа', null),
-    ).rejects.toThrow('формат 2 новее известного 1');
-  });
 
   test('формат новее — отказ с версией', async () => {
     await open().send(PUB, batch());
@@ -387,6 +384,58 @@ describe('SqliteFeed — файл', () => {
     }
   });
 
+  test('запись между выборкой и концом ленты приходит следующей страницей', async () => {
+    /** Вклинивает чужую запись после выборки, до чтения конца. */
+    class Interleaved extends SqliteFeed {
+      between: (() => void) | undefined;
+      protected override select(
+        db: Database,
+        publisher: string,
+        app: string,
+        after: number,
+      ) {
+        const rows = super.select(db, publisher, app, after);
+        this.between?.();
+        this.between = undefined;
+        return rows;
+      }
+    }
+    const reader = new Interleaved({
+      path: file(),
+      clock: () => NOW,
+      logger: new MemoryLogger(),
+    });
+    const writer = open();
+    await writer.send(PUB, batch([envelope(10)]));
+    let refused: unknown;
+    reader.between = () => {
+      // Одна попытка без ожидания: та же строка, что у партии шины.
+      const other = new Database(file());
+      try {
+        other.run(
+          'INSERT INTO events (event_id, publisher, name, at, app, envelope) VALUES (?, ?, ?, ?, ?, ?)',
+          [
+            testUuid(11),
+            PUB,
+            'todo.task.created',
+            NOW,
+            null,
+            JSON.stringify(envelope(11)),
+          ],
+        );
+      } catch (error) {
+        refused = error;
+      } finally {
+        other.close();
+      }
+    };
+    const page = await reader.from(PUB).read('бот', null);
+    if (page.kind !== 'page') throw new Error(page.kind);
+    if (refused !== undefined) await writer.send(PUB, batch([envelope(11)]));
+    const next = await reader.from(PUB).read('бот', page.next);
+    expect([...ids(page), ...ids(next)]).toEqual([testUuid(10), testUuid(11)]);
+  });
+
   test('убит посреди партии — ни события, ни отметки; та же партия потом принята целиком', async () => {
     await open().send(PUB, batch());
     const before = readFileSync(file());
@@ -430,4 +479,68 @@ describe('SqliteFeed — файл', () => {
     await feed.send(PUB, again);
     expect(await all()).toEqual(sent.map((e) => e.eventId));
   });
+});
+
+/** Отказ по занятому файлу или ещё не пришедшему издателю — `undefined`. */
+function busy(error: unknown): undefined {
+  if (error instanceof SQLiteError && error.code === 'SQLITE_BUSY') return;
+  if (error instanceof FeedError && error.kind === 'unavailable') return;
+  throw error;
+}
+
+describe('SqliteFeed — процессы', () => {
+  test('три пишут, четвёртый читает: ни пропуска, ни повтора, ни перестановки', async () => {
+    using dir = TempDir.create('bus-processes-');
+    const path = dir.file(FILE);
+    const count = 200;
+    const writers = ['a', 'b', 'c'].map((name) =>
+      Bun.spawn(['bun', WRITER, path, name, String(count)], {
+        stdin: 'ignore',
+        stdout: 'inherit',
+        stderr: 'inherit',
+      }),
+    );
+    const reader = new SqliteFeed({
+      path,
+      clock: Date.now,
+      logger: new MemoryLogger(),
+    });
+    const seen: string[] = [];
+    let cursor: FeedCursor | null = null;
+    let writing = true;
+    const finished = Promise.all(writers.map((w) => w.exited)).then((codes) => {
+      writing = false;
+      return codes;
+    });
+    // Предел: лента, что отдаёт одно и то же, не должна крутить тест вечно.
+    const deadline = performance.now() + 45_000;
+    while (performance.now() < deadline && seen.length <= count * 3) {
+      // Писали ли ещё до этого чтения: пустая страница после конца — всё.
+      const more = writing;
+      // Не дождался замка — как читатель приложения, спросит снова.
+      const page: FeedPage | undefined = await reader
+        .from(PUB)
+        .read('бот', cursor)
+        .catch(busy);
+      if (page === undefined) {
+        await Bun.sleep(2);
+        continue;
+      }
+      if (page.kind !== 'page') throw new Error(page.kind);
+      seen.push(...ids(page));
+      cursor = page.next;
+      if (!more && page.events.length === 0) break;
+      // Читатель опрашивает, а не держит файл без передышки.
+      await Bun.sleep(2);
+    }
+    expect(await finished).toEqual([0, 0, 0]);
+    expect(seen).toHaveLength(count * 3);
+    expect(new Set(seen).size).toBe(count * 3);
+    for (const name of ['a', 'b', 'c']) {
+      const own = seen.filter((id) => id.startsWith(`${name}-`));
+      expect(own).toEqual(
+        Array.from({ length: count }, (_, i) => `${name}-${i}`),
+      );
+    }
+  }, 60_000);
 });

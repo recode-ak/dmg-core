@@ -12,7 +12,12 @@ import type {
 import { type Accepted, checkBatch, TAKEN } from '../feed/feed-batch';
 import { FeedError } from '../feed/feed-error';
 import { FEED_RETENTION_MS, FEED_RUN_MS, FEED_SEEN_MS } from '../feed/limits';
-import { FEED_SELECT_LIMIT, type FeedRow, pageOf } from '../feed/page';
+import {
+  FEED_SELECT_LIMIT,
+  type FeedRow,
+  pageOf,
+  type UnsignedPage,
+} from '../feed/page';
 import {
   absentOf,
   checkReader,
@@ -273,17 +278,27 @@ export class SqliteFeed implements Feed {
     publisher: string,
     app: string,
     after: FeedCursor | null | undefined,
-  ): FeedPage {
+  ): UnsignedPage {
     if (after === undefined) {
       return { kind: 'page', events: [], next: this.head(db) };
     }
     if (!this.knows(db, after)) return { kind: 'lost', head: this.head(db) };
-    const rows = db
+    const rows = this.select(db, publisher, app, after?.seq ?? 0);
+    return pageOf(rows, this.head(db));
+  }
+
+  /** События издателя адресату после номера `after`. */
+  protected select(
+    db: Database,
+    publisher: string,
+    app: string,
+    after: number,
+  ): FeedRow[] {
+    return db
       .query<FeedRow, [string, number, string, number]>(
         'SELECT seq, event_id AS eventId, envelope FROM events WHERE publisher = ? AND seq > ? AND envelope IS NOT NULL AND (app IS NULL OR app = ?) ORDER BY seq LIMIT ?',
       )
-      .all(publisher, after?.seq ?? 0, app, FEED_SELECT_LIMIT);
-    return pageOf(rows, this.head(db));
+      .all(publisher, after, app, FEED_SELECT_LIMIT);
   }
 
   /** Есть ли место `after`; «было пусто» — пока ничего не стёрто. */

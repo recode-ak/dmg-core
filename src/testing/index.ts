@@ -21,12 +21,6 @@ export {
   type EventBusScenario,
   eventBusContract,
 } from './event-bus-contract';
-export {
-  type EventFeedHandle,
-  type EventFeedKit,
-  type EventFeedScenario,
-  eventFeedContract,
-} from './event-feed-contract';
 export { ExampleArch } from './example/example.arch';
 export { ExampleGraph } from './example/example.graph';
 export { ExampleAppDef } from './example/platform/domain/example.app';

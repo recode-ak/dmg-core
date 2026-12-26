@@ -1,8 +1,13 @@
 import type { FeedCursor, FeedPage } from './feed.types';
 import { FEED_PAGE_BYTES, FEED_PAGE_EVENTS } from './limits';
 
-/** Строка ленты, отобранная для адресата: конверт — текстом JSON. */
+/** Строка журнала, отобранная для адресата: конверт — текстом JSON. */
 export type FeedRow = FeedCursor & { readonly envelope: string };
+
+type Unsigned<P> = P extends FeedPage ? Omit<P, 'publisher'> : never;
+
+/** Страница до отметки издателя: её дописывает шина. */
+export type UnsignedPage = Unsigned<FeedPage>;
 
 /** Строк отбирать на одну больше страницы: так видно, что есть ещё. */
 export const FEED_SELECT_LIMIT = FEED_PAGE_EVENTS + 1;
@@ -15,12 +20,12 @@ export const byteLength = (text: string): number =>
 /**
  * Страница из отобранных строк (по порядку, после закладки): сколько влезло
  * в пределы. Влезло не всё — `next` на последнем отданном; всё — на конце
- * ленты `head`, и чужие события позади не перечитываются.
+ * журнала `head`, и чужие события позади не перечитываются.
  */
 export function pageOf(
   rows: readonly FeedRow[],
   head: FeedCursor | null,
-): FeedPage {
+): UnsignedPage {
   const events: { seq: number; envelope: unknown }[] = [];
   let bytes = 0;
   let last: FeedCursor | undefined;

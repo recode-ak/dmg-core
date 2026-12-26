@@ -6,6 +6,7 @@ import { TEST_NOW } from '#core/testing/app-context';
 import { useTempDir } from '#core/testing/temp-dir';
 import { EventStages } from './event-stages';
 import type { FeedPage, Publisher } from './feed.types';
+import { FeedError } from './feed-error';
 import { FeedReader } from './feed-reader';
 import {
   added,
@@ -17,7 +18,6 @@ import {
   watched,
   world,
 } from './feed-reader.test-kit';
-import { FeedSourceError } from './feed-source-error';
 import { type FeedTimes, PublisherLoop } from './publisher-loop';
 import { Resync, type ResyncReason } from './resync';
 
@@ -39,6 +39,7 @@ function setup(overrides: Partial<Publisher> = {}) {
   const loop = (times: Partial<FeedTimes> = {}) =>
     new PublisherLoop({
       app: 'school',
+      feed: w.feed.bus,
       publisher: board,
       stages,
       logger: w.app.logger,
@@ -76,8 +77,8 @@ const needed = (need: {
   need.mock.calls
     .map(([reasons]) => reasons)
     .filter((reasons) => reasons.length > 0);
-const down = fail(new FeedSourceError('unavailable', 'нет ответа'));
-const misconfigured = fail(new FeedSourceError('setup', 'нет ленты (404)'));
+const down = fail(new FeedError('unavailable', 'нет ответа'));
+const misconfigured = fail(new FeedError('setup', 'нет ленты (404)'));
 
 describe('PublisherLoop: конверт соседа', () => {
   test.each([
@@ -124,8 +125,8 @@ describe('PublisherLoop: паузы', () => {
     const s = setup();
     await s.place();
     // Незнакомые: важны страницы, а этапы писали бы в файл тысячу раз.
-    const passing = { ...added('раз'), name: 'board.card.new' };
-    await s.send(...Array.from({ length: 101 }, () => passing));
+    const passing = () => ({ ...added('раз'), name: 'board.card.new' });
+    await s.send(...Array.from({ length: 101 }, passing));
     const run = s.start();
 
     await until(() => s.source.asked.length === 3);
@@ -710,6 +711,7 @@ describe('PublisherLoop: неожиданный сбой', () => {
       app: 'school',
       api: s.api,
       context: s.app,
+      feed: s.feed.bus,
       publishers: [s.board],
     });
 
@@ -724,6 +726,7 @@ test('stop во время catchUp: вызов кончается без иск�
     app: 'school',
     api: s.api,
     context: s.app,
+    feed: s.feed.bus,
     publishers: [s.board],
   });
   const caught = reader.catchUp();
@@ -879,6 +882,7 @@ describe('PublisherLoop: поводы набором и ожидание пер�
     };
     const loop = new PublisherLoop({
       app: 'school',
+      feed: s.feed.bus,
       publisher: { ...s.board, resync },
       stages: s.stages,
       logger: s.app.logger,

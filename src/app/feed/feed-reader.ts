@@ -24,7 +24,7 @@ export class FeedReader {
     app: string;
     api: FeedApi;
     context: Pick<AppContext, 'bus' | 'logger' | 'clock'>;
-    feed?: Feed;
+    feed: Feed;
     publishers: readonly Publisher[];
   }) {
     const { bus, clock } = spec.context;

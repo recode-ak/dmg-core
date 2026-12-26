@@ -52,7 +52,7 @@ class Bench {
   readonly w = world();
   readonly progress = watched(join(this.temp.path, 'board.json'));
   readonly board = publisher({ read: unused }, this.progress, {
-    source: undefined,
+    feed: undefined,
   });
   /** Шина, отвечающая сейчас. */
   feed: Feed = new MemoryFeed({ clock: fast });
@@ -185,7 +185,7 @@ class Bench {
   }
 }
 
-const unused = () => Promise.reject(new Error('источник — шина'));
+const unused = () => Promise.reject(new Error('источник — шина читателя'));
 
 const temporary = () => CoreErrors.SERVER_INTERNAL.err();
 

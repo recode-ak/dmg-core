@@ -11,51 +11,36 @@ import type { JsonFile } from '../storage/json-file';
 /** Кому событие: всем читателям или одному приложению по имени. */
 export type Audience = 'all' | { readonly app: string };
 
-/** Место в ленте: номер — целое ≥ 1 — и `eventId` события под ним. */
+/** Место в журнале: номер — целое ≥ 1 — и `eventId` события под ним. */
 export type FeedCursor = { readonly seq: number; readonly eventId: string };
 
 /** Издатель на странице: запуск и отметка, растущая с каждым сигналом. */
 export type PublisherSign = { readonly run: string; readonly mark: number };
 
-/** Ответ ленты читателю. */
+/** Ответ шины читателю. */
 export type FeedPage =
   | {
       readonly kind: 'page';
       /** Конверт — `unknown`: читатель разбирает его схемой договора. */
       readonly events: readonly { seq: number; envelope: unknown }[];
-      /** `after` следующего запроса; `null` — лента пуста. */
+      /** `after` следующего запроса; `null` — журнал пуст. */
       readonly next: FeedCursor | null;
-      /** Есть у шины; лента одного издателя его не даёт. */
-      readonly publisher?: PublisherSign;
+      readonly publisher: PublisherSign;
     }
-  /** Такого места в ленте нет; `head` — её конец. */
+  /** Такого места в журнале нет; `head` — его конец. */
   | {
       readonly kind: 'lost';
       readonly head: FeedCursor | null;
-      readonly publisher?: PublisherSign;
+      readonly publisher: PublisherSign;
     };
 
 /**
  * Порт читателя. Нет `after` — первое подключение: пустая страница, `next` —
- * конец ленты. `after = null` — «было пусто»: всё с начала.
- * @see dmg-core/testing `eventFeedContract`
+ * конец журнала. `after = null` — «было пусто»: всё с начала.
+ * @see dmg-core/testing `feedContract`
  */
 export type FeedSource = {
   read(app: string, after?: FeedCursor | null): Promise<FeedPage>;
-};
-
-export type FeedEntry = {
-  readonly envelope: EventEnvelope;
-  readonly to: Audience;
-};
-
-/**
- * Порт издателя: партия — целиком или никак. `append` отвечает или бросает за
- * секунды: за ним ждут публикации в свою шину. Текст исключения уходит в лог —
- * значений полей в нём быть не должно.
- */
-export type EventFeed = FeedSource & {
-  append(entries: readonly FeedEntry[]): Promise<void>;
 };
 
 /** Партия издателя шине. */
@@ -152,7 +137,7 @@ export type Outgoing = {
   state(): Promise<{ new: number; refused: number; oldest?: Timestamp }>;
 };
 
-/** Что читателю ленты нужно от приложения; `ApiApp` им и является. */
+/** Что читателю событий нужно от приложения; `ApiApp` им и является. */
 export type FeedApi = {
   /** Def модулей приложения в порядке сборки. */
   readonly defs: readonly AnyModuleDef[];
@@ -170,8 +155,6 @@ export type Published = {
   readonly name: string;
   /** Договоры издателя (`external: true`). */
   readonly modules: readonly AnyModuleDef[];
-  /** Лента одного издателя; нет — читатель берёт `from(name)` у шины. */
-  readonly source?: FeedSource;
 };
 
 /** Издатель у читателя: что отдал сервис плюс своё приложения. */

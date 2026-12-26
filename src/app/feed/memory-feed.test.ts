@@ -4,7 +4,13 @@ import { MemoryLogger } from '#core/testing/memory-logger';
 import { TempDir } from '#core/testing/temp-dir';
 import { testUuid } from '#core/testing/test-uuid';
 import type { EventEnvelope } from '../events/event-envelope';
-import type { Feed, FeedBatch, FeedPage } from './feed.types';
+import type {
+  Feed,
+  FeedBatch,
+  FeedCursor,
+  FeedPage,
+  FeedReceipt,
+} from './feed.types';
 import { checkBatch } from './feed-batch';
 import { FeedError } from './feed-error';
 import { FEED_SILENT_MS } from './limits';
@@ -392,7 +398,12 @@ describe('контракт шины ловит поломки', () => {
             .read(app, after)
             .catch((error: unknown) => {
               if ((error as FeedError).reason !== 'молчит') throw error;
-              return { kind: 'page' as const, events: [], next: null };
+              return {
+                kind: 'page' as const,
+                events: [],
+                next: null,
+                publisher: { run: 'run-1', mark: 1 },
+              };
             }),
       }),
     }));
@@ -429,5 +440,176 @@ describe('контракт шины ловит поломки', () => {
       }),
     }));
     expect(red).toContain('3');
+  });
+
+  test('партия по одному — случай 1.4', async () => {
+    const red = await failed((feed) => ({
+      from: (publisher) => feed.from(publisher),
+      send: async (app, sent) => {
+        const refused: FeedReceipt['refused'][number][] = [];
+        if (sent.events.length === 0) return feed.send(app, sent);
+        for (const event of sent.events) {
+          const receipt = await feed.send(app, { ...sent, events: [event] });
+          refused.push(...receipt.refused);
+        }
+        return { refused };
+      },
+    }));
+    expect(red).toContain('1.4');
+  });
+
+  test.each([
+    ['с нуля', 1],
+    ['дробные', -0.5],
+  ])('номера %s — случай 1.2а', async (_, shift) => {
+    const lower = (cursor: FeedCursor | null) =>
+      cursor && { ...cursor, seq: cursor.seq - shift };
+    const red = await failed((feed) => ({
+      send: (app, sent) => feed.send(app, sent),
+      from: (publisher) => ({
+        read: async (app, after) => {
+          const asked = after && { ...after, seq: after.seq + shift };
+          const page = await feed.from(publisher).read(app, asked);
+          if (page.kind === 'lost') return { ...page, head: lower(page.head) };
+          return {
+            ...page,
+            events: page.events.map((e) => ({ ...e, seq: e.seq - shift })),
+            next: lower(page.next),
+          };
+        },
+      }),
+    }));
+    expect(red.filter((name) => name.startsWith('1.'))).toEqual(['1.2а']);
+  });
+
+  test('адресат не различается — случаи 1.7 и 1.8а', async () => {
+    const red = await failed((feed) => ({
+      from: (publisher) => feed.from(publisher),
+      send: (app, sent) =>
+        feed.send(app, {
+          ...sent,
+          events: sent.events.map((e) => ({ ...e, to: 'all' as const })),
+        }),
+    }));
+    expect(red.filter((name) => name.startsWith('1.'))).toEqual([
+      '1.7',
+      '1.8а',
+    ]);
+  });
+
+  test('вместо lost — пустая страница: случаи 1.11…1.14а', async () => {
+    const red = await failed((feed) =>
+      paging(feed, (page) =>
+        page.kind === 'lost'
+          ? {
+              kind: 'page',
+              events: [],
+              next: page.head,
+              publisher: page.publisher,
+            }
+          : page,
+      ),
+    );
+    expect(red.filter((name) => name.startsWith('1.'))).toEqual([
+      '1.11',
+      '1.12',
+      '1.12а',
+      '1.13',
+      '1.14а',
+    ]);
+  });
+
+  test('next всегда конец ленты — пропуск на второй странице', async () => {
+    const red = await failed((feed) => ({
+      send: (app, sent) => feed.send(app, sent),
+      from: (publisher) => ({
+        read: async (app, after) => {
+          const page = await feed.from(publisher).read(app, after);
+          const head = await feed.from(publisher).read(app);
+          return page.kind === 'page' && head.kind === 'page'
+            ? { ...page, next: head.next }
+            : page;
+        },
+      }),
+    }));
+    expect(red).toContain('1.3');
+    expect(red).toContain('1.16');
+  });
+});
+
+describe('контракт шины: случаи порта читателя и закрытие открытого', () => {
+  test('случаи порта читателя — все, под прежними номерами', () => {
+    const names = feedContract({
+      name: 'счёт',
+      open: ({ clock }) => ({ feed: new MemoryFeed({ clock }) }),
+    })
+      .scenarios()
+      .map((scenario) => scenario.name.split(' ')[0]!)
+      .filter((number) => number.startsWith('1.'));
+
+    expect(names).toEqual(
+      [
+        '1',
+        '2',
+        '2а',
+        '3',
+        '5',
+        '6',
+        '7',
+        '8',
+        '8а',
+        '9',
+        '10',
+        '11',
+        '12',
+        '12а',
+        '13',
+        '13а',
+        '14',
+        '15',
+        '17',
+        '4',
+        '14а',
+        '16',
+        '16а',
+      ].map((number) => `1.${number}`),
+    );
+  });
+
+  test('в каждом случае, и когда случай упал', async () => {
+    let opened = 0;
+    let closed = 0;
+    const contract = feedContract({
+      name: 'с закрытием',
+      open: ({ clock }) => {
+        opened += 1;
+        const feed = new MemoryFeed({ clock });
+        return {
+          // Запись не проходит: случаи с записью падают.
+          feed: {
+            from: (publisher) => feed.from(publisher),
+            // Отметка издателя проходит: иначе не читал бы никто.
+            send: (app, sent) =>
+              sent.events.length === 0
+                ? feed.send(app, sent)
+                : Promise.reject(new Error('нет записи')),
+          },
+          close: async () => {
+            await Bun.sleep(0);
+            closed += 1;
+          },
+        };
+      },
+    });
+    let red = 0;
+    for (const scenario of contract.scenarios()) {
+      using dir = TempDir.create();
+      await scenario.run(dir).catch(() => {
+        red += 1;
+      });
+      expect(closed).toBe(opened);
+    }
+    expect(red).toBeGreaterThan(0);
+    expect(opened).toBe(contract.scenarios().length);
   });
 });

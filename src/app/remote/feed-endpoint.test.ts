@@ -114,8 +114,10 @@ describe('FeedEndpoint: шина за входом', () => {
 
   test.each<[string, FeedCursor | null | undefined]>([
     ['', undefined],
+    ['&last=x', undefined],
     ['&after=0', null],
     [`&after=7&last=${testUuid(7)}`, { seq: 7, eventId: testUuid(7) }],
+    ['&after=0&last=x', { seq: 0, eventId: 'x' }],
   ])('чтение с закладкой «%s»: издатель, имя и место', async (rest, after) => {
     const { handle, reads, logs } = endpoint();
 
@@ -375,8 +377,16 @@ describe('FeedEndpoint: тело и параметры', () => {
   test.each([
     ['', 'издатель не назван'],
     ['?from=', 'издатель не назван'],
-    ['?from=p&after=7', 'неверная закладка'],
+    ['?from=p&after=', 'неверная закладка'],
+    ['?from=p&after=-1&last=x', 'неверная закладка'],
+    ['?from=p&after=1.5&last=x', 'неверная закладка'],
+    ['?from=p&after=1e3&last=x', 'неверная закладка'],
+    ['?from=p&after=0x1&last=x', 'неверная закладка'],
+    ['?from=p&after=+1&last=x', 'неверная закладка'],
+    ['?from=p&after=9007199254740993&last=x', 'неверная закладка'],
     ['?from=p&after=abc', 'неверная закладка'],
+    ['?from=p&after=7', 'неверная закладка'],
+    ['?from=p&after=7&last=', 'неверная закладка'],
   ])('чтение «%s» — 400 и warn', async (query, reason) => {
     const { handle, reads, logs } = endpoint();
 
