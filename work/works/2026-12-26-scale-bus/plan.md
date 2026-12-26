@@ -147,7 +147,7 @@ publisher?: { run: string; mark: number }; // mark растёт с каждой 
 
 - Из [ревью Ф1в](./reviews/1v-repository.md) в гайд о базе: тест правки соседних таблиц (`writeBeside`); `checkRecords` в выкатке — одной транзакцией, запись соседей ждёт; у `MATCH` (FTS5) слово запроса попадает в текст исключения; новый столбец — перенос продукта. Места о выборе хранилища — списком в сдаче [Ф1в](./briefs/1v-repository.md).
 
-**Ф4б.** На копии polis — настоящий `SessionSqliteRepo` на новой основе и под `RepoContract`: образец выводит уникальные столбцы из uuid.
+**Ф4б.** На копии polis — настоящий `SessionSqliteRepo` на новой основе и под `RepoContract`: образец выводит уникальные столбцы из uuid. Из [ревью Ф4а](./reviews/4a-docs.md): агент без контекста идёт по `docs/guides/index.md` — `external-events-publish.md`, `module-store.md`, `event-bus.md`, `external-events.md`; раннер издателя из гайда прогнать под pm2 (`SIGINT`, прощание) — pm2 ставится во временный каталог со своим `PM2_HOME`, конфиг — [probes/docs](./probes/docs/pm2.config.cjs); шину поднять в чистом каталоге из собранного пакета, а не ссылкой; в репозиториях копий искать члены `store` и `writeOf` (D-177, п. 6); новую версию на базе копии проверять до прежней нельзя — она записывает `outgoing`.
 
 ## 4. Фазы
 

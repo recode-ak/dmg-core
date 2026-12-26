@@ -97,7 +97,7 @@
 
 ## Сдача
 
-**Статус:** готово, до ревью. Слова — `281549c`, гайды и решения — следующий коммит.
+**Статус:** готово. Слова — `281549c`, гайды и решения — `d9f3394`, правки ревью — `155b42d`.
 
 **Сделано:**
 
@@ -110,7 +110,8 @@
 - D-177, «Что сломано», п. 6 — сверх формы (§ 11: «JSON-модули правок не требуют»): репозиторий продукта со своим членом `store` или `writeOf` — исключение при регистрации. В репозиториях продуктов на этой машине таких членов нет (поиск по `*repo*.ts`).
 - Три строки DISC-130 вне прямой речи перефразированы.
 - Код `StoredOutbox` в гайде — ссылкой на `transport-bus.md` и образец `users`.
-- В бэкапе — оставшийся рядом `<база>-journal` убрать: пробой не проверено.
+- В бэкапе — оставшийся рядом `<база>-journal` убрать до запуска: ревью проверило пробой, иначе восстановление молча отменяется.
+- `docs/guides/job.md` — остановка и по `SIGINT`: его шлёт pm2 (ревью, возражение 3).
 
 **Пробелы:** не перепроверялись, взяты из ревью прошлых фаз: копия `outgoing.db` дольше 2 с, зависший `next`, 500 МиБ `feed.db` за 20 с.
 
@@ -132,8 +133,9 @@
 **Проверки:**
 
 - `bun test src/app/feed` — 563 pass; `src/app/sqlite src/testing src/arch` — 1223; `lint`, `tslint`, `docs:check`, `docs:covers` — код 0.
-- `flock "$HEAVY_RUN_LOCK" bun run check` (менеджер, до ревью) — код 0, 6884 теста, 0 красных.
-- [probes/docs/guide.ts](../probes/docs/guide.ts) — блоки гайдов дословно и исполнены, 1,6 с; `tsc` по ней — код 0.
+- `flock "$HEAVY_RUN_LOCK" bun run check` (менеджер, `155b42d`, после правок ревью) — код 0, 6884 теста, 0 красных; `bun run docs:covers --strict` — код 0.
+- [probes/docs/guide.ts](../probes/docs/guide.ts) — блоки гайдов дословно и исполнены, 1,6 с; `tsc` по ней — код 0. Находки ревью — [version.ts](../probes/docs/version.ts), [journal.ts](../probes/docs/journal.ts).
+- e2e не гонялся: CLI, каркас и состав поставки фаза не правила; полный — в «Закрытии».
 
 **Документы (`bun run docs:impact`):**
 
@@ -144,6 +146,9 @@
 - docs/guides/external-events-stuck.md — обновлён.
 - docs/guides/external-events.md — обновлён.
 - docs/guides/module-store.md — обновлён.
+- docs/guides/job.md — обновлён.
+- docs/concepts/caller.md, docs/concepts/uc-path.md, docs/guides/use-case.md — не затронуты, потому что у контекста фиксации прибавилось поле `error`, о нём они не говорят; `verified`.
+- docs/concepts/copy-or-share.md, docs/concepts/domain.md, docs/concepts/reading-a-module.md — не затронуты, потому что в примере прибавились `exposed` у события и репозиторий в базе; `verified`.
 - docs/guides/layer-code.md, docs/guides/layer-review.md — не затронуты, потому что правка `src/arch` — комментарий.
 - docs/reference/example.md — не затронут, потому что в примере менялись имена тестов.
 - docs/reference/testing.md — обновлён.
