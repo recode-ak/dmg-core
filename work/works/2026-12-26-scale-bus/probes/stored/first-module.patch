@@ -1,0 +1,13 @@
+diff --git a/src/app/feed/stored-outbox.ts b/src/app/feed/stored-outbox.ts
+index 7965a4a..03f09ec 100644
+--- a/src/app/feed/stored-outbox.ts
++++ b/src/app/feed/stored-outbox.ts
+@@ -44,7 +44,7 @@ export class StoredOutbox implements Outbox {
+     this.next = spec.next;
+     this.logger = spec.logger;
+     this.events = new Set(
+-      modules.flatMap((m) =>
++      modules.slice(0, 1).flatMap((m) =>
+         m.aggregates.flatMap((a) => Object.values(a.events).map((e) => e.name)),
+       ),
+     );
