@@ -102,3 +102,16 @@ describe('AwaitingBus', () => {
     expect(bus.idle).toBe(true);
   });
 });
+
+describe('AwaitingBus.deliver', () => {
+  test('не бросает: ошибку обработчика отдаёт delivered()', async () => {
+    const bus = new AwaitingBus();
+    bus.subscribe(TaskEvents.created, async () => {
+      throw new Error('сбой');
+    });
+
+    await bus.deliver(envelope(TaskEvents.created.name, 'e-1'));
+
+    await expect(bus.delivered()).rejects.toThrow('сбой');
+  });
+});

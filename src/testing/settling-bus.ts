@@ -20,16 +20,25 @@ export class SettlingBus implements EventBus {
     this.inner.publish(envelope);
   }
 
+  deliver(envelope: EventEnvelope): Promise<void> {
+    return this.inner.deliver(envelope);
+  }
+
   subscribe<D extends AnyEventDef>(
     def: D,
     handler: (envelope: EnvelopeOf<D>) => Promise<void>,
+    as?: 'reaction',
   ): () => void {
-    return this.inner.subscribe(def, (envelope) => {
-      const run = handler(envelope);
-      // Исход разбирает внутренняя шина; ожиданию нужен только конец.
-      this.pending.push(run.catch(() => {}));
-      return run;
-    });
+    return this.inner.subscribe(
+      def,
+      (envelope) => {
+        const run = handler(envelope);
+        // Исход разбирает внутренняя шина; ожиданию нужен только конец.
+        this.pending.push(run.catch(() => {}));
+        return run;
+      },
+      as,
+    );
   }
 
   /** Нет обработчиков, которых `delivered()` ещё не дождалась. */

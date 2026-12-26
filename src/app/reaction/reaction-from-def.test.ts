@@ -462,3 +462,32 @@ describe('ReactionFromDef — помеченные поля в логе опер
     expect(JSON.stringify(rec)).not.toContain(SECRET);
   });
 });
+
+describe('ReactionFromDef: вход читателя', () => {
+  test('подписка помечена реакцией: deliver её не зовёт, publish зовёт', async () => {
+    const bus = new MemoryBus();
+    er.subscribe(bus);
+
+    await bus.deliver(removed());
+    expect(tasks.rows.get(TASK)?.status).toBe('open');
+
+    bus.publish(removed());
+    await Bun.sleep(0);
+    expect(er.seen).toBeDefined();
+  });
+
+  test('handleUnclaimed дважды — два исполнения, Inbox не занят', async () => {
+    let runs = 0;
+    er.step = async () => {
+      runs += 1;
+      return ok();
+    };
+
+    expectOk(await er.handleUnclaimed(removed()));
+    expectOk(await er.handleUnclaimed(removed()));
+    expect(runs).toBe(2);
+
+    expectOk(await er.handle(removed()));
+    expect(runs).toBe(3);
+  });
+});

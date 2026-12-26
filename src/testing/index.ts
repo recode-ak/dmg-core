@@ -16,6 +16,12 @@ export type {
 export { TEST_NOW, testAppContext } from './app-context';
 export { AwaitingBus } from './awaiting-bus';
 export {
+  type EventBusHandle,
+  type EventBusKit,
+  type EventBusScenario,
+  eventBusContract,
+} from './event-bus-contract';
+export {
   type EventFeedHandle,
   type EventFeedKit,
   type EventFeedScenario,
@@ -51,6 +57,7 @@ export {
 export { SettlingBus } from './settling-bus';
 export { type StubCall, StubFacade } from './stub-facade';
 export { TempDir, useTempDir } from './temp-dir';
+export { testEnvelope } from './test-envelope';
 export { TEST_TRACE, testTrace } from './test-trace';
 export { testUuid } from './test-uuid';
 export {

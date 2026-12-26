@@ -8,6 +8,7 @@ import type { ModuleDeps } from '../context';
 import { OperationFromDef } from '../operation/operation-from-def';
 import type { OperationRun } from '../oplog/operation-run';
 import { runLogged } from '../system/run-logged';
+import { Lock } from '../uow/lock';
 import type { UnitOfWork } from '../uow/unit-of-work';
 
 /** Итог прогона: сколько записей обработано и сколько сорвалось. */
@@ -25,7 +26,8 @@ export type JobRun = {
  * Реализация Job по Def (API-05). Наследник пишет `run`: пройти записи через
  * `job.forEach` — у каждой своя UoW, сбой записи не прерывает обход (API-06).
  * Вызывающий — `SystemCaller` без человека; прогон — одна запись лога
- * операций, пустой прогон — без записи (D-135).
+ * операций, пустой прогон — без записи (D-135). Одно задание одновременно
+ * идёт один раз (на экземпляр): второй вызов ждёт идущий и идёт сам.
  * @see docs/guides/job.md
  */
 export abstract class JobFromDef<
@@ -34,6 +36,8 @@ export abstract class JobFromDef<
 > extends OperationFromDef<D, R> {
   /** Вызывающий операций задания и его вызовов UC (`this.call`). */
   protected readonly caller: SystemCaller;
+  /** Прогоны этого задания — по одному (D-164, уточнение R-135). */
+  private readonly oneAtATime = new Lock();
 
   /**
    * `module` — Def модуля-владельца (передаёт `ModuleFromDef`); Job не из
@@ -50,9 +54,14 @@ export abstract class JobFromDef<
    * Один прогон со следом вызывающего (`Trace.forJob` — свой `runId`): след —
    * причина и `correlationId` всех его событий. Сбой вне записей
    * (загрузка) — `SERVER_INTERNAL` + лог. Пустой прогон в лог не пишется
-   * (`isIdleRun`, D-135).
+   * (`isIdleRun`, D-135). Идёт прежний прогон — дожидается его конца с любым
+   * исходом и идёт сам: начатый раньше повода мог его не увидеть.
    */
   handle(trace: Trace): Promise<Result<JobReport, DomainError>> {
+    return this.oneAtATime.run(() => this.runOnce(trace));
+  }
+
+  private runOnce(trace: Trace): Promise<Result<JobReport, DomainError>> {
     const call = { input: null, caller: this.caller, trace };
     return this.journal(
       call,

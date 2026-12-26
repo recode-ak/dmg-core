@@ -1,4 +1,8 @@
+import type { AnyModuleDef } from '#core/domain/contracts/module-def';
 import type { AnyEventDef } from '#core/domain/events/event-def';
+import type { OperationRef } from '#core/kernel/caller/caller';
+import type { DomainError } from '#core/kernel/errors/error';
+import type { Result } from '#core/kernel/result/result';
 import type { EventEnvelope } from '../events/event-envelope';
 
 /** Кому событие: всем читателям или одному приложению по имени. */
@@ -47,4 +51,17 @@ export type FeedRoute = {
   readonly event: AnyEventDef;
   /** `null` — никому: записи нет. */
   readonly to: 'all' | ((envelope: EventEnvelope) => Audience | null);
+};
+
+/** Что читателю ленты нужно от приложения; `ApiApp` им и является. */
+export type FeedApi = {
+  /** Def модулей приложения в порядке сборки. */
+  readonly defs: readonly AnyModuleDef[];
+  /** Реакции на событие в порядке сборки модулей. */
+  reactionsTo(event: string): readonly OperationRef[];
+  /** Одна реакция мимо `Inbox`: пройденное помнит вызывающий. */
+  react(
+    reaction: OperationRef,
+    envelope: EventEnvelope,
+  ): Promise<Result<void, DomainError>>;
 };

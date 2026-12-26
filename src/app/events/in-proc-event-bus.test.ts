@@ -174,3 +174,71 @@ describe('InProcEventBus', () => {
     expect(logger.records[0]?.message).toContain('строка');
   });
 });
+
+describe('InProcEventBus.deliver', () => {
+  test('бросок и отказ обработчика — те же записи лога, что у publish; deliver не бросает', async () => {
+    const logger = new MetaLogger();
+    const bus = new InProcEventBus(logger);
+    const thrown = new Error('бросок');
+    const rejected = new Error('отказ');
+    bus.subscribe(TaskEvents.created, () => {
+      throw thrown;
+    });
+    bus.subscribe(TaskEvents.created, () => Promise.reject(rejected));
+
+    await bus.deliver(envelope(created, 'e-1'));
+
+    const meta = { event: created, eventId: 'e-1' };
+    expect(logger.metas).toEqual([
+      { ...meta, error: 'бросок', stack: thrown.stack },
+      { ...meta, error: 'отказ', stack: rejected.stack },
+    ]);
+    expect(logger.records.map((r) => [r.source, r.message])).toEqual([
+      ['event-bus', `обработчик события ${created} упал: бросок`],
+      ['event-bus', `обработчик события ${created} упал: отказ`],
+    ]);
+  });
+
+  test('зовёт в порядке подписки, не дожидаясь прежнего', async () => {
+    const bus = new InProcEventBus(new MemoryLogger());
+    const got: string[] = [];
+    let release = () => {};
+    bus.subscribe(TaskEvents.created, () => {
+      got.push('первый');
+      return new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+    bus.subscribe(TaskEvents.created, async () => {
+      got.push('второй');
+    });
+
+    const delivered = bus.deliver(envelope(created, 'e-1'));
+
+    expect(got).toEqual(['первый', 'второй']);
+    release();
+    await delivered;
+  });
+
+  test('подписка из обработчика не меняет идущую доставку', async () => {
+    const bus = new InProcEventBus(new MemoryLogger());
+    const got: string[] = [];
+    bus.subscribe(TaskEvents.created, async () => {
+      bus.subscribe(TaskEvents.created, async () => {
+        got.push('поздний');
+      });
+    });
+
+    await bus.deliver(envelope(created, 'e-1'));
+
+    expect(got).toEqual([]);
+  });
+
+  test('без подписчиков разрешается', async () => {
+    const bus = new InProcEventBus(new MemoryLogger());
+
+    await expect(
+      bus.deliver(envelope(created, 'e-1')),
+    ).resolves.toBeUndefined();
+  });
+});

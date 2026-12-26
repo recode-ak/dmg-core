@@ -13,13 +13,18 @@ export class AwaitingBus extends MemoryBus {
   override subscribe<D extends AnyEventDef>(
     def: D,
     handler: (envelope: EnvelopeOf<D>) => Promise<void>,
+    as?: 'reaction',
   ): () => void {
-    return super.subscribe(def, (envelope) => {
-      const run = handler(envelope);
-      this.pending.push(run);
-      // Отказ разбирает `delivered()`; шине отдаём обработанный промис.
-      return run.catch(() => {});
-    });
+    return super.subscribe(
+      def,
+      (envelope) => {
+        const run = handler(envelope);
+        this.pending.push(run);
+        // Отказ разбирает `delivered()`; шине отдаём обработанный промис.
+        return run.catch(() => {});
+      },
+      as,
+    );
   }
 
   /**

@@ -64,3 +64,26 @@ describe('MemoryBus', () => {
     expect(() => bus.publish(envelope(created, 'e-1'))).not.toThrow();
   });
 });
+
+describe('MemoryBus.deliver', () => {
+  test('дожидается всех и бросает первую по порядку подписки ошибку', async () => {
+    const bus = new MemoryBus();
+    const got: string[] = [];
+    bus.subscribe(TaskEvents.created, async () => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      throw new Error('первый');
+    });
+    bus.subscribe(TaskEvents.created, () => {
+      throw new Error('второй');
+    });
+    bus.subscribe(TaskEvents.created, async (e) => {
+      for (let i = 0; i < 100; i++) await Promise.resolve();
+      got.push(e.eventId);
+    });
+
+    await expect(bus.deliver(envelope(created, 'e-1'))).rejects.toThrow(
+      'первый',
+    );
+    expect(got).toEqual(['e-1']);
+  });
+});

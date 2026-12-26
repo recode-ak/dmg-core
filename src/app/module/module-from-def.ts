@@ -7,13 +7,18 @@ import type {
   OutputOf,
   UseCaseErrorOf,
 } from '#core/domain/contracts/use-case-def';
-import type { Caller, Identified } from '#core/kernel/caller/caller';
+import type {
+  Caller,
+  Identified,
+  OperationRef,
+} from '#core/kernel/caller/caller';
 import { CoreErrors } from '#core/kernel/errors/core-errors';
 import type { DomainError } from '#core/kernel/errors/error';
 import type { Result } from '#core/kernel/result/result';
 import type { Trace } from '#core/kernel/trace/trace';
 import type { ModuleDeps } from '../context';
 import type { EventBus } from '../events/event-bus';
+import type { EventEnvelope } from '../events/event-envelope';
 import type { JobFromDef, JobReport } from '../job/job-from-def';
 import type { ReactionFromDef } from '../reaction/reaction-from-def';
 import { CommandReplay } from '../replay/command-replay';
@@ -187,6 +192,30 @@ export class ModuleFromDef<
     return job.handle(trace);
   }
 
+  /** Реакции модуля на событие с этим именем — в порядке подписки. */
+  reactionsTo(event: string): readonly OperationRef[] {
+    return this.reactions
+      .filter((er) => er.listensTo(event))
+      .map((er) => er.ref);
+  }
+
+  /**
+   * Одна реакция мимо `Inbox` (`ReactionFromDef.handleUnclaimed`). Нет такой
+   * реакции на это событие — исключение, как у `runJob`.
+   */
+  react(
+    reaction: OperationRef,
+    envelope: EventEnvelope,
+  ): Promise<Result<void, DomainError>> {
+    const target = this.reactions.find(
+      (er) => er.ref.name === reaction.name && er.listensTo(envelope.name),
+    );
+    if (target === undefined || reaction.kind !== 'eventReaction') {
+      return Promise.reject(noReaction(reaction, envelope));
+    }
+    return target.handleUnclaimed(envelope);
+  }
+
   /** Подписывает реакции модуля на шину приложения; возвращает отписку. */
   subscribe(): () => void {
     const offs = this.reactions.map((er) => er.subscribe(this.bus));
@@ -194,6 +223,16 @@ export class ModuleFromDef<
       for (const off of offs) off();
     };
   }
+}
+
+/** Отказ «позвали то, чего в приложении нет» — ошибка вызывающего. */
+export function noReaction(
+  reaction: OperationRef,
+  envelope: EventEnvelope,
+): Error {
+  return new Error(
+    `Реакции ${reaction.module}.${reaction.name} на событие ${envelope.name} в приложении нет`,
+  );
 }
 
 /**

@@ -51,6 +51,7 @@ export { ModuleFacades, type RoutableFacade } from './facade/module-facades';
 export type {
   Audience,
   EventFeed,
+  FeedApi,
   FeedCursor,
   FeedEntry,
   FeedPage,
