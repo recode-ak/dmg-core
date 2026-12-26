@@ -1,0 +1,174 @@
+diff --git a/src/app/feed/event-stages.ts b/src/app/feed/event-stages.ts
+index f6524af..84be82b 100644
+--- a/src/app/feed/event-stages.ts
++++ b/src/app/feed/event-stages.ts
+@@ -35,6 +35,11 @@ export type StageRun = {
+   readonly pauses: boolean;
+   /** Остановка: следующий этап и повтор не начинаются (`Halted`). */
+   readonly stopped: AbortSignal;
++  /**
++   * Повторы кончились: `true` — издатель пережил последнюю попытку, реакция
++   * больна сама; `false` — он сменился, нужна ещё попытка. Пропал — бросает.
++   */
++  readonly outlived?: () => Promise<boolean>;
+ };
+ 
+ export type StageTimes = {
+@@ -137,6 +142,7 @@ export class EventStages {
+     for (let attempt = 0; ; attempt++) {
+       const release = await this.lock.acquire(crashed > 0, stopped);
+       const delay = this.times.retryMs[attempt];
++      let error: string;
+       try {
+         if (this.hung.has(name)) {
+           if (name === SUBSCRIBERS) {
+@@ -153,15 +159,22 @@ export class EventStages {
+           this.refused(failure.error, event);
+           return await marks.pass(name);
+         }
+-        if (!failure.temporary || delay === undefined) {
++        if (
++          !failure.temporary ||
++          (delay === undefined && event.outlived === undefined)
++        ) {
+           return await this.skip(name, failure.error, event);
+         }
++        error = failure.error;
+         // В паузе этап не идёт: ни остановка, ни падение соседа — не его.
+         await marks.cancel(name);
+       } finally {
+         release();
+       }
+-      if (event.pauses) await pause(delay, stopped);
++      if (delay === undefined) {
++        // Издателя ждём без замка: соседи идут.
++        if (await event.outlived?.()) return this.skip(name, error, event);
++      } else if (event.pauses) await pause(delay, stopped);
+     }
+   }
+ 
+diff --git a/src/app/feed/publisher-loop.ts b/src/app/feed/publisher-loop.ts
+index 4110e68..18e8ccf 100644
+--- a/src/app/feed/publisher-loop.ts
++++ b/src/app/feed/publisher-loop.ts
+@@ -6,7 +6,7 @@ import { checked, issues } from '../use-case/admission';
+ import { Bookmark, type Waiting } from './bookmark';
+ import { EnvelopeSchema } from './envelope-schema';
+ import { type EventStages, FEED_READER_SOURCE, nameOf } from './event-stages';
+-import type { FeedCursor, FeedPage, Publisher } from './feed.types';
++import type { FeedCursor, FeedPage, Publisher, PublisherSign } from './feed.types';
+ import { FeedSourceError } from './feed-source-error';
+ import { Halted, halting, pause } from './halt';
+ import {
+@@ -35,6 +35,13 @@ const TIMES: FeedTimes = {
+   resyncMaxMs: FEED_RESYNC_MAX_MS,
+ };
+ 
++/** Издатель пропал посреди события: оно ждёт его. */
++class Gone extends Error {
++  constructor(readonly why: unknown) {
++    super('издатель пропал');
++  }
++}
++
+ /**
+  * Цикл одного издателя: место, сверка, опрос, разбор событий. Этапы события
+  * исполняет `EventStages`.
+@@ -55,6 +62,8 @@ export class PublisherLoop {
+   private started = false;
+   /** Поводы сверке, ждущие записи закладки. */
+   private readonly owed = new Set<ResyncReason>();
++  /** Запуск издателя, виденный последним. */
++  private run_: string | undefined;
+   /** События договора по имени. */
+   private readonly events: ReadonlyMap<string, AnyEventDef>;
+ 
+@@ -150,6 +159,7 @@ export class PublisherLoop {
+       return this.times.downMs;
+     }
+     const { name } = this.spec.publisher;
++    this.notice(page.publisher);
+     const returned = this.outage.over(`Издатель ${name} снова отвечает`, {
+       publisher: name,
+     });
+@@ -170,7 +180,13 @@ export class PublisherLoop {
+       // Чужой порт может вернуть прочитанное: реакции повторились бы.
+       if (seq <= (this.bookmark.cursor?.seq ?? 0)) continue;
+       await halting(this.resync.settled(), stopped);
+-      await this.take(seq, envelope, waiting);
++      try {
++        await this.take(seq, envelope, waiting, page.publisher !== undefined);
++      } catch (error) {
++        if (!(error instanceof Gone)) throw error;
++        this.missed(error.why);
++        return this.times.downMs;
++      }
+       this.announce();
+     }
+     const grew = (page.next?.seq ?? 0) > (cursor?.seq ?? 0);
+@@ -181,6 +197,33 @@ export class PublisherLoop {
+     return grew ? 0 : this.times.pollMs;
+   }
+ 
++  /** `true` — у издателя новый запуск. */
++  private notice(sign: PublisherSign | undefined): boolean {
++    if (sign === undefined) return false;
++    const changed = this.run_ !== undefined && this.run_ !== sign.run;
++    this.run_ = sign.run;
++    if (changed) this.owed.add('returned');
++    return changed;
++  }
++
++  private async outlived({ stopped, retry }: Waiting): Promise<boolean> {
++    const sign = async () => {
++      try {
++        return (await this.read(undefined, stopped)).publisher;
++      } catch (error) {
++        if (error instanceof Halted) throw error;
++        throw new Gone(error);
++      }
++    };
++    const failed = await sign();
++    let now = failed;
++    while (retry && now?.run === failed?.run && now?.mark === failed?.mark) {
++      await pause(this.times.pollMs, stopped);
++      now = await sign();
++    }
++    return !this.notice(now);
++  }
++
+   private oweStart(): void {
+     if (this.started) return;
+     this.started = true;
+@@ -260,6 +303,7 @@ export class PublisherLoop {
+     seq: number,
+     raw: unknown,
+     waiting: Waiting,
++    signed: boolean,
+   ): Promise<void> {
+     const { publisher, logger } = this.spec;
+     const parsed = v.safeParse(EnvelopeSchema, raw);
+@@ -273,13 +317,14 @@ export class PublisherLoop {
+       return;
+     }
+     const envelope: EventEnvelope = parsed.output;
+-    await this.handle(envelope, waiting);
++    await this.handle(envelope, waiting, signed);
+     await this.bookmark.moveTo({ seq, eventId: envelope.eventId }, waiting);
+   }
+ 
+   private async handle(
+     envelope: EventEnvelope,
+     waiting: Waiting,
++    signed: boolean,
+   ): Promise<void> {
+     const def = this.events.get(envelope.name);
+     if (def === undefined) return this.skipUnknown(envelope);
+@@ -292,6 +337,7 @@ export class PublisherLoop {
+       skipped: () => this.owed.add('skipped'),
+       pauses: waiting.retry,
+       stopped: waiting.stopped,
++      ...(signed && { outlived: () => this.outlived(waiting) }),
+     });
+   }
+ 
