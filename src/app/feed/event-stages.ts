@@ -36,11 +36,11 @@ export type StageRun = {
   /** Остановка: следующий этап и повтор не начинаются (`Halted`). */
   readonly stopped: AbortSignal;
   /**
-   * Повторы временного отказа кончились: `true` — издатель пережил последнюю
-   * попытку, реакция больна сама; `false` — он перезапустился, нужна ещё одна.
-   * Пропал — исключение: событие ждёт его. Нет — спросить некого.
+   * Повторы временного отказа `error` кончились: почему пропустить этап;
+   * `undefined` — отказ мог быть из-за издателя, повторы идут с начала.
+   * Издатель пропал — исключение: событие ждёт его. Нет — спросить некого.
    */
-  outlived?(): Promise<boolean>;
+  giveUp?(error: string): Promise<string | undefined>;
 };
 
 export type StageTimes = {
@@ -160,7 +160,7 @@ export class EventStages {
           this.refused(failure.error, event);
           return await marks.pass(name);
         }
-        const last = delay === undefined && event.outlived === undefined;
+        const last = delay === undefined && event.giveUp === undefined;
         if (!failure.temporary || last) {
           return await this.skip(name, failure.error, event);
         }
@@ -172,7 +172,9 @@ export class EventStages {
       }
       // Издателя, как и паузу, ждём без замка: соседи идут.
       if (delay === undefined) {
-        if (await event.outlived?.()) return this.skip(name, error, event);
+        const why = await event.giveUp?.(error);
+        if (why !== undefined) return this.skip(name, why, event);
+        attempt = -1;
       } else if (event.pauses) await pause(delay, stopped);
     }
   }

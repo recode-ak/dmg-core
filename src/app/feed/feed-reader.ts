@@ -6,6 +6,7 @@ import { Lock } from '../uow/lock';
 import { EventStages, FEED_READER_SOURCE } from './event-stages';
 import type { Feed, FeedApi, Publisher } from './feed.types';
 import { PublisherLoop } from './publisher-loop';
+import { quiet } from './quietly';
 
 /**
  * Читатель событий соседей: у каждого издателя свой цикл. Событие доходит до
@@ -26,7 +27,9 @@ export class FeedReader {
     feed?: Feed;
     publishers: readonly Publisher[];
   }) {
-    const { bus, logger, clock } = spec.context;
+    const { bus, clock } = spec.context;
+    // Бросивший логгер кончил бы цикл издателя.
+    const logger = quiet(spec.context.logger);
     check(spec.app, spec.publishers);
     warnOrphans(spec.api.defs, spec.publishers, logger);
     const stages = new EventStages({ api: spec.api, bus, logger });

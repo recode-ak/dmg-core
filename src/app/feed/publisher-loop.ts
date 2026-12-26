@@ -19,6 +19,7 @@ import { FeedSourceError } from './feed-source-error';
 import { Halted, halting, pause } from './halt';
 import {
   FEED_DOWN_MS,
+  FEED_FELLED,
   FEED_POLL_MS,
   FEED_RESYNC_MAX_MS,
   FEED_RESYNC_MS,
@@ -73,6 +74,8 @@ export class PublisherLoop {
   private readonly owed = new Set<ResyncReason>();
   /** Запуск издателя, виденный последним. */
   private seenRun: string | undefined;
+  /** Сколько раз издатель упал на текущем событии. */
+  private felled = 0;
   /** События договора по имени. */
   private readonly events: ReadonlyMap<string, AnyEventDef>;
 
@@ -197,13 +200,15 @@ export class PublisherLoop {
     if (returned) this.owed.add('returned');
     this.announce();
     this.losing = false;
+    let odd = false;
     for (const { seq, envelope } of page.events) {
       if (stopped.aborted) throw new Halted();
       // Чужой порт может вернуть прочитанное: реакции повторились бы.
       if (seq <= (this.bookmark.cursor?.seq ?? 0)) continue;
       await halting(this.resync.settled(), stopped);
       try {
-        await this.take(seq, envelope, waiting, page.publisher !== undefined);
+        const signed = page.publisher !== undefined;
+        if (!(await this.take(seq, envelope, waiting, signed))) odd = true;
       } catch (error) {
         if (!(error instanceof Gone)) throw error;
         // Закладка на месте: событие вернётся с того же этапа.
@@ -214,7 +219,9 @@ export class PublisherLoop {
     }
     const grew = (page.next?.seq ?? 0) > (cursor?.seq ?? 0);
     if ((page.next?.seq ?? 0) > (this.bookmark.cursor?.seq ?? 0)) {
-      await this.bookmark.shift(page.next, waiting);
+      // Место после не-конверта не ждёт: после падения он прошёл бы снова.
+      if (odd) await this.bookmark.moveTo(page.next, waiting);
+      else await this.bookmark.shift(page.next, waiting);
     }
     this.recovered();
     return grew ? 0 : this.times.pollMs;
@@ -233,28 +240,61 @@ export class PublisherLoop {
   }
 
   /**
-   * Пережил ли издатель попытку: отметка, взятая после её конца, сменилась,
-   * а запуск тот же. Смены ждём опросом; `catchUp` не ждёт.
+   * Почему пропустить реакцию. Издатель устоял с прежним запуском — больна она
+   * сама. Перезапущен — сверка и повторы с начала, пропал — событие ждёт его; но
+   * не без конца: ронять его может она.
    */
-  private async outlived({ stopped, retry }: Waiting): Promise<boolean> {
-    const after = await this.sign(stopped);
-    let now = after;
-    while (retry && now?.run === this.seenRun && now?.mark === after?.mark) {
-      await pause(this.times.pollMs, stopped);
-      now = await this.sign(stopped);
+  private async giveUp(
+    error: string,
+    waiting: Waiting,
+  ): Promise<string | undefined> {
+    const ran = this.seenRun;
+    const fell = () => {
+      this.felled += 1;
+      return this.felled >= FEED_FELLED;
+    };
+    const deadly = `издатель упал на событии ${FEED_FELLED} раз: ${error}`;
+    try {
+      await this.standing(waiting);
+    } catch (gone) {
+      if (gone instanceof Gone && fell()) return deadly;
+      throw gone;
     }
-    const restarted = now !== undefined && now.run !== this.seenRun;
-    this.notice(now);
-    return !restarted;
+    if (this.seenRun === ran) return error;
+    if (fell()) return deadly;
+    this.announce();
+    await halting(this.resync.settled(), waiting.stopped);
+    return undefined;
   }
 
+  /**
+   * Ждёт, пока издатель не устоит: отметка сменилась дважды при одном запуске.
+   * Одной мало: посланную до смерти шина могла записать после. Отправитель шлёт
+   * по одной, поэтому вторая послана уже после вопроса. `catchUp` не ждёт.
+   */
+  private async standing({ stopped, retry }: Waiting): Promise<void> {
+    let last = await this.sign(stopped);
+    let changes = 0;
+    while (retry && last !== undefined && changes < 2) {
+      await pause(this.times.pollMs, stopped);
+      const now = await this.sign(stopped);
+      if (now?.run !== last.run) changes = 0;
+      else if (now.mark !== last.mark) changes += 1;
+      last = now;
+    }
+  }
+
+  /** Отметка издателя сейчас; пропал — `Gone`. */
   private async sign(stopped: AbortSignal): Promise<PublisherSign | undefined> {
+    let page: FeedPage;
     try {
-      return (await this.read(undefined, stopped)).publisher;
+      page = await this.read(undefined, stopped);
     } catch (error) {
       if (error instanceof Halted) throw error;
       throw new Gone(error);
     }
+    this.notice(page.publisher);
+    return page.publisher;
   }
 
   private oweStart(): void {
@@ -337,13 +377,13 @@ export class PublisherLoop {
     return this.times.pollMs;
   }
 
-  /** Одно событие: разбор, этапы, закладка на него. */
+  /** Одно событие: разбор, этапы, закладка на него; `false` — не конверт. */
   private async take(
     seq: number,
     raw: unknown,
     waiting: Waiting,
     signed: boolean,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const { publisher, logger } = this.spec;
     const parsed = v.safeParse(EnvelopeSchema, raw);
     if (!parsed.success) {
@@ -353,11 +393,13 @@ export class PublisherLoop {
         { publisher: publisher.name, seq },
       );
       this.owed.add('skipped');
-      return;
+      return false;
     }
     const envelope: EventEnvelope = parsed.output;
     await this.handle(envelope, waiting, signed);
+    this.felled = 0;
     await this.bookmark.moveTo({ seq, eventId: envelope.eventId }, waiting);
+    return true;
   }
 
   private async handle(
@@ -377,7 +419,9 @@ export class PublisherLoop {
       pauses: waiting.retry,
       stopped: waiting.stopped,
       // Лента одного издателя отметки не даёт: спрашивать некого.
-      ...(signed && { outlived: () => this.outlived(waiting) }),
+      ...(signed && {
+        giveUp: (error: string) => this.giveUp(error, waiting),
+      }),
     });
   }
 

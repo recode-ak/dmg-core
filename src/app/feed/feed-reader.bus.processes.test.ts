@@ -43,7 +43,7 @@ async function freePort(): Promise<number> {
 /** Шина в тесте, издатель процессом, читатель издателя — циклом. */
 class Bench {
   private readonly temp = TempDir.create('feed-reader-bus-');
-  private child: Bun.Subprocess<'ignore', 'pipe', 'inherit'> | undefined;
+  private child: Bun.Subprocess<'pipe', 'pipe', 'inherit'> | undefined;
   private server: ReturnType<typeof Bun.serve> | undefined;
   private readonly halt = new AbortController();
   private reading: Promise<void> | undefined;
@@ -91,7 +91,7 @@ class Bench {
         `http://127.0.0.1:${this.busPort}`,
         String(await this.port),
       ],
-      { stdin: 'ignore', stdout: 'pipe', stderr: 'inherit' },
+      { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit' },
     );
     await this.child.stdout.getReader().read();
   }

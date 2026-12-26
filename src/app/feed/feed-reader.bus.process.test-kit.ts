@@ -3,7 +3,8 @@
  * <каталог> <адрес шины> <порт>`. Настоящий `FeedSender` над `HttpFeed`
  * отдаёт события из `events.json` каталога, а порт отвечает 200, пока процесс
  * жив, — его переспрашивает реакция читателя. Первая строка вывода — готов.
- * `SIGTERM` — прощание с шиной и код 0.
+ * `SIGTERM` — прощание с шиной и код 0. Stdin закрыт — запустивший умер:
+ * выход сразу, иначе процесс отмечался бы на чужом порту и дальше.
  */
 import { join } from 'node:path';
 import { MemoryLogger } from '#core/testing/memory-logger';
@@ -59,6 +60,8 @@ async function main(dir: string, bus: string, port: number) {
   });
   sender.start();
   process.stdout.write('ready\n');
+  for await (const _ of Bun.stdin.stream());
+  process.exit(1);
 }
 
 if (import.meta.main) {

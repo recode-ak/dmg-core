@@ -23,6 +23,7 @@ import {
   added,
   BoardModuleDef,
   CardEvents,
+  gate,
   PeopleModuleDef,
   PersonEvents,
   publisher,
@@ -111,9 +112,17 @@ function setup() {
 
 /** Лента с отметкой издателя, которой правит тест. */
 function signed(feed: FeedSource) {
-  const state: { run: string; mark: number; down?: Error; fails: number } = {
+  const state: {
+    run: string;
+    mark: number;
+    ticks: boolean;
+    down?: Error;
+    fails: number;
+  } = {
     run: 'run-1',
     mark: 1,
+    /** Отметка растёт с каждым чтением: издатель жив. */
+    ticks: false,
     /** Столько следующих чтений откажут. */
     fails: 0,
   };
@@ -126,6 +135,7 @@ function signed(feed: FeedSource) {
         state.fails -= 1;
         throw new FeedError('unavailable', 'обрыв');
       }
+      if (state.ticks) state.mark += 1;
       const page = await feed.read(app, after);
       return { ...page, publisher: { run: state.run, mark: state.mark } };
     },
@@ -275,7 +285,7 @@ describe('FeedReader: издатели на одной шине', () => {
 });
 
 describe('FeedReader: новый запуск издателя', () => {
-  /** Издатель с управляемой отметкой и подсмотренными поводами сверке. */
+  /** Издатель с управляемой отметкой. */
   function watching() {
     const s = setup();
     const source = signed(s.feed);
@@ -283,67 +293,67 @@ describe('FeedReader: новый запуск издателя', () => {
     const place = () => board.progress.file.write({ cursor: null });
     const loop = s.loop(board);
     const drain = () => loop.drain(new AbortController().signal);
-    const need = spyOn(Resync.prototype, 'need');
-    return { ...s, source, board, place, drain, need };
+    return { ...s, source, board, place, drain };
   }
 
   test('первый увиденный запуск — не повод', async () => {
+    using need = spyOn(Resync.prototype, 'need');
     const s = watching();
 
     await s.drain();
 
-    expect(needed(s.need)).toEqual([['start']]);
-    s.need.mockRestore();
+    expect(needed(need)).toEqual([['start']]);
   });
 
   test('новый запуск без пропажи — один returned', async () => {
+    using need = spyOn(Resync.prototype, 'need');
     const s = watching();
     await s.place();
     await s.drain();
-    s.need.mockClear();
+    need.mockClear();
 
     s.source.state.run = 'run-2';
     await s.drain();
     await s.drain();
 
-    expect(needed(s.need)).toEqual([['returned']]);
-    s.need.mockRestore();
+    expect(needed(need)).toEqual([['returned']]);
   });
 
   test('отметка растёт, запуск прежний — повода нет', async () => {
+    using need = spyOn(Resync.prototype, 'need');
     const s = watching();
     await s.place();
     await s.drain();
-    s.need.mockClear();
+    need.mockClear();
 
     s.source.state.mark = 9;
     await s.drain();
 
-    expect(needed(s.need)).toEqual([]);
-    s.need.mockRestore();
+    expect(needed(need)).toEqual([]);
   });
 
   test('пропажа вместе с новым запуском — один повод', async () => {
+    using need = spyOn(Resync.prototype, 'need');
     const s = watching();
     await s.place();
     await s.drain();
     s.source.state.down = new FeedError('unavailable', 'молчит');
     await s.drain();
-    s.need.mockClear();
+    need.mockClear();
 
     s.source.state.down = undefined;
     s.source.state.run = 'run-2';
     await s.drain();
 
-    expect(needed(s.need)).toEqual([['returned']]);
-    s.need.mockRestore();
+    expect(needed(need)).toEqual([['returned']]);
   });
 
   test('новый запуск на lost — lost и returned разом', async () => {
+    using need = spyOn(Resync.prototype, 'need');
     const s = watching();
     await s.place();
     await s.drain();
-    s.need.mockClear();
+    need.mockClear();
 
     s.board.asked.control.answer = () =>
       Promise.resolve({
@@ -353,8 +363,7 @@ describe('FeedReader: новый запуск издателя', () => {
       });
     await s.drain();
 
-    expect(needed(s.need)).toEqual([['lost', 'returned']]);
-    s.need.mockRestore();
+    expect(needed(need)).toEqual([['lost', 'returned']]);
   });
 });
 
@@ -362,10 +371,10 @@ describe('FeedReader: новый запуск издателя', () => {
 const temporary = () => Promise.resolve(CoreErrors.SERVER_INTERNAL.err());
 
 /** Издатель с управляемой отметкой и реакция, которой правит тест. */
-function sick() {
+function sick(overrides: Partial<Publisher> = {}) {
   const s = setup();
   const source = signed(s.feed);
-  const board = s.member('board', source);
+  const board = s.member('board', source, overrides);
   const halt = new AbortController();
   /** Цикл издателя в фоне, событие уже в ленте. */
   const begin = async (times: Partial<FeedTimes> = {}) => {
@@ -389,7 +398,7 @@ function sick() {
 }
 
 describe('FeedReader: пропуск реакции', () => {
-  test('отметка не растёт — ни пропуска, ни попытки; выросла — один error', async () => {
+  test('отметка сменилась лишь раз — ни пропуска, ни попытки; дважды — один error', async () => {
     const s = sick();
     s.behaviour.set('first', temporary);
     const run = await s.begin();
@@ -397,12 +406,21 @@ describe('FeedReader: пропуск реакции', () => {
 
     expect(s.count('first')).toBe(3);
     expect(s.errors()).toEqual([]);
+    // Эту издатель мог послать до смерти, а шина — записать после.
+    s.source.state.mark += 1;
+    const asked = s.asks();
+    await until(() => s.asks() >= asked + 5);
+    expect(s.count('first')).toBe(3);
+    expect(s.errors()).toEqual([]);
+
     s.source.state.mark += 1;
     await until(() => s.count('wide') === 1);
     await run.stop();
 
     expect(s.count('first')).toBe(3);
-    expect(s.errors()).toMatchObject([['error', { reaction: 'base/first' }]]);
+    expect(s.errors()).toMatchObject([
+      ['error', { reaction: 'base/first', error: 'SERVER_INTERNAL' }],
+    ]);
   });
 
   test('отметка выросла во время попытки и замерла — пропуска нет', async () => {
@@ -419,38 +437,164 @@ describe('FeedReader: пропуск реакции', () => {
     expect(s.errors()).toEqual([]);
   });
 
-  test('новый запуск — ещё попытка: удалась — пропуска нет', async () => {
+  test('новый запуск устоял — сверка и повторы с начала: удалось — пропуска нет', async () => {
     const s = sick();
+    const resyncs: number[] = [];
+    s.behaviour.set('first', () => {
+      resyncs.push(s.board.resyncs.count);
+      return s.count('first') < 6 ? temporary() : done();
+    });
+    const run = await s.begin();
+    await until(() => s.asks() >= 2);
+    s.source.state.run = 'run-2';
+    s.source.state.ticks = true;
+    await until(() => s.count('wide') === 1);
+    await run.stop();
+
+    expect(resyncs).toEqual([1, 1, 1, 2, 2, 2]);
+    expect(s.errors()).toEqual([]);
+  });
+
+  test('новый запуск ещё не устоял — попытки нет', async () => {
+    const s = sick();
+    s.behaviour.set('first', temporary);
+    const run = await s.begin();
+    await until(() => s.asks() >= 2);
+
+    // Падает по кругу: каждый запуск успевает отметиться дважды — раз сменив.
+    for (let n = 2; n < 12; n++) {
+      s.source.state.run = `run-${n}`;
+      for (const _ of [1, 2]) {
+        s.source.state.mark += 1;
+        const asked = s.asks();
+        await until(() => s.asks() >= asked + 2);
+      }
+    }
+    await run.stop();
+
+    expect(s.count('first')).toBe(3);
+    expect(s.errors()).toEqual([]);
+  });
+
+  test('новый запуск устоял, снова отказ при нём — пропуск', async () => {
+    const s = sick();
+    s.behaviour.set('first', temporary);
+    const run = await s.begin();
+    await until(() => s.asks() >= 2);
+    s.source.state.run = 'run-2';
+    s.source.state.ticks = true;
+    await until(() => s.count('wide') === 1);
+    await run.stop();
+
+    expect(s.count('first')).toBe(6);
+    expect(s.errors()).toMatchObject([['error', { error: 'SERVER_INTERNAL' }]]);
+  });
+
+  test.each([
+    [
+      'поднялся быстро',
+      (state: ReturnType<typeof signed>['state']) => {
+        state.run += '+';
+      },
+    ],
+    [
+      'пропал и вернулся',
+      (state: ReturnType<typeof signed>['state']) => {
+        state.fails = 1;
+      },
+    ],
+  ])(
+    'реакция роняет издателя (%s) — после пяти раз пропуск, следующее событие идёт',
+    async (_case, fell) => {
+      const s = sick();
+      s.source.state.ticks = true;
+      s.behaviour.set('first', (e) => {
+        if ((e.payload as { title: string }).title !== 'раз') return done();
+        if (s.count('first') % 3 === 0) fell(s.source.state);
+        return temporary();
+      });
+      const run = await s.begin();
+      await s.send(added('два'));
+      await until(() => s.calls.includes('wide:два'));
+      await run.stop();
+
+      expect(s.count('first')).toBe(15);
+      expect(s.count('wide')).toBe(1);
+      expect(s.errors()).toMatchObject([
+        ['error', { error: 'издатель упал на событии 5 раз: SERVER_INTERNAL' }],
+      ]);
+    },
+  );
+
+  test('остановка — не падение издателя: после четырёх падений пропуска нет', async () => {
+    const s = sick();
+    s.source.state.ticks = true;
+    s.behaviour.set('first', () => {
+      const n = s.count('first');
+      if (n === 15) s.source.state.ticks = false;
+      else if (n % 3 === 0) s.source.state.run += '+';
+      return temporary();
+    });
+    const run = await s.begin();
+    await until(() => s.count('first') === 15);
+    const asked = s.asks();
+    await until(() => s.asks() >= asked + 2);
+
+    await run.stop();
+
+    expect(s.errors()).toEqual([]);
+    expect(await s.stored()).toMatchObject({
+      cursor: null,
+      event: { stages: { 'base/first': { launches: 0, done: false } } },
+    });
+  });
+
+  test('издатель перезапущен — повторы ждут конца сверки', async () => {
+    const held = gate();
+    let resyncs = 0;
+    const s = sick({
+      resync: async () => {
+        resyncs += 1;
+        if (resyncs === 2) await held.opened;
+        return ok();
+      },
+    });
     s.behaviour.set('first', () =>
       s.count('first') < 4 ? temporary() : done(),
     );
     const run = await s.begin();
     await until(() => s.asks() >= 2);
     s.source.state.run = 'run-2';
+    s.source.state.ticks = true;
+    await until(() => resyncs === 2);
+    await Bun.sleep(20);
+    expect(s.count('first')).toBe(3);
+
+    held.open();
     await until(() => s.count('wide') === 1);
     await run.stop();
-
-    expect(s.count('first')).toBe(4);
-    expect(s.errors()).toEqual([]);
   });
 
-  test('новый запуск, снова отказ при нём — пропуск', async () => {
+  test('счёт падений — у каждого события свой', async () => {
     const s = sick();
-    s.behaviour.set('first', temporary);
+    s.source.state.ticks = true;
+    // На каждом из трёх событий — три падения, затем успех.
+    const tries = new Map<string, number>();
+    s.behaviour.set('first', (e) => {
+      const { title } = e.payload as { title: string };
+      const n = (tries.get(title) ?? 0) + 1;
+      tries.set(title, n);
+      if (n > 9) return done();
+      if (n % 3 === 0) s.source.state.run += '+';
+      return temporary();
+    });
     const run = await s.begin();
-    await until(() => s.asks() >= 2);
-    s.source.state.run = 'run-2';
-    await until(() => s.count('first') === 4);
-    const asked = s.asks();
-    await until(() => s.asks() >= asked + 3);
-    expect(s.errors()).toEqual([]);
-
-    s.source.state.mark += 1;
-    await until(() => s.count('wide') === 1);
+    await s.send(added('два'), added('три'));
+    await until(() => s.calls.includes('wide:три'));
     await run.stop();
 
-    expect(s.count('first')).toBe(4);
-    expect(s.errors()).toHaveLength(1);
+    expect([...tries.values()]).toEqual([10, 10, 10]);
+    expect(s.errors()).toEqual([]);
   });
 
   test.each([
@@ -673,6 +817,32 @@ describe('FeedReader: место мимо чужих событий', () => {
     await s.run.stop();
   });
 
+  test('чужое на странице вслед за своим — место отложено', async () => {
+    const s = setup();
+    const board = s.member('board', s.feed);
+    await board.progress.file.write({ cursor: null });
+    await s.feed.append([
+      { envelope: added('раз'), to: 'all' },
+      { envelope: added('чужое'), to: { app: 'другие' } },
+    ]);
+    const run = s.start(s.loop(board));
+    await until(() => board.asked.asked.some((after) => after?.seq === 2));
+
+    expect(board.progress.writes.at(-1)).toMatchObject({ cursor: { seq: 1 } });
+    await run.stop();
+  });
+
+  test('место после не-конверта — в файл сразу', async () => {
+    const s = await passing();
+    await s.foreign();
+    await s.send({ ...added('раз'), eventId: '' });
+
+    await until(() => s.written() === 2);
+
+    expect(s.board.progress.writes[1]).toMatchObject({ cursor: { seq: 2 } });
+    await s.run.stop();
+  });
+
   test('остановка дописывает сдвиг', async () => {
     const s = await passing();
     await s.foreign();
@@ -800,6 +970,35 @@ describe('FeedReader: встроенный издатель', () => {
 
     expect(s.calls).toContain('wide:раз');
   });
+});
+
+test('логгер бросил — цикл идёт, событие доходит', async () => {
+  const s = setup();
+  const throwing = () => {
+    throw new Error('лог закрыт');
+  };
+  const logger = {
+    debug: throwing,
+    info: throwing,
+    warn: throwing,
+    error: throwing,
+  };
+  const source = signed(s.feed);
+  source.state.fails = 1;
+  const board = s.member('board', source);
+  const reader = new FeedReader({
+    app: 'school',
+    api: s.api,
+    context: { ...s.app, logger },
+    publishers: [board],
+  });
+  await board.progress.file.write({ cursor: null });
+  await s.send({ ...added('не конверт'), eventId: '' }, added('раз'));
+
+  await reader.catchUp();
+  await reader.catchUp();
+
+  expect(s.calls).toContain('wide:раз');
 });
 
 describe('FeedReader: уровень записи о пропаже', () => {
