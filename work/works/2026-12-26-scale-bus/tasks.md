@@ -44,7 +44,7 @@
 - [x] Бриф — [2a](./briefs/2a-port-journal.md)
 - [x] `Feed`, `SqliteFeed`, `MemoryFeed`, `feedContract` — критерии 4, 5, 6, 11, 12
 - [x] Сдача
-- [ ] Ревью отдельной комнатой
+- [x] Ревью отдельной комнатой — [отчёт](./reviews/2a-port-journal.md): 1 возражение, исправлено
 
 ## Ф2б. Провод
 
