@@ -733,6 +733,22 @@ describe('SqliteStore — без файла, чужой файл, проверк
     }
   });
 
+  test.each([
+    ['не объект', "'null'"],
+    ['без occurredAt', "json_remove(envelope, '$.occurredAt')"],
+    ['occurredAt строкой', "json_set(envelope, '$.occurredAt', 'вчера')"],
+    ['чужой eventId', `json_set(envelope, '$.eventId', '${testUuid(9)}')`],
+  ])('конверт %s: pending называет событие', async (_, sql) => {
+    const store = open();
+    await store.commit([], [envelope(1)]);
+    const db = new Database(file());
+    db.run(`UPDATE dmg_event SET envelope = ${sql}, status = 'new'`);
+    db.close();
+    await expect(store.pending(1)).rejects.toThrow(
+      `SqliteStore: событие ${RecEvents.changed.name} ${testUuid(1)}: конверт не прочесть`,
+    );
+  });
+
   test('checkEvents: не по схеме, незнакомое имя и не JSON — broken, годные — нет', async () => {
     const store = open();
     await store.commit(

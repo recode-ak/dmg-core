@@ -18,6 +18,8 @@ type Base = {
   /** Модули базы — имя в записях о её сбое. */
   readonly modules: string;
   readonly outage: Outage;
+  /** `performance.now()`, до которого цикл её не берёт: недавно отказала. */
+  heldUntil: number;
 };
 
 /** База не прочиталась или не отметилась. */
@@ -60,12 +62,15 @@ export class OutgoingQueue {
   private readonly app: string;
   private readonly logger: Logger;
 
-  constructor(spec: {
-    app: string;
-    stores: readonly Outgoing[];
-    logger: Logger;
-    clock: Clock;
-  }) {
+  constructor(
+    spec: {
+      app: string;
+      stores: readonly Outgoing[];
+      logger: Logger;
+      clock: Clock;
+    },
+    private readonly downMs: number,
+  ) {
     const { app, stores, logger, clock } = spec;
     this.app = app;
     this.logger = logger;
@@ -74,24 +79,27 @@ export class OutgoingQueue {
       modules: store.modules.map((m) => m.name).join(', '),
       outage: new Outage(logger, clock, FEED_SENDER_SOURCE),
       routes: routesOf(store),
+      heldUntil: 0,
     }));
   }
 
   /**
    * Партия не больше `limit`: из первых ждущих баз каждый раз самое раннее,
-   * поровну — базы, названной раньше; внутри базы — по номеру.
+   * поровну — базы, названной раньше; внутри базы — по номеру. Отказавшая база
+   * пропускается до конца своей паузы; `all` — берутся все.
    */
-  async take(limit: number): Promise<Taken> {
+  async take(limit: number, all: boolean): Promise<Taken> {
     const heads: Head[] = [];
     const faults: Fault[] = [];
     for (const base of this.bases) {
+      if (!all && performance.now() < base.heldUntil) continue;
       try {
         const events = await base.store.pending(FEED_BATCH_EVENTS);
         if (events.length === 0) this.recovered(base);
         heads.push({ base, events, next: 0 });
       } catch (error) {
         // Прочие базы идут: иначе молчащим объявили бы всё приложение.
-        faults.push({ base, error });
+        faults.push(this.held(base, error));
       }
     }
     const batch: Parcel[] = [];
@@ -134,7 +142,7 @@ export class OutgoingQueue {
           })),
         );
       } catch (error) {
-        faults.push({ base, error });
+        faults.push(this.held(base, error));
         continue;
       }
       this.recovered(base);
@@ -164,6 +172,12 @@ export class OutgoingQueue {
     }
   }
 
+  /** Без паузы она заняла бы партии теми же событиями, а чтение — ожиданием. */
+  private held(base: Base, error: unknown): Fault {
+    base.heldUntil = performance.now() + this.downMs;
+    return { base, error };
+  }
+
   private recovered({ modules, outage }: Base): void {
     outage.over(`Исходящие ${modules} снова в порядке`, {
       app: this.app,
@@ -183,10 +197,12 @@ export function routesOf({
 
 function earliest(heads: readonly Head[]): Head | undefined {
   let found: Head | undefined;
-  let at = Number.POSITIVE_INFINITY;
+  let at = 0;
   for (const head of heads) {
     const event = head.events[head.next];
-    if (event !== undefined && event.occurredAt < at) {
+    if (event === undefined) continue;
+    // Первое берётся и без времени: его отвергнет сверка конверта.
+    if (found === undefined || event.occurredAt < at) {
       found = head;
       at = event.occurredAt;
     }

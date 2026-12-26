@@ -26,7 +26,7 @@ export type SenderTimes = {
   readonly downMs: number;
 };
 
-const TIMES: SenderTimes = {
+export const SENDER_TIMES: SenderTimes = {
   pollMs: FEED_SEND_MS,
   markMs: FEED_MARK_MS,
   downMs: FEED_DOWN_MS,
@@ -49,8 +49,6 @@ type Turn = {
   readonly waited: boolean;
   /** Шина ответила на партию этого шага. */
   readonly sent: boolean;
-  /** Пауза перед следующим. */
-  readonly delay: number;
   /** Шина не приняла: перерыв. */
   readonly down?: { readonly error: unknown };
   /** Базы, что не прочитались или не отметились. */
@@ -80,6 +78,8 @@ export class FeedSender {
   private tried = false;
   /** Перерыв в приёме шины. */
   private readonly outage: Outage;
+  /** Неожиданные сбои шага. */
+  private readonly breakdown: Outage;
 
   constructor(
     spec: {
@@ -90,13 +90,14 @@ export class FeedSender {
       logger: Logger;
       clock: Clock;
     },
-    private readonly times: SenderTimes = TIMES,
+    private readonly times: SenderTimes = SENDER_TIMES,
   ) {
     check(spec);
     this.app = spec.app;
     this.feed = spec.feed;
-    this.queue = new OutgoingQueue(spec);
+    this.queue = new OutgoingQueue(spec, times.downMs);
     this.outage = new Outage(spec.logger, spec.clock, FEED_SENDER_SOURCE);
+    this.breakdown = new Outage(spec.logger, spec.clock, FEED_SENDER_SOURCE);
   }
 
   /** Запускает цикл; повторный и после `stop()` — исключение. */
@@ -123,7 +124,7 @@ export class FeedSender {
       let waited = true;
       let marked = false;
       while (waited && !signal.aborted) {
-        const turn = await this.turn();
+        const turn = await this.turn(true);
         const failed = turn.down ?? turn.faults[0];
         if (failed) throw failed.error;
         waited = turn.waited;
@@ -142,7 +143,7 @@ export class FeedSender {
       try {
         await this.send([], true);
       } catch (error) {
-        this.missed(error);
+        quietly(() => this.missed(error));
       }
     });
   }
@@ -152,27 +153,41 @@ export class FeedSender {
       const delay = await this.turns.run(async () => {
         // Пока ждали очереди, могли остановить.
         if (stopped.aborted) return 0;
-        const turn = await this.turn();
-        if (turn.down) this.missed(turn.down.error);
-        this.queue.report(turn.faults);
-        return turn.delay;
+        try {
+          return await this.step();
+        } catch (error) {
+          this.broken(error);
+          return this.times.downMs;
+        }
       });
       await pause(delay, stopped);
     }
   }
 
-  /** Одна партия: разбор баз, отметки до отправки, отправка, отметки после. */
-  private async turn(): Promise<Turn> {
-    const { batch, aside, waited, faults } = await this.queue.take(this.limit);
+  /** Шаг цикла: сбои — в лог; ответ — пауза перед следующим. */
+  private async step(): Promise<number> {
+    const { down, faults, waited } = await this.turn(false);
+    if (down) this.missed(down.error);
+    this.queue.report(faults);
+    this.breakdown.over('Отправитель снова работает', { app: this.app });
+    if (down) return this.times.downMs;
+    return waited ? 0 : this.times.pollMs;
+  }
+
+  /**
+   * Одна партия: разбор баз, отметки до отправки, отправка, отметки после.
+   * `all` — и от баз, что недавно отказали.
+   */
+  private async turn(all: boolean): Promise<Turn> {
+    const { batch, aside, waited, faults } = await this.queue.take(
+      this.limit,
+      all,
+    );
     const unmarked = await this.queue.mark(aside);
     const offer = await this.offer(batch);
     unmarked.push(...(await this.queue.mark(offer.verdicts)));
-    // Не отмеченное уйдёт снова: не сразу.
-    const paused = offer.down !== undefined || unmarked.length > 0;
-    let delay = waited ? 0 : this.times.pollMs;
-    if (paused) delay = this.times.downMs;
     const { sent, down } = offer;
-    return { waited, sent, delay, down, faults: [...faults, ...unmarked] };
+    return { waited, sent, down, faults: [...faults, ...unmarked] };
   }
 
   /** Партия или отметка — шине, если пора; ответ — исходы событий. */
@@ -231,6 +246,16 @@ export class FeedSender {
     return receipt;
   }
 
+  /** Неожиданное не должно молча остановить цикл. */
+  private broken(error: unknown): void {
+    quietly(() =>
+      this.breakdown.failed('error', `Сбой отправителя: ${nameOf(error)}`, {
+        app: this.app,
+        error: nameOf(error),
+      }),
+    );
+  }
+
   /** Настройка — `error`; нет связи и чужое исключение — `warn`. */
   private missed(error: unknown): void {
     const { app } = this;
@@ -242,6 +267,13 @@ export class FeedSender {
       { app, reason },
     );
   }
+}
+
+/** Логгер бросил — писать некуда, а события ждать не должны. */
+function quietly(say: () => void): void {
+  try {
+    say();
+  } catch {}
 }
 
 /** Без причины — принято. */
@@ -281,23 +313,23 @@ function check({
     }
     seen.add(store);
   }
-  const giving = stores
-    .filter((store) => store.outgoing !== undefined)
-    .map((store) => ({
-      events: new Set(eventsOf(store.modules).map((e) => e.name)),
-      routes: routesOf(store),
-    }));
+  const bases = stores.map((store) => ({
+    events: new Set(eventsOf(store.modules).map((e) => e.name)),
+    gives: store.outgoing !== undefined,
+    routes: routesOf(store),
+  }));
   // Чужие события (`external`) отдаёт их издатель.
   const own = eventsOf(api.defs.filter((m) => !m.external));
   for (const { name, exposed } of own) {
     if (!exposed) continue;
-    const holding = giving.filter((g) => g.events.has(name));
-    if (holding.length === 0) {
+    const holding = bases.filter((b) => b.events.has(name));
+    // База без `outgoing` молча оставила бы событие своим.
+    if (holding.length === 0 || holding.some((b) => !b.gives)) {
       refuse(
         `событие ${name} — exposed, а базы с outgoing для него в stores нет`,
       );
     }
-    if (holding.some((g) => !g.routes.has(name))) {
+    if (holding.some((b) => !b.routes.has(name))) {
       refuse(`событие ${name} — exposed, а маршрута к нему нет`);
     }
   }

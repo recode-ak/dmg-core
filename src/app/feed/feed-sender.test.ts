@@ -30,9 +30,9 @@ import type {
 } from './feed.types';
 import { FeedError } from './feed-error';
 import { gate, until } from './feed-reader.test-kit';
-import { FeedSender } from './feed-sender';
+import { FeedSender, SENDER_TIMES } from './feed-sender';
 import { HttpFeed } from './http-feed';
-import { FEED_EVENT_BYTES } from './limits';
+import { FEED_EVENT_BYTES, FEED_SILENT_MS } from './limits';
 import { MemoryFeed } from './memory-feed';
 import { route } from './route';
 
@@ -993,6 +993,174 @@ describe('FeedSender: сбой базы', () => {
   });
 });
 
+describe('FeedSender: сбойная база не держит остальных', () => {
+  const LONG = { pollMs: 5, markMs: 60_000, downMs: 60_000 };
+  const many = (count: number, from: number, at = AT) =>
+    Array.from({ length: count }, (_, i) => changed(from + i, 'задача', at));
+
+  test('не отмечается база с ранней сотней — соседняя уходит вся и сразу', async () => {
+    const { feed, parts } = bus();
+    const theirs = ids(...Array.from({ length: 200 }, (_, i) => 1001 + i));
+    await write(base('a.db'), ...many(120, 1, AT - 1000));
+    await write(base('b.db'), ...many(200, 1001));
+    const a = locked(base('a.db'));
+    a.control.mark = true;
+    const b = base('b.db');
+    const sender = senderOf(feed, [a.flaky, b], { times: LONG });
+
+    await running(sender, () =>
+      until(() => new Set(parts().flat()).isSupersetOf(new Set(theirs))),
+    );
+
+    expect(await b.pending(1)).toEqual([]);
+    expect((await a.flaky.pending(200)).length).toBe(120);
+    expect(sender.logger.records.length).toBe(1);
+  }, 30_000);
+
+  test('не читается база — соседняя уходит без пауз, а к ней идут раз в downMs', async () => {
+    const { feed, parts } = bus();
+    await write(base('b.db'), ...many(250, 1001));
+    let asked = 0;
+    const deaf: Outgoing = {
+      ...locked(base('a.db')).flaky,
+      pending: async () => {
+        asked++;
+        throw new Error('disk I/O error');
+      },
+    };
+    const sender = senderOf(feed, [deaf, base('b.db')], { times: LONG });
+
+    await running(sender, () => until(() => parts().length === 3));
+
+    expect(asked).toBe(1);
+  }, 30_000);
+
+  test('flush() не ждёт паузы базы', async () => {
+    const { feed } = bus();
+    await write(base('a.db'), changed(1));
+    const a = locked(base('a.db'));
+    a.control.mark = true;
+    const sender = senderOf(feed, [a.flaky], { times: LONG });
+    await expect(sender.flush()).rejects.toThrow('database is locked');
+    a.control.mark = false;
+
+    await sender.flush();
+
+    expect(states()).toEqual(['sent']);
+  });
+
+  test('в очереди только own, отметка бросает — запись одна, к базе идут раз в downMs', async () => {
+    const { feed, batches } = bus();
+    const store = base('a.db', { outgoing: byText });
+    await write(store, changed(1, 'мимо'));
+    let marks = 0;
+    const deaf: Outgoing = {
+      ...locked(store).flaky,
+      mark: async () => {
+        marks++;
+        throw new Error('readonly database');
+      },
+    };
+    const sender = senderOf(feed, [deaf], {
+      times: { ...LONG, markMs: 10 },
+    });
+
+    await running(sender, () => until(() => batches.length >= 4));
+
+    expect(marks).toBe(1);
+    expect(sender.logger.records.length).toBe(1);
+  });
+});
+
+describe('FeedSender: неожиданное в шаге', () => {
+  /** База, чьи ждущие подменены. */
+  const giving = (pending: () => readonly EventEnvelope[]): Outgoing => ({
+    ...locked(base('a.db')).flaky,
+    pending: async () => pending(),
+  });
+
+  test('цикл жив: запись, пауза, дальше — работа; stop() прощается', async () => {
+    const { feed, batches } = bus();
+    let bad = true;
+    const at: number[] = [];
+    const store = giving(() => {
+      at.push(performance.now());
+      return bad ? [null as unknown as EventEnvelope] : [];
+    });
+    const sender = senderOf(feed, [store], {
+      times: { ...TIMES, downMs: 40 },
+    });
+
+    await running(sender, async () => {
+      await until(() => at.length >= 3);
+      bad = false;
+      await until(() => batches.length > 0);
+    });
+
+    const [first = 0, second = 0] = at;
+    expect(second - first).toBeGreaterThanOrEqual(39);
+    expect(logged(sender.logger)).toEqual([
+      [
+        'error',
+        'feed-sender',
+        'Сбой отправителя: TypeError',
+        { app: APP, error: 'TypeError' },
+      ],
+      [
+        'info',
+        'feed-sender',
+        'Отправитель снова работает',
+        { app: APP, ms: 0 },
+      ],
+    ]);
+    expect(batches.at(-1)?.bye).toBe(true);
+  });
+
+  test('логгер бросает — цикл жив, stop() не бросает и прощается', async () => {
+    const { feed, control, batches } = bus();
+    control.answer = async ({ bye }) => {
+      if (bye) throw new FeedError('setup', 'не та шина');
+      return undefined;
+    };
+    const logger = new MemoryLogger();
+    logger.error = () => {
+      throw new Error('EPIPE');
+    };
+    await write(
+      base('a.db', { outgoing: byText }),
+      changed(1, 'бросить'),
+      changed(2),
+    );
+    const sender = senderOf(feed, [base('a.db', { outgoing: byText })], {
+      logger,
+    });
+
+    await running(sender, () => until(() => states()[1] === 'sent'));
+
+    expect(states()).toEqual(['refused', 'sent']);
+    expect(batches.at(-1)?.bye).toBe(true);
+  });
+
+  test('событие без времени — refused, а не вечный шаг', async () => {
+    const { feed } = bus();
+    const real = base('a.db');
+    await write(real, changed(1), changed(2));
+    const store: Outgoing = {
+      ...locked(real).flaky,
+      pending: async (limit) =>
+        (await real.pending(limit)).map((e) =>
+          e.eventId === testUuid(1)
+            ? { ...e, occurredAt: undefined as unknown as number }
+            : e,
+        ),
+    };
+
+    await senderOf(feed, [store]).flush();
+
+    expect(states()).toEqual(['refused', 'sent']);
+  });
+});
+
 describe('FeedSender: resend', () => {
   test('resend(id) и resend() — уходят следующим шагом', async () => {
     const { feed, control, parts } = bus();
@@ -1118,6 +1286,12 @@ describe('FeedSender: паузы', () => {
   }, 30_000);
 });
 
+test('живой отправитель отмечается раньше, чем шина сочтёт его молчащим', () => {
+  const { pollMs, markMs, downMs } = SENDER_TIMES;
+  // Одна отметка не удалась; клиент ждёт ответа 3 с, и так дважды.
+  expect(markMs + pollMs + downMs + 2 * 3000).toBeLessThan(FEED_SILENT_MS);
+});
+
 describe('FeedSender: объявление', () => {
   const build = (
     stores: readonly Outgoing[],
@@ -1173,6 +1347,8 @@ describe('FeedSender: объявление', () => {
 
     expect(() => build([])).toThrow(text);
     expect(() => build([plain])).toThrow(text);
+    // Соседняя отдаёт, а у этой событие молча осталось бы своим.
+    expect(() => build([base('b.db'), plain])).toThrow(text);
   });
 
   test('база с outgoing есть, маршрута в ней нет', () => {

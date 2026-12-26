@@ -388,15 +388,20 @@ function apply(write: SqliteWrite, db: Database): void {
   }
 }
 
+/** Без времени событие не встаёт в очередь, с чужим `eventId` — не отметится. */
 function envelopeOf({ eventId, name, envelope }: StoredEvent): EventEnvelope {
+  let parsed: EventEnvelope | null = null;
   try {
-    return JSON.parse(envelope) as EventEnvelope;
+    parsed = JSON.parse(envelope) as EventEnvelope | null;
   } catch {
     // Причину не прикладываем: в тексте разбора бывают слова события.
-    throw new Error(
-      `SqliteStore: событие ${name} ${eventId}: конверт не прочесть`,
-    );
   }
+  if (parsed?.eventId === eventId && Number.isFinite(parsed.occurredAt)) {
+    return parsed;
+  }
+  throw new Error(
+    `SqliteStore: событие ${name} ${eventId}: конверт не прочесть`,
+  );
 }
 
 function metaOf(db: Database): Meta {
