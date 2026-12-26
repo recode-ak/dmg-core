@@ -1,0 +1,77 @@
+diff --git a/src/app/feed/event-stages.ts b/src/app/feed/event-stages.ts
+index 474fd9e..877195c 100644
+--- a/src/app/feed/event-stages.ts
++++ b/src/app/feed/event-stages.ts
+@@ -173,6 +173,7 @@ export class EventStages {
+       // Издателя, как и паузу, ждём без замка: соседи идут.
+       if (delay === undefined) {
+         if (await event.outlived?.()) return this.skip(name, error, event);
++        attempt = -1;
+       } else if (event.pauses) await pause(delay, stopped);
+     }
+   }
+diff --git a/src/app/feed/publisher-loop.ts b/src/app/feed/publisher-loop.ts
+index 90e41d2..3e39d39 100644
+--- a/src/app/feed/publisher-loop.ts
++++ b/src/app/feed/publisher-loop.ts
+@@ -73,6 +73,8 @@ export class PublisherLoop {
+   private readonly owed = new Set<ResyncReason>();
+   /** Запуск издателя, виденный последним. */
+   private seenRun: string | undefined;
++  /** Сколько раз издатель не пережил текущее событие. */
++  private felled = 0;
+   /** События договора по имени. */
+   private readonly events: ReadonlyMap<string, AnyEventDef>;
+ 
+@@ -237,15 +239,28 @@ export class PublisherLoop {
+    * а запуск тот же. Смены ждём опросом; `catchUp` не ждёт.
+    */
+   private async outlived({ stopped, retry }: Waiting): Promise<boolean> {
+-    const after = await this.sign(stopped);
+-    let now = after;
+-    while (retry && now?.run === this.seenRun && now?.mark === after?.mark) {
++    const ran = this.seenRun;
++    let last = await this.sign(stopped);
++    // Одна перемена могла быть послана до смерти и записана после.
++    let grown = 0;
++    this.notice(last);
++    this.announce();
++    if (!retry) return last === undefined || last.run === ran;
++    for (;;) {
+       await pause(this.times.pollMs, stopped);
+-      now = await this.sign(stopped);
++      const now = await this.sign(stopped);
++      this.notice(now);
++      this.announce();
++      if (now === undefined || last === undefined) return true;
++      if (now.run !== last.run) grown = 0;
++      else if (now.mark !== last.mark) grown += 1;
++      last = now;
++      if (grown === 2) break;
+     }
+-    const restarted = now !== undefined && now.run !== this.seenRun;
+-    this.notice(now);
+-    return !restarted;
++    if (last.run === ran) return true;
++    // Издатель поднялся и отметился дважды: ещё попытка, но не без конца.
++    this.felled += 1;
++    return this.felled >= 5;
+   }
+ 
+   private async sign(stopped: AbortSignal): Promise<PublisherSign | undefined> {
+@@ -253,6 +268,7 @@ export class PublisherLoop {
+       return (await this.read(undefined, stopped)).publisher;
+     } catch (error) {
+       if (error instanceof Halted) throw error;
++      this.felled += 1;
+       throw new Gone(error);
+     }
+   }
+@@ -357,6 +373,7 @@ export class PublisherLoop {
+     }
+     const envelope: EventEnvelope = parsed.output;
+     await this.handle(envelope, waiting, signed);
++    this.felled = 0;
+     await this.bookmark.moveTo({ seq, eventId: envelope.eventId }, waiting);
+   }
+ 
