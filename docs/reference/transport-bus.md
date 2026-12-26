@@ -12,6 +12,7 @@ covers:
   - src/app/remote/feed-wire.ts
   - src/cli/feed-command.ts
   - src/cli/feed/app-list.ts
+verified: 281549c
 ---
 
 # Провод шины

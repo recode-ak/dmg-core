@@ -179,9 +179,11 @@ async function publish(url: string) {
     };
     const server = Bun.serve({ hostname: '127.0.0.1', port, fetch: handle });
     sender.start(); // сервис уже слушает: читатель, получив весть, сразу спрашивает издателя
-    process.on('SIGTERM', () => {
-      void sender.stop().then(() => process.exit(0));
-    });
+    for (const signal of ['SIGTERM', 'SIGINT'] as const) { // pm2 шлёт SIGINT
+      process.on(signal, () => {
+        void sender.stop().then(() => process.exit(0));
+      });
+    }
     await server.stop(true);
   }
 
@@ -191,7 +193,7 @@ async function publish(url: string) {
   if (!made.ok) throw new Error(made.error.code);
   const assigned = await api.dispatch(FeedTodoModuleDef, AssignTaskUcDef.command({ taskId: made.value.taskId, assigneeId: uuid(2) }), anna, trace());
   if (!assigned.ok) throw new Error(assigned.error.code);
-  for (let i = 0; i < 100 && (await store.state()).new > 0; i++) await Bun.sleep(50);
+  for (let i = 0; i < 500 && (await store.state()).new > 0; i++) await Bun.sleep(50);
   const page = await new HttpFeed({ url }).from(tasksEvents.name).read('school', null);
   check('отдать: событие дошло до шины', page.kind === 'page' && page.events.length === 1);
 

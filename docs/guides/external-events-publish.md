@@ -72,9 +72,11 @@ export const tasksEvents: Published = { name: 'example-tasks', modules: [Externa
 ```ts
 const server = Bun.serve({ hostname: '127.0.0.1', port, fetch: handle });
 sender.start(); // сервис уже слушает: читатель, получив весть, сразу спрашивает издателя
-process.on('SIGTERM', () => {
-  void sender.stop().then(() => process.exit(0));
-});
+for (const signal of ['SIGTERM', 'SIGINT'] as const) { // pm2 шлёт SIGINT
+  process.on(signal, () => {
+    void sender.stop().then(() => process.exit(0));
+  });
+}
 ```
 
 - `stop()` прощается с шиной и длится до 6 с: `kill_timeout` сервиса — больше 6 с.
@@ -110,4 +112,4 @@ const returned = await store.resend(eventId); // без id — все отказ
 
 ## 7. Бэкап
 
-База модуля — `VACUUM INTO` ([module-store.md](./module-store.md)), а не `cp`; `outgoing.db` и `feed.db` не нужны: их потерю поднимает сверка читателя. В описании данных сервиса назови все три.
+Что копировать и как — [module-store.md](./module-store.md) §6. В описании данных сервиса назови базу модуля, `outgoing.db` и `feed.db` шины: поля событий лежат во всех трёх.
