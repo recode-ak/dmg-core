@@ -72,6 +72,8 @@ export class UsersServiceApp {
       },
     ]);
     this.feed = feed;
+    // Договор открывает всё, что в нём названо, и `removeUser` тоже: система
+    // проходит без Policy, а входу вызывающий известен только с его слов.
     this.handle = new CommandEndpoint(
       {
         dispatchByName: (module, command, caller, trace) =>

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { existsSync } from 'node:fs';
 import * as v from 'valibot';
 import {
+  type Audience,
   type CommandTransport,
   type EventFeed,
   MemoryEventFeed,
@@ -23,7 +24,7 @@ import {
 } from '../platform/domain/todo/contract';
 import { GetUserUcDef, UserEvents } from '../platform/domain/users/contract';
 import type { AppUser } from '../platform/kernel/app-user';
-import { FeedTodoModuleDef } from './feed-example.app';
+import { FEED_EXAMPLE_APP, FeedTodoModuleDef } from './feed-example.app';
 import { FeedExampleApp } from './feed-example.assembly';
 
 const ANNA = testUuid(1);
@@ -75,8 +76,10 @@ describe('учебный пример ленты: читатель', () => {
         await feed.append([{ envelope, to: 'all' }]);
         return envelope;
       },
-      append: (envelope: ReturnType<typeof testEnvelope>) =>
-        feed.append([{ envelope, to: 'all' }]),
+      append: (
+        envelope: ReturnType<typeof testEnvelope>,
+        to: Audience = 'all',
+      ) => feed.append([{ envelope, to }]),
     };
   };
 
@@ -174,6 +177,7 @@ describe('учебный пример ленты: читатель', () => {
     // Сервис отвечает «активен»: освободить задачу может только весть.
     await at.append(testEnvelope(UserEvents.removed, { userId: BORIS }));
     at.app.listen();
+    expect(() => at.app.listen()).toThrow('start()');
     const deadline = Date.now() + 2000;
     while ((await assignee()) !== undefined && Date.now() < deadline) {
       await Bun.sleep(5);
@@ -181,5 +185,24 @@ describe('учебный пример ленты: читатель', () => {
     await at.app.stop();
     expect(await assignee()).toBeUndefined();
     expect(existsSync(dir().file('feed', 'users.json'))).toBe(true);
+  });
+
+  it('stop() до listen(): слушать уже нельзя', async () => {
+    const { app } = world();
+    await app.stop();
+    expect(() => app.listen()).toThrow('stop()');
+  });
+
+  it('событие одному приложению: чужое не трогает, своё исполнено', async () => {
+    const at = world();
+    const assignee = await assigned(at);
+    await at.app.feeds.catchUp();
+    const envelope = testEnvelope(UserEvents.removed, { userId: BORIS });
+    await at.append(envelope, { app: 'other-app' });
+    await at.app.feeds.catchUp();
+    expect(await assignee()).toBe(BORIS);
+    await at.append(envelope, { app: FEED_EXAMPLE_APP });
+    await at.app.feeds.catchUp();
+    expect(await assignee()).toBeUndefined();
   });
 });

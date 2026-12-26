@@ -24,6 +24,10 @@ export type FeedExampleEnv = Pick<AppEnv, 'mode' | 'dataDir'> & {
  * Приложение `todo`, которое слушает сервис `users`: реакция
  * `releaseRemovedUserTasks` — весть, задание `releaseInactiveAssignees` —
  * сверка. Ни то, ни другое не меняется.
+ *
+ * Сверка делает меньше реакции: возвращает задачи, назначенные удалённому, а
+ * его собственные в архив не уберёт. В продукте она обязана покрыть всё:
+ * потерянная весть не повторится.
  * @see src/testing/example/feed/feed-example.assembly.test.ts
  */
 export class FeedExampleApp {
@@ -49,8 +53,9 @@ export class FeedExampleApp {
         {
           ...usersEvents(env.users),
           progress: new JsonFile(join(env.dataDir, 'feed', 'users.json')),
-          // То же задание стоит и в расписании: весть, потерянную самим
-          // сервисом, поднимет только оно.
+          // То же задание раннер ставит и в расписание (`ScheduledJobRunner`,
+          // в примере раннера нет): весть, потерянную самим сервисом,
+          // приложение не заметит — поднимет только расписание.
           resync: () =>
             this.api.runJob(
               FeedTodoModuleDef,
@@ -62,7 +67,10 @@ export class FeedExampleApp {
     });
   }
 
-  /** Подписывает реакции всех модулей; возвращает остановку. */
+  /**
+   * Подписывает реакции на события своих модулей; возвращает отписку. Соседа
+   * не слушает: это `listen()`.
+   */
   start(): () => void {
     return this.api.subscribe();
   }
@@ -75,6 +83,10 @@ export class FeedExampleApp {
     this.feeds.start();
   }
 
+  /**
+   * Перестаёт слушать, начатому событию даёт закончить; потом — отписка от
+   * `start()`: событие своего модуля из последней реакции ещё нужно доставить.
+   */
   async stop(): Promise<void> {
     await this.feeds.stop();
   }

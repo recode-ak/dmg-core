@@ -3,7 +3,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { OperationRecord } from '#core/app/oplog/operation-record';
 import { SystemCaller, UserCaller } from '#core/kernel/caller/caller';
 import { Trace } from '#core/kernel/trace/trace';
 import { expectOk } from '#core/testing/expect-result';
@@ -27,21 +26,29 @@ import { UsersServiceApp } from './feed-example.service';
 const [ANNA, BORIS, VERA] = [testUuid(1), testUuid(2), testUuid(3)];
 const CLI = join(import.meta.dir, '../../../cli/main.ts');
 
-/** Вывод команды рецепта; код не 0 — исключение. */
-async function run(...args: string[]): Promise<string> {
-  const child = Bun.spawn([process.execPath, ...args], {
+/** Вывод команды рецепта, набранной дословно; код не 0 — исключение. */
+async function run(command: string): Promise<string> {
+  const bun = process.execPath;
+  const text = command
+    .replaceAll('bun -e', `${bun} -e`)
+    .replaceAll('dmg-core oplog', `${bun} ${CLI} oplog`);
+  const child = Bun.spawn(['sh', '-c', text], {
     stdin: 'ignore',
     stdout: 'pipe',
   });
-  const [text, code] = await Promise.all([
+  const [out, code] = await Promise.all([
     new Response(child.stdout).text(),
     child.exited,
   ]);
   if (code !== 0) throw new Error(`команда вышла с кодом ${code}`);
-  return text.trim();
+  return out.trim();
 }
 
-const SELECT = `import { Database } from "bun:sqlite"; console.log(new Database(process.argv[1], { readonly: true }).query("SELECT seq, name, app FROM events WHERE event_id = ?").get(process.argv[2]))`;
+/** События записи журнала — по строке: когда, операция, имя, `eventId`, цепочка. */
+const EVENTS = `for await (const line of console) { if (!line) continue; const r = JSON.parse(line); for (const e of r.events) console.log(new Date(r.at).toISOString(), r.op, e.name, e.eventId, r.trace.correlationId) }`;
+
+/** Строки ленты по id записи или `eventId`: номер, когда, имя, кому, `eventId`, цепочка. */
+const ROWS = `import { Database } from "bun:sqlite"; const rows = new Database(process.argv[1], { readonly: true }).query("SELECT seq, at, name, app, event_id, envelope ->> ?3 AS chain FROM events WHERE event_id = ?1 OR envelope ->> ?2 = ?1 ORDER BY seq").all(process.argv[2], "aggregateId", "correlationId"); for (const r of rows) console.log(r.seq, new Date(r.at).toISOString(), r.name, "кому:", r.app ?? "всем", r.event_id, r.chain); console.log("строк:", rows.length)`;
 
 describe('учебный пример ленты: где застряло', () => {
   const dir = useTempDir('feed-example-stuck-');
@@ -71,11 +78,14 @@ describe('учебный пример ленты: где застряло', () =
       await append(entries);
     };
     let port = 0;
-    /** Поднимает вход того же сервиса; ответ — остановка. */
+    /**
+     * Поднимает вход того же сервиса на новом порту: прежний мог занять другой
+     * процесс; ответ — остановка.
+     */
     const serve = () => {
       const server = Bun.serve({
         hostname: '127.0.0.1',
-        port,
+        port: 0,
         fetch: users.handle,
       });
       port = server.port ?? 0;
@@ -154,29 +164,19 @@ describe('учебный пример ленты: где застряло', () =
   type World = Awaited<ReturnType<typeof world>>;
 
   /** Шаг 1: было ли событие у сервиса. */
-  const step1 = async ({ service }: World, userId: string) => {
-    const lines = await run(
-      CLI,
-      'oplog',
-      join(service, 'oplog'),
-      '--aggregate',
-      userId,
-      '--json',
+  const step1 = async ({ service }: World, id: string) => {
+    const text = await run(
+      `dmg-core oplog ${service}/oplog --aggregate ${id} --json | bun -e '${EVENTS}'`,
     );
-    const [found] = lines.split('\n').flatMap((line) => {
-      const record: OperationRecord = JSON.parse(line);
-      return record.events.map(({ eventId }) => ({
-        eventId,
-        correlationId: record.trace.correlationId,
-      }));
-    });
-    if (found === undefined) throw new Error('события нет в журнале сервиса');
-    return found;
+    const [, , name, eventId, correlationId] = text.split(' ');
+    expect(name).toBe('users.user.removed');
+    if (!eventId || !correlationId) throw new Error(`не строка: ${text}`);
+    return { eventId, correlationId };
   };
 
   /** Шаг 2: в ленте ли оно, какой номер и адресат. */
-  const step2 = ({ service }: World, eventId: string) =>
-    run('-e', SELECT, join(service, 'feed.db'), eventId);
+  const step2 = ({ service }: World, id: string) =>
+    run(`bun -e '${ROWS}' ${service}/feed.db ${id}`);
 
   /** Шаг 3: докуда дочитало приложение. */
   const step3 = ({ tasks }: World): number =>
@@ -185,18 +185,18 @@ describe('учебный пример ленты: где застряло', () =
 
   /** Шаг 4: что делала реакция приложения. */
   const step4 = ({ tasks }: World, correlationId: string) =>
-    run(CLI, 'oplog', join(tasks, 'oplog'), '--request', correlationId);
+    run(`dmg-core oplog ${tasks}/oplog --request ${correlationId}`);
 
-  const seqOf = (row: string) => Number(/seq: (\d+)/.exec(row)?.[1]);
+  const seqOf = (rows: string) => Number.parseInt(rows, 10);
 
-  it('не в ленте: шаг 2 — null, error сервиса называет eventId; перезапуск освобождает', async () => {
+  it('не в ленте: шаг 2 — строк нет, error сервиса называет eventId; перезапуск освобождает', async () => {
     const at = await world();
     at.refuseAppend(true);
     await at.remove(BORIS);
     await at.app.feeds.catchUp();
 
     const { eventId } = await step1(at, BORIS);
-    expect(await step2(at, eventId)).toBe('null');
+    expect(await step2(at, BORIS)).toBe('строк: 0');
     expect(at.serviceLog.records).toContainEqual(
       expect.objectContaining({
         level: 'error',
@@ -206,6 +206,7 @@ describe('учебный пример ленты: где застряло', () =
     expect(await at.assignee()).toBe(BORIS);
 
     at.refuseAppend(false);
+    await at.app.stop();
     await at.launch().feeds.catchUp();
     expect(await at.assignee()).toBeUndefined();
   });
@@ -217,8 +218,8 @@ describe('учебный пример ленты: где застряло', () =
     await at.app.feeds.catchUp();
 
     const { eventId } = await step1(at, BORIS);
-    const row = await step2(at, eventId);
-    expect(row).toContain('app: null');
+    const row = await step2(at, BORIS);
+    expect(row).toContain(`кому: всем ${eventId}`);
     expect(step3(at)).toBeLessThan(seqOf(row));
     expect(at.appLog.records).toContainEqual(
       expect.objectContaining({
@@ -229,6 +230,7 @@ describe('учебный пример ленты: где застряло', () =
     expect(await at.assignee()).toBe(BORIS);
 
     at.serve();
+    await at.app.stop();
     await at.launch().feeds.catchUp();
     expect(await at.assignee()).toBeUndefined();
   });
@@ -240,7 +242,7 @@ describe('учебный пример ленты: где застряло', () =
     await at.app.feeds.catchUp();
 
     const { eventId, correlationId } = await step1(at, BORIS);
-    expect(step3(at)).toBeGreaterThanOrEqual(seqOf(await step2(at, eventId)));
+    expect(step3(at)).toBeGreaterThanOrEqual(seqOf(await step2(at, BORIS)));
     const journal = await step4(at, correlationId);
     expect(journal).toContain('releaseRemovedUserTasks');
     expect(journal).toContain('SERVER_INTERNAL');
