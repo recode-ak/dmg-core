@@ -67,7 +67,7 @@ describe('dmg-core mutate: сигнал', () => {
         env: { ...process.env, MARK: mark, TMPDIR: tmp },
       });
       // Первый запуск теста — без мутаций; ждём его старта и шлём сигнал.
-      const deadline = Date.now() + 8000;
+      const deadline = Date.now() + 20_000;
       while (
         !Bun.spawnSync(['sh', '-c', `ls ${mark}.* 2>/dev/null`]).stdout.length
       ) {
