@@ -4,8 +4,8 @@
  * <порт> [<адрес users> [<адрес tasks>]]`. Готов — строка `READY <адрес>`;
  * сообщение бота — `SENT <JSON>`. Команды stdin: `assign <userId>` (tasks:
  * новая задача Анны на него, ответ `ASSIGNED <id>`) и `minute` (часы
- * приложения — на минуту вперёд). `SIGTERM` — прощание с шиной и код 0; stdin
- * закрыт — запустивший умер: выход сразу.
+ * приложения — на минуту вперёд). `SIGTERM` и `SIGINT` (его шлёт pm2) —
+ * прощание с шиной и код 0; stdin закрыт — запустивший умер: выход сразу.
  */
 
 import { HttpFeed } from '#core/app/feed/http-feed';
@@ -136,9 +136,11 @@ async function main([role, dir, busUrl, port, first, second]: string[]) {
       : role === 'tasks'
         ? tasks(at, bus, Number(port), first ?? '')
         : bot(at, bus, first ?? '', second ?? '');
-  process.on('SIGTERM', () => {
-    void runner.stop().then(() => process.exit(0));
-  });
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+    process.on(signal, () => {
+      void runner.stop().then(() => process.exit(0));
+    });
+  }
   say(`READY ${runner.url}`);
   for await (const line of console) {
     if (line === 'minute') {

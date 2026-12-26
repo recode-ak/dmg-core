@@ -116,6 +116,7 @@ await feeds.catchUp(); // feeds — FeedReader({ …, feed })
 await feeds.catchUp();
 ```
 
+- **Шина процесса** у `testAppContext` только записывает: подписчику `EventSubscriber` дай `bus: new InProcEventBus(logger)`, иначе уведомление молча не придёт.
 - **Команды к издателю** — тоже без сети: транспорт с методом `send` вместо `HttpCommandTransport`; сервис лежит — `CoreErrors.SERVICE_UNAVAILABLE.err({ service })`, а не `throw`: исключение станет `SERVER_INTERNAL`.
 - **Та же весть второй раз** — отложи копию файла закладки до события, верни её и собери приложение заново: повтор `eventId` шина не удваивает.
 
