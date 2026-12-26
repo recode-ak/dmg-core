@@ -586,6 +586,15 @@ describe('EventStages: этап идёт один', () => {
   });
 });
 
+/** Пауза началась, когда отказ записан: счёт запусков вернулся к прежнему. */
+async function paused(
+  s: { stored(): Promise<unknown> },
+  launches: number,
+): Promise<void> {
+  const expected = { 'base/first': started(launches) };
+  while (!Bun.deepEquals(await s.stored(), expected)) await Bun.sleep(1);
+}
+
 describe('EventStages: пауза и падение соседа', () => {
   test.each([0, 1])(
     'в паузе этап недошедшим не числится (было %i)',
@@ -595,7 +604,7 @@ describe('EventStages: пауза и падение соседа', () => {
       await s.crashed('base/first', launches);
       const run = s.start();
       await until(() => s.calls.length === 1);
-      await Bun.sleep(10);
+      await paused(s, launches);
 
       // Процесс, убитый сейчас, оставит такой файл.
       expect(await s.stored()).toEqual({ 'base/first': started(launches) });
@@ -611,7 +620,7 @@ describe('EventStages: остановка', () => {
     await s.crashed('base/first', launches);
     const run = s.start();
     await until(() => s.calls.length === 1);
-    await Bun.sleep(10);
+    await paused(s, launches);
 
     await run.stop();
 
