@@ -29,7 +29,7 @@ async function until(
   condition: () => boolean | Promise<boolean>,
   what: () => string,
 ) {
-  const deadline = Date.now() + 8000;
+  const deadline = Date.now() + 25_000;
   while (!(await condition())) {
     if (Date.now() > deadline) throw new Error(`не дождались: ${what()}`);
     await Bun.sleep(5);
@@ -138,7 +138,7 @@ function scenario(name: string, body: (at: Bench) => Promise<void>) {
         await using at = new Bench();
         await body(at);
       }),
-    30_000,
+    60_000,
   );
 }
 

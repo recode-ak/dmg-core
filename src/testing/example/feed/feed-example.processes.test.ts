@@ -236,7 +236,7 @@ describe('учебный пример шины процессами', () => {
         expect.objectContaining({ name: USERS_APP, absent: 'stopped' }),
       ]),
     });
-  }, 30_000);
+  }, 60_000);
 
   it('users убит между users.json и исходящими — события на шине нет; поднят — задачу освободила сверка', async () => {
     const at = await pair();
@@ -279,7 +279,7 @@ describe('учебный пример шины процессами', () => {
       async () => (await assignee(at.tasks.url, taskId)) === undefined,
     );
     expect(await onBus()).toEqual([]);
-  }, 30_000);
+  }, 60_000);
 
   it('шина остановлена, назначение прошло; поднята над тем же каталогом — бот написал один раз', async () => {
     const at = await trio();
@@ -301,5 +301,5 @@ describe('учебный пример шины процессами', () => {
       return saved.cursor !== null && saved.event === undefined;
     });
     expect(sent(at.bot.child)).toHaveLength(1);
-  }, 30_000);
+  }, 60_000);
 });

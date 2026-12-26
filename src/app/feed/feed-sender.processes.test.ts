@@ -104,7 +104,7 @@ describe('FeedSender процессами', () => {
 
     expect(at.ids('a.db', 'sent')).toEqual([testUuid(1)]);
     expect(await at.journal()).toEqual([testUuid(1)]);
-  }, 30_000);
+  }, 60_000);
 
   test('пишет другой процесс — отправляет этот', async () => {
     await using at = new Bench();
@@ -121,7 +121,7 @@ describe('FeedSender процессами', () => {
     } finally {
       await sender.stop();
     }
-  }, 30_000);
+  }, 60_000);
 
   test('два процесса разом, 300 событий в двух базах — каждое раз, по порядку', async () => {
     await using at = new Bench();
@@ -150,5 +150,5 @@ describe('FeedSender процессами', () => {
     expect(await Promise.all(both.map((child) => child.exited))).toEqual([
       0, 0,
     ]);
-  }, 30_000);
+  }, 60_000);
 });

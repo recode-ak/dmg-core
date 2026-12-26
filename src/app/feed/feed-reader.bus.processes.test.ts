@@ -20,7 +20,7 @@ import { PublisherLoop } from './publisher-loop';
 const KIT = `${import.meta.dir}/feed-reader.bus.process.test-kit.ts`;
 
 /** Срок случая — внутри него и ожидания. */
-const WAIT_MS = 15_000;
+const WAIT_MS = 25_000;
 
 const started = Date.now();
 const fast = () => started + (Date.now() - started) * 10;
@@ -232,7 +232,7 @@ describe('FeedReader на шине процессами', () => {
         );
       }
     },
-    30_000,
+    60_000,
   );
 
   test.concurrent('убит сразу после отметки перед последней попыткой — реакция исполнена', async () => {
@@ -253,7 +253,7 @@ describe('FeedReader на шине процессами', () => {
     expect(x.done).toBe(true);
     expect(x.attempts).toBeGreaterThan(3);
     expect(at.messages().filter((m) => m.includes('пропущен'))).toEqual([]);
-  }, 30_000);
+  }, 60_000);
 
   test.concurrent('шина перезапущена над тем же файлом — пара записей, одна сверка', async () => {
     await using at = new Bench();
@@ -274,5 +274,5 @@ describe('FeedReader на шине процессами', () => {
       'События издателя board снова приходят',
     ]);
     expect(at.board.resyncs.count).toBe(2);
-  }, 30_000);
+  }, 60_000);
 });

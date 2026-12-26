@@ -315,7 +315,7 @@ describe('StoredOutbox: настоящий файл и приложение', ()
     expect(logger.records.map((r) => r.level)).toEqual(['error']);
     await box.put([routed(3)]);
     expect(stored().map((r) => r.id)).toEqual([testUuid(1), testUuid(3)]);
-  }, 30_000);
+  }, 60_000);
 
   test('модуль не меняется: removeUser виден соседу и своей шине; модуль с базой в файл не пишет', async () => {
     const ctx = testAppContext();

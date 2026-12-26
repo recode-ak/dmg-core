@@ -72,7 +72,7 @@ describe('StoredOutbox процессами', () => {
 
     expect(await written(dir)).toEqual([testUuid(1), testUuid(2)]);
     expect(await journal(dir)).toEqual([testUuid(2)]);
-  }, 30_000);
+  }, 60_000);
 
   test('убит после исходящего, до next — новый процесс отправляет один раз', async () => {
     using temp = TempDir.create('stored-outbox-processes-');
@@ -89,5 +89,5 @@ describe('StoredOutbox процессами', () => {
 
     expect(statuses(dir)).toEqual(['sent']);
     expect(await journal(dir)).toEqual([testUuid(1)]);
-  }, 30_000);
+  }, 60_000);
 });

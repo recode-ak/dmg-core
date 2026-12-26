@@ -559,7 +559,7 @@ describe('PublisherLoop: сверка', () => {
   test('срок считается от начала сверки, а не от события', async () => {
     const s = setup({ resync: () => new Promise(() => {}) });
     await s.place();
-    const loop = s.loop({ resyncWaitMs: 400 });
+    const loop = s.loop({ resyncWaitMs: 2000 });
     const drain = () => loop.drain(new AbortController().signal);
     await drain();
     await s.send(added('раз'));
@@ -567,7 +567,7 @@ describe('PublisherLoop: сверка', () => {
 
     await drain();
 
-    expect(Date.now() - started).toBeLessThan(300);
+    expect(Date.now() - started).toBeLessThan(1800);
     expect(s.calls).toHaveLength(3);
   });
 

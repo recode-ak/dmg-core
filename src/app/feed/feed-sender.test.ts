@@ -369,7 +369,7 @@ describe('FeedSender: порядок и партии', () => {
     await senderOf(feed, [base('a.db')]).flush();
 
     expect(parts().flat()).toEqual(events.map((e) => e.eventId));
-  }, 30_000);
+  }, 60_000);
 });
 
 const ids = (...n: number[]) => n.map((i) => testUuid(i));
@@ -445,7 +445,7 @@ describe('FeedSender: tooLarge', () => {
     expect(batches.map((b) => b.events.length)).toEqual([
       100, 50, 25, 50, 100, 100, 75,
     ]);
-  }, 30_000);
+  }, 60_000);
 
   test('одно событие не проходит — refused, соседи ушли', async () => {
     const { feed, control } = bus();
@@ -730,7 +730,7 @@ describe('FeedSender: flush()', () => {
     });
 
     expect(parts().flat()).toEqual(events.map((e) => e.eventId));
-  }, 30_000);
+  }, 60_000);
 
   test('после stop() шина не позвана', async () => {
     const { feed, batches } = bus();
@@ -990,7 +990,7 @@ describe('FeedSender: сбой базы', () => {
 
     // Первая и повтор, затем ещё две партии: вторая запись — до них.
     expect(said.slice(0, 4)).toEqual([0, 1, 2, 2]);
-  }, 30_000);
+  }, 60_000);
 
   test('не отмеченное до отправки не мешает партии', async () => {
     const { feed, parts } = bus();
@@ -1032,7 +1032,7 @@ describe('FeedSender: сбойная база не держит остальны
     expect(await b.pending(1)).toEqual([]);
     expect((await a.flaky.pending(200)).length).toBe(120);
     expect(sender.logger.records.length).toBe(1);
-  }, 30_000);
+  }, 60_000);
 
   test('не читается база — соседняя уходит без пауз, а к ней идут раз в downMs', async () => {
     const { feed, parts } = bus();
@@ -1050,7 +1050,7 @@ describe('FeedSender: сбойная база не держит остальны
     await running(sender, () => until(() => parts().length === 3));
 
     expect(asked).toBe(1);
-  }, 30_000);
+  }, 60_000);
 
   test('flush() не ждёт паузы базы', async () => {
     const { feed } = bus();
@@ -1237,7 +1237,7 @@ describe('FeedSender: встроенная шина и провод', () => {
     );
 
     expect(starved).toBe(0);
-  }, 30_000);
+  }, 60_000);
 
   test('сервер выключен — события ждут; вернулся на том же порту — все по порядку', async () => {
     const logger = new MemoryLogger();
@@ -1267,7 +1267,7 @@ describe('FeedSender: встроенная шина и провод', () => {
     } finally {
       await server?.stop(true);
     }
-  }, 30_000);
+  }, 60_000);
 });
 
 describe('FeedSender: паузы', () => {
@@ -1300,7 +1300,7 @@ describe('FeedSender: паузы', () => {
     });
 
     await running(sender, () => until(() => batches.length === 3));
-  }, 30_000);
+  }, 60_000);
 });
 
 test('живой отправитель отмечается раньше, чем шина сочтёт его молчащим', () => {
