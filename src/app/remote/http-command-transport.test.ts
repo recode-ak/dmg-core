@@ -393,6 +393,8 @@ describe('HttpCommandTransport: сбои', () => {
 describe('HttpCommandTransport: конструктор', () => {
   test.each([
     ['ftp://host', 'школа', 'адрес не http — ftp://host'],
+    ['http://host?a=1', 'школа', 'в адресе лишнее после пути'],
+    ['http://host#h', 'школа', 'в адресе лишнее после пути'],
     ['не адрес', 'школа', 'Invalid URL'],
     ['http://127.0.0.1', '', 'нет имени приложения'],
   ])('бросает: %s, приложение «%s»', (url, app, message) => {

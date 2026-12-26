@@ -256,6 +256,32 @@ describe('CommandEndpoint: кто спрашивает', () => {
     expect(response.status).toBe(401);
   });
 
+  test('identify прочитала тело — 400 и warn, с clone() команда проходит', async () => {
+    const read = endpoint({
+      identify: async (request) => {
+        await request.text();
+        return APP;
+      },
+    });
+    const cloned = endpoint({
+      identify: async (request) => {
+        await request.clone().text();
+        return APP;
+      },
+    });
+
+    const refused = await read.handle(command(sent(NAMED)));
+    const passed = await cloned.handle(command(sent(NAMED)));
+
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).toBe('тело не прочиталось');
+    expect(read.calls).toEqual([]);
+    expect(read.logs).toMatchObject([
+      { level: 'warn', source: 'api.notebook' },
+    ]);
+    expect(passed.status).toBe(200);
+  });
+
   test('без dmg-app имя — канал следа: прежний клиент читает и командует', async () => {
     const { handle, reads, calls } = endpoint();
     const old = {

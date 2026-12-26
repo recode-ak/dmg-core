@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import { APP_HEADER, readJson } from '../remote/command-wire';
+import { APP_HEADER, readJson, serviceUrl } from '../remote/command-wire';
 import type { FeedCursor, FeedPage, FeedSource } from './feed.types';
 import { FeedSourceError } from './feed-source-error';
 
@@ -14,7 +14,10 @@ const SETUP: Readonly<Record<number, string>> = {
 };
 
 const Seq = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
-const Cursor = v.object({ seq: Seq, eventId: v.string() });
+const Cursor = v.object({
+  seq: Seq,
+  eventId: v.pipe(v.string(), v.nonEmpty()),
+});
 const Page = v.variant('kind', [
   v.object({
     kind: v.literal('page'),
@@ -33,13 +36,9 @@ const Page = v.variant('kind', [
 export class HttpFeedSource implements FeedSource {
   private readonly base: string;
 
-  /** Адрес не `http`/`https` — исключение (ошибка сборки). */
+  /** Адрес не `http`/`https`, с `?` или `#` — исключение (ошибка сборки). */
   constructor(spec: { url: string }) {
-    const { protocol } = new URL(spec.url);
-    if (protocol !== 'http:' && protocol !== 'https:') {
-      throw new Error(`HttpFeedSource: адрес не http — ${spec.url}`);
-    }
-    this.base = spec.url.replace(/\/+$/, '');
+    this.base = serviceUrl('HttpFeedSource', spec.url);
   }
 
   async read(app: string, after?: FeedCursor | null): Promise<FeedPage> {
@@ -55,8 +54,8 @@ export class HttpFeedSource implements FeedSource {
       });
       status = response.status;
       if (status === 200) body = await readJson(response);
-    } catch {
-      throw unavailable('нет ответа');
+    } catch (error) {
+      throw unavailable(`нет ответа (${causeOf(error)})`);
     }
     if (body === undefined) throw refusal(status);
     if ('fault' in body) throw unavailable(body.fault);
@@ -80,21 +79,37 @@ function query(after: FeedCursor | null | undefined): string {
 
 /**
  * Номера растут и больше `after`, `next` не позади отданного и закладки: иначе
- * читатель спрашивал бы одно и то же по кругу.
+ * читатель спрашивал бы одно и то же по кругу. Первому подключению — ни
+ * событий, ни `lost`.
  */
 function follows(
   page: v.InferOutput<typeof Page>,
   after: FeedCursor | null | undefined,
 ): boolean {
-  if (page.kind === 'lost') return true;
+  if (page.kind === 'lost') {
+    return after !== undefined && !(after && same(page.head, after));
+  }
+  if (after === undefined) return page.events.length === 0;
   let last = after?.seq ?? 0;
   for (const { seq } of page.events) {
     if (seq <= last) return false;
     last = seq;
   }
-  // Без событий и без закладки `next` любой, в том числе «лента пуста».
-  if (page.events.length === 0 && !after) return true;
-  return page.next !== null && page.next.seq >= last;
+  const { next } = page;
+  // «Было пусто» и всё ещё пусто.
+  if (next === null) return after === null && page.events.length === 0;
+  if (next.seq === after?.seq) return same(next, after);
+  return next.seq >= last;
+}
+
+function same(a: FeedCursor | null, b: FeedCursor): boolean {
+  return a?.seq === b.seq && a.eventId === b.eventId;
+}
+
+/** Вид сбоя: `ECONNREFUSED`, `TimeoutError`; текст исключения в отказ не идёт. */
+function causeOf(error: unknown): string {
+  const { code, name } = error as { code?: unknown; name?: unknown };
+  return String(typeof code === 'string' ? code : name);
 }
 
 function unavailable(reason: string): FeedSourceError {

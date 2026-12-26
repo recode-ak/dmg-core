@@ -45,6 +45,19 @@ export const WireResult = v.variant('ok', [
   }),
 ]);
 
+/** Адрес сервиса без хвостового `/`; негодный — исключение (ошибка сборки). */
+export function serviceUrl(owner: string, url: string): string {
+  const { protocol } = new URL(url);
+  if (protocol !== 'http:' && protocol !== 'https:') {
+    throw new Error(`${owner}: адрес не http — ${url}`);
+  }
+  // Путь дописывается в конец: после `?` или `#` он путём не станет.
+  if (/[?#]/.test(url)) {
+    throw new Error(`${owner}: в адресе лишнее после пути — ${url}`);
+  }
+  return url.replace(/\/+$/, '');
+}
+
 /** Заголовок HTTP не несёт кириллицу — JSON кодируется. */
 export function encodeHeader(json: unknown): string {
   return encodeURIComponent(JSON.stringify(json));

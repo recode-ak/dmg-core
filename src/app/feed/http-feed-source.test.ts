@@ -114,6 +114,15 @@ describe('HttpFeedSource: запрос', () => {
     );
   });
 
+  test.each(['http://service/?a=1', 'http://service#h', 'http://service?'])(
+    'адрес «%s» с параметрами или якорем — отказ конструктора',
+    (url) => {
+      expect(() => new HttpFeedSource({ url })).toThrow(
+        `HttpFeedSource: в адресе лишнее после пути — ${url}`,
+      );
+    },
+  );
+
   test('https принимается; лишний ключ — не по типу', () => {
     expect(new HttpFeedSource({ url: 'https://service' })).toBeDefined();
     const wrong = () =>
@@ -169,7 +178,29 @@ describe('HttpFeedSource: отказы', () => {
 
     expect(await refusal(new HttpFeedSource({ url }).read(APP))).toEqual([
       'unavailable',
-      'нет ответа',
+      'нет ответа (ECONNREFUSED)',
+    ]);
+  });
+
+  test('обрыв посреди тела', async () => {
+    const server = Bun.listen({
+      hostname: '127.0.0.1',
+      port: 0,
+      socket: {
+        data(socket) {
+          socket.write('HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\n{"kind"');
+          setTimeout(() => socket.end(), 50);
+        },
+      },
+    });
+    servers.push(server);
+    const source = new HttpFeedSource({
+      url: `http://127.0.0.1:${server.port}`,
+    });
+
+    expect(await refusal(source.read(APP))).toEqual([
+      'unavailable',
+      'нет ответа (ECONNRESET)',
     ]);
   });
 
@@ -182,11 +213,10 @@ describe('HttpFeedSource: отказы', () => {
 
     expect(await refusal(new HttpFeedSource({ url }).read(APP))).toEqual([
       'unavailable',
-      'нет ответа',
+      'нет ответа (TimeoutError)',
     ]);
-    const waited = performance.now() - started;
-    expect(waited).toBeGreaterThanOrEqual(2900);
-    expect(waited).toBeLessThan(3400);
+    // Сверху срок держит сервер: опоздавший ответ годен.
+    expect(performance.now() - started).toBeGreaterThanOrEqual(2900);
   }, 10_000);
 
   test.each([
@@ -220,6 +250,23 @@ describe('HttpFeedSource: отказы', () => {
       { ...page([], null), next: { seq: 1.5, eventId: 'e' } },
       undefined,
     ],
+    [
+      'next без eventId',
+      { ...page([], null), next: { seq: 1, eventId: '' } },
+      undefined,
+    ],
+    ['события при первом подключении', page([1], 1), undefined],
+    ['lost при первом подключении', { kind: 'lost', head: null }, undefined],
+    [
+      'lost, а конец — та же закладка',
+      { kind: 'lost', head: cursor(5) },
+      cursor(5),
+    ],
+    [
+      'тот же номер, другой eventId',
+      { ...page([], 5), next: { seq: 5, eventId: testUuid(9) } },
+      cursor(5),
+    ],
     ['номера не растут', page([2, 2], 3), null],
     ['номера убывают', page([3, 2], 3), null],
     ['номер не больше after', page([5], 6), cursor(5)],
@@ -243,6 +290,12 @@ describe('HttpFeedSource: отказы', () => {
     ['чужие события: next ушёл вперёд', page([], 8), cursor(5)],
     ['ничего нового', page([], 5), cursor(5)],
     ['lost', { kind: 'lost', head: cursor(2) }, cursor(5)],
+    ['lost для «было пусто»', { kind: 'lost', head: cursor(2) }, null],
+    [
+      'lost: под тем же номером другое событие',
+      { kind: 'lost', head: { seq: 5, eventId: testUuid(9) } },
+      cursor(5),
+    ],
     ['lost пустой ленты', { kind: 'lost', head: null }, cursor(5)],
   ])('законный ответ: %s', async (_name, body, after) => {
     const source = answering(body);

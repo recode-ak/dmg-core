@@ -43,7 +43,8 @@ type EndpointOptions = {
   readonly feed?: FeedSource;
   /**
    * Имя приложения, которое спрашивает, — и ленты, и команды; `undefined` или
-   * пусто — 401. Тело запроса не читает. По умолчанию — `dmg-app`, нет его —
+   * пусто — 401. Нужно тело — `request.clone()`: прочитанное входу уже не
+   * достанется, команда получит 400. По умолчанию — `dmg-app`, нет его —
    * канал следа.
    */
   readonly identify?: (
@@ -90,7 +91,13 @@ export class CommandEndpoint {
     if (request.method !== 'POST') return onlyMethod('POST');
     const app = await this.appOf(request, module);
     if (app instanceof Response) return app;
-    const body = await readJson(request);
+    let body: Awaited<ReturnType<typeof readJson>>;
+    try {
+      body = await readJson(request);
+    } catch (error) {
+      // Оборвалось у вызывающего — или его уже прочла `identify`.
+      return this.refuse(module, 'тело не прочиталось', serializeError(error));
+    }
     if ('fault' in body) return this.refuse(module, body.fault);
     let caller: Caller;
     let trace: Trace;

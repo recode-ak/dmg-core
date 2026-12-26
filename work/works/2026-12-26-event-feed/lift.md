@@ -29,7 +29,7 @@
 7. `new CommandEndpoint(app, OPEN, logger, { feed: app.feed })`; `feed` — в тип того, что серверу нужно от приложения.
 8. Подмена в памяти: свой `Outbox`, затем `FeedOutbox` со своей `InProcEventBus` и `MemoryEventFeed`, а не с шиной приложения.
 9. Подключающимся — `polisEvents(source, app)`: `{ name, modules, source }`; `source` — лента подмены или `HttpFeedSource`.
-10. `feed.db` — в бэкап и описание данных. До первого события файла нет.
+10. `feed.db` — в бэкап и описание данных. Файла нет до первого обращения: его создаёт и первая запись, и первый опрос читателя.
 
 ## В гайд и в «Ответ»
 
