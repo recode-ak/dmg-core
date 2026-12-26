@@ -70,11 +70,21 @@ export abstract class ReactionFromDef<
       );
       return ok();
     }
-    const res = await this.execute(event, (uow, caller, trace) =>
-      this.react(event, uow, caller, trace),
-    );
+    const res = await this.handleUnclaimed(event);
     if (!res.ok) await this.release(delivery);
     return res;
+  }
+
+  /**
+   * То же, что `handle`, но без `Inbox`: повтор того же `eventId` исполняется
+   * снова. Для того, кто сам помнит пройденное (читатель шины, `ApiApp.react`).
+   */
+  handleUnclaimed(
+    event: ReactionEnvelopeOf<D>,
+  ): Promise<Result<void, DomainError>> {
+    return this.execute(event, (uow, caller, trace) =>
+      this.react(event, uow, caller, trace),
+    );
   }
 
   /** `body` — шаг реакции; фиксация после `Ok` и лог — здесь. */
@@ -113,15 +123,24 @@ export abstract class ReactionFromDef<
     }
   }
 
-  /** Подписка на все события `on`; возвращает отписку. */
+  /** Слушает ли реакция событие с этим именем. */
+  listensTo(event: string): boolean {
+    return this.def.on.some((def) => def.name === event);
+  }
+
+  /** Подписка на все события `on` с признаком «реакция»; возвращает отписку. */
   subscribe(bus: EventBus): () => void {
     // Аннотация сохраняет тип элемента: `.map` по дженерику `D['on']`
     // расширил бы его до ограничения `AnyEventDef`.
     const on: readonly D['on'][number][] = this.def.on;
     const offs = on.map((def) =>
-      bus.subscribe(def, async (event) => {
-        await this.handle(event);
-      }),
+      bus.subscribe(
+        def,
+        async (event) => {
+          await this.handle(event);
+        },
+        'reaction',
+      ),
     );
     return () => {
       for (const off of offs) off();

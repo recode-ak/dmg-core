@@ -91,7 +91,7 @@ index.ts                   вход пакета для корня сборки:
   uc/<name>.uc.ts          реализация UC  (пара к <domain>/<m>/…/uc/<name>.uc.ts)
   er/<name>.er.ts
   job/<name>.job.ts
-infra/<aggregate>.json-repo.ts
+infra/<aggregate>.json-repo.ts          или <aggregate>.sqlite-repo.ts — в базе модуля
 ```
 
 Правило пары: контракт и реализация имеют **одинаковый путь** относительно каталога модуля (`<domain>/<m>/` и `<backend>/<m>/`); контракт — `XxxDef`, реализация — `Xxx`.

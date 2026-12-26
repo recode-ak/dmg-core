@@ -2,6 +2,24 @@
 
 Новое сверху. Поднимаешься через несколько версий — читай разделы от новой до своей. «Ломает: D-n» — шаги в решении: `dmg-core docs show D-n`, разделы «Что сломано» и «Подъём».
 
+## [0.34.0] — 2026-12-27
+
+**Ломает:** D-177 — события между приложениями: 401 запросу без имени приложения, одно задание за раз, `EventBus.deliver`, MAN-06 на реакцию без `exposed`, адрес с `?` и `#`, занятые имена `store` и `writeOf` у репозитория, новые методы `ApiApp`, `ModuleFromDef` и `ReactionFromDef`. Пара `dmg-ui` — новый выпуск: прежние требуют ядро `<0.34.0`
+
+- события другого приложения: сервис отдаёт их шине (`route`, `FeedSender`, `StoredOutbox` для модулей на JSON) — [отдать](docs/guides/external-events-publish.md); приложение слушает (`FeedReader`, сверка) — [слушать](docs/guides/external-events.md), [«где застряло»](docs/guides/external-events-stuck.md)
+- шина масштаба: порт `Feed`, `MemoryFeed`, `SqliteFeed`, `HttpFeed`, `FeedEndpoint`, команда `dmg-core feed --data <каталог> --port <порт> [--apps <адрес>]` — [поднять шину](docs/guides/event-bus.md), [провод](docs/reference/transport-bus.md), D-178
+- база модуля: вход `dmg-core/app/sqlite`, `SqliteStore` и `SqliteRepository` — записи и события одной фиксацией, статус отправки и срок 30 дней — [гайд](docs/guides/module-store.md), D-179
+- `dmg-core/testing`: `feedContract`; `RepoContract` проверяет и репозиторий в базе модуля тем же вызовом
+- `CommandEndpoint`: `identify` — кто зовёт; без имени приложения — 401
+- `CommandEndpoint`: запрос без `Host` (HTTP/1.0) или с негодным отвечен как обычно, а не 500
+- `dmg-core/testing`: `testEnvelope`; `eventBusContract` — набор для своей реализации `EventBus`, с `deliver`
+- одно задание одновременно идёт один раз, откуда бы ни позвали
+- `arch:check`: реакция на событие внешнего модуля без `exposed` — MAN-06
+- `dmg-core/testing/example`: `ExternalUsersModuleDef` и `exposed` у `user.removed` и `todo.task.assigned`: снимки с графом примера пересобрать
+- `design.md`, «Спайк»: поведение чужого клиента — мессенджера, браузера — проверяется прогоном, и до утверждения решения, которое на нём стоит
+- `common.md`, «Утверждение — с источником»: последствие варианта в вопросе человеку проверяется до вопроса, непроверенное так и называется
+- `reviewer.md`, «Выход»: скрипт, на котором держится находка, — в `probes/` работы
+
 ## [0.33.0] — 2026-12-25
 
 **Ломает:** D-175 — запрос, который отдаёт агрегат в UoW, отвечает `SERVER_INTERNAL`; D-176 — `arch:check` краснеет CODE-01 там, где имя файла, Def или место теста расходится с `naming.md`. Новая обязанность — ревью: запись из запроса мимо UoW (прямой `save`, внешний вызов) и переопределение `createUow` в UC — находка. Пара `dmg-ui` — `0.61.0`; прежние её версии с этой не ставятся

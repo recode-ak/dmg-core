@@ -117,7 +117,7 @@ export abstract class Aggregate<D extends AnyAggregateDef, V = StateOf<D>> {
     return this.stored;
   }
 
-  /** Отметить запись: вызывает UoW после успешного `repo.save`. */
+  /** Отметить запись: вызывает UoW после успешной записи. */
   markStored(): void {
     this.stored = this.live.version;
     this.base = this.live;

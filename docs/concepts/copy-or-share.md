@@ -1,7 +1,7 @@
 ---
 covers:
   - src/testing/example/platform/domain/todo/**
-verified: 5849fde
+verified: 281549c
 ---
 
 # Копировать или вынести в общее место

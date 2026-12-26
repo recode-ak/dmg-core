@@ -5,16 +5,22 @@ import type {
   OutputOf,
   UseCaseErrorOf,
 } from '#core/domain/contracts/use-case-def';
-import type { Caller, Identified } from '#core/kernel/caller/caller';
+import type {
+  Caller,
+  Identified,
+  OperationRef,
+} from '#core/kernel/caller/caller';
 import { CoreErrors } from '#core/kernel/errors/core-errors';
 import type { DomainError } from '#core/kernel/errors/error';
 import type { Result } from '#core/kernel/result/result';
 import type { Trace } from '#core/kernel/trace/trace';
 import type { AppContext } from '../context';
+import type { EventEnvelope } from '../events/event-envelope';
 import { ModuleFacade } from '../facade/module-facade';
 import { ModuleFacades } from '../facade/module-facades';
+import type { FeedApi } from '../feed/feed.types';
 import type { JobReport } from '../job/job-from-def';
-import type { AnyModuleFromDef } from '../module/module-from-def';
+import { type AnyModuleFromDef, noReaction } from '../module/module-from-def';
 import type { ModuleFactory } from './api-app.types';
 
 /**
@@ -24,7 +30,7 @@ import type { ModuleFactory } from './api-app.types';
  * сборки. Единственный вход в модули.
  * @see src/app/api-app/api-app.test.ts
  */
-export class ApiApp<U extends Identified> {
+export class ApiApp<U extends Identified> implements FeedApi {
   /** Собранные модули по имени — в порядке сборки. */
   private readonly modules = new Map<string, AnyModuleFromDef<U>>();
   /** Отписки действующей подписки `subscribe()`; `undefined` — не подписано. */
@@ -91,6 +97,32 @@ export class ApiApp<U extends Identified> {
       );
     }
     return target.runJob(job, trace);
+  }
+
+  /** Def собранных модулей в порядке сборки. */
+  get defs(): readonly AnyModuleDef[] {
+    return [...this.modules.values()].map((m) => m.def);
+  }
+
+  /** Реакции на событие: модули — в порядке сборки, внутри — подписки. */
+  reactionsTo(event: string): readonly OperationRef[] {
+    return [...this.modules.values()].flatMap((m) => m.reactionsTo(event));
+  }
+
+  /**
+   * Одна реакция на конверт мимо `Inbox`: повтор того же `eventId`
+   * исполняется снова; журнал и лог — как при доставке шиной. Конверт —
+   * уже разобранный по схеме события. Реакции нет — исключение.
+   */
+  react(
+    reaction: OperationRef,
+    envelope: EventEnvelope,
+  ): Promise<Result<void, DomainError>> {
+    const target = this.modules.get(reaction.module);
+    if (target === undefined) {
+      return Promise.reject(noReaction(reaction, envelope));
+    }
+    return target.react(reaction, envelope);
   }
 
   /**

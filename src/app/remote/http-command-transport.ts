@@ -10,10 +10,12 @@ import type { Trace } from '#core/kernel/trace/trace';
 import type { CommandTransport } from '../client/module-api';
 import type { Logger } from '../context';
 import {
+  APP_HEADER,
   CALLER_HEADER,
   callerJson,
   encodeHeader,
   readJson,
+  serviceUrl,
   TRACE_HEADER,
   traceJson,
   WireResult,
@@ -47,16 +49,12 @@ export class HttpCommandTransport<U extends Identified = Identified>
 {
   private readonly base: string;
 
-  /** Адрес не `http`/`https` и пустой `app` — исключение (ошибка сборки). */
+  /** Адрес не `http`/`https`, с `?` или `#` и пустой `app` — исключение (ошибка сборки). */
   constructor(private readonly spec: HttpCommandTransportSpec) {
-    const { protocol } = new URL(spec.url);
-    if (protocol !== 'http:' && protocol !== 'https:') {
-      throw new Error(`HttpCommandTransport: адрес не http — ${spec.url}`);
-    }
+    this.base = serviceUrl('HttpCommandTransport', spec.url);
     if (spec.app === '') {
       throw new Error('HttpCommandTransport: нет имени приложения');
     }
-    this.base = spec.url.replace(/\/+$/, '');
   }
 
   async send(
@@ -68,6 +66,7 @@ export class HttpCommandTransport<U extends Identified = Identified>
     const { app, timeoutMs = 3000 } = this.spec;
     const headers = {
       'content-type': 'application/json',
+      [APP_HEADER]: encodeURIComponent(app),
       [CALLER_HEADER]: encodeHeader(callerJson(caller)),
       [TRACE_HEADER]: encodeHeader(traceJson(trace, app)),
     };

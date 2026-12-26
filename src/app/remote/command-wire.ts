@@ -1,7 +1,7 @@
 /**
  * Провод между приложением и сервисом (docs/reference/transport.md § 2):
- * общее для `HttpCommandTransport` и `CommandEndpoint`. Из пакета не
- * экспортируется.
+ * общее для `HttpCommandTransport`, `HttpFeed` и входов
+ * `CommandEndpoint`, `FeedEndpoint`. Из пакета не экспортируется.
  */
 import * as v from 'valibot';
 import type {
@@ -12,6 +12,8 @@ import type {
 import type { ErrorKind } from '#core/kernel/errors/error';
 import type { Trace, TraceJson } from '#core/kernel/trace/trace';
 
+/** Имя приложения: `encodeURIComponent` от строки, не JSON. */
+export const APP_HEADER = 'dmg-app';
 export const CALLER_HEADER = 'dmg-caller';
 export const TRACE_HEADER = 'dmg-trace';
 export const MAX_BODY_BYTES = 4 * 1024 * 1024;
@@ -42,6 +44,28 @@ export const WireResult = v.variant('ok', [
     }),
   }),
 ]);
+
+/** Адрес сервиса без хвостового `/`; негодный — исключение (ошибка сборки). */
+export function serviceUrl(owner: string, url: string): string {
+  const { protocol } = new URL(url);
+  if (protocol !== 'http:' && protocol !== 'https:') {
+    throw new Error(`${owner}: адрес не http — ${url}`);
+  }
+  // Путь дописывается в конец: после `?` или `#` он путём не станет.
+  if (/[?#]/.test(url)) {
+    throw new Error(`${owner}: в адресе лишнее после пути — ${url}`);
+  }
+  return url.replace(/\/+$/, '');
+}
+
+/**
+ * Путь и параметры запроса. `Host` не читается: без него (HTTP/1.0) и с негодным
+ * `request.url` — не адрес, и `new URL` бросил бы.
+ */
+export function targetOf(request: Request): URL {
+  const target = request.url.replace(/^https?:\/\/[^/?#]*/, '');
+  return new URL(`http://service${target}`);
+}
 
 /** Заголовок HTTP не несёт кириллицу — JSON кодируется. */
 export function encodeHeader(json: unknown): string {
@@ -99,7 +123,10 @@ export function traceJson(trace: Trace, app: string): TraceJson {
 /** Тело как JSON; размер считается по мере чтения, `Content-Length` не в счёт. */
 export async function readJson(
   message: Request | Response,
-): Promise<{ readonly json: unknown } | { readonly fault: string }> {
+): Promise<
+  | { readonly json: unknown }
+  | { readonly fault: 'тело больше предела' | 'не JSON' }
+> {
   const decoder = new TextDecoder();
   let text = '';
   let size = 0;

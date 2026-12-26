@@ -48,6 +48,31 @@ export {
 export { InProcOutbox, type Outbox } from './events/outbox';
 export { type FacadeModule, ModuleFacade } from './facade/module-facade';
 export { ModuleFacades, type RoutableFacade } from './facade/module-facades';
+export type {
+  Audience,
+  Feed,
+  FeedApi,
+  FeedBatch,
+  FeedCursor,
+  FeedPage,
+  FeedReceipt,
+  FeedRoute,
+  FeedRoutes,
+  FeedSource,
+  FeedState,
+  Outgoing,
+  OutgoingMark,
+  Published,
+  Publisher,
+  PublisherSign,
+} from './feed/feed.types';
+export { FeedError } from './feed/feed-error';
+export { FeedReader } from './feed/feed-reader';
+export { FeedSender } from './feed/feed-sender';
+export { HttpFeed } from './feed/http-feed';
+export { MemoryFeed } from './feed/memory-feed';
+export { route } from './feed/route';
+export { StoredOutbox } from './feed/stored-outbox';
 export {
   InProcJobScheduler,
   type InProcJobSchedulerDeps,
@@ -103,6 +128,7 @@ export {
   ReactionFromDef,
 } from './reaction/reaction-from-def';
 export { CommandEndpoint, type EndpointApi } from './remote/command-endpoint';
+export { FeedEndpoint } from './remote/feed-endpoint';
 export {
   HttpCommandTransport,
   type HttpCommandTransportSpec,
@@ -119,8 +145,10 @@ export { JsonFile } from './storage/json-file';
 export { DeclaredSet, type ViolationHandler } from './uow/declared-set';
 export { Lock } from './uow/lock';
 export {
+  type ModuleStore,
   type Repository,
   type StoredRecord,
+  type StoredRepository,
   VersionConflict,
   type Versioned,
   VersionedRepository,

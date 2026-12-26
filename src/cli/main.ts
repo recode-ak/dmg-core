@@ -3,13 +3,15 @@
  * CLI пакета: каркас проекта, генератор модулей, чтение лога операций, документ графа
  * приложения и его страница, проверка дерева документации, записи реестров по ID, дерево
  * состояния из графа, запросы к графу, вызов UC по имени, каркас контура
- * продукта и проверка его готовности, мутации изменённых строк. Команды — `USAGE` ниже.
+ * продукта и проверка его готовности, мутации изменённых строк, шина событий
+ * процессом. Команды — `USAGE` ниже.
  */
 import { join } from 'node:path';
 import { CallCommand } from './call-command';
 import { DmgCoreCli } from './dmg-core-cli';
 import { DocsCommand } from './docs-command';
 import type { DocsResult } from './docs-command.types';
+import { FeedCommand } from './feed-command';
 import { GraphCommand } from './graph-command';
 import { MutateCommand } from './mutate-command';
 import { OplogCommand } from './oplog-command';
@@ -32,6 +34,7 @@ const USAGE = [
   '               dmg-core docs show [--titles] <ID…>',
   '               dmg-core launch [--check [project|product] | --write [<пункт>…] | --done <часть> | --reopen <часть>]',
   "               APP_DATA_DIR=<каталог> dmg-core call <модуль>.<uc> [--input '<json>'] [--user <uuid>] [--live]",
+  '               dmg-core feed --data <каталог> --port <порт> [--apps <адрес>]',
   '               dmg-core mutate [--base <ref>] [--all] [--report <файл>] [--strict] [--tests <тест>]… [<файл>…]',
   '               dmg-core release-tree [<rev>] [--branch <имя>] [--verify <ref>]   (для авторов пакетов: коммит выпуска, D-132)',
 ].join('\n');
@@ -53,6 +56,14 @@ if (command === 'oplog') {
   for (const message of done.messages) print(message);
   if (done.usage) console.error(USAGE);
   process.exit(done.ok ? 0 : 2);
+}
+
+// feed — тоже без пакета проекта: отвечает, когда шину остановили или она не
+// поднялась; отказ — код 1.
+if (command === 'feed') {
+  const done = await new FeedCommand(process.cwd()).run(flags);
+  for (const message of done.messages) console.error(message);
+  process.exit(done.ok ? 0 : 1);
 }
 
 // graph, web, docs, запросы, call и launch — тоже без пакета проекта: graph и web читают

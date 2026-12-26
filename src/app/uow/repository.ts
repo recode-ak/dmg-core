@@ -3,8 +3,10 @@ import { Lock } from './lock';
 import type { Repository, StoredRecord, Versioned } from './repository.types';
 
 export type {
+  ModuleStore,
   Repository,
   StoredRecord,
+  StoredRepository,
   Versioned,
 } from './repository.types';
 

@@ -13,7 +13,7 @@ export type ContractRepo<A> = Repository<A> & {
  */
 export type RepoQuery<S, R> = {
   readonly name: string;
-  /** Снимки, валидные по схеме; кладутся в файл (настоящий) или `seed` (фейк). */
+  /** Снимки, валидные по схеме; кладутся в хранилище (настоящий) или `seed` (фейк). */
   readonly rows: readonly S[];
   readonly ask: (repo: R) => Promise<readonly { uuid: string }[]>;
   /** Uuid ожидаемых записей. */
@@ -32,7 +32,7 @@ export type RepoContractKit<
 > = {
   /** Имя блока `describe`, обычно `'WishJsonRepo'`. */
   readonly name: string;
-  /** Новый репозиторий на файле во временном каталоге. */
+  /** Новый репозиторий на файле во временном каталоге: массив или база. */
   readonly real: (filePath: string) => R;
   /** Фейк (наследник `MemoryRepo`); нет — выборки только на настоящем. */
   readonly fake?: () => R & { seed(...rows: S[]): unknown };

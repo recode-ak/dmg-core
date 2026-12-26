@@ -6,6 +6,8 @@ import { MemoryBus } from './memory-bus';
  * Шина в памяти, которая помнит запущенные обработчики: `delivered()`
  * дожидается их завершения без таймеров (`MemoryBus` их не возвращает) —
  * в том числе обработчиков, запущенных событиями других обработчиков.
+ * Синхронный бросок обработчика (не промис) `delivered()` не видит: его
+ * бросает сам вызов — `publish` или `deliver`.
  */
 export class AwaitingBus extends MemoryBus {
   private readonly pending: Promise<void>[] = [];
@@ -13,13 +15,18 @@ export class AwaitingBus extends MemoryBus {
   override subscribe<D extends AnyEventDef>(
     def: D,
     handler: (envelope: EnvelopeOf<D>) => Promise<void>,
+    as?: 'reaction',
   ): () => void {
-    return super.subscribe(def, (envelope) => {
-      const run = handler(envelope);
-      this.pending.push(run);
-      // Отказ разбирает `delivered()`; шине отдаём обработанный промис.
-      return run.catch(() => {});
-    });
+    return super.subscribe(
+      def,
+      (envelope) => {
+        const run = handler(envelope);
+        this.pending.push(run);
+        // Отказ разбирает `delivered()`; шине отдаём обработанный промис.
+        return run.catch(() => {});
+      },
+      as,
+    );
   }
 
   /**

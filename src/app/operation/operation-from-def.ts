@@ -109,6 +109,8 @@ export abstract class OperationFromDef<
           }
         : {}),
       warn: (message: string) => app.logger.warn(def.name, message),
+      error: (message: string, error: unknown) =>
+        app.logger.error(def.name, message, serializeError(error)),
     });
   }
 
