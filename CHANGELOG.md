@@ -2,9 +2,9 @@
 
 Новое сверху. Поднимаешься через несколько версий — читай разделы от новой до своей. «Ломает: D-n» — шаги в решении: `dmg-core docs show D-n`, разделы «Что сломано» и «Подъём».
 
-## [Готовится]
+## [0.34.0] — 2026-12-27
 
-**Ломает:** D-177 — события между приложениями: 401 запросу без имени приложения, одно задание за раз, `EventBus.deliver`, MAN-06 на реакцию без `exposed`, адрес с `?` и `#`, занятые имена `store` и `writeOf` у репозитория. Пара `dmg-ui` — новый выпуск: прежние требуют ядро `<0.34.0`
+**Ломает:** D-177 — события между приложениями: 401 запросу без имени приложения, одно задание за раз, `EventBus.deliver`, MAN-06 на реакцию без `exposed`, адрес с `?` и `#`, занятые имена `store` и `writeOf` у репозитория, новые методы `ApiApp`, `ModuleFromDef` и `ReactionFromDef`. Пара `dmg-ui` — новый выпуск: прежние требуют ядро `<0.34.0`
 
 - события другого приложения: сервис отдаёт их шине (`route`, `FeedSender`, `StoredOutbox` для модулей на JSON) — [отдать](docs/guides/external-events-publish.md); приложение слушает (`FeedReader`, сверка) — [слушать](docs/guides/external-events.md), [«где застряло»](docs/guides/external-events-stuck.md)
 - шина масштаба: порт `Feed`, `MemoryFeed`, `SqliteFeed`, `HttpFeed`, `FeedEndpoint`, команда `dmg-core feed --data <каталог> --port <порт> [--apps <адрес>]` — [поднять шину](docs/guides/event-bus.md), [провод](docs/reference/transport-bus.md), D-178
