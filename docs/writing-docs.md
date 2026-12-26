@@ -29,7 +29,7 @@
 
 ## Вход и оглавления
 
-Вход — [llms.txt](../llms.txt): ссылается на оглавление `docs/`, контур продукта (`docs/product/index.md`), навык слоя (`docs/guides/index.md`) и README ([docs-format.md](./reference/docs-format.md) § 4). Новый лист добавляется строкой с подписью «когда открыть» в оглавление его раздела — больше нигде.
+Вход — [llms.txt](../llms.txt): ссылается на оглавление `docs/`, контур продукта (`docs/product/index.md`), навык слоя (`docs/guides/index.md`) и README ([docs-format.md](./reference/docs-format.md) § 4). Новый лист добавляется строкой с подписью «когда открыть» в оглавление его раздела. Слов, с которыми за листом придут, нет в подписи раздела — дополняется и она, в `docs/index.md` и `llms.txt`; больше нигде.
 
 ## Состав `check`
 
