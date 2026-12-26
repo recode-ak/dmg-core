@@ -28,7 +28,7 @@ import {
 } from '../feed/presence';
 import { inTransaction, isBusy, SqliteFile } from './sqlite-file';
 
-/** Формат файла, `PRAGMA user_version`; 1 занят лентой одного издателя. */
+/** Формат файла, `PRAGMA user_version`; 1 занят прежним форматом — журналом одного издателя. */
 const FORMAT = 2;
 
 /**

@@ -534,7 +534,7 @@ describe('HttpFeed: страницы', () => {
     ['события при первом подключении', page([1], 1), undefined],
     ['lost при первом подключении', { kind: 'lost', head: null }, undefined],
     [
-      'lost для «было пусто», а лента пуста',
+      'lost для «было пусто», а журнал пуст',
       { kind: 'lost', head: null },
       null,
     ],
@@ -563,7 +563,7 @@ describe('HttpFeed: страницы', () => {
 
   test.each<[string, object, ReturnType<typeof cursor> | null | undefined]>([
     ['первое подключение', page([], 9), undefined],
-    ['пустая лента', page([], null), null],
+    ['пустой журнал', page([], null), null],
     ['новое после закладки', page([6, 9], 9), cursor(5)],
     ['чужие события: next ушёл вперёд', page([], 8), cursor(5)],
     ['ничего нового', page([], 5), cursor(5)],
@@ -574,7 +574,7 @@ describe('HttpFeed: страницы', () => {
       { kind: 'lost', head: { seq: 5, eventId: testUuid(9) } },
       cursor(5),
     ],
-    ['lost пустой ленты', { kind: 'lost', head: null }, cursor(5)],
+    ['lost пустого журнала', { kind: 'lost', head: null }, cursor(5)],
   ])('законный ответ: %s', async (_name, body, after) => {
     const source = answering(body);
     const expected = { ...body, publisher: sign };

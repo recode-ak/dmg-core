@@ -165,7 +165,7 @@ export class Bookmark {
     const { publisher, logger } = this.spec;
     logger.error(
       FEED_READER_SOURCE,
-      `Файл закладки издателя ${publisher} не разбирается: начинаем с конца ленты`,
+      `Файл закладки издателя ${publisher} не разбирается: начинаем с конца журнала`,
       { publisher },
     );
   }

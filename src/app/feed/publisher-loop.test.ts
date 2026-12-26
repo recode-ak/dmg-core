@@ -78,7 +78,7 @@ const needed = (need: {
     .map(([reasons]) => reasons)
     .filter((reasons) => reasons.length > 0);
 const down = fail(new FeedError('unavailable', 'нет ответа'));
-const misconfigured = fail(new FeedError('setup', 'нет ленты (404)'));
+const misconfigured = fail(new FeedError('setup', 'нет журнала (404)'));
 
 describe('PublisherLoop: конверт соседа', () => {
   test.each([
@@ -589,7 +589,7 @@ describe('PublisherLoop: сверка', () => {
     await run.stop();
   });
 
-  test('зависшая не держит опросы пустой ленты', async () => {
+  test('зависшая не держит опросы пустого журнала', async () => {
     const s = setup({ resync: () => new Promise(() => {}) });
     await s.place();
     const run = s.start({ pollMs: 1 });
@@ -621,7 +621,7 @@ test('первое подключение — повод start', async () => {
   expect(needed(need)).toEqual([['start']]);
 });
 
-test('первое подключение, а ленты нет — сверка сразу, и ещё одна после записи места', async () => {
+test('первое подключение, а журнала нет — сверка сразу, и ещё одна после записи места', async () => {
   const s = setup();
   using need = spyOn(Resync.prototype, 'need');
   const loop = s.loop();

@@ -40,7 +40,9 @@ describe('routesByName', () => {
     ],
     ['под lazy', v.object({ key: v.lazy(() => password()) })],
   ])('F.secret %s', (_, payload) => {
-    expect(declared(payload)).toThrow('F.secret');
+    expect(declared(payload)).toThrow(
+      /^Кто: событие board\.card\.keyed: F\.secret наружу не отдаётся$/,
+    );
   });
 
   test('без маршрутов и без exposed — законно', () => {

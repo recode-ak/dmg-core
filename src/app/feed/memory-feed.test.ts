@@ -519,7 +519,7 @@ describe('контракт шины ловит поломки', () => {
     ]);
   });
 
-  test('next всегда конец ленты — пропуск на второй странице', async () => {
+  test('next всегда конец журнала — пропуск на второй странице', async () => {
     const red = await failed((feed) => ({
       send: (app, sent) => feed.send(app, sent),
       from: (publisher) => ({

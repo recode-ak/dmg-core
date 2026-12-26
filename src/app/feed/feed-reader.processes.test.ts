@@ -525,7 +525,7 @@ scenario('шина без feed.db: сверка, новое доходит', asy
   app.child.kill('SIGSTOP');
   const from = app.now();
   // Запись, о которой приложение узнает только сверкой: шина её потеряла.
-  await publisher.write('без ленты');
+  await publisher.write('мимо шины');
   await at.unplug();
   rmSync(`${at.busDir}/feed.db`);
   at.listen();
@@ -536,7 +536,7 @@ scenario('шина без feed.db: сверка, новое доходит', asy
   await publisher.write('новое');
   await app.delivered('новое');
 
-  expect(app.steps('без ленты')).toEqual([]);
+  expect(app.steps('мимо шины')).toEqual([]);
   await converged(at.reader, publisher);
 });
 

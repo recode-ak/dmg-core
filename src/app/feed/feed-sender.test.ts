@@ -809,7 +809,7 @@ describe('FeedSender: flush()', () => {
   });
 });
 
-/** `eventId` всей ленты издателя; он уже попрощался — читаем вживую. */
+/** `eventId` всего журнала издателя; он уже попрощался — читаем вживую. */
 async function readAll(memory: MemoryFeed): Promise<string[]> {
   const found: string[] = [];
   let after: FeedCursor | null = null;

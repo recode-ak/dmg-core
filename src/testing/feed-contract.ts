@@ -128,7 +128,7 @@ class Stage {
     who: { publisher?: string; app?: string } = {},
   ): Promise<Page> {
     const page = await this.read(after, who);
-    if (page.kind !== 'page') throw new Error(`лента ответила ${page.kind}`);
+    if (page.kind !== 'page') throw new Error(`журнал ответил ${page.kind}`);
     return page;
   }
 
@@ -239,14 +239,14 @@ class PortStage {
 
   async page(after?: FeedCursor | null, app = APP): Promise<PortEvents> {
     const page = await this.read(after, app);
-    if (page.kind !== 'page') throw new Error(`лента ответила ${page.kind}`);
+    if (page.kind !== 'page') throw new Error(`журнал ответил ${page.kind}`);
     return page;
   }
 
-  /** Курсор конца ленты — тот, что получает первое подключение. */
+  /** Курсор конца журнала — тот, что получает первое подключение. */
   async head(): Promise<FeedCursor> {
     const { next } = await this.page();
-    if (next === null) throw new Error('лента пуста');
+    if (next === null) throw new Error('журнал пуст');
     return next;
   }
 
@@ -261,7 +261,7 @@ class PortStage {
       if (page.events.length === 0) return ids;
       cursor = page.next;
     }
-    throw new Error(`лента не кончилась за ${DRAIN_PAGES} страниц`);
+    throw new Error(`журнал не кончился за ${DRAIN_PAGES} страниц`);
   }
 
   /** Отказанное шиной — отказ записи. */
@@ -285,7 +285,7 @@ const range = (from: number, count: number): number[] =>
  */
 const PORT: readonly (readonly [string, (s: PortStage) => Promise<void>])[] = [
   [
-    '1 первое подключение — событий нет, next — конец ленты',
+    '1 первое подключение — событий нет, next — конец журнала',
     async (s) => {
       await s.send('all', 10, 11);
       const page = await s.page();
@@ -296,7 +296,7 @@ const PORT: readonly (readonly [string, (s: PortStage) => Promise<void>])[] = [
     },
   ],
   [
-    '2 пустая лента: next — null, первое событие после него приходит',
+    '2 пустой журнал: next — null, первое событие после него приходит',
     async (s) => {
       expect(await s.page()).toEqual({ kind: 'page', events: [], next: null });
       expect(await s.page(null)).toEqual({
@@ -416,7 +416,7 @@ const PORT: readonly (readonly [string, (s: PortStage) => Promise<void>])[] = [
     },
   ],
   [
-    '11 неизвестный номер — lost с концом ленты',
+    '11 неизвестный номер — lost с концом журнала',
     async (s) => {
       await s.send('all', 10);
       const head = await s.head();
@@ -434,7 +434,7 @@ const PORT: readonly (readonly [string, (s: PortStage) => Promise<void>])[] = [
     },
   ],
   [
-    '12а лента пуста, а закладка есть — lost с head null',
+    '12а журнал пуст, а закладка есть — lost с head null',
     async (s) => {
       const gone = { seq: 3, eventId: testUuid(3) };
       expect(await s.read(gone)).toEqual({ kind: 'lost', head: null });
@@ -454,7 +454,7 @@ const PORT: readonly (readonly [string, (s: PortStage) => Promise<void>])[] = [
     },
   ],
   [
-    '13а ровно срок — событие ещё в ленте',
+    '13а ровно срок — событие ещё в журнале',
     async (s) => {
       await s.send('all', 10);
       s.now += FEED_RETENTION_MS;
@@ -463,7 +463,7 @@ const PORT: readonly (readonly [string, (s: PortStage) => Promise<void>])[] = [
     },
   ],
   [
-    '14 тихая лента: последнее старше срока, пришло новое — оно, а не lost',
+    '14 тихий журнал: последнее старше срока, пришло новое — оно, а не lost',
     async (s) => {
       await s.send('all', 10);
       const last = await s.head();

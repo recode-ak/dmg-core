@@ -249,7 +249,7 @@ export function publisher(
   return Object.assign(value, { resyncs });
 }
 
-/** Источник поверх ленты: считает вопросы, ответ можно подменить. */
+/** Источник поверх шины: считает вопросы, ответ можно подменить. */
 export function spied(feed: FeedSource) {
   const asked: (FeedCursor | null | undefined)[] = [];
   const control: {

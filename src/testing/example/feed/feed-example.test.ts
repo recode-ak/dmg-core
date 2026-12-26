@@ -8,7 +8,7 @@ import { FeedExampleGraph } from './feed-example.graph';
 const EVENT = 'example-tasks/users/user/removed';
 const REACTION = 'example-tasks/todo/releaseRemovedUserTasks';
 
-describe('учебный пример ленты', () => {
+describe('учебный пример шины', () => {
   const graph = new AppGraph(FeedExampleGraph).build();
 
   it('событие — внешнего модуля и exposed, реакция подписана на него', () => {

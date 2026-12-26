@@ -31,7 +31,7 @@ const ANNA = testUuid(1);
 const BORIS = testUuid(2);
 const REACTION = 'releaseRemovedUserTasks';
 
-describe('учебный пример ленты: читатель', () => {
+describe('учебный пример шины: читатель', () => {
   const dir = useTempDir('feed-example-assembly-');
   const clock = () => TEST_NOW;
 

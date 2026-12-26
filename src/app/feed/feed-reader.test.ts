@@ -66,7 +66,7 @@ function failing(s: ReturnType<typeof setup>) {
   return { state, board };
 }
 
-describe('FeedReader: от ленты до реакций', () => {
+describe('FeedReader: от шины до реакций', () => {
   test('первое подключение: старое не доходит, место записано, сверка прошла', async () => {
     const s = setup();
     const old = added('старое');
@@ -193,7 +193,7 @@ describe('FeedReader: отметки этапов', () => {
 });
 
 describe('FeedReader: место', () => {
-  test('lost — конец ленты, записанный до сверки', async () => {
+  test('lost — конец журнала, записанный до сверки', async () => {
     const s = setup();
     await s.progress.file.write({ cursor: { seq: 7, eventId: 'нет такого' } });
     const last = added('старое');
@@ -218,6 +218,9 @@ describe('FeedReader: место', () => {
     expect(atResync).toHaveLength(2);
     expect(atResync[1]).toEqual(head);
     expect(s.logged().map(([level]) => level)).toEqual(['warn']);
+    expect(s.ctx.logs.map((l) => l.message)).toEqual([
+      'Место издателя board в журнале шины не нашлось: встаём на конец',
+    ]);
   });
 
   test('первое подключение: место записано до начала сверки', async () => {
@@ -260,7 +263,7 @@ describe('FeedReader: место', () => {
     ['не JSON', '{'],
     ['не по схеме', '{"cursor": 5}'],
   ])(
-    'негодный файл (%s) — error и конец ленты, как нет файла',
+    'негодный файл (%s) — error и конец журнала, как нет файла',
     async (_c, text) => {
       const s = setup();
       await s.send(added('старое'));
@@ -271,6 +274,9 @@ describe('FeedReader: место', () => {
       expect(s.calls).toEqual([]);
       expect(await s.stored()).toMatchObject({ cursor: { seq: 1 } });
       expect(s.logged().map(([level]) => level)).toEqual(['error']);
+      expect(s.ctx.logs.map((l) => l.message)).toEqual([
+        'Файл закладки издателя board не разбирается: начинаем с конца журнала',
+      ]);
     },
   );
 
@@ -781,7 +787,7 @@ describe('FeedReader: несколько издателей и вызовов', 
     await caught;
   });
 
-  /** Два издателя на одной ленте: у каждого своё имя, договор и файл. */
+  /** Два издателя на одной шине: у каждого своё имя, договор и файл. */
   async function pair() {
     const s = setup();
     const source = spied(s.feed);
@@ -1102,7 +1108,7 @@ describe('FeedReader: сборка', () => {
       const b: Publisher = { ...rest, resync };
       // @ts-expect-error лишний ключ
       const c: Publisher = { ...rest, progress, resync, extra: 1 };
-      // @ts-expect-error своей ленты у издателя нет
+      // @ts-expect-error своей шины у издателя нет
       const d: Publisher = { ...rest, progress, resync, source: base.feed };
       const e = new FeedReader(
         // @ts-expect-error читатель без шины

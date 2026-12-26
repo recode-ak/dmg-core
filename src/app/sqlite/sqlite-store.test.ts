@@ -504,7 +504,7 @@ describe('SqliteStore — неверное объявление', () => {
           routes: [route(Secret.closed, 'all')],
         },
       },
-      'событие shop.rec.closed: F.secret в ленту не пишется',
+      'событие shop.rec.closed: F.secret наружу не отдаётся',
     ],
     [
       'маршрут на событие не из модулей базы',

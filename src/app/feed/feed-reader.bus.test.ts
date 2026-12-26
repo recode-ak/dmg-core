@@ -118,7 +118,7 @@ function setup() {
   return { ...w, feed: w.feed, shared: bus, member, loop, start, reader };
 }
 
-/** Лента с отметкой издателя, которой правит тест. */
+/** Шина с отметкой издателя, которой правит тест. */
 function signed(feed: FeedSource) {
   const state: {
     run: string;
@@ -359,7 +359,7 @@ function sick(overrides: Partial<Publisher> = {}) {
   const source = signed(s.feed);
   const board = s.member('board', source, overrides);
   const halt = new AbortController();
-  /** Цикл издателя в фоне, событие уже в ленте. */
+  /** Цикл издателя в фоне, событие уже в журнале. */
   const begin = async (times: Partial<FeedTimes> = {}) => {
     await board.progress.file.write({ cursor: null });
     await s.send(added('раз'));
@@ -714,13 +714,13 @@ describe('FeedReader: пропуск реакции', () => {
 });
 
 describe('FeedReader: место мимо чужих событий', () => {
-  /** Цикл, которому идут только чужие события; место — пустая лента. */
+  /** Цикл, которому идут только чужие события; место — пустой журнал. */
   async function passing() {
     const s = setup();
     const board = s.member('board', s.feed);
     await board.progress.file.write({ cursor: null });
     let seq = 0;
-    /** Чужое событие в ленте; ждёт, пока цикл его пройдёт. */
+    /** Чужое событие в журнале; ждёт, пока цикл его пройдёт. */
     const foreign = async () => {
       await s.feed.append([
         { envelope: added('чужое'), to: { app: 'другие' } },
@@ -854,7 +854,7 @@ describe('FeedReader: место мимо чужих событий', () => {
     await bookmark.open(waiting);
     await bookmark.marks('прерванное', waiting).start('base/first');
 
-    // Прерванного в ленте больше нет: место ушло мимо него.
+    // Прерванного в журнале больше нет: место ушло мимо него.
     await bookmark.shift({ seq: 2, eventId: 'чужое' }, waiting);
     await bookmark.marks('следующее', waiting).start('base/first');
 

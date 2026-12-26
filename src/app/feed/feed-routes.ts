@@ -33,7 +33,7 @@ export function routesByName(
       refuse(`событие ${event.name} — два маршрута`);
     }
     if (SecretSchema.of(event.payload)) {
-      refuse(`событие ${event.name}: F.secret в ленту не пишется`);
+      refuse(`событие ${event.name}: F.secret наружу не отдаётся`);
     }
     byName.set(event.name, route);
   }

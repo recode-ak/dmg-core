@@ -109,7 +109,7 @@ describe('SqliteFeed — файл', () => {
     expect(existsSync(file())).toBe(true);
   });
 
-  test('файл прежней ленты (user_version 1) — отказ, и чтению, и записи', async () => {
+  test('файл прежнего формата (user_version 1) — отказ, и чтению, и записи', async () => {
     mkdirSync(dirname(file()), { recursive: true });
     sql(
       file(),
@@ -385,7 +385,7 @@ describe('SqliteFeed — файл', () => {
     }
   });
 
-  test('запись между выборкой и концом ленты приходит следующей страницей', async () => {
+  test('запись между выборкой и концом журнала приходит следующей страницей', async () => {
     /** Вклинивает чужую запись после выборки, до чтения конца. */
     class Interleaved extends SqliteFeed {
       between: (() => void) | undefined;
@@ -515,7 +515,7 @@ describe('SqliteFeed — процессы', () => {
       writing = false;
       return codes;
     });
-    // Предел: лента, что отдаёт одно и то же, не должна крутить тест вечно.
+    // Предел: шина, что отдаёт одно и то же, не должна крутить тест вечно.
     const deadline = performance.now() + 45_000;
     while (performance.now() < deadline && seen.length <= count * 3) {
       // Писали ли ещё до этого чтения: пустая страница после конца — всё.

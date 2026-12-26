@@ -228,7 +228,7 @@ export class DefChecker {
           } else if (!published.has(e)) {
             add(`${title} слушает ${e.name}, которое никто не публикует`);
           } else if (owner.external && !e.exposed) {
-            // Из чужой ленты приходит только публичное.
+            // От другого приложения приходит только публичное.
             add(
               `${title} слушает ${e.name} внешнего модуля ${owner.name}, а событие не публичное (exposed)`,
             );

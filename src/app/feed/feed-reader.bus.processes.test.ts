@@ -123,7 +123,7 @@ class Bench {
     await eventually(async () => (await this.mark()) !== was);
   }
 
-  /** Издатель на связи, читатель подключён к концу ленты. */
+  /** Издатель на связи, читатель подключён к концу журнала. */
   async connect(): Promise<void> {
     this.listen();
     await this.up();

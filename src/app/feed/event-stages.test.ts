@@ -31,7 +31,7 @@ const needed = (need: { mock: { calls: unknown[][] } }) =>
 
 const titleOf = (e: EventEnvelope) => (e.payload as { title: string }).title;
 
-/** Читатели одного приложения: этапы общие, лента и закладка — свои. */
+/** Читатели одного приложения: этапы общие, шина и закладка — свои. */
 async function setup(times: Partial<StageTimes> = {}, pollMs = NEVER) {
   const w = world();
   const stages = new EventStages({

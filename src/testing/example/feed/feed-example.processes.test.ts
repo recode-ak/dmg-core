@@ -144,7 +144,7 @@ describe('учебный пример шины процессами', () => {
       );
     });
 
-  /** Читатель встал на конец ленты издателя. */
+  /** Читатель встал на конец журнала издателя. */
   const connected = (role: string, publisher: string) =>
     eventually(() => existsSync(dir().file(role, 'feed', `${publisher}.json`)));
 

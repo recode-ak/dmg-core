@@ -355,7 +355,7 @@ export class PublisherLoop {
       this.losing = true;
       this.spec.logger.warn(
         FEED_READER_SOURCE,
-        `Место в ленте издателя ${name} не нашлось: встаём на конец`,
+        `Место издателя ${name} в журнале шины не нашлось: встаём на конец`,
         { publisher: name },
       );
     }

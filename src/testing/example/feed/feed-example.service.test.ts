@@ -33,7 +33,7 @@ import { UsersServiceApp } from './feed-example.service';
 const ANNA = testUuid(1);
 const BORIS = testUuid(2);
 
-describe('учебный пример ленты: издатель', () => {
+describe('учебный пример шины: издатель', () => {
   const dir = useTempDir('feed-example-service-');
   const clock = () => TEST_NOW;
 
