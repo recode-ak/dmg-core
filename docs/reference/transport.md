@@ -2,7 +2,7 @@
 covers:
   - src/app/remote/**
   - src/app/feed/http-feed-source.ts
-verified: 8eb808c
+verified: 591a8d7
 ---
 
 # Транспорт
