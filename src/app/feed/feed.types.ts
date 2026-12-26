@@ -170,11 +170,14 @@ export type Published = {
   readonly name: string;
   /** Договоры издателя (`external: true`). */
   readonly modules: readonly AnyModuleDef[];
-  readonly source: FeedSource;
+  /** Лента одного издателя; нет — читатель берёт `from(name)` у шины. */
+  readonly source?: FeedSource;
 };
 
 /** Издатель у читателя: что отдал сервис плюс своё приложения. */
 export type Publisher = Published & {
+  /** Своя шина издателя, например встроенная; нет — шина читателя. */
+  readonly feed?: Feed;
   /** Файл закладки: свой у каждого издателя. */
   readonly progress: Pick<JsonFile, 'read' | 'write'>;
   /**

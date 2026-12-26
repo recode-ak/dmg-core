@@ -34,8 +34,8 @@ class Bench {
   ids(name: 'a.db' | 'b.db', status: string): string[] {
     const db = new Database(`${this.dir}/${name}`);
     try {
-      // Отправители пишут в те же секунды: занятый файл ждём.
-      db.run('PRAGMA busy_timeout = 2000');
+      // Отправители пишут в те же секунды, а диск порой стоит: ждём терпеливо.
+      db.run('PRAGMA busy_timeout = 10000');
       return db
         .query<{ id: string }, [string]>(
           'SELECT event_id AS id FROM dmg_event WHERE status = ? ORDER BY seq',

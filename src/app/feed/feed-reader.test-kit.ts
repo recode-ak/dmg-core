@@ -89,7 +89,7 @@ const reaction = (
 const First = reaction('first', [CardEvents.added]);
 const Second = reaction('second', [CardEvents.added]);
 const Wide = reaction('wide', [CardEvents.added, CardEvents.closed]);
-type AnyReaction = typeof First;
+type AnyReaction = typeof First | typeof Hello;
 
 const moduleDef = (
   name: string,
@@ -119,7 +119,17 @@ export type Behaviour = (
   envelope: EventEnvelope,
 ) => Result<void, never> | Promise<unknown>;
 
-export function world(options: { bus?: EventBus } = {}) {
+/** Реакция на событие второго издателя — только по просьбе теста. */
+const Hello = EventReactionDef.define({
+  name: 'hello',
+  label: 'hello',
+  description: 'Реакция hello.',
+  on: [PersonEvents.joined],
+  touches: [],
+  emits: [],
+});
+
+export function world(options: { bus?: EventBus; people?: boolean } = {}) {
   /** Что исполнялось: `реакция:title`. */
   const calls: string[] = [];
   const behaviour = new Map<string, Behaviour>();
@@ -137,7 +147,7 @@ export function world(options: { bus?: EventBus } = {}) {
       }
     };
   const factory = (
-    def: ReturnType<typeof moduleDef>,
+    def: AnyModuleDef,
     reactions: readonly AnyReaction[],
   ): ModuleFactory<never> => ({
     def,
@@ -157,9 +167,13 @@ export function world(options: { bus?: EventBus } = {}) {
   const ctx = testAppContext();
   const bus = options.bus ?? new InProcEventBus(ctx.app.logger);
   const app = { ...ctx.app, bus };
+  const greet = options.people
+    ? [factory(moduleDef('greet', [], [Hello]), [Hello])]
+    : [];
   const api = new ApiApp<never>(app, [
     factory(Top, [Wide]),
     factory(Base, [First, Second]),
+    ...greet,
   ]);
   const feed = new MemoryEventFeed(app.clock);
   /** Записи самого читателя: у реакций и шины свой источник. */

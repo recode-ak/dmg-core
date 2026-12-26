@@ -224,7 +224,7 @@ describe('учебный пример ленты: где застряло', () =
     expect(at.appLog.records).toContainEqual(
       expect.objectContaining({
         level: 'warn',
-        message: expect.stringContaining('Издатель users не отвечает'),
+        message: expect.stringContaining('События издателя users не приходят'),
       }),
     );
     expect(await at.assignee()).toBe(BORIS);

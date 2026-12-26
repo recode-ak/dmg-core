@@ -130,11 +130,23 @@ export class MemoryFeed implements Feed {
     checkReader(publisher, app);
     // До `flush`: событие может быть адресовано самому читателю.
     this.readers.add(app);
-    if (!this.silenced.has(publisher)) {
-      await this.senders.get(publisher)?.flush();
-    }
+    if (!this.silenced.has(publisher)) await this.flush(publisher);
     const { run, mark } = this.present(publisher);
     return { ...this.page(publisher, app, after), publisher: { run, mark } };
+  }
+
+  /**
+   * Сбой своей базы — причиной: иначе читатель назвал бы только имя
+   * исключения. Значений полей в тексте нет — это обещает порт `Outgoing`.
+   */
+  private async flush(publisher: string): Promise<void> {
+    try {
+      await this.senders.get(publisher)?.flush();
+    } catch (error) {
+      if (error instanceof FeedError) throw error;
+      const text = error instanceof Error ? error.message : String(error);
+      throw new FeedError('unavailable', `исходящие не отданы: ${text}`);
+    }
   }
 
   /** Отметка живого без отправителя, затем отказ тому, кого нет на связи. */

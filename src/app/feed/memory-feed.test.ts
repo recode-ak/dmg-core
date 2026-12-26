@@ -192,9 +192,25 @@ describe('MemoryFeed — отправитель', () => {
     expect(sending.state.flushed).toBe(0);
   });
 
-  test('исключение flush — наружу как есть', async () => {
+  test.each([
+    ['исключение', new Error('база заперта'), 'база заперта'],
+    ['не Error', 'слово', 'слово'],
+  ])(
+    'flush бросил (%s) — FeedError с причиной: исходящие не отданы',
+    async (_case, failure, text) => {
+      const { feed, read } = open();
+      feed.attach('магазин', { flush: () => Promise.reject(failure) });
+      await expect(read()).rejects.toMatchObject({
+        name: 'FeedError',
+        kind: 'unavailable',
+        reason: `исходящие не отданы: ${text}`,
+      });
+    },
+  );
+
+  test('flush бросил FeedError — наружу как есть', async () => {
     const { feed, read } = open();
-    const failure = new Error('сеть');
+    const failure = new FeedError('setup', 'шина не приняла');
     feed.attach('магазин', { flush: () => Promise.reject(failure) });
     await expect(read()).rejects.toBe(failure);
   });

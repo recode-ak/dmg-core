@@ -3,6 +3,7 @@ import type { Clock, Logger } from '../context';
 import { FEED_READER_SOURCE, type StageMarks } from './event-stages';
 import type { FeedCursor, Publisher } from './feed.types';
 import { Halted, pause } from './halt';
+import { FEED_SHIFT_MS } from './limits';
 import { Outage } from './outage';
 
 const Text = v.pipe(v.string(), v.nonEmpty());
@@ -31,7 +32,8 @@ export type Waiting = {
 
 /**
  * Закладка издателя и этапы текущего события. Память — главная, файл — её
- * копия: пустой опрос его не касается. Файл не читается или не пишется — стоим
+ * копия: пустой опрос его не касается, а сдвиг мимо чужих событий доходит до
+ * него не чаще раза в `FEED_SHIFT_MS`. Файл не читается или не пишется — стоим
  * и пробуем; ждать нельзя — `Halted`, следующий вызов дописывает.
  */
 export class Bookmark {
@@ -39,6 +41,9 @@ export class Bookmark {
   private loaded = false;
   /** Память новее файла. */
   private dirty = false;
+  /** Сдвиг мимо чужих событий, ждущий своей очереди в файл. */
+  private shifted = false;
+  private writtenAt = Number.NEGATIVE_INFINITY;
   /** Этапы текущего события, начало которых посчитано этим запуском. */
   private readonly counted = new Set<string>();
   private readonly outage: Outage;
@@ -60,7 +65,7 @@ export class Bookmark {
     return this.saved?.cursor;
   }
 
-  /** Читает файл раз за запуск и дописывает то, что не записалось. */
+  /** Читает файл раз за запуск и дописывает то, что не записалось или пора. */
   async open(waiting: Waiting): Promise<void> {
     if (!this.loaded) {
       await this.persist(waiting, 'не читается', async () => {
@@ -68,7 +73,30 @@ export class Bookmark {
         this.loaded = true;
       });
     }
-    if (this.dirty) await this.flush(waiting);
+    if (this.dirty || (this.shifted && this.due())) await this.flush(waiting);
+  }
+
+  /**
+   * Место мимо чужих событий: в памяти сразу, в файл — не чаще раза в минуту.
+   * Потерянный сдвиг стоит лишь повторного чтения чужого.
+   */
+  shift(cursor: FeedCursor | null, waiting: Waiting): Promise<void> {
+    this.counted.clear();
+    this.saved = { cursor };
+    this.shifted = true;
+    return this.due() ? this.flush(waiting) : Promise.resolve();
+  }
+
+  /** Конец чтения: дописывает отложенный сдвиг — одной попыткой. */
+  async close(): Promise<void> {
+    if (!this.shifted) return;
+    const once = { stopped: new AbortController().signal, retry: false };
+    try {
+      await this.flush(once);
+    } catch (error) {
+      // Что не записалось — в логе; остановка этого не ждёт.
+      if (!(error instanceof Halted)) throw error;
+    }
   }
 
   /** Новое место; этапы прежнего события забываются. */
@@ -142,6 +170,12 @@ export class Bookmark {
     );
   }
 
+  /** Часы назад — не повод ждать дольше. */
+  private due(): boolean {
+    const since = this.spec.clock() - this.writtenAt;
+    return since < 0 || since >= FEED_SHIFT_MS;
+  }
+
   private write(next: Saved, waiting: Waiting): Promise<void> {
     this.saved = next;
     this.dirty = true;
@@ -152,6 +186,8 @@ export class Bookmark {
     return this.persist(waiting, 'не пишется', async () => {
       await this.spec.file.write(this.saved);
       this.dirty = false;
+      this.shifted = false;
+      this.writtenAt = this.spec.clock();
     });
   }
 

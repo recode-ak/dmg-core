@@ -4,12 +4,13 @@ import type { AppContext, Logger } from '../context';
 import { JsonFile } from '../storage/json-file';
 import { Lock } from '../uow/lock';
 import { EventStages, FEED_READER_SOURCE } from './event-stages';
-import type { FeedApi, Publisher } from './feed.types';
+import type { Feed, FeedApi, Publisher } from './feed.types';
 import { PublisherLoop } from './publisher-loop';
 
 /**
- * Читатель лент соседей: у каждого издателя свой цикл. Событие доходит до
+ * Читатель событий соседей: у каждого издателя свой цикл. Событие доходит до
  * реакций приложения и подписчиков шины, место чтения — в файле издателя.
+ * Шина одна на приложение; у издателя может быть своя (`feed`).
  */
 export class FeedReader {
   private readonly loops: readonly PublisherLoop[];
@@ -22,6 +23,7 @@ export class FeedReader {
     app: string;
     api: FeedApi;
     context: Pick<AppContext, 'bus' | 'logger' | 'clock'>;
+    feed?: Feed;
     publishers: readonly Publisher[];
   }) {
     const { bus, logger, clock } = spec.context;
@@ -33,6 +35,7 @@ export class FeedReader {
         new PublisherLoop({
           app: spec.app,
           publisher,
+          feed: spec.feed,
           stages,
           logger,
           clock,
@@ -88,6 +91,7 @@ function check(app: string, publishers: readonly Publisher[]): void {
   const files = new Set<unknown>();
   for (const { name, modules: contracts, progress } of publishers) {
     if (!name) refuse('пустое имя издателя');
+    if (name === app) refuse(`издатель ${name} — это само приложение`);
     if (names.has(name)) refuse(`два издателя с именем ${name}`);
     names.add(name);
     for (const m of contracts) {
