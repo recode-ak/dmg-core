@@ -19,6 +19,8 @@ covers:
 - **DQS** — вычисление на чтение поверх нескольких агрегатов, которое нужно нескольким потребителям (DOM-07). Список задач пользователя — не DQS: query UC читает агрегаты через репозиторий. В учебном модуле DQS нет.
 - Не уверен — сначала метод Ar, затем правило; DCS/DQS — только по реальному потребителю ([domain-modeling.md](../reference/domain-modeling.md) §1).
 
+Вторая раскладка — в базе модуля: `infra/<a>.sqlite-repo.ts`, события пишутся вместе с записью ([module-store.md](./module-store.md)). Ниже — JSON.
+
 ## 2. Команда
 
 `dmg-core gen aggregate <m>.<a> --write` создаёт порт, фейк `<a>.repo.fake.ts`, `infra/<a>.json-repo.ts` и тест (вызов `RepoContract`); в порт добавь `find*` под потребителей, в тест — сценарий в `queries`, в фейк — тот же метод: `this.where(s => …)` по ключам и вопрос Ar, а нетривиальный — `this.unanswered(...)` и сценарий `on: 'real'` ([testing.md](../reference/testing.md) §4). `dmg-core gen dcs|dqs <m> <topic> --write` — заготовка сервиса без теста: тест пишется с первой веткой решения.
@@ -38,7 +40,7 @@ covers:
 - API-02 — в UC/ER/Job сохранение через UoW.
 - DOM-06 — DCS только для мутации нескольких агрегатов; проверка без мутации — доменное правило.
 - DOM-07 — DQS только читает и не знает транспорта.
-- CODE-01 — порт `<a>/<a>.repo.ts`, реализация `infra/<a>.json-repo.ts` ([naming.md](../reference/naming.md) §3).
+- CODE-01 — порт `<a>/<a>.repo.ts`, реализация `infra/<a>.json-repo.ts` или `infra/<a>.sqlite-repo.ts` ([naming.md](../reference/naming.md) §3).
 - TST-04 — тесты репозитория изолированы: временный каталог (`useTempDir` из `dmg-core/testing`).
 
 ## 5. Типичные ловушки

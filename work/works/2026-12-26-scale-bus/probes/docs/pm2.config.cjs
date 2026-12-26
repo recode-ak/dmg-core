@@ -5,6 +5,6 @@ module.exports = {
   apps: [
     process.env.MODE === 'interpreter'
       ? { name: 'dmg-feed', script: 'node_modules/dmg-core/src/cli/main.ts', args, interpreter: 'bun', kill_timeout: 5000, max_restarts: 2 }
-      : { name: 'dmg-feed', script: 'bun', args: `node_modules/dmg-core/src/cli/main.ts ${args}`, interpreter: 'none', kill_timeout: 5000, max_restarts: 2 },
+      : { name: 'dmg-feed', cwd: __dirname, script: 'bun', args: `node_modules/dmg-core/src/cli/main.ts ${args}`, interpreter: 'none', kill_timeout: 5000 },
   ],
 };

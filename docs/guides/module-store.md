@@ -1,0 +1,113 @@
+---
+covers:
+  - src/app/sqlite/sqlite-store.ts
+  - src/app/sqlite/sqlite-repository.ts
+  - src/app/sqlite/sqlite-file.ts
+  - src/app/uow/unit-of-work.ts
+  - src/testing/example/backend/todo/infra/task.sqlite-repo.ts
+---
+
+# База модуля
+
+**Назначение:** как положить записи модуля и события о них в SQLite: выбор, сборка, репозиторий, тесты, выкатка и бэкап.
+
+---
+
+## 1. База или JSON
+
+| Нужно | Бери |
+|---|---|
+| событие вместе с записью, несколько процессов над данными, история событий | базу (`SqliteStore`) |
+| править записи руками, простоту | JSON-репозиторий ([repo.md](./repo.md)) |
+
+Агрегаты модуля лежат в одной базе; агрегаты одной операции — из одной базы или все без неё, иначе исключение при регистрации. Событие JSON-модуля соседям отдаёт `StoredOutbox` и может потерять ([external-events-publish.md](./external-events-publish.md) §3).
+
+## 2. Сборка
+
+```ts
+import { join } from 'node:path';
+import { SqliteStore } from 'dmg-core/app/sqlite';
+
+const store = new SqliteStore({
+  path: join(dataDir, 'todo.db'), // файл и каталог появятся при первой записи
+  modules: [TodoModuleDef], // чьи агрегаты и события
+  clock,
+  // outgoing: { modules, routes } — отдавать соседям
+  // keep: 'forever' — события не стираются, таблица — история
+});
+const tasks = new TaskSqliteRepo(store); // фабрика модуля получает репозиторий
+```
+
+- `Outbox` приложения зовётся после фиксации: его сбой — `error` в лог, а не отказ операции.
+- `F.secret` в любом событии модуля — отказ сборки: таблица хранит все события. Агрегат с именем на `dmg_` — тоже отказ.
+- Без `outgoing` все события сразу `own`; включил — наружу идёт записанное с этого момента. База помнит `outgoing` и `keep`: открытая без них — отказ (перестать отдавать — `outgoing: { modules: [], routes: [] }`). Всем процессам — одно объявление.
+- Занятый файл ждём до 2 с, затем исключение.
+
+## 3. Репозиторий
+
+Образец — [task.sqlite-repo.ts](../../src/testing/example/backend/todo/infra/task.sqlite-repo.ts): таблица с именем агрегата, `uuid`, `version`, `state` и столбцы-ключи; `super(Def, store, schema, restore)`.
+
+```ts
+import { type SqliteColumns, SqliteRepository, type SqliteStore } from 'dmg-core/app/sqlite';
+
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS "task" (
+    uuid TEXT PRIMARY KEY,
+    version INTEGER NOT NULL,
+    owner TEXT NOT NULL,
+    assignee TEXT,
+    state TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS task_owner ON "task" (owner);
+`;
+
+class OwnedTaskRepo extends SqliteRepository<typeof TaskArDef, TaskAr> {
+  constructor(store: SqliteStore) {
+    super(TaskArDef, store, SCHEMA, TaskAr.restore);
+  }
+
+  async findActiveByOwner(ownerId: string): Promise<TaskAr[]> {
+    const owned = await this.found('WHERE owner = ? ORDER BY rowid', ownerId);
+    return owned.filter((task) => task.isActive()); // признак — вопросом Ar
+  }
+
+  protected columns(ar: TaskAr): SqliteColumns {
+    return { owner: ar.ownerId, assignee: ar.assigneeId ?? null };
+  }
+}
+```
+
+- В запросе — только ключи, признак — вопросом Ar (D-87). Версию сверяет сам запрос: не та, занят `uuid` или уникальный столбец — `VERSION_CONFLICT`.
+- `writeBeside(db, ar)` пишет соседние таблицы в той же транзакции: синхронно, только в базу, может исполниться повторно.
+- `state` по умолчанию JSON; сжатие — переопредели `encode(state)` и `decode(stored)`.
+- `save` бросает: пишет только `UoW`. Посев и тесты — `await store.commit([tasks.writeOf(ar)], [])`.
+- Ищешь по тексту через `MATCH` (FTS5) — слово запроса попадает в текст исключения: в лог его не пиши.
+- Схема — только `IF NOT EXISTS`: новый столбец переносит продукт.
+
+## 4. Тесты
+
+`RepoContract` с `real`, где репозиторий над `SqliteStore` на временном пути ([repo-contract.md](../reference/repo-contract.md)); образец — [task.sqlite-repo.test.ts](../../src/testing/example/backend/todo/infra/task.sqlite-repo.test.ts). Набор не видит соседних таблиц: на `writeBeside` — свой тест (после фиксации строка соседа верна, при `VERSION_CONFLICT` не изменилась).
+
+## 5. Выкатка
+
+Читает ли новая версия лежащее — до переключения, на копии или в тихий час:
+
+```ts
+const records = await tasks.checkRecords(); // негодная запись — исключение
+const { checked, broken } = await store.checkEvents(); // старое событие не по схеме — в `broken`, выкатку не останавливает
+```
+
+Каждая проверка — одной транзакцией: пока идёт, стоят процесс и записи соседей. История агрегата — `store.eventsOf(uuid)`.
+
+## 6. Бэкап
+
+`VACUUM INTO`, а не `cp`:
+
+```sh
+bun -e 'import { Database } from "bun:sqlite"; const db = new Database(process.argv[1], { readonly: true }); db.run("PRAGMA busy_timeout = 10000"); db.run("VACUUM INTO ?", [process.argv[2]])' <база> <копия>
+```
+
+- Копия — в каталог, закрытый от чужих (права файла 644); прежнюю убери заранее: поверх готовой — код 1.
+- Пока идёт копия, запись ждёт конца, а база ждёт 2 с и отказывает. Маленькую базу копируй на ходу (30 МБ — около 0,1 с), большую — в тихий час (150 МиБ на занятом диске — 14 с).
+- Восстановление: процесс остановлен, файл заменён; оставшийся рядом `<база>-journal` убери. Ждущие `new` уйдут снова, шина отсеет повторы.
+- `outgoing.db` и `feed.db` в бэкап не нужны; закладки читателя (`feed/`) копируй вместе с данными.

@@ -4,18 +4,12 @@
 
 ## [Готовится]
 
-**Ломает:** D-177 — события между приложениями: 401 запросу без имени приложения, одно задание за раз, `EventBus.deliver`, MAN-06 на реакцию без `exposed`, адрес с `?` и `#`. Пара `dmg-ui` — новый выпуск: прежние требуют ядро `<0.34.0`
+**Ломает:** D-177 — события между приложениями: 401 запросу без имени приложения, одно задание за раз, `EventBus.deliver`, MAN-06 на реакцию без `exposed`, адрес с `?` и `#`, занятые имена `store` и `writeOf` у репозитория. Пара `dmg-ui` — новый выпуск: прежние требуют ядро `<0.34.0`
 
-- события другого приложения: сервис отдаёт их шине (`route`, `FeedSender`), приложение слушает (`FeedReader`, сверка) — [гайд](docs/guides/external-events.md), [«где застряло»](docs/guides/external-events-stuck.md)
-- новый вход `dmg-core/app/sqlite` — база модуля `SqliteStore`: записи и события одной фиксации лежат в файле целиком или не лежат вовсе, у события статус отправки и срок 30 дней
-- `dmg-core/app/sqlite`: `SqliteRepository` — основа репозитория агрегата в базе модуля: пишет фиксация `UoW` вместе с событиями; образец — `TaskSqliteRepo`
-- порт шины `Feed` — журнал, общий для издателей: повтор события не удваивается, молчащий издатель виден; `MemoryFeed`, `SqliteFeed` (`dmg-core/app/sqlite`) и набор `feedContract` в `dmg-core/testing`
-- шина по HTTP: `FeedEndpoint` отдаёт любой `Feed`, `HttpFeed` — тот же порт у приложения; негодное, слишком большое и пропавший издатель различимы — [провод](docs/reference/transport-bus.md)
-- `dmg-core feed --data <каталог> --port <порт> [--apps <адрес>]` — шина процессом, без кода: `/health`, список приложений с копией — [процесс шины](docs/reference/transport-bus.md)
-- `FeedSender` относит события баз модулей шине: по порядку, негодное не держит остальных, пока шина не принимает — события ждут; `flush()` для тестов и `MemoryFeed` — [отправитель](docs/reference/transport-bus.md)
-- `StoredOutbox`: события модулей на JSON-файлах ложатся в файл исходящих и уходят шине тем же `FeedSender`, модуль не меняется — [модуль на JSON-файлах](docs/reference/transport-bus.md)
-- `FeedReader` слушает шину: `feed` на приложение или на издателя; пропуск реакции — только когда издатель пережил последнюю попытку; записи о пропаже — `События издателя <имя> не приходят: <причина>` — [читатель](docs/reference/transport-bus.md)
-- `dmg-core/testing`: `RepoContract` проверяет и репозиторий в базе модуля — тем же вызовом, что JSON
+- события другого приложения: сервис отдаёт их шине (`route`, `FeedSender`, `StoredOutbox` для модулей на JSON) — [отдать](docs/guides/external-events-publish.md); приложение слушает (`FeedReader`, сверка) — [слушать](docs/guides/external-events.md), [«где застряло»](docs/guides/external-events-stuck.md)
+- шина масштаба: порт `Feed`, `MemoryFeed`, `SqliteFeed`, `HttpFeed`, `FeedEndpoint`, команда `dmg-core feed --data <каталог> --port <порт> [--apps <адрес>]` — [поднять шину](docs/guides/event-bus.md), [провод](docs/reference/transport-bus.md), D-178
+- база модуля: вход `dmg-core/app/sqlite`, `SqliteStore` и `SqliteRepository` — записи и события одной фиксацией, статус отправки и срок 30 дней — [гайд](docs/guides/module-store.md), D-179
+- `dmg-core/testing`: `feedContract`; `RepoContract` проверяет и репозиторий в базе модуля тем же вызовом
 - `CommandEndpoint`: `identify` — кто зовёт; без имени приложения — 401
 - `CommandEndpoint`: запрос без `Host` (HTTP/1.0) или с негодным отвечен как обычно, а не 500
 - `dmg-core/testing`: `testEnvelope`; у `eventBusContract` — `deliver`
