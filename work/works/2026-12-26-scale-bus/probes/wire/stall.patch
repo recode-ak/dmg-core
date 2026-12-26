@@ -1,0 +1,25 @@
+diff --git a/src/app/feed/http-feed.ts b/src/app/feed/http-feed.ts
+index f2a64bd..f1d1ae8 100644
+--- a/src/app/feed/http-feed.ts
++++ b/src/app/feed/http-feed.ts
+@@ -99,6 +99,8 @@ export class HttpFeed implements Feed {
+     init?: RequestInit,
+   ): Promise<unknown> {
+     let status: number;
++    const stop = new AbortController();
++    const timer = setTimeout(() => stop.abort(new DOMException('', 'TimeoutError')), this.timeoutMs);
+     let body: Awaited<ReturnType<typeof readJson>> = { fault: 'не JSON' };
+     try {
+       const response = await fetch(`${this.base}${path}`, {
+@@ -107,9 +109,10 @@ export class HttpFeed implements Feed {
+         // Соединение из пула, уже закрытое шиной, даёт ложный отказ.
+         keepalive: false,
+         headers: { [APP_HEADER]: encodeURIComponent(app) },
+-        signal: AbortSignal.timeout(this.timeoutMs),
++        signal: stop.signal,
+       });
+       status = response.status;
++      clearTimeout(timer);
+       if (status === 200 || status === 503) body = await readJson(response);
+     } catch (error) {
+       throw unavailable(`нет ответа (${causeOf(error)})`);

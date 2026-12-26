@@ -1,0 +1,14 @@
+diff --git a/src/app/feed/http-feed.ts b/src/app/feed/http-feed.ts
+index f2a64bd..1d96708 100644
+--- a/src/app/feed/http-feed.ts
++++ b/src/app/feed/http-feed.ts
+@@ -43,7 +43,8 @@ const DECLINED: Readonly<Record<number, readonly [FeedError['kind'], string]>> =
+  */
+ export class HttpFeed implements Feed {
+   private readonly base: string;
+-  private readonly sends = new Lock();
++  private static readonly all = new Lock();
++  private readonly sends = HttpFeed.all;
+ 
+   /**
+    * Адрес не `http`/`https`, с `?` или `#` — исключение (ошибка сборки).

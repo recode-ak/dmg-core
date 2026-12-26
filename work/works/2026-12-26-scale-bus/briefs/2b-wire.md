@@ -60,7 +60,7 @@ class HttpFeed implements Feed {
 | тело больше предела | **413** | `warn` |
 | тело не прочиталось, не JSON, не партия; `from` запроса нет или пуст; неверная закладка | 400 | `warn` |
 | `FeedError('setup')` | 400 | `warn` с `reason` |
-| `FeedError('unavailable')` | 503, `{ "absent": "unknown" \| "stopped" \| "silent" }`; причина не из `ABSENT` — `{}` | — |
+| `FeedError('unavailable')` | 503, `{ "absent": "unknown" \| "stopped" \| "silent" }`; причина не из `ABSENT` — `{}` | —; не из `ABSENT` — `warn` |
 | `FeedError('tooLarge')` | 413 | `warn` |
 | `identify` или шина бросила иное | 500, без текста сбоя | `error` |
 
@@ -79,6 +79,7 @@ class HttpFeed implements Feed {
 | 400 / 401 / 404 | `setup`: `шина не приняла запрос (400)` / `шина не приняла имя приложения (401)` / `по адресу нет шины (404)` |
 | 413 | `tooLarge`: `запрос больше предела шины (413)` |
 | 503 с известным `absent` | `unavailable`: слова из `ABSENT` |
+| прочие 4xx, кроме 408 и 429 | `setup`: `шина ответила <код>` |
 | прочий код; 3xx | `unavailable`: `шина ответила <код>`; `редирект` |
 | нет связи, обрыв, срок | `unavailable`: `нет ответа (<код>)` |
 | 200, но тело не JSON, больше предела, не по протоколу | `unavailable`: `не JSON`, `тело больше предела`, `ответ не по протоколу` |
@@ -159,13 +160,13 @@ class HttpFeed implements Feed {
 
 **Проверки:**
 
-- `bun test <файл> --timeout 30000`: `http-feed.test.ts` — 97 pass (из них набор — 34); `feed-endpoint.test.ts` — 56 pass; 0 fail.
+- `bun test <файл> --timeout 30000`: `http-feed.test.ts` — 103 pass (из них набор — 34); `feed-endpoint.test.ts` — 56 pass; 0 fail.
 - `bun test src/app/feed src/app/remote src/app/sqlite src/testing src/app/browser-build.test.ts src/arch --timeout 30000` — 1902 pass, 0 fail.
 - `bun run lint`, `bun run tslint` — код 0; `bun run docs:check` — нарушений нет; `bun run docs:covers` — код 0.
 - `git diff --stat -- 'src/**/*.test.ts' src/testing/feed-contract.ts src/app/feed/feed.types.ts` — только `http-feed-source.test.ts`.
 - Под нагрузкой (8 счётчиков и запись с `fsync`, менеджер): `http-feed.test.ts` — 97 pass трижды, 31, 18 и 9 с; `http-feed-source.test.ts`, набор — 23 pass. Для сравнения: случай 1.5 у `SqliteFeed` без сети — 48 с.
 - `flock "$HEAVY_RUN_LOCK" bun run check` (менеджер) — код 0, 6779 pass, 0 fail, 32 с.
-- bun run e2e — не запущено: шаг менеджера
+- bun run e2e — код 0 на `dab13a0` (менеджер).
 
 **Красные до кода:** набор и сборка `http-feed.test.ts` (нет `http-feed`); случай 1 входа (нет `feed-endpoint`); случаи 2, 3, 4 входа — до своих порций (21, 19 и 7 красных); случаи 9–13 клиента на наименьшем коде (34 красных).
 
@@ -227,3 +228,13 @@ class HttpFeed implements Feed {
 - Старый и новый клиенты держат по своей копии запроса (`redirect`, `keepalive`, разбор отказа) — до снятия `HttpFeedSource` в Ф3г; общий помощник сейчас менял бы старый путь.
 
 **Хвосты:** набор самой `SqliteFeed` на перегруженном диске может не уложиться в 30 с на случай: дело в числе записей, а не в шине. Бриф не учёл, что `transport.md` стоит на пределе листа. DISC-129 называет только `HttpFeedSource` и `HttpCommandTransport` — то же верно для `HttpFeed` (Ф4а).
+
+**После ревью** ([отчёт](../reviews/2b-wire.md)) — правил менеджер:
+
+- Возражение 1: два случая — срок покрывает и тело ответа, ожидание в очереди в срок не входит. На коде зелёные сразу; на поломках ревьюера (`stall.patch`, `timer.patch`) каждый краснеет на своей.
+- Замечание 1: прочие 4xx, кроме 408 и 429, — `setup`: так сказано в утверждённой форме, § 4; красные до кода — 402, 403, 405, 499. Замечание 2: `unavailable` не из `ABSENT` — `warn` входа с причиной; красный до кода. Замечание 4: комментарий `FeedError`.
+- Не взяты: 3 (одиночный суррогат в имени — почти невозможен) и 5 (очередь на экземпляр — необязателен).
+- «Для следующих фаз» — в плане, § 3.
+- Мутации `http-feed.ts` на наборе над памятью, до правок ревью: 88 / 82, 2 отсеяны типами, 4 выживших — тот же шум; 111 с вместо 449.
+- Мутации изменённых строк (`--base dab13a0`): `feed-endpoint.ts` 6 / 6; `http-feed.ts` 30 / 25, 5 выживших — шум: границы 399–401, где 400 уже отвечен таблицей `DECLINED`, а 3xx — строкой выше.
+- `flock "$HEAVY_RUN_LOCK" bun run check` — код 0, 6785 pass, 0 fail; e2e — код 0 на `af5a033`.

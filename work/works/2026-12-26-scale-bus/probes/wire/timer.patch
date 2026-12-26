@@ -1,0 +1,24 @@
+diff --git a/src/app/feed/http-feed.ts b/src/app/feed/http-feed.ts
+index f2a64bd..9467d08 100644
+--- a/src/app/feed/http-feed.ts
++++ b/src/app/feed/http-feed.ts
+@@ -60,8 +60,9 @@ export class HttpFeed implements Feed {
+     // До сети и очереди: партия — такой, какой её отдали.
+     const { accepted, refused } = checkBatch(app, batch);
+     const body = bodyOf(app, batch, accepted);
++    const signal = AbortSignal.timeout(this.timeoutMs);
+     const answer = await this.sends.run(() =>
+-      this.call(app, EVENTS_PATH, { method: 'POST', body }),
++      this.call(app, EVENTS_PATH, { method: 'POST', body, signal }),
+     );
+     const receipt = v.safeParse(Receipt, answer);
+     if (!receipt.success) throw offProtocol();
+@@ -107,7 +108,7 @@ export class HttpFeed implements Feed {
+         // Соединение из пула, уже закрытое шиной, даёт ложный отказ.
+         keepalive: false,
+         headers: { [APP_HEADER]: encodeURIComponent(app) },
+-        signal: AbortSignal.timeout(this.timeoutMs),
++        signal: init?.signal ?? AbortSignal.timeout(this.timeoutMs),
+       });
+       status = response.status;
+       if (status === 200 || status === 503) body = await readJson(response);
