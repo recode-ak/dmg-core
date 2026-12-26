@@ -46,16 +46,18 @@ export function signed(
 
 /**
  * Издатель на связи — он сам, нет — причина отказа. `since` — раньше этого
- * молчание не считается: шина сама ещё не слушала.
+ * молчание не считается: шина сама ещё не слушала. Время из будущего дальше
+ * срока — часы перевели назад: оно не доказывает ничего.
  */
 export function onAir(
   presence: Presence | undefined,
   now: number,
-  since = 0,
+  since = Number.NEGATIVE_INFINITY,
 ): Presence | string {
   if (presence === undefined) return 'ещё не подключался к шине';
   if (presence.gone) return 'остановлен';
-  if (now - Math.max(presence.at, since) > FEED_SILENT_MS) return 'молчит';
+  const recent = (at: number) => Math.abs(now - at) <= FEED_SILENT_MS;
+  if (!recent(presence.at) && !recent(since)) return 'молчит';
   return presence;
 }
 

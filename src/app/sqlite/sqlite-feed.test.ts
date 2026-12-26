@@ -1,6 +1,13 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname } from 'node:path';
 import { feedContract } from '#core/testing/feed-contract';
 import { MemoryLogger } from '#core/testing/memory-logger';
 import { useTempDir } from '#core/testing/temp-dir';
@@ -28,9 +35,9 @@ feedContract({
 }).describe();
 
 /** Чужая запись держит файл; отпускание — возвращённой функцией. */
-function occupy(path: string, lock = 'EXCLUSIVE'): () => void {
+function occupy(path: string): () => void {
   const db = new Database(path, { create: true });
-  db.run(`BEGIN ${lock}`);
+  db.run('BEGIN EXCLUSIVE');
   return () => {
     db.run('COMMIT');
     db.close();
@@ -81,6 +88,8 @@ describe('SqliteFeed — файл', () => {
   };
   const reopen = (logger = new MemoryLogger()) =>
     new SqliteFeed({ path: file(), clock: () => clock.now, logger });
+  const foreign = () =>
+    `SqliteFeed: ${file()} — файл другой базы, шине нужен свой`;
   const read = (feed: SqliteFeed, publisher = PUB) =>
     feed.from(publisher).read('школа', null);
 
@@ -91,15 +100,27 @@ describe('SqliteFeed — файл', () => {
     expect(existsSync(file())).toBe(true);
   });
 
-  test('файл ленты сервиса — отказ, и чтению, и записи', async () => {
+  test('лента сервиса — отказ, и чтению, и записи', async () => {
     await new SqliteEventFeed(file(), () => NOW).append([
       { envelope: envelope(10), to: 'all' },
     ]);
     const feed = open();
-    const message = `SqliteFeed: ${file()} — лента сервиса прежнего формата, шине нужен свой файл`;
-    await expect(feed.send(PUB, batch())).rejects.toThrow(message);
-    await expect(read(feed)).rejects.toThrow(message);
+    await expect(feed.send(PUB, batch())).rejects.toThrow(foreign());
+    await expect(read(feed)).rejects.toThrow(foreign());
   });
+
+  test.each([0, 2, 3])(
+    'база продукта с user_version %p — отказ, и она не тронута',
+    async (version) => {
+      mkdirSync(dirname(file()), { recursive: true });
+      sql(file(), 'CREATE TABLE task (uuid TEXT)');
+      sql(file(), `PRAGMA user_version = ${version}`);
+      const before = readFileSync(file());
+      await expect(open().send(PUB, batch())).rejects.toThrow(foreign());
+      await expect(read(open())).rejects.toThrow(foreign());
+      expect(readFileSync(file()).equals(before)).toBe(true);
+    },
+  );
 
   test('файл шины лента сервиса не берёт', async () => {
     await open().send(PUB, batch());
@@ -188,15 +209,31 @@ describe('SqliteFeed — файл', () => {
     expect(logger.records).toEqual([]);
   });
 
-  test('чужая запись не мешает чтению: присутствие дожидается замка', async () => {
-    const feed = open();
-    await feed.send(PUB, batch([envelope(10)]));
-    const release = occupy(file(), 'IMMEDIATE');
-    const page = read(feed);
-    await Bun.sleep(30);
-    release();
-    expect(ids(await page)).toEqual([testUuid(10)]);
-  });
+  test.each([
+    ['пишет', 'BEGIN IMMEDIATE'],
+    ['копирует', 'BEGIN; SELECT * FROM events'],
+  ])(
+    'другой процесс %s — чтение не ждёт, присутствие запишет следующее',
+    async (_, lock) => {
+      const logger = new MemoryLogger();
+      const feed = open(logger);
+      await feed.send(PUB, batch([envelope(10)]));
+      const other = new Database(file());
+      // Незаконченный запрос держит замок чтения, как `VACUUM INTO`.
+      const [begin = '', select] = lock.split('; ');
+      other.run(begin);
+      if (select) other.query(select).all();
+      const started = performance.now();
+      expect(ids(await read(feed))).toEqual([testUuid(10)]);
+      expect(performance.now() - started).toBeLessThan(1000);
+      other.run('COMMIT');
+      other.close();
+      const toReader = { to: { app: 'школа' } };
+      await read(feed);
+      await feed.send(PUB, batch([envelope(11)], toReader));
+      expect(logger.records).toEqual([]);
+    },
+  );
 
   test('после чистки слов прежнего события в файле нет', async () => {
     const feed = open();

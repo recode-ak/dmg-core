@@ -8,7 +8,7 @@ import type {
   FeedReceipt,
   FeedSource,
 } from '../feed/feed.types';
-import { type Accepted, checkBatch } from '../feed/feed-batch';
+import { type Accepted, checkBatch, TAKEN } from '../feed/feed-batch';
 import { FeedError } from '../feed/feed-error';
 import { FEED_RETENTION_MS, FEED_RUN_MS, FEED_SEEN_MS } from '../feed/limits';
 import { FEED_SELECT_LIMIT, type FeedRow, pageOf } from '../feed/page';
@@ -19,10 +19,16 @@ import {
   type Presence,
   signed,
 } from '../feed/presence';
-import { inTransaction, SqliteFile } from './sqlite-file';
+import { inTransaction, isBusy, SqliteFile } from './sqlite-file';
 
-/** Формат файла, `PRAGMA user_version`; 1 — лента одного издателя. */
+/** Формат файла, `PRAGMA user_version`; 1 занят лентой одного издателя. */
 const FORMAT = 2;
+
+/**
+ * Метка файла шины, `PRAGMA application_id` («dmgf»): `user_version` у базы
+ * продукта — его собственный.
+ */
+const APPLICATION_ID = 0x646d6766;
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS events (
@@ -55,8 +61,19 @@ const SCHEMA = [
 /** Что сказать в лог после фиксации партии. */
 type Said = { readonly twice: boolean; readonly strangers: readonly string[] };
 
-/** Исход чтения: отказ бросается после фиксации присутствия читателя. */
-type Read = { readonly page: FeedPage } | { readonly refusal: string };
+/** Исход записи событий. */
+type Written = {
+  /** Их `eventId` записан другим издателем. */
+  readonly taken: FeedReceipt['refused'];
+  /** Адресаты, которые не писали и не читали. */
+  readonly strangers: readonly string[];
+};
+
+/** Исход чтения; `due` — пора записать присутствие читателя. */
+type Read = { readonly due: boolean } & (
+  | { readonly page: FeedPage }
+  | { readonly refusal: string }
+);
 
 /**
  * Шина в файле SQLite. Файл открывается при первом обращении; занятый файл
@@ -80,17 +97,18 @@ export class SqliteFeed implements Feed {
 
   async send(app: string, batch: FeedBatch): Promise<FeedReceipt> {
     const { accepted, refused } = checkBatch(app, batch);
-    const { run, bye = false } = batch;
-    const said = await this.file.inTurn(() =>
+    const { run } = batch;
+    const bye = batch.bye === true;
+    const { twice, taken, strangers } = await this.file.inTurn(() =>
       this.file.transaction('BEGIN IMMEDIATE', (db) => {
         const now = this.clock();
         this.expire(db, now);
         const twice = this.sign(db, app, { run, bye, now });
-        return { twice, strangers: this.write(db, app, accepted, now) };
+        return { twice, ...this.write(db, app, accepted, now) };
       }),
     );
-    this.say(app, said);
-    return { refused };
+    this.say(app, { twice, strangers });
+    return { refused: [...refused, ...taken] };
   }
 
   from(publisher: string): FeedSource {
@@ -107,14 +125,15 @@ export class SqliteFeed implements Feed {
     const read = await this.file.patiently(() =>
       this.file.transaction('BEGIN', (db): Read => {
         const now = this.clock();
-        this.seen(db, app, now);
+        const due = this.due(db, app, now);
         const found = onAir(this.presence(db, publisher), now, this.since);
-        if (typeof found === 'string') return { refusal: found };
+        if (typeof found === 'string') return { due, refusal: found };
         const { run, mark } = found;
         const page = this.page(db, publisher, app, after);
-        return { page: { ...page, publisher: { run, mark } } };
+        return { due, page: { ...page, publisher: { run, mark } } };
       }),
     );
+    if (read.due) this.seen(app);
     if ('refusal' in read) throw new FeedError('unavailable', read.refusal);
     return read.page;
   }
@@ -162,34 +181,54 @@ export class SqliteFeed implements Feed {
     return row === null ? undefined : { ...row, gone: row.gone === 1 };
   }
 
-  /** События партии; ответ — адресаты, которые не писали и не читали. */
   private write(
     db: Database,
     publisher: string,
     accepted: readonly Accepted[],
     at: number,
-  ): string[] {
+  ): Written {
     const insert = db.query(
       'INSERT INTO events (event_id, publisher, name, at, app, envelope) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (event_id) DO NOTHING',
     );
     const known = db.query(
       'SELECT 1 FROM publishers WHERE name = ?1 UNION ALL SELECT 1 FROM readers WHERE name = ?1',
     );
+    const owner = db.query<{ publisher: string }, [string]>(
+      'SELECT publisher FROM events WHERE event_id = ?',
+    );
     const strangers: string[] = [];
+    const taken: FeedReceipt['refused'][number][] = [];
     for (const { eventId, name, app, envelope } of accepted) {
       insert.run(eventId, publisher, name, at, app, envelope);
+      if (owner.get(eventId)?.publisher !== publisher) {
+        taken.push({ eventId, reason: TAKEN });
+        continue;
+      }
       if (app !== null && known.get(app) === null) strangers.push(app);
     }
-    return strangers;
+    return { taken, strangers };
   }
 
-  /** Присутствие читателя: не чаще раза в минуту, иначе чтение не пишет. */
-  private seen(db: Database, app: string, now: number): void {
+  /** Присутствие читателя пишется не чаще раза в минуту. */
+  private due(db: Database, app: string, now: number): boolean {
     const row = db
       .query<{ at: number }, [string]>('SELECT at FROM readers WHERE name = ?')
       .get(app);
-    if (row !== null && now - row.at < FEED_SEEN_MS) return;
-    db.query('INSERT OR REPLACE INTO readers VALUES (?, ?)').run(app, now);
+    return row === null || now - row.at >= FEED_SEEN_MS;
+  }
+
+  /** Одна попытка: занятый файл не отнимает у читателя прочитанную страницу. */
+  private seen(app: string): void {
+    try {
+      this.file.transaction('BEGIN IMMEDIATE', (db) =>
+        db
+          .query('INSERT OR REPLACE INTO readers VALUES (?, ?)')
+          .run(app, this.clock()),
+      );
+    } catch (error) {
+      // Запишет следующее чтение.
+      if (!isBusy(error)) throw error;
+    }
   }
 
   private page(
@@ -247,23 +286,34 @@ export class SqliteFeed implements Feed {
   }
 
   private prepare(db: Database): void {
-    const found =
-      db.query<{ user_version: number }, []>('PRAGMA user_version').get()
-        ?.user_version ?? 0;
-    if (found === 1) {
-      throw new Error(
-        `SqliteFeed: ${this.path} — лента сервиса прежнего формата, шине нужен свой файл`,
-      );
-    }
-    if (found > FORMAT) {
-      throw new Error(
-        `SqliteFeed: ${this.path} — формат ${found} новее известного ${FORMAT}`,
-      );
-    }
-    if (found === FORMAT) return;
+    if (this.ready(db)) return;
     inTransaction(db, 'BEGIN IMMEDIATE', () => {
+      // Пока ждали замок, файл мог завести другой процесс.
+      if (this.ready(db)) return;
       for (const statement of SCHEMA) db.run(statement);
+      db.run(`PRAGMA application_id = ${APPLICATION_ID}`);
       db.run(`PRAGMA user_version = ${FORMAT}`);
     });
+  }
+
+  /** Файл шины — `true`, пустой — `false`; чужой или новее — исключение. */
+  private ready(db: Database): boolean {
+    const number = (sql: string) =>
+      Object.values(db.query<Record<string, number>, []>(sql).get() ?? {})[0];
+    const version = number('PRAGMA user_version') ?? 0;
+    if (number('PRAGMA application_id') !== APPLICATION_ID) {
+      if (version === 0 && number('SELECT count(*) FROM sqlite_master') === 0) {
+        return false;
+      }
+      throw new Error(
+        `SqliteFeed: ${this.path} — файл другой базы, шине нужен свой`,
+      );
+    }
+    if (version > FORMAT) {
+      throw new Error(
+        `SqliteFeed: ${this.path} — формат ${version} новее известного ${FORMAT}`,
+      );
+    }
+    return true;
   }
 }

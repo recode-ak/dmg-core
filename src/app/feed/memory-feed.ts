@@ -9,7 +9,7 @@ import type {
   FeedReceipt,
   FeedSource,
 } from './feed.types';
-import { type Accepted, checkBatch } from './feed-batch';
+import { type Accepted, checkBatch, TAKEN } from './feed-batch';
 import { FeedError } from './feed-error';
 import { FEED_RETENTION_MS, FEED_RUN_MS } from './limits';
 import { FEED_SELECT_LIMIT, pageOf } from './page';
@@ -71,8 +71,8 @@ export class MemoryFeed implements Feed {
     const now = this.clock();
     this.sign(app, batch.run, batch.bye === true, now);
     this.expire(now);
-    this.write(app, accepted, now);
-    return { refused };
+    const taken = this.write(app, accepted, now);
+    return { refused: [...refused, ...taken] };
   }
 
   /** Событие от издателя из `alive`, будто отданное его отправителем. */
@@ -127,10 +127,11 @@ export class MemoryFeed implements Feed {
     after: FeedCursor | null | undefined,
   ): Promise<FeedPage> {
     checkReader(publisher, app);
+    // До `flush`: событие может быть адресовано самому читателю.
+    this.readers.add(app);
     if (!this.silenced.has(publisher)) {
       await this.senders.get(publisher)?.flush();
     }
-    this.readers.add(app);
     const { run, mark } = this.present(publisher);
     return { ...this.page(publisher, app, after), publisher: { run, mark } };
   }
@@ -170,15 +171,22 @@ export class MemoryFeed implements Feed {
     if (next.twice) this.warnings.twice(app);
   }
 
+  /** Ответ — отказанные: их `eventId` записан другим издателем. */
   private write(
     publisher: string,
     accepted: readonly Accepted[],
     at: number,
-  ): void {
-    const written = new Set(this.rows.map((r) => r.eventId));
+  ): FeedReceipt['refused'] {
+    const owners = new Map(this.rows.map((r) => [r.eventId, r.publisher]));
+    const taken: FeedReceipt['refused'][number][] = [];
     for (const { eventId, app, envelope } of accepted) {
-      if (!written.has(eventId)) {
-        written.add(eventId);
+      const owner = owners.get(eventId);
+      if (owner !== undefined && owner !== publisher) {
+        taken.push({ eventId, reason: TAKEN });
+        continue;
+      }
+      if (owner === undefined) {
+        owners.set(eventId, publisher);
         const seq = ++this.seq;
         this.rows.push({ seq, eventId, publisher, at, app, envelope });
       }
@@ -186,6 +194,7 @@ export class MemoryFeed implements Feed {
         this.warnings.stranger(app);
       }
     }
+    return taken;
   }
 
   private page(

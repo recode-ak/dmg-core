@@ -297,6 +297,20 @@ const OWN: readonly Case[] = [
     },
   ],
   [
+    '2а eventId другого издателя — отказ, а не молчаливая потеря',
+    async (s) => {
+      await s.send([10]);
+      const receipt = await s.send([20, 10, 21], { app: OTHER });
+      expect(receipt).toEqual({
+        refused: [
+          { eventId: testUuid(10), reason: 'eventId занят другим издателем' },
+        ],
+      });
+      expect(await s.ids(OTHER)).toEqual(uuids(20, 21));
+      expect(await s.ids()).toEqual(uuids(10));
+    },
+  ],
+  [
     '3 два издателя: каждому читателю — только его события, место общее',
     async (s) => {
       const other = { app: OTHER };
@@ -315,12 +329,13 @@ const OWN: readonly Case[] = [
       const [first] = theirs.events;
       const foreign = { seq: first?.seq ?? 0, eventId: testUuid(20) };
       expect(idsOf(await s.page(foreign))).toEqual(uuids(11));
-      // Чистку делает чужая партия — место пропадает и у молчавшего.
+      // Чистит партия с событием, и чужое тоже.
       s.now += FEED_RETENTION_MS + 1;
       await s.send([22], other);
-      await s.send();
-      expect((await s.read(foreign)).kind).toBe('lost');
-      expect((await s.read(null)).kind).toBe('lost');
+      const from = { publisher: OTHER };
+      const own = { seq: mine.events[0]?.seq ?? 0, eventId: testUuid(10) };
+      expect((await s.read(own, from)).kind).toBe('lost');
+      expect((await s.read(null, from)).kind).toBe('lost');
     },
   ],
   [
@@ -366,6 +381,22 @@ const OWN: readonly Case[] = [
           }),
           reason: 'не конверт события',
         },
+        // Конвертом они перестают быть в JSON.
+        {
+          item: bad(30, {
+            envelope: { ...s.envelope(30), payload: undefined },
+          }),
+          reason: 'не конверт события',
+        },
+        {
+          item: bad(31, {
+            envelope: {
+              ...s.envelope(31),
+              occurredAt: Number.POSITIVE_INFINITY,
+            },
+          }),
+          reason: 'не конверт события',
+        },
         {
           item: bad(21, {
             envelope: sized(s, 21, FEED_EVENT_BYTES + 1),
@@ -406,6 +437,10 @@ const OWN: readonly Case[] = [
         })),
       );
       expect(await s.ids()).toEqual(uuids(10, 11, 12));
+      // Отказано всё — издатель всё равно отметился.
+      const { mark } = await s.sign();
+      await s.send(items.slice(0, 1));
+      expect((await s.sign()).mark).toBe(mark + 1);
     },
   ],
   [
@@ -432,6 +467,20 @@ const OWN: readonly Case[] = [
       // Первая же партия — прощальная.
       await s.send([20], { app: OTHER, bye: true });
       expect(await s.refusal(OTHER)).toBe(GONE);
+    },
+  ],
+  [
+    '6а часы перевели назад — молчание всё равно видно через 30 с',
+    async (s) => {
+      await s.send([10]);
+      s.now -= 60 * 60_000;
+      // Отметка из будущего жизни не доказывает.
+      expect(await s.refusal()).toBe(SILENT);
+      await s.send();
+      s.now += FEED_SILENT_MS;
+      expect(await s.refusal()).toBe('отвечает');
+      s.now += 1;
+      expect(await s.refusal()).toBe(SILENT);
     },
   ],
   [

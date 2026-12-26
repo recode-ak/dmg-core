@@ -95,7 +95,8 @@ async function retry<T>(deadline: number, attempt: () => T): Promise<T> {
   }
 }
 
-function isBusy(error: unknown): boolean {
+/** Файл держит другой процесс: попытку можно повторить. */
+export function isBusy(error: unknown): boolean {
   return (
     error instanceof SQLiteError &&
     error.code?.startsWith('SQLITE_BUSY') === true

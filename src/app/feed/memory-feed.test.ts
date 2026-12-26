@@ -159,6 +159,19 @@ describe('MemoryFeed — отправитель', () => {
     expect(sending.state.flushed).toBe(2);
   });
 
+  test('событие самому читателю при его первом чтении — без предупреждения', async () => {
+    const { feed, logger, read } = open([]);
+    feed.attach('магазин', {
+      flush: async () => {
+        const item = { from: 'магазин', envelope: envelope(10) };
+        const events = [{ ...item, to: { app: 'школа' } }];
+        await feed.send('магазин', { run: 'run-1', events });
+      },
+    });
+    expect(ids(await read())).toEqual([testUuid(10)]);
+    expect(logger.records).toEqual([]);
+  });
+
   test('негодный читатель — отказ без flush', async () => {
     const { feed } = open([]);
     const sending = sender(feed);
@@ -367,7 +380,7 @@ describe('контракт шины ловит поломки', () => {
             }),
       }),
     }));
-    expect(red).toEqual(['6', '7']);
+    expect(red).toEqual(['6', '6а', '7']);
   });
 
   test('негодное событие роняет партию — случай 5', async () => {

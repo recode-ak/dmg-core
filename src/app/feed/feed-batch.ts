@@ -19,6 +19,9 @@ const Addressee = v.union([
   v.strictObject({ app: v.pipe(v.string(), v.nonEmpty()) }),
 ]);
 
+/** Причина отказа событию, чей `eventId` записан другим издателем. */
+export const TAKEN = 'eventId занят другим издателем';
+
 /**
  * Разбор партии до записи. Негодные имена, запуск и `eventId` — отказ всей
  * партии (`FeedError`); негодное событие — в `refused`, прочие принимаются.
@@ -57,15 +60,18 @@ const isName = (value: unknown): boolean =>
 
 /** Строка — причина отказа; значений полей в ней нет. */
 function accept(envelope: unknown, to: unknown): Accepted | string {
-  const parsed = v.safeParse(EnvelopeSchema, envelope);
-  if (!parsed.success) return 'не конверт события';
   let text: string;
+  let json: unknown;
   try {
     // Текстом уходит сам конверт: лишнее для схемы не срезается.
     text = JSON.stringify(envelope);
+    json = JSON.parse(text);
   } catch {
     return 'не записать в JSON';
   }
+  // Сверяется то, что прочтёт читатель: `undefined` и `Infinity` в JSON иные.
+  const parsed = v.safeParse(EnvelopeSchema, json);
+  if (!parsed.success) return 'не конверт события';
   if (byteLength(text) > FEED_EVENT_BYTES) return 'больше 256 КиБ';
   const addressee = v.safeParse(Addressee, to);
   if (!addressee.success) return 'незнакомый вид адресата';
