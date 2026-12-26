@@ -78,6 +78,7 @@ export { HttpFeedSource } from './feed/http-feed-source';
 export { MemoryEventFeed } from './feed/memory-event-feed';
 export { MemoryFeed } from './feed/memory-feed';
 export { route } from './feed/route';
+export { StoredOutbox } from './feed/stored-outbox';
 export {
   InProcJobScheduler,
   type InProcJobSchedulerDeps,

@@ -3,6 +3,7 @@ covers:
   - src/app/feed/http-feed.ts
   - src/app/feed/feed-sender.ts
   - src/app/feed/outgoing-queue.ts
+  - src/app/feed/stored-outbox.ts
   - src/app/remote/feed-endpoint.ts
   - src/app/remote/feed-wire.ts
   - src/cli/feed-command.ts
@@ -82,3 +83,23 @@ covers:
 `stop()` даёт начатой партии отметиться в базе и прощается (`bye`); не бросает, с `HttpFeed` длится до 6 с. `flush()` отдаёт всё без пауз и отмечается, сбой шины или базы бросает; после `stop()` не делает ничего. Вне сервиса `flush()` — только для тестов: новый экземпляр становится текущим издателем, и прощания сервиса шина не услышит.
 
 Объявление проверяет конструктор: пустое имя приложения, база дважды, `exposed`-событие своего модуля без базы, в базе без `outgoing` или без маршрута — исключение.
+
+## Модуль на JSON-файлах
+
+У модуля без базы события отдаёт `StoredOutbox({ store, next, logger })` из `dmg-core/app`: кладёт их в файл исходящих, откуда их относит тот же отправитель. Модуль и его операции не меняются.
+
+```ts
+const outgoing = new SqliteStore({
+  path: join(dataDir, 'outgoing.db'), modules: [UsersModuleDef], clock,
+  outgoing: { modules: [ExternalUsersModuleDef], routes: [route(UserEvents.removed, 'all')] },
+});
+const outbox = new StoredOutbox({ store: outgoing, next: new InProcOutbox(bus), logger });
+// `outbox` — в контекст приложения; после сборки `api`:
+const sender = new FeedSender({ app, feed, stores: [outgoing], api, logger, clock });
+```
+
+**Порядок.** События модулей файла, и внутренние, пишутся в него одной фиксацией, затем вся партия идёт в `next` — в порядке вызовов `put`, даже если файл не записан. `next` — история продукта и шина процесса; операций приложения он не ждёт: вложенный `put` встал бы за ним в ту же очередь навсегда.
+
+**Что теряется.** Запись в JSON и событие не атомарны: процесс, убитый между ними, событие теряет. Не записанное в файл (занят дольше 2 с, диск) и негодный конверт наружу не уйдут — на это `error` с источником `stored-outbox`. Читателя в обоих случаях поднимает сверка.
+
+**Файл** — отдельный, не база репозитория: в ней событие уже есть, и каждая операция давала бы `error`. Открытый без `outgoing` — исключение конструктора. Если события модуля лежат и в базе, и в файле, маршрут нужен в обоих.
