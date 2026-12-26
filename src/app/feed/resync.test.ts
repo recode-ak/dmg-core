@@ -298,6 +298,20 @@ describe('Resync: returned', () => {
     expect(s.runs).toHaveLength(4);
   });
 
+  test('минута — от конца прогона, а не от его начала', async () => {
+    const s = setup();
+    s.enter();
+    s.resync.need(['start']);
+    s.ctx.setNow(TEST_NOW + 100);
+    await s.dirty();
+    s.ctx.setNow(TEST_NOW + 104);
+
+    s.resync.need(['returned']);
+
+    expect(s.runs).toHaveLength(1);
+    expect(timers.armed()).toEqual([MIN - 4]);
+  });
+
   test('часы перевели назад — всё равно не дольше минуты', async () => {
     const s = await deep();
     s.ctx.setNow(TEST_NOW - 1000);
@@ -305,6 +319,9 @@ describe('Resync: returned', () => {
     s.resync.need(['returned']);
 
     expect(timers.armed()).toEqual([MIN]);
+    s.ctx.setNow(TEST_NOW - 1000 + 4);
+    s.resync.need(['returned']);
+    expect(timers.armed()).toEqual([MIN - 4]);
   });
 
   test('во время прогона — пауза после него снова минута', async () => {
@@ -410,7 +427,7 @@ describe('Resync: остановка', () => {
     expect(timers.armed()).toEqual([]);
   });
 
-  test('leave в паузе — таймер снят', async () => {
+  test('leave в паузе — таймер снят, следующий вызов сверяет сразу', async () => {
     const s = setup();
     s.enter();
     s.resync.need(['start']);
@@ -419,6 +436,8 @@ describe('Resync: остановка', () => {
     s.resync.leave();
 
     expect(timers.armed()).toEqual([]);
+    s.enter();
+    expect(s.runs).toHaveLength(2);
   });
 
   test('исход прогона после leave таймеров не ставит', async () => {

@@ -163,6 +163,10 @@ export class PublisherLoop {
     } catch (error) {
       if (error instanceof Halted) throw error;
       this.missed(error);
+      // Ленты может не быть долго, а сверка пройдёт и без неё; место запишем —
+      // `returned` сверит ещё раз.
+      this.oweStart();
+      this.announce();
       return this.times.downMs;
     }
     const { name } = this.spec.publisher;

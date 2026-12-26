@@ -123,10 +123,12 @@ describe('PublisherLoop: паузы', () => {
   test('next вырос — читает сразу, нет — ждёт', async () => {
     const s = setup();
     await s.place();
-    await s.send(...Array.from({ length: 150 }, (_, i) => added(`${i}`)));
+    // Незнакомые: важны страницы, а этапы писали бы в файл тысячу раз.
+    const passing = { ...added('раз'), name: 'board.card.new' };
+    await s.send(...Array.from({ length: 101 }, () => passing));
     const run = s.start();
 
-    await until(() => s.calls.length === 450);
+    await until(() => s.source.asked.length === 3);
     await Bun.sleep(20);
 
     expect(s.source.asked).toHaveLength(3);
@@ -273,18 +275,18 @@ describe('PublisherLoop: пропажа издателя', () => {
     expect(JSON.stringify(s.ctx.logs)).not.toContain('слова');
   });
 
-  test('не подключался из-за пропажи — сверка после подключения', async () => {
+  test('не подключался из-за пропажи — сверка сразу и после подключения', async () => {
     const s = setup();
     const loop = s.loop();
     const drain = () => loop.drain(new AbortController().signal);
     s.source.control.answer = down;
     await drain();
-    expect(s.board.resyncs.count).toBe(0);
+    expect(s.board.resyncs.count).toBe(1);
 
     delete s.source.control.answer;
     await drain();
 
-    expect(s.board.resyncs.count).toBe(1);
+    expect(s.board.resyncs.count).toBe(2);
   });
 });
 
@@ -618,6 +620,24 @@ test('первое подключение — повод start', async () => {
   expect(needed(need)).toEqual([['start']]);
 });
 
+test('первое подключение, а ленты нет — сверка сразу, и ещё одна после записи места', async () => {
+  const s = setup();
+  using need = spyOn(Resync.prototype, 'need');
+  const loop = s.loop();
+  const drain = () => loop.drain(new AbortController().signal);
+  s.source.control.answer = misconfigured;
+
+  await drain();
+  await drain();
+  expect(needed(need)).toEqual([['start']]);
+  expect(s.progress.writes).toEqual([]);
+  delete s.source.control.answer;
+  await drain();
+
+  expect(needed(need)).toEqual([['start'], ['returned']]);
+  expect(s.progress.writes).toEqual([{ cursor: null }]);
+});
+
 test('поводы сверке: lost, returned, skipped; незнакомое имя — нет', async () => {
   using need = spyOn(Resync.prototype, 'need');
   const s = setup();
@@ -923,6 +943,9 @@ describe('PublisherLoop: сбой цикла и конец вызова', () => 
       if (way === 'run') {
         const run = s.start();
         await until(() => s.levels().length === 1);
+        await Bun.sleep(10);
+        // После сбоя — пауза, а не опрос без передышки.
+        expect(s.source.asked).toHaveLength(1);
         await run.stop();
       } else {
         const caught = s.loop().drain(new AbortController().signal);

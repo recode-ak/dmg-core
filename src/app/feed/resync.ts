@@ -171,9 +171,9 @@ export class Resync {
     const { clock, times } = this.spec;
     this.backoff = times.resyncMs;
     if (this.pause === undefined) return;
-    // Часы могли перевести назад.
-    const passed = Math.max(0, clock() - this.endedAt);
-    const left = times.resyncMs - passed;
+    // Часы перевели назад — минута идёт с этого места, а не с каждого повода.
+    this.endedAt = Math.min(this.endedAt, clock());
+    const left = this.endedAt + times.resyncMs - clock();
     if (left > 0) {
       this.rest(left);
     } else {
