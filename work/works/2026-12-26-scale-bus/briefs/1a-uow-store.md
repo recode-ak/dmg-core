@@ -152,7 +152,7 @@ type StoredRepository<A, W = unknown> = Repository<A> & {
 
 **Красные до кода:** 1–4 (`store` не читается, зовётся `save`), 5, 9, 11. Зелёные сразу — 6–8, 10, случаи без событий и изменённых, случай 12 про production, 13 (проверка типом). Поломки руками: любое исключение `commit` проглочено — упали 5 и 6; проглочено исключение `writeOf` — 7; сверка `emits` после `commit` — 8; снят пропуск повторной регистрации — 10; патч после `markStored` — 10 (патч); разные базы уходят в `onViolation` — 11 и 12 (production).
 
-**Места правки:** `grep -rnE "Отката|не атомарн|записанн(ых|ые) до" docs src --include=*.md --include=*.ts`. Исправлены `docs/concepts/aggregate-lifecycle.md`, `docs/reference/errors-result.md`, описание `UnitOfWork`. Оставлены: `docs/guides/job.md:41` (гайды — Ф4а), `docs/decisions.md:342` и `:419` (по брифу — Ф4а), `src/testing/example/platform/domain/todo/task-completion.dcs.ts:10` (пример на JSON), имена тестов `unit-of-work.test.ts` (путь без базы).
+**Места правки:** `grep -rniE "отката|не атомарн|записанн(ых|ые) до" docs src --include=*.md --include=*.ts`. Исправлены `docs/concepts/aggregate-lifecycle.md`, `docs/reference/errors-result.md`, описание `UnitOfWork`. Оставлены: `docs/guides/job.md:41` (гайды — Ф4а), `docs/decisions.md:342` и `:419` (по брифу — Ф4а), `src/testing/example/platform/domain/todo/task-completion.dcs.ts:10` (пример на JSON), имена тестов `unit-of-work.test.ts` (путь без базы).
 
 **Документы (`bun run docs:impact`):**
 
@@ -163,14 +163,20 @@ type StoredRepository<A, W = unknown> = Repository<A> & {
 - docs/guides/use-case.md — не затронут, потому что порядок шагов UC и `uow.register` прежние.
 - docs/guides/events.md — не затронут, потому что о сбое outbox в нём ничего нет.
 - docs/guides/event-reaction.md — не затронут, потому что события уходят в `Outbox` при фиксации у обоих путей; «outbox в хранилище — у проекта» (раздел 8) верно до Ф1б, правится в Ф4а.
+- docs/concepts/errors.md — обновлён (ревью, № 2).
+- docs/reference/errors-result.md, docs/reference/oplog.md — обновлены.
+- docs/concepts/domain.md — не затронут, потому что в `aggregate.ts` изменён только комментарий `markStored`.
+- docs/guides/aggregate.md — не затронут, потому что причина та же.
 
 **Крайние случаи:** по таблице брифа закрыты все. **Лишние тесты:** нет — у каждого своя ветка.
 
 **Мутации:** `dmg-core mutate --base 45ea63f --tests` (`unit-of-work.store`, `unit-of-work`, `repository`, `operation-from-def`), отчёт вне репо. 54 мутанта: убито 52, отсеяно типами 1, выжил 1 — снят `readonly` в типе параметра `commitOneByOne` (шум).
 
-**Пробелы:** нет. В первом прогоне выжил разделитель имён событий в тексте `error` — закрыт тестом сбоя outbox с двумя событиями.
+**Пробелы:** закрыты. В первом прогоне выжил разделитель имён событий в тексте `error` — закрыт тестом сбоя outbox с двумя событиями. Ревью нашло ещё один: `writeOf` без `this` репозитория не ронял ничего (мутатор такого не делает) — закрыт проверкой в поддельном репозитории, поломка роняет 10 тестов.
 
 **Сомнения:**
 
 - `src/app/events/outbox.ts`, описание `Outbox`: «сбой `put` — исключение фиксации» неверно для пути с базой. Файл вне «Границ»; правку внёс менеджер в этой фазе, как и слово «база» о `baselineState` в `aggregate-lifecycle.md`: рядом с базой модуля оно двусмысленно.
 - Бросающий `ctx.error` выйдет исключением после записи. У `createUow` это логгер; обёртка — код на случай, которого не было.
+
+**После ревью** ([отчёт](../reviews/1a-uow-store.md)): возражения 1 и 2 исправлены; замечания 3 и 4 — тексты; № 1 — запрет повтора описан у `commit`, правило ожидания и № 6 — в плане § 3; № 2 и 5 правки не требуют.

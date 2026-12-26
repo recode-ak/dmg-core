@@ -173,6 +173,8 @@ export class UnitOfWork {
    * Порядок (D-15): сверка событий с `emits` → запись агрегатов в порядке
    * регистрации → события записанных одной партией в outbox. `Ok` —
    * события из `published`; записанное до сбоя видно в `writes` и там же.
+   * После сбоя не повторять: события у агрегатов уже забраны, повтор записал
+   * бы состояние без них. Повторяют операцию целиком.
    * @see docs/concepts/aggregate-lifecycle.md
    * @see src/app/uow/unit-of-work.test.ts
    * @see src/app/uow/unit-of-work.store.test.ts

@@ -58,6 +58,8 @@ function storedRepo(base = store): StoredRepository<TaskAr, Write> {
       log.push(`save ${ar.uuid}`);
     },
     writeOf(ar) {
+      // Репозиторий продукта — класс: `writeOf` зовётся с его `this`.
+      expect(this.store).toBe(base);
       log.push(`writeOf ${ar.uuid}`);
       return { uuid: ar.uuid, version: ar.version };
     },

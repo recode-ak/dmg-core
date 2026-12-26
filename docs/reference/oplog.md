@@ -26,7 +26,7 @@ verified: ad6e83a
 | `trace` | `requestId`, `correlationId` — общий у цепочки, `cause` — породившее событие |
 | `input` | вход как пришёл (ER — конверт события, Job — `null`), с маскированием |
 | `result` | `{ ok: true, output }` — выход команды; у query — сводка `{ ok: true, size }`; `{ ok: false, error: { code, kind, payload } }` |
-| `events` | опубликованные события — `name`, `eventId` |
+| `events` | события записанных агрегатов — `name`, `eventId`; без базы модуля — принятые outbox'ом |
 | `writes` | записанные агрегаты: `{ aggregate, uuid, from, to, changes? }` — версии до и после; `from: null` — создан |
 
 **Патч `changes`** — что изменилось в state между загрузкой и записью: `{ path, from, to }`. Объекты разбираются по полям (`profile.telegram`), массив и примитив — одно значение. У созданного агрегата — поля верхнего уровня без `from`. Служебные поля (`uuid`, `version`, `createdAt`, `updatedAt`) не входят, у query патча нет. Считает `UnitOfWork.commit` между записью и `markStored`: база — `Aggregate.baselineState` (ссылка на состояние при загрузке или последней записи), текущее — `Aggregate.currentState`. Оба геттера читает только UoW (обращение вне `src/app/uow/**` пакета — lint DOM-17); состояние наружу отдаёт `view()`.
