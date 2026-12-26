@@ -59,7 +59,7 @@ const isName = (value: unknown): boolean =>
   typeof value === 'string' && value !== '';
 
 /** Строка — причина отказа; значений полей в ней нет. */
-function accept(envelope: unknown, to: unknown): Accepted | string {
+export function accept(envelope: unknown, to: unknown): Accepted | string {
   let text: string;
   let json: unknown;
   try {

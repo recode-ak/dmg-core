@@ -10,6 +10,9 @@ import { HttpFeed } from '../app/feed/http-feed';
 // `dmg-core feed` процессом: сигналы, убийство посреди потока, коды и stderr.
 const MAIN = join(import.meta.dir, 'main.ts');
 
+/** Запись на занятый диск бывает дольше срока клиента, 3 с. */
+const PATIENT_MS = 25_000;
+
 const batch = (n: number): FeedBatch => ({
   run: 'run-1',
   events: [
@@ -31,7 +34,7 @@ const batch = (n: number): FeedBatch => ({
 
 /** Всё, что шина отдаёт читателю о издателе. */
 async function stored(url: string): Promise<string[]> {
-  const feed = new HttpFeed({ url }).from('магазин');
+  const feed = new HttpFeed({ url }, PATIENT_MS).from('магазин');
   const found: string[] = [];
   let after: FeedCursor | null = null;
   for (;;) {
@@ -143,7 +146,7 @@ describe('dmg-core feed процессом', () => {
 
   test('SIGKILL под потоком партий: подтверждённое на месте, повтор без дублей', async () => {
     const first = await bus();
-    const feed = new HttpFeed({ url: first.url });
+    const feed = new HttpFeed({ url: first.url }, PATIENT_MS);
     const total = 40;
     const confirmed: string[] = [];
     let killed = false;
@@ -166,13 +169,13 @@ describe('dmg-core feed процессом', () => {
     expect(confirmed.length).toBeGreaterThanOrEqual(5);
 
     const { url } = await bus();
-    const again = new HttpFeed({ url });
+    const again = new HttpFeed({ url }, PATIENT_MS);
     await again.send('магазин', { run: 'run-1', events: [] });
     expect((await stored(url)).slice(0, confirmed.length)).toEqual(confirmed);
     const all = Array.from({ length: total }, (_, i) => i + 11);
     for (const n of all) await again.send('магазин', batch(n));
     expect(await stored(url)).toEqual(all.map((n) => testUuid(n)));
-  }, 20_000);
+  }, 30_000);
 
   test('вторая шина на том же каталоге — код 1 и текст, первая работает', async () => {
     const { url } = await bus();

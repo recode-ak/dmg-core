@@ -71,6 +71,7 @@ export type {
 export { FeedError } from './feed/feed-error';
 export { FeedOutbox } from './feed/feed-outbox';
 export { FeedReader } from './feed/feed-reader';
+export { FeedSender } from './feed/feed-sender';
 export { FeedSourceError } from './feed/feed-source-error';
 export { HttpFeed } from './feed/http-feed';
 export { HttpFeedSource } from './feed/http-feed-source';

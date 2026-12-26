@@ -12,6 +12,7 @@
 - порт шины `Feed` — журнал, общий для издателей: повтор события не удваивается, молчащий издатель виден; `MemoryFeed`, `SqliteFeed` (`dmg-core/app/sqlite`) и набор `feedContract` в `dmg-core/testing`
 - шина по HTTP: `FeedEndpoint` отдаёт любой `Feed`, `HttpFeed` — тот же порт у приложения; негодное, слишком большое и пропавший издатель различимы — [провод](docs/reference/transport-bus.md)
 - `dmg-core feed --data <каталог> --port <порт> [--apps <адрес>]` — шина процессом, без кода: `/health`, список приложений с копией — [процесс шины](docs/reference/transport-bus.md)
+- `FeedSender` относит события баз модулей шине: по порядку, негодное не держит остальных, пока шина не принимает — события ждут; `flush()` для тестов и `MemoryFeed` — [отправитель](docs/reference/transport-bus.md)
 - `dmg-core/testing`: `RepoContract` проверяет и репозиторий в базе модуля — тем же вызовом, что JSON
 - `CommandEndpoint`: лента `GET /feed` и `identify` — кто спрашивает; без имени приложения — 401
 - `CommandEndpoint`: запрос без `Host` (HTTP/1.0) или с негодным отвечен как обычно, а не 500
