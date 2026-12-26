@@ -43,12 +43,12 @@
 
 ## Ф3а. Вход в реакции
 
-- [ ] Бриф — US-A1, US-A4
-- [ ] `deliver` и признак «реакция», `eventBusContract` на пяти — US-A1
-- [ ] `react` мимо `Inbox`, `reactionsTo`, `defs` — US-A1
-- [ ] Одно задание за раз (брифы, п. 1), случай на `stop()`, `job.md` § 7, D-164 — US-A6
-- [ ] `testEnvelope` — US-A4
-- [ ] Сдача Ф3а
+- [x] Бриф — US-A1, US-A4
+- [x] `deliver` и признак «реакция», `eventBusContract` на пяти — US-A1
+- [x] `react` мимо `Inbox`, `reactionsTo`, `defs` — US-A1
+- [x] Одно задание за раз (брифы, п. 1), случай на `stop()`, `job.md` § 7, D-164 — US-A6
+- [x] `testEnvelope` — US-A4
+- [x] Сдача Ф3а
 - [ ] Ревью Ф3а — и `follows` в `http-feed-source.ts` ([ревью Ф2](./reviews/2-wire.md), сверх находок)
 
 ## Ф3б. Читатель

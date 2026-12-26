@@ -5,7 +5,7 @@ covers:
   - src/app/replay/**
   - src/domain/contracts/command.ts
   - src/kernel/result/serialized-result.types.ts
-verified: ad6e83a
+verified: 92d5cc6
 ---
 
 # Как команда пересекает границу процесса

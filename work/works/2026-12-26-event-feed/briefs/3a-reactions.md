@@ -95,7 +95,7 @@ eventBusContract(kit: { name; open(): { bus; published? }; delivers: boolean }):
 
 ## Сдача
 
-**Статус:** готово. Не закоммичено.
+**Статус:** готово, `92d5cc6`.
 
 - `deliver` и признак `'reaction'`: `event-bus.ts`, `in-proc-event-bus.ts`, `memory-bus.ts` (`RecordingBus`, `MemoryBus`), `awaiting-bus.ts`, `settling-bus.ts`; `event-bus-contract.ts` (новый), на пяти шинах.
 - `ApiApp.defs`, `reactionsTo`, `react`: `api-app.ts`, `module-from-def.ts`, `ReactionFromDef.handleUnclaimed`; тип `FeedApi` — `feed.types.ts`, экспорт `dmg-core/app`.
@@ -114,7 +114,7 @@ eventBusContract(kit: { name; open(): { bus; published? }; delivers: boolean }):
 
 - красные до кода: `bun test src/app src/testing` — 36 fail и 2 файла не загрузились (`test-envelope`, `api-app-reactions`); случаи `publish` и очереди планировщика — прежнее поведение, зелёные и до кода;
 - `flock "$HEAVY_RUN_LOCK" bun run check` — код 0: 6119 pass, 0 fail (`lint`, `tslint`, `docs:check`, `docs:covers` — в нём);
-- `bun run e2e` — не запущено: ставит закоммиченный `HEAD`, идёт после коммита фазы у менеджера.
+- `bun run e2e` на дереве `92d5cc6` — код 0, 15 с; `bun run docs:covers --strict` — код 0 после отметок `verified: 92d5cc6` у документов из `docs:impact`.
 
 **Места старого знания** (команда из «Границ», поиск повторён): правлены `job.md` § 7, D-164, `ReactionFromDef.subscribe`; оставлены TSDoc `in-proc-event-bus.ts` и `memory-bus.ts`, `event-reaction.md` § 8 — про `publish`, он прежний; `event-subscriber.ts` — подписчик без признака по смыслу.
 
