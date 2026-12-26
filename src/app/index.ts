@@ -51,10 +51,13 @@ export { ModuleFacades, type RoutableFacade } from './facade/module-facades';
 export type {
   Audience,
   EventFeed,
+  Feed,
   FeedApi,
+  FeedBatch,
   FeedCursor,
   FeedEntry,
   FeedPage,
+  FeedReceipt,
   FeedRoute,
   FeedRoutes,
   FeedSource,
@@ -62,12 +65,15 @@ export type {
   OutgoingMark,
   Published,
   Publisher,
+  PublisherSign,
 } from './feed/feed.types';
+export { FeedError } from './feed/feed-error';
 export { FeedOutbox } from './feed/feed-outbox';
 export { FeedReader } from './feed/feed-reader';
 export { FeedSourceError } from './feed/feed-source-error';
 export { HttpFeedSource } from './feed/http-feed-source';
 export { MemoryEventFeed } from './feed/memory-event-feed';
+export { MemoryFeed } from './feed/memory-feed';
 export { route } from './feed/route';
 export {
   InProcJobScheduler,

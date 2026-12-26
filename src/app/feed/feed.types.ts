@@ -14,6 +14,9 @@ export type Audience = 'all' | { readonly app: string };
 /** Место в ленте: номер — целое ≥ 1 — и `eventId` события под ним. */
 export type FeedCursor = { readonly seq: number; readonly eventId: string };
 
+/** Издатель на странице: запуск и отметка, растущая с каждым сигналом. */
+export type PublisherSign = { readonly run: string; readonly mark: number };
+
 /** Ответ ленты читателю. */
 export type FeedPage =
   | {
@@ -22,9 +25,15 @@ export type FeedPage =
       readonly events: readonly { seq: number; envelope: unknown }[];
       /** `after` следующего запроса; `null` — лента пуста. */
       readonly next: FeedCursor | null;
+      /** Есть у шины; лента одного издателя его не даёт. */
+      readonly publisher?: PublisherSign;
     }
   /** Такого места в ленте нет; `head` — её конец. */
-  | { readonly kind: 'lost'; readonly head: FeedCursor | null };
+  | {
+      readonly kind: 'lost';
+      readonly head: FeedCursor | null;
+      readonly publisher?: PublisherSign;
+    };
 
 /**
  * Порт читателя. Нет `after` — первое подключение: пустая страница, `next` —
@@ -47,6 +56,41 @@ export type FeedEntry = {
  */
 export type EventFeed = FeedSource & {
   append(entries: readonly FeedEntry[]): Promise<void>;
+};
+
+/** Партия издателя шине. */
+export type FeedBatch = {
+  /** Запуск процесса-отправителя. */
+  readonly run: string;
+  readonly events: readonly {
+    /** Имя издателя; в партии — одно. */
+    readonly from: string;
+    readonly envelope: EventEnvelope;
+    readonly to: Audience;
+  }[];
+  /** Отправитель уходит сам. */
+  readonly bye?: true;
+};
+
+/** Ответ шины на партию: отказанное по одному, прочее принято. */
+export type FeedReceipt = {
+  readonly refused: readonly {
+    readonly eventId: string;
+    /** Значений полей события здесь нет. */
+    readonly reason: string;
+  }[];
+};
+
+/**
+ * Порт шины: журнал, общий для всех издателей. Партия пишется целиком или
+ * никак, повтор `eventId` не удваивается; любая партия — отметка «издатель жив».
+ * @see dmg-core/testing `feedContract`
+ */
+export type Feed = {
+  /** `app` — кто шлёт; отказ всей партии — `FeedError`. */
+  send(app: string, batch: FeedBatch): Promise<FeedReceipt>;
+  /** События одного издателя; молчащий — `FeedError('unavailable')`. */
+  from(publisher: string): FeedSource;
 };
 
 /** Какое событие и кому отдаёт издатель; собирается `route`. */

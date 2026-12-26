@@ -31,6 +31,12 @@ export { ExampleArch } from './example/example.arch';
 export { ExampleGraph } from './example/example.graph';
 export { ExampleAppDef } from './example/platform/domain/example.app';
 export { expectErr, expectOk } from './expect-result';
+export {
+  type FeedHandle,
+  type FeedKit,
+  type FeedScenario,
+  feedContract,
+} from './feed-contract';
 export { MemoryBus, RecordingBus } from './memory-bus';
 export { type LogRecord, MemoryLogger } from './memory-logger';
 export { MemoryOperationLog } from './memory-operation-log';

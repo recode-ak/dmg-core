@@ -42,8 +42,8 @@
 
 - [x] Проба до брифа: реакция переживает падение издателя, по `mark` — [probes/alive](./probes/alive/run.ts)
 - [x] Бриф — [2a](./briefs/2a-port-journal.md)
-- [ ] `Feed`, `SqliteFeed`, `MemoryFeed`, `feedContract` — критерии 4, 5, 6, 11, 12
-- [ ] Сдача
+- [x] `Feed`, `SqliteFeed`, `MemoryFeed`, `feedContract` — критерии 4, 5, 6, 11, 12
+- [x] Сдача
 - [ ] Ревью отдельной комнатой
 
 ## Ф2б. Провод

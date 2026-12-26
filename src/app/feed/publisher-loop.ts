@@ -4,6 +4,7 @@ import type { Clock, Logger } from '../context';
 import type { EventEnvelope } from '../events/event-envelope';
 import { checked, issues } from '../use-case/admission';
 import { Bookmark, type Waiting } from './bookmark';
+import { EnvelopeSchema } from './envelope-schema';
 import { type EventStages, FEED_READER_SOURCE, nameOf } from './event-stages';
 import type { FeedCursor, FeedPage, Publisher } from './feed.types';
 import { FeedSourceError } from './feed-source-error';
@@ -33,27 +34,6 @@ const TIMES: FeedTimes = {
   resyncMs: FEED_RESYNC_MS,
   resyncMaxMs: FEED_RESYNC_MAX_MS,
 };
-
-const Text = v.pipe(v.string(), v.nonEmpty());
-
-/** Конверт соседа; поля события разбираются по его Def отдельно. */
-const Envelope = v.object({
-  name: Text,
-  payload: v.unknown(),
-  eventId: Text,
-  occurredAt: v.number(),
-  aggregateId: v.string(),
-  cause: v.variant('kind', [
-    v.object({
-      kind: v.literal('request'),
-      requestId: v.string(),
-      generated: v.optional(v.literal(true)),
-    }),
-    v.object({ kind: v.literal('event'), eventId: v.string() }),
-    v.object({ kind: v.literal('job'), job: v.string(), runId: v.string() }),
-  ]),
-  correlationId: v.string(),
-});
 
 /**
  * Цикл одного издателя: место, сверка, опрос, разбор событий. Этапы события
@@ -282,7 +262,7 @@ export class PublisherLoop {
     waiting: Waiting,
   ): Promise<void> {
     const { publisher, logger } = this.spec;
-    const parsed = v.safeParse(Envelope, raw);
+    const parsed = v.safeParse(EnvelopeSchema, raw);
     if (!parsed.success) {
       logger.error(
         FEED_READER_SOURCE,

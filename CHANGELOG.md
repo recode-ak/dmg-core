@@ -9,6 +9,7 @@
 - события другого приложения: сервис отдаёт их лентой (`FeedOutbox`, `route`, `MemoryEventFeed`), приложение слушает (`FeedReader`, `HttpFeedSource`, сверка) — [гайд](docs/guides/external-events.md), [«где застряло»](docs/guides/external-events-stuck.md)
 - новый вход `dmg-core/app/sqlite` — `SqliteEventFeed` и база модуля `SqliteStore`: записи и события одной фиксации лежат в файле целиком или не лежат вовсе, у события статус отправки и срок 30 дней
 - `dmg-core/app/sqlite`: `SqliteRepository` — основа репозитория агрегата в базе модуля: пишет фиксация `UoW` вместе с событиями; образец — `TaskSqliteRepo`
+- порт шины `Feed` — журнал, общий для издателей: повтор события не удваивается, молчащий издатель виден; `MemoryFeed`, `SqliteFeed` (`dmg-core/app/sqlite`) и набор `feedContract` в `dmg-core/testing`
 - `dmg-core/testing`: `RepoContract` проверяет и репозиторий в базе модуля — тем же вызовом, что JSON
 - `CommandEndpoint`: лента `GET /feed` и `identify` — кто спрашивает; без имени приложения — 401
 - `dmg-core/testing`: `eventFeedContract`, `testEnvelope`; у `eventBusContract` — `deliver`
