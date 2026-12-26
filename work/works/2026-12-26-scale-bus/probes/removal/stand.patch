@@ -1,0 +1,49 @@
+diff --git a/src/app/feed/feed-reader.test-kit.ts b/src/app/feed/feed-reader.test-kit.ts
+index a1374a1..39b76f3 100644
+--- a/src/app/feed/feed-reader.test-kit.ts
++++ b/src/app/feed/feed-reader.test-kit.ts
+@@ -23,8 +23,8 @@ import type { JobReport } from '../job/job-from-def';
+ import { ModuleFromDef } from '../module/module-from-def';
+ import { ReactionFromDef } from '../reaction/reaction-from-def';
+ import { JsonFile } from '../storage/json-file';
+-import type { FeedCursor, FeedPage, FeedSource, Publisher } from './feed.types';
+-import { MemoryEventFeed } from './memory-event-feed';
++import type { Audience, Feed, FeedCursor, FeedPage, FeedSource, Publisher } from './feed.types';
++import { MemoryFeed } from './memory-feed';
+ 
+ const event = <P extends v.GenericSchema>(payload: P) => ({
+   label: 'Событие',
+@@ -175,7 +175,7 @@ export function world(options: { bus?: EventBus; people?: boolean } = {}) {
+     factory(Base, [First, Second]),
+     ...greet,
+   ]);
+-  const feed = new MemoryEventFeed(app.clock);
++  const feed = journal(app.clock);
+   /** Записи самого читателя: у реакций и шины свой источник. */
+   const logged = () =>
+     ctx.logs
+@@ -214,7 +214,7 @@ export function publisher(
+   const value: Publisher = {
+     name: 'board',
+     modules: [BoardModuleDef],
+-    source,
++    feed: { send: () => Promise.reject(new Error('нет')), from: () => source } as Feed,
+     progress,
+     resync: async () => {
+       resyncs.count += 1;
+@@ -262,3 +262,15 @@ export function gate() {
+   });
+   return { open, opened };
+ }
++
++/** Шина в памяти глазами читателя `board`. */
++export function journal(clock: () => number, name = 'board') {
++  const bus = new MemoryFeed({ clock, alive: [name] });
++  return {
++    bus,
++    read: (app: string, after?: FeedCursor | null) => bus.from(name).read(app, after),
++    append: async (entries: readonly { envelope: EventEnvelope; to: Audience }[]) => {
++      for (const { envelope, to } of entries) await bus.put(name, envelope, to);
++    },
++  };
++}
