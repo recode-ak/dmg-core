@@ -31,7 +31,7 @@ import {
   route,
   Trace,
 } from 'dmg-core/app';
-import { UserCaller } from 'dmg-core';
+import { type StateOf, UserCaller } from 'dmg-core';
 import {
   type SqliteColumns,
   SqliteFeed,
@@ -367,6 +367,59 @@ class OwnedTaskRepo extends SqliteRepository<typeof TaskArDef, TaskAr> {
   }
 }
 
+class PackedTaskRepo extends SqliteRepository<typeof TaskArDef, TaskAr> {
+  constructor(store: SqliteStore) {
+    super(TaskArDef, store, PACKED, TaskAr.restore);
+  }
+
+  protected columns(ar: TaskAr): SqliteColumns {
+    return { owner: ar.ownerId };
+  }
+
+  protected override encode(state: StateOf<typeof TaskArDef>) {
+    return Bun.zstdCompressSync(JSON.stringify(state));
+  }
+
+  protected override decode(stored: unknown): unknown {
+    return JSON.parse(Bun.zstdDecompressSync(stored as Uint8Array<ArrayBuffer>).toString());
+  }
+}
+
+const PACKED = `CREATE TABLE IF NOT EXISTS task (
+  uuid TEXT PRIMARY KEY, version INTEGER NOT NULL, owner TEXT NOT NULL, state BLOB NOT NULL
+) STRICT`;
+
+/** §2 и §3: таблица продукта лежала до базы модуля; первое открытие, конфликт, база в памяти. */
+async function ownTable(ar: TaskAr) {
+  const path = join(dir, 'lying.db');
+  const old = new Database(path, { create: true });
+  old.run(PACKED);
+  old.query('INSERT INTO task VALUES (?, ?, ?, ?)').run(ar.uuid, 7, ar.ownerId, Bun.zstdCompressSync(JSON.stringify({ ...ar.snapshot(), version: 7 })));
+  const at = (path: string) => new PackedTaskRepo(new SqliteStore({ path, modules: [TodoModuleDef], clock }));
+
+  old.run('BEGIN IMMEDIATE');
+  const refused = await at(path).findById(ar.uuid).then(() => 'прочла', (error: Error) => error.message);
+  check(`первое чтение при чужой записи: ${refused}`, refused === 'database is locked');
+  old.run('ROLLBACK');
+  const repo = at(path);
+  check('своя таблица подхвачена, сжатое прочитано', (await repo.findById(ar.uuid))?.version === 7);
+  const names = old.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE name LIKE 'dmg%' AND type = 'table'").all();
+  check('чтение завело таблицы пакета', names.length === 2);
+  old.run('BEGIN IMMEDIATE');
+  check('второе чтение замка не ждёт', (await repo.findById(ar.uuid)) !== undefined);
+  old.run('ROLLBACK');
+  const lost = await repo.store.commit([repo.writeOf(ar)], []).then(() => 'записано', (error: Error) => error.constructor.name);
+  check(`uuid занят: ${lost}`, lost === 'VersionConflict');
+  old.query('UPDATE task SET state = ?').run(Bun.zstdCompressSync(JSON.stringify({ ...ar.snapshot(), title: { слово: 'секрет' } })));
+  const broken = await repo.checkRecords().then(() => 'прочла', (error: Error) => error.message);
+  check(`негодная запись: ${broken}`, broken.includes(ar.uuid) && broken.includes('title') && !broken.includes('секрет'));
+  old.close();
+  check('базы нет — 0', (await at(join(dir, 'нет.db')).checkRecords()) === 0);
+  const memory = at(':memory:');
+  await memory.store.commit([memory.writeOf(ar)], []);
+  check('база в памяти', (await memory.findById(ar.uuid)) !== undefined);
+}
+
 async function moduleStore() {
   const dataDir = join(dir, 'base');
   const store = new SqliteStore({
@@ -384,9 +437,10 @@ async function moduleStore() {
   await store.commit([tasks.writeOf(ar.value)], []);
   await own.store.commit([own.writeOf(ar.value)], []);
   check('репозиторий из гайда находит записанное', (await own.findActiveByOwner(uuid(1))).length === 1);
+  await ownTable(ar.value);
   check('save бросает', await tasks.save(ar.value).then(() => false, () => true));
 
-  const records = await tasks.checkRecords(); // негодная запись — исключение
+  const records = await tasks.checkRecords(); // сколько прочитано; базы нет — 0; негодная — исключение с uuid и полем, без слов
   const { checked, broken } = await store.checkEvents(); // старое событие не по схеме — в `broken`, выкатку не останавливает
   check(`выкатка: записей ${records}, событий ${checked}, негодных ${broken}`, records === 1 && broken === 0);
 
