@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import * as v from 'valibot';
 import { EventDef } from '#core/domain/events/event-def';
@@ -103,6 +103,15 @@ describe('SqliteStore — фиксация', () => {
       'UNIQUE',
     );
     expect(records(file())).toEqual([{ uuid: A, version: 0 }]);
+  });
+
+  test('асинхронная запись — отказ: после await она шла бы мимо транзакции', async () => {
+    const late: SqliteWrite = async () => {};
+    await expect(
+      open().commit([put(A, undefined, 1), late], [envelope(1)]),
+    ).rejects.toThrow('SqliteStore: запись асинхронная');
+    expect(records(file())).toEqual([]);
+    expect(eventIds(file())).toEqual([]);
   });
 
   test('чужое событие — исключение, записи не исполнялись', async () => {
@@ -578,6 +587,61 @@ describe('SqliteStore — неверное объявление', () => {
     );
   });
 
+  test('открытый раньше экземпляр: включили outgoing — следующая фиксация отказ, а не молчаливое own', async () => {
+    const old = open();
+    await old.commit([], [envelope(1)]);
+    await open({ outgoing: OUTGOING }).commit([], [envelope(2)]);
+    await expect(
+      old.commit([put(A, undefined, 1)], [envelope(3)]),
+    ).rejects.toThrow('отдаёт события наружу');
+    expect(records(file())).toEqual([]);
+    expect(eventIds(file())).toEqual([testUuid(1), testUuid(2)]);
+  });
+
+  test("открытый раньше экземпляр: включили keep: 'forever' — историю он не стирает", async () => {
+    let now = AT;
+    const clock = () => now;
+    const old = open({ clock });
+    await old.commit([], [envelope(1)]);
+    await open({ clock, keep: 'forever' }).commit([], [envelope(2)]);
+    now += FEED_RETENTION_MS + 1;
+    await expect(old.commit([], [envelope(3)])).rejects.toThrow(
+      'хранит события вечно',
+    );
+    expect(eventIds(file())).toEqual([testUuid(1), testUuid(2)]);
+  });
+
+  test('другой процесс включил outgoing между сверкой и замком открытия — отказ, память цела', async () => {
+    await open().commit([], [envelope(1)]);
+    rows(file(), 'DROP TABLE dmg_meta');
+    const run = Database.prototype.run;
+    let entered = false;
+    const spy = spyOn(Database.prototype, 'run').mockImplementation(function (
+      this: Database,
+      ...args: Parameters<typeof run>
+    ) {
+      if (args[0] === 'BEGIN IMMEDIATE' && !entered) {
+        entered = true;
+        const other = new Database(file());
+        other.run('CREATE TABLE dmg_meta (key TEXT PRIMARY KEY, value TEXT)');
+        other.run(
+          "INSERT INTO dmg_meta VALUES ('format', '1'), ('outgoing', '1')",
+        );
+        other.close();
+      }
+      return run.apply(this, args);
+    });
+    try {
+      await expect(open().pending(1)).rejects.toThrow('отдаёт события наружу');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(entered).toBe(true);
+    expect(
+      rows(file(), "SELECT 1 FROM dmg_meta WHERE key = 'outgoing'"),
+    ).toHaveLength(1);
+  });
+
   test.each<[string, Spec]>([
     ['без всего', {}],
     ['с outgoing и keep', { outgoing: OUTGOING, keep: 'forever' }],
@@ -654,6 +718,19 @@ describe('SqliteStore — без файла, чужой файл, проверк
     expect(rows(path, 'PRAGMA user_version')).toEqual([{ user_version: 7 }]);
     expect(rows(path, 'SELECT id FROM own')).toEqual([{ id: 5 }]);
     expect(eventIds(path)).toEqual([testUuid(1)]);
+  });
+
+  test('испорченный конверт: pending и eventsOf называют событие, а не его слова', async () => {
+    const store = open();
+    await store.commit([], [envelope(1)]);
+    const db = new Database(file());
+    db.run("UPDATE dmg_event SET envelope = '{Иванова', status = 'new'");
+    db.close();
+    const text = `SqliteStore: событие ${RecEvents.changed.name} ${testUuid(1)}: конверт не прочесть`;
+    for (const read of [store.pending(1), store.eventsOf(testUuid(1))]) {
+      const error = await read.catch((e: unknown) => e);
+      expect(String(error)).toBe(`Error: ${text}`);
+    }
   });
 
   test('checkEvents: не по схеме, незнакомое имя и не JSON — broken, годные — нет', async () => {

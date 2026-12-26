@@ -12,7 +12,11 @@ import { FEED_RETENTION_MS } from '../feed/limits';
 import type { ModuleStore } from '../uow/repository';
 import { inTransaction, SqliteFile } from './sqlite-file';
 
-/** Запись фиксации: запросы в открытой транзакции; синхронная. */
+/**
+ * Запись фиксации: запросы в открытой транзакции; синхронная. Файл занят —
+ * фиксация повторяется целиком, и запись исполняется снова: менять можно
+ * только базу.
+ */
 export type SqliteWrite = (db: Database) => void;
 
 /**
@@ -26,6 +30,13 @@ export const EXPIRE_SQL =
 type EventRow = {
   readonly envelope: EventEnvelope;
   readonly json: string;
+};
+
+/** Событие, как оно лежит в таблице. */
+type StoredEvent = {
+  readonly eventId: string;
+  readonly name: string;
+  readonly envelope: string;
 };
 
 /** Формат таблиц, `dmg_meta.format`; `user_version` — продукта. */
@@ -54,6 +65,13 @@ const SCHEMA = [
   'CREATE INDEX IF NOT EXISTS dmg_event_aggregate ON dmg_event (aggregate_id, seq)',
 ];
 
+/**
+ * База модуля в файле SQLite: записи и события фиксации — одной транзакцией.
+ * Пишут и читают несколько процессов одной машины; занятый файл ждём до 2 с,
+ * затем исключение. Неверное объявление — исключение конструктора; спор с тем,
+ * что база помнит (`outgoing`, `keep`, формат), — исключение обращения. Поля
+ * событий лежат открыто; стёртое стирается и в файле, если его журнал не WAL.
+ */
 export class SqliteStore implements ModuleStore<SqliteWrite>, Outgoing {
   readonly modules: readonly AnyModuleDef[];
   readonly outgoing: FeedRoutes | undefined;
@@ -92,7 +110,9 @@ export class SqliteStore implements ModuleStore<SqliteWrite>, Outgoing {
     const rows = events.map((envelope) => this.row(envelope));
     await this.file.inTurn(() =>
       this.file.transaction('BEGIN IMMEDIATE', (db) => {
-        for (const write of writes) write(db);
+        // Другой процесс мог включить `outgoing` или `keep` после открытия.
+        this.accepted(db);
+        for (const write of writes) apply(write, db);
         this.insert(db, rows);
         this.expire(db);
       }),
@@ -103,17 +123,18 @@ export class SqliteStore implements ModuleStore<SqliteWrite>, Outgoing {
   eventsOf(aggregateId: string): Promise<readonly EventEnvelope[]> {
     return this.read([], (db) =>
       db
-        .query<{ envelope: string }, [string]>(
-          'SELECT envelope FROM dmg_event WHERE aggregate_id = ? ORDER BY seq',
+        .query<StoredEvent, [string]>(
+          'SELECT event_id AS eventId, name, envelope FROM dmg_event WHERE aggregate_id = ? ORDER BY seq',
         )
         .all(aggregateId)
-        .map((r) => JSON.parse(r.envelope) as EventEnvelope),
+        .map(envelopeOf),
     );
   }
 
   /**
    * Разбирает `payload` каждого события схемой Def. Незнакомое имя и не по
    * схеме — `broken`, а не исключение: старое событие выкатку не останавливает.
+   * Одной транзакцией: пока идёт, стоят и процесс, и записи в базу.
    */
   checkEvents(): Promise<{ checked: number; broken: number }> {
     return this.read({ checked: 0, broken: 0 }, (db) => {
@@ -133,11 +154,11 @@ export class SqliteStore implements ModuleStore<SqliteWrite>, Outgoing {
   pending(limit: number): Promise<readonly EventEnvelope[]> {
     return this.read([], (db) =>
       db
-        .query<{ envelope: string }, [number]>(
-          "SELECT envelope FROM dmg_event WHERE status = 'new' ORDER BY seq LIMIT ?",
+        .query<StoredEvent, [number]>(
+          "SELECT event_id AS eventId, name, envelope FROM dmg_event WHERE status = 'new' ORDER BY seq LIMIT ?",
         )
         .all(limit)
-        .map((r) => JSON.parse(r.envelope) as EventEnvelope),
+        .map(envelopeOf),
     );
   }
 
@@ -251,7 +272,7 @@ export class SqliteStore implements ModuleStore<SqliteWrite>, Outgoing {
   private prepare(db: Database): void {
     if (this.settled(this.accepted(db))) return;
     inTransaction(db, 'BEGIN IMMEDIATE', () => {
-      // Сверка заново: пока ждали замок, файл мог переписать другой процесс.
+      // Сверка заново: до замка файл мог переписать другой процесс.
       this.accepted(db);
       for (const statement of SCHEMA) db.run(statement);
       this.remember(db);
@@ -302,6 +323,27 @@ export class SqliteStore implements ModuleStore<SqliteWrite>, Outgoing {
 
   private gives(): boolean {
     return this.routed.size > 0;
+  }
+}
+
+function apply(write: SqliteWrite, db: Database): void {
+  // Тип `void` пускает и `async`-функцию.
+  const done: unknown = write(db);
+  if (done instanceof Promise) {
+    throw new Error(
+      'SqliteStore: запись асинхронная — после await она шла бы мимо транзакции',
+    );
+  }
+}
+
+function envelopeOf({ eventId, name, envelope }: StoredEvent): EventEnvelope {
+  try {
+    return JSON.parse(envelope) as EventEnvelope;
+  } catch {
+    // Причину не прикладываем: в тексте разбора бывают слова события.
+    throw new Error(
+      `SqliteStore: событие ${name} ${eventId}: конверт не прочесть`,
+    );
   }
 }
 
