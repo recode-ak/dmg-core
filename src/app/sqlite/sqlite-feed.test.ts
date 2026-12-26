@@ -225,6 +225,8 @@ describe('SqliteFeed — файл', () => {
       if (select) other.query(select).all();
       const started = performance.now();
       expect(ids(await read(feed))).toEqual([testUuid(10)]);
+      // И готовый файл открывается без замка на запись.
+      expect(ids(await read(reopen(logger)))).toEqual([testUuid(10)]);
       expect(performance.now() - started).toBeLessThan(1000);
       other.run('COMMIT');
       other.close();
@@ -234,6 +236,22 @@ describe('SqliteFeed — файл', () => {
       expect(logger.records).toEqual([]);
     },
   );
+
+  test('присутствие не записать не из-за замка — отказ чтения', async () => {
+    const feed = open();
+    await feed.send(PUB, batch());
+    sql(
+      file(),
+      "CREATE TRIGGER boom BEFORE INSERT ON readers BEGIN SELECT RAISE(ABORT, 'boom'); END",
+    );
+    await expect(read(feed)).rejects.toThrow('boom');
+  });
+
+  test('без таблиц, но с user_version — тоже чужой', async () => {
+    mkdirSync(dirname(file()), { recursive: true });
+    sql(file(), 'PRAGMA user_version = 1');
+    await expect(open().send(PUB, batch())).rejects.toThrow(foreign());
+  });
 
   test('после чистки слов прежнего события в файле нет', async () => {
     const feed = open();
