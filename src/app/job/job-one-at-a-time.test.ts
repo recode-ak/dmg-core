@@ -2,7 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import type { AnyJobDef } from '#core/domain/contracts/job-def';
 import type { AnyModuleDef } from '#core/domain/contracts/module-def';
 import { Trace } from '#core/kernel/trace/trace';
-import { expectErr, expectOk, testAppContext } from '#core/testing/index';
+import {
+  expectErr,
+  expectOk,
+  TEST_NOW,
+  testAppContext,
+} from '#core/testing/index';
 import type { ModuleDeps } from '../context';
 import { ModuleFacades } from '../facade/module-facades';
 import { InProcJobScheduler } from './in-proc-job-scheduler';
@@ -68,6 +73,24 @@ describe('JobFromDef: одно задание за раз', () => {
 
     expect(impl.started).toEqual([first, second]);
     expect(impl.peak).toBe(1);
+  });
+
+  test('время записи ждавшего прогона — его начало, а не вызов', async () => {
+    const ctx = testAppContext();
+    const { def, impl } = job('late', ctx.app);
+
+    const a = impl.handle(trace(def));
+    const b = impl.handle(trace(def));
+    await waitFor(() => impl.active === 1);
+    ctx.setNow(TEST_NOW + 60_000);
+    await impl.release();
+    await impl.release();
+    await Promise.all([a, b]);
+
+    expect(ctx.oplog.records.map((r) => r.at)).toEqual([
+      TEST_NOW,
+      TEST_NOW + 60_000,
+    ]);
   });
 
   test('отказ первого второго не отменяет', async () => {

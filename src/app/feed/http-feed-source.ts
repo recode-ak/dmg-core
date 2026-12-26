@@ -80,14 +80,15 @@ function query(after: FeedCursor | null | undefined): string {
 /**
  * Номера растут и больше `after`, `next` не позади отданного и закладки: иначе
  * читатель спрашивал бы одно и то же по кругу. Первому подключению — ни
- * событий, ни `lost`.
+ * событий, ни `lost`; `lost` с концом на той же закладке — тот же круг.
  */
 function follows(
   page: v.InferOutput<typeof Page>,
   after: FeedCursor | null | undefined,
 ): boolean {
   if (page.kind === 'lost') {
-    return after !== undefined && !(after && same(page.head, after));
+    if (after === undefined) return false;
+    return after === null ? page.head !== null : !same(page.head, after);
   }
   if (after === undefined) return page.events.length === 0;
   let last = after?.seq ?? 0;

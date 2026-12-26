@@ -2,6 +2,7 @@ import { expect, it, describe as suite } from 'bun:test';
 import type { EventBus } from '../app/events/event-bus';
 import type { EventEnvelope } from '../app/events/event-envelope';
 import { TaskEvents } from './example/platform/domain/todo/task/task.events';
+import { testEnvelope } from './test-envelope';
 import { testUuid } from './test-uuid';
 
 /** Шина одного случая. */
@@ -23,19 +24,10 @@ export type EventBusScenario = {
   run(): Promise<void>;
 };
 
-function envelope(name: string): EventEnvelope {
-  return {
-    name,
-    payload: {},
-    eventId: testUuid(1),
-    occurredAt: 0,
-    aggregateId: testUuid(2),
-    cause: { kind: 'request', requestId: 'r-1' },
-    correlationId: 'c-1',
-  };
-}
-
-const created = () => envelope(TaskEvents.created.name);
+const task = { taskId: testUuid(1), ownerId: testUuid(2) };
+const created = () =>
+  testEnvelope(TaskEvents.created, { ...task, title: 'Купить хлеб' });
+const completed = () => testEnvelope(TaskEvents.completed, task);
 
 /** Обработчик завершается заметно позже вызова — без таймеров. */
 async function later(steps = 50): Promise<void> {
@@ -62,6 +54,22 @@ const DELIVERING: readonly Case[] = [
       });
       await bus.deliver(created());
       expect(done).toEqual(['первый', 'второй']);
+    },
+  ],
+  [
+    'deliver зовёт подписчиков, не дожидаясь друг друга',
+    async ({ bus }) => {
+      let release = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      bus.subscribe(TaskEvents.created, () => released);
+      bus.subscribe(TaskEvents.created, async () => release());
+      const outcome = await Promise.race([
+        bus.deliver(created()).then(() => 'дошло до всех'),
+        later(1000).then(() => 'второй ждёт первого'),
+      ]);
+      expect(outcome).toBe('дошло до всех');
     },
   ],
   [
@@ -127,6 +135,8 @@ const DELIVERING: readonly Case[] = [
         got.push('подписчик');
       });
       bus.publish(created());
+      // `publish` вправе доставить позже: порт не требует звать внутри вызова.
+      await later();
       expect(got).toEqual(['реакция', 'подписчик']);
     },
   ],
@@ -144,6 +154,7 @@ const DELIVERING: readonly Case[] = [
       off();
       bus.publish(created());
       await bus.deliver(created());
+      await later();
       expect(got).toEqual([]);
     },
   ],
@@ -151,7 +162,7 @@ const DELIVERING: readonly Case[] = [
     'deliver не пишет чужое событие в журнал опубликованного',
     async ({ bus, published }) => {
       bus.publish(created());
-      await bus.deliver(envelope(TaskEvents.completed.name));
+      await bus.deliver(completed());
       expect(
         published?.map((e) => e.name) ?? [TaskEvents.created.name],
       ).toEqual([TaskEvents.created.name]);
@@ -168,7 +179,7 @@ const RECORDING: readonly Case[] = [
         got.push('позван');
       });
       bus.publish(created());
-      await bus.deliver(envelope(TaskEvents.completed.name));
+      await bus.deliver(completed());
       await bus.deliver(created());
       expect(published?.map((e) => e.name)).toEqual([TaskEvents.created.name]);
       expect(got).toEqual([]);

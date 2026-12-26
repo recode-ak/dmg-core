@@ -12,6 +12,7 @@ import { TaskEvents } from '#core/testing/example/platform/domain/todo/task/task
 import {
   expectErr,
   expectOk,
+  MemoryBus,
   testAppContext,
   testEnvelope,
   testUuid,
@@ -24,19 +25,24 @@ import { ReactionFromDef } from '../reaction/reaction-from-def';
 import { ApiApp } from './api-app';
 import type { ModuleFactory } from './api-app.types';
 
-const reaction = (name: string) =>
+type On = readonly [
+  typeof TaskEvents.completed,
+  ...(typeof TaskEvents.archived)[],
+];
+
+const reaction = (name: string, on: On = [TaskEvents.completed]) =>
   EventReactionDef.define({
     name,
     label: name,
     description: `Реакция ${name} для проверки входа читателя.`,
-    on: [TaskEvents.completed],
+    on,
     touches: [],
     emits: [],
   });
 
 const First = reaction('first');
 const Second = reaction('second');
-const Third = reaction('third');
+const Third = reaction('third', [TaskEvents.completed, TaskEvents.archived]);
 
 const moduleDef = (
   name: string,
@@ -58,7 +64,7 @@ const Base = moduleDef('base', [], [First, Second]);
 const Top = moduleDef('top', [Base], [Third]);
 
 /** Что исполнялось и чем ответить. */
-function probe() {
+function probe(bus?: EventBus) {
   const calls: string[] = [];
   const answers = new Map<string, Result<void, DomainError>>();
   const impl = (def: typeof First) =>
@@ -92,7 +98,8 @@ function probe() {
   });
   const ctx = testAppContext();
   // Фабрики — в обратном порядке: порядок ответа — сборки, а не входа.
-  const api = new ApiApp<never>(ctx.app, [
+  const app = bus === undefined ? ctx.app : { ...ctx.app, bus };
+  const api = new ApiApp<never>(app, [
     factory(Top, [Third]),
     factory(Base, [First, Second]),
   ]);
@@ -128,6 +135,22 @@ describe('ApiApp: реакции без Inbox', () => {
       ref('base', 'second'),
       ref('top', 'third'),
     ]);
+  });
+
+  it('второе событие реакции: названа, исполнена, шиной через deliver не звана', async () => {
+    const bus = new MemoryBus();
+    const { api, calls } = probe(bus);
+    const archived = testEnvelope(TaskEvents.archived, {
+      taskId: testUuid(1),
+      ownerId: testUuid(2),
+    });
+    api.subscribe();
+
+    expect(api.reactionsTo(archived.name)).toEqual([ref('top', 'third')]);
+    await bus.deliver(archived);
+    expect(calls).toEqual([]);
+    expectOk(await api.react(ref('top', 'third'), archived));
+    expect(calls).toEqual(['third']);
   });
 
   it('reactionsTo незнакомого события — пусто', () => {

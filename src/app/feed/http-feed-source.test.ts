@@ -258,6 +258,11 @@ describe('HttpFeedSource: отказы', () => {
     ['события при первом подключении', page([1], 1), undefined],
     ['lost при первом подключении', { kind: 'lost', head: null }, undefined],
     [
+      'lost для «было пусто», а лента пуста',
+      { kind: 'lost', head: null },
+      null,
+    ],
+    [
       'lost, а конец — та же закладка',
       { kind: 'lost', head: cursor(5) },
       cursor(5),
