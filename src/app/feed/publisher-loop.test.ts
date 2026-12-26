@@ -19,7 +19,7 @@ import {
 } from './feed-reader.test-kit';
 import { FeedSourceError } from './feed-source-error';
 import { type FeedTimes, PublisherLoop } from './publisher-loop';
-import { Resync } from './resync';
+import { Resync, type ResyncReason } from './resync';
 
 const dir = useTempDir();
 
@@ -47,6 +47,8 @@ function setup(overrides: Partial<Publisher> = {}) {
         pollMs: NEVER,
         downMs: NEVER,
         resyncWaitMs: NEVER,
+        resyncMs: NEVER,
+        resyncMaxMs: NEVER,
         ...times,
       },
     });
@@ -63,10 +65,17 @@ function setup(overrides: Partial<Publisher> = {}) {
   };
   const levels = () => w.logged().map(([level]) => level);
   const place = () => progress.file.write({ cursor: null });
-  return { ...w, progress, source, board, loop, start, levels, place };
+  return { ...w, progress, source, board, stages, loop, start, levels, place };
 }
 
 const fail = (error: Error) => () => Promise.reject(error);
+/** Наборы поводов, отданные сверке; пустой набор — ничего. */
+const needed = (need: {
+  mock: { calls: [readonly ResyncReason[]][] };
+}): (readonly ResyncReason[])[] =>
+  need.mock.calls
+    .map(([reasons]) => reasons)
+    .filter((reasons) => reasons.length > 0);
 const down = fail(new FeedSourceError('unavailable', 'нет ответа'));
 const misconfigured = fail(new FeedSourceError('setup', 'нет ленты (404)'));
 
@@ -540,6 +549,7 @@ describe('PublisherLoop: сверка', () => {
     await until(() => s.calls.length === 3);
 
     expect(Date.now() - started).toBeGreaterThanOrEqual(35);
+    expect(s.logged()).toEqual([['warn', { publisher: 'board' }]]);
     await run.stop();
   });
 
@@ -605,7 +615,7 @@ test('первое подключение — повод start', async () => {
 
   await s.loop().drain(new AbortController().signal);
 
-  expect(need.mock.calls).toEqual([['start']]);
+  expect(needed(need)).toEqual([['start']]);
 });
 
 test('поводы сверке: lost, returned, skipped; незнакомое имя — нет', async () => {
@@ -615,34 +625,32 @@ test('поводы сверке: lost, returned, skipped; незнакомое �
   const reasons = async () => {
     need.mockClear();
     await loop.drain(new AbortController().signal);
-    return need.mock.calls
-      .map(([reason]) => reason)
-      .filter((r) => r !== 'start');
+    return needed(need).filter(([first]) => first !== 'start');
   };
   await s.progress.file.write({ cursor: { seq: 9, eventId: 'нет' } });
-  expect(await reasons()).toEqual(['lost']);
+  expect(await reasons()).toEqual([['lost']]);
 
   s.source.control.answer = down;
   expect(await reasons()).toEqual([]);
   delete s.source.control.answer;
-  expect(await reasons()).toEqual(['returned']);
+  expect(await reasons()).toEqual([['returned']]);
 
   s.source.control.answer = down;
   await reasons();
   s.source.control.answer = () => Promise.resolve({ kind: 'lost', head: null });
-  expect(await reasons()).toEqual(['lost', 'returned']);
+  expect(await reasons()).toEqual([['lost', 'returned']]);
   delete s.source.control.answer;
 
   await s.send({ ...added('раз'), name: 'board.card.new' });
   expect(await reasons()).toEqual([]);
   await s.send({ ...added('раз'), payload: {} });
-  expect(await reasons()).toEqual(['skipped']);
+  expect(await reasons()).toEqual([['skipped']]);
   await s.send({ ...added('раз'), eventId: '' });
-  expect(await reasons()).toEqual(['skipped']);
+  expect(await reasons()).toEqual([['skipped']]);
   s.behaviour.set('first', () => Promise.reject(new Error('сбой')));
   s.api.react = () => Promise.reject(new Error('сбой'));
   await s.send(added('два'));
-  expect(await reasons()).toEqual(['skipped', 'skipped', 'skipped']);
+  expect(await reasons()).toEqual([['skipped']]);
 });
 
 describe('PublisherLoop: неожиданный сбой', () => {
@@ -663,11 +671,14 @@ describe('PublisherLoop: неожиданный сбой', () => {
     await s.send(added('раз'));
     const run = s.start({ downMs: 1 });
 
-    await until(() => s.calls.length === 3);
+    // `info` — после шага целиком, позже последней реакции.
+    await until(() => s.levels().length === 2);
     await run.stop();
 
-    expect(s.logged()).toEqual([
+    expect(s.calls).toHaveLength(3);
+    expect(s.logged()).toMatchObject([
       ['error', { publisher: 'board', error: 'TypeError' }],
+      ['info', { publisher: 'board' }],
     ]);
   });
 
@@ -714,7 +725,7 @@ describe('PublisherLoop: поводы сверке и повторы в стра
 
     for (let i = 0; i < 3; i++) await drain();
 
-    expect(need.mock.calls).toEqual([['start']]);
+    expect(needed(need)).toEqual([['start']]);
   });
 
   test.each([
@@ -726,7 +737,7 @@ describe('PublisherLoop: поводы сверке и повторы в стра
       const s = setup();
       if (cursor) await s.progress.file.write({ cursor });
       using need = spyOn(Resync.prototype, 'need');
-      const reasons = () => need.mock.calls.map(([r]) => r);
+      const reasons = () => needed(need).flat();
       s.progress.control.fail = () => true;
       const drain = drainOf(s.loop());
 
@@ -752,11 +763,7 @@ describe('PublisherLoop: поводы сверке и повторы в стра
     s.progress.control.fail = () => false;
     await drain();
 
-    expect(need.mock.calls.map(([r]) => r)).toEqual([
-      'start',
-      'lost',
-      'returned',
-    ]);
+    expect(needed(need).flat()).toEqual(['start', 'lost', 'returned']);
   });
 
   test('номер не больше закладки — молча пропущен, закладка не идёт назад', async () => {
@@ -792,4 +799,137 @@ test('stop во время catchUp с зависшей сверкой — сра
   halt.abort();
 
   await caught;
+});
+
+describe('PublisherLoop: поводы набором и ожидание перед событием', () => {
+  test('две пропущенные реакции одного события — один набор, после закладки на него', async () => {
+    const s = setup();
+    await s.place();
+    await s.send(added('раз'));
+    s.api.react = () => Promise.reject(new Error('сбой'));
+    const atNeed: unknown[] = [];
+    using _need = spyOn(Resync.prototype, 'need').mockImplementation(
+      (reasons) => {
+        if (reasons.includes('skipped')) {
+          atNeed.push([reasons, s.progress.writes.at(-1)]);
+        }
+      },
+    );
+
+    await s.loop().drain(new AbortController().signal);
+
+    expect(atNeed).toMatchObject([[['skipped'], { cursor: { seq: 1 } }]]);
+    expect(atNeed[0]).not.toHaveProperty('1.event');
+  });
+
+  test.each([
+    ['поля не по схеме', { payload: {} }],
+    ['не конверт', { eventId: '' }],
+  ])(
+    'пропуск первого события страницы (%s) — второе ждёт сверку',
+    async (_c, spoil) => {
+      const held = gate();
+      let runs = 0;
+      const s = setup({
+        resync: async () => {
+          runs += 1;
+          if (runs === 2) await held.opened;
+          return ok();
+        },
+      });
+      await s.place();
+      await s.send({ ...added('раз'), ...spoil }, added('два'));
+
+      const caught = s.loop().drain(new AbortController().signal);
+      await until(() => runs === 2);
+      await Bun.sleep(20);
+
+      expect(s.calls).toEqual([]);
+      held.open();
+      await caught;
+      expect(s.calls).toEqual(['first:два', 'second:два', 'wide:два']);
+    },
+  );
+
+  test('событие, записанное во время первой сверки, доходит', async () => {
+    const s = setup();
+    const resync = async () => {
+      await s.send(added('раз'));
+      return ok();
+    };
+    const loop = new PublisherLoop({
+      app: 'school',
+      publisher: { ...s.board, resync },
+      stages: s.stages,
+      logger: s.app.logger,
+      clock: s.app.clock,
+    });
+
+    await loop.drain(new AbortController().signal);
+    await loop.drain(new AbortController().signal);
+
+    expect(s.calls).toEqual(['first:раз', 'second:раз', 'wide:раз']);
+  });
+});
+
+describe('PublisherLoop: сбой цикла и конец вызова', () => {
+  const shapeless = () =>
+    Promise.resolve({ kind: 'page' } as unknown as FeedPage);
+
+  test('сто опросов со страницей не той формы — один error; исправилась — info', async () => {
+    const s = setup();
+    await s.place();
+    await s.send(added('раз'));
+    s.source.control.answer = shapeless;
+    const run = s.start({ downMs: 0 });
+    await until(() => s.source.asked.length >= 100);
+    expect(s.levels()).toEqual(['error']);
+    s.ctx.setNow(TEST_NOW + 300);
+    delete s.source.control.answer;
+
+    await until(() => s.levels().length === 2);
+    await run.stop();
+
+    expect(s.calls).toHaveLength(3);
+    expect(s.logged()).toEqual([
+      ['error', { publisher: 'board', error: 'TypeError' }],
+      ['info', { publisher: 'board', ms: 300 }],
+    ]);
+  });
+
+  test('удачный шаг с lost тоже кончает полосу сбоев', async () => {
+    const s = setup();
+    await s.place();
+    s.source.control.answer = shapeless;
+    const run = s.start({ downMs: 0 });
+    await until(() => s.levels().length === 1);
+
+    s.source.control.answer = () =>
+      Promise.resolve({ kind: 'lost', head: null });
+    await until(() => s.levels().length === 3);
+    await run.stop();
+
+    expect(s.levels()).toEqual(['error', 'warn', 'info']);
+  });
+
+  test.each(['run', 'drain'] as const)(
+    'конец %s, в том числе по сбою, снимает вызов сверки',
+    async (way) => {
+      using leave = spyOn(Resync.prototype, 'leave');
+      const s = setup();
+      await s.place();
+      s.source.control.answer = shapeless;
+
+      if (way === 'run') {
+        const run = s.start();
+        await until(() => s.levels().length === 1);
+        await run.stop();
+      } else {
+        const caught = s.loop().drain(new AbortController().signal);
+        await expect(caught).rejects.toThrow(TypeError);
+      }
+
+      expect(leave).toHaveBeenCalledTimes(1);
+    },
+  );
 });

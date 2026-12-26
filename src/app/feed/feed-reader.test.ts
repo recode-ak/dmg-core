@@ -13,6 +13,7 @@ import {
   BoardModuleDef,
   CardEvents,
   closed,
+  contract,
   gate,
   PeopleModuleDef,
   PersonEvents,
@@ -40,6 +41,18 @@ function setup(w = world()) {
     });
   const stored = () => new JsonFile(path).read();
   return { ...w, path, progress, source, board, reader, stored };
+}
+
+/** Издатель, чья сверка всегда оставляет запись с отказом. */
+function failing(s: ReturnType<typeof setup>) {
+  const state = { runs: 0 };
+  const board = publisher(s.source, s.progress, {
+    resync: async () => {
+      state.runs += 1;
+      return ok({ processed: 0, failed: 1 });
+    },
+  });
+  return { state, board };
 }
 
 describe('FeedReader: от ленты до реакций', () => {
@@ -190,7 +203,9 @@ describe('FeedReader: место', () => {
     expect(s.calls).toEqual([]);
     const head = { cursor: { seq: 1, eventId: last.eventId } };
     expect(await s.stored()).toEqual(head);
-    expect(atResync.length).toBe(1);
+    // `start` — до ответа издателя, `lost` — прогон после записи места.
+    expect(atResync).toHaveLength(2);
+    expect(atResync[1]).toEqual(head);
     expect(s.logged().map(([level]) => level)).toEqual(['warn']);
   });
 
@@ -429,26 +444,80 @@ describe('FeedReader: сверка', () => {
     ['failed', () => Promise.resolve(ok({ processed: 0, failed: 1 }))],
     ['Err', () => Promise.resolve(CoreErrors.SERVER_INTERNAL.err())],
     ['бросок', () => Promise.reject(new Error(SECRET))],
-  ])('нечистая (%s) — один прогон, warn, события идут', async (_c, resync) => {
+  ])(
+    'нечистая (%s) — прогон на вызов, warn один, события идут',
+    async (_c, resync) => {
+      const s = setup();
+      let runs = 0;
+      const reader = s.reader(
+        publisher(s.source, s.progress, {
+          resync: () => {
+            runs += 1;
+            return resync();
+          },
+        }),
+      );
+      await reader.catchUp();
+      await s.send(added('раз'));
+
+      await reader.catchUp();
+
+      expect(runs).toBe(2);
+      expect(s.calls).toEqual(['first:раз', 'second:раз', 'wide:раз']);
+      expect(s.logged().map(([level]) => level)).toEqual(['warn']);
+      expect(JSON.stringify(s.logged())).not.toContain(SECRET);
+    },
+  );
+
+  test('постоянно failed: 1 — один прогон на вызов, с пропущенным событием два', async () => {
     const s = setup();
-    let runs = 0;
-    const reader = s.reader(
-      publisher(s.source, s.progress, {
-        resync: () => {
-          runs += 1;
-          return resync();
-        },
-      }),
-    );
+    const { state, board } = failing(s);
+    const reader = s.reader(board);
     await reader.catchUp();
-    await s.send(added('раз'));
+    await reader.catchUp();
+    expect(state.runs).toBe(2);
+    await s.send({ ...added('раз'), payload: {} });
 
     await reader.catchUp();
 
-    expect(runs).toBe(1);
-    expect(s.calls).toEqual(['first:раз', 'second:раз', 'wide:раз']);
-    expect(s.logged().map(([level]) => level)).toEqual(['warn']);
-    expect(JSON.stringify(s.logged())).not.toContain(SECRET);
+    expect(state.runs).toBe(4);
+  });
+
+  test('start() после нечистого catchUp сверяет сразу', async () => {
+    const s = setup();
+    const { state, board } = failing(s);
+    const reader = s.reader(board);
+    await reader.catchUp();
+
+    reader.start();
+    await until(() => state.runs === 2);
+    await reader.stop();
+  });
+
+  test('издатель новее читателя: незнакомое прошло мимо, после обновления — дошло', async () => {
+    const s = setup();
+    const older = publisher(s.source, s.progress, {
+      modules: [contract('board', 'card', { added: CardEvents.added })],
+    });
+    const before = s.reader(older);
+    await before.catchUp();
+    await s.send(closed('раз'));
+    s.ctx.logs.length = 0;
+    await before.catchUp();
+
+    expect(s.calls).toEqual([]);
+    expect(s.logged()).toMatchObject([
+      ['warn', { event: CardEvents.closed.name }],
+    ]);
+    expect(older.resyncs.count).toBe(1);
+
+    const after = s.reader();
+    await after.catchUp();
+    expect(s.board.resyncs.count).toBe(1);
+    await s.send(closed('два'));
+    await after.catchUp();
+
+    expect(s.calls).toEqual(['wide:два']);
   });
 
   test('события и catchUp ждут конца идущей сверки', async () => {
@@ -505,6 +574,61 @@ describe('FeedReader: сверка', () => {
 });
 
 describe('FeedReader: несколько издателей и вызовов', () => {
+  test('сверка одного издателя зависла — события второго идут', async () => {
+    const s = setup();
+    await s.progress.file.write({ cursor: null });
+    await s.send(added('раз'));
+    let hanging = false;
+    const people = publisher(
+      spied(s.feed),
+      watched(dir().file('people.json')),
+      {
+        name: 'people',
+        modules: [PeopleModuleDef],
+        resync: () => {
+          hanging = true;
+          return new Promise(() => {});
+        },
+      },
+    );
+    const reader = new FeedReader({
+      app: 'school',
+      api: s.api,
+      context: s.app,
+      publishers: [people, s.board],
+    });
+
+    reader.start();
+    await until(() => hanging && s.calls.length === 3);
+
+    await reader.stop();
+  });
+
+  test('сверка повторяется через минуту, дальше вдвое реже, до часа', async () => {
+    const s = setup();
+    const { state, board } = failing(s);
+    const real = globalThis.setTimeout;
+    const asked: number[] = [];
+    // Паузы повтора — сразу; срок ожидания (60 с) снимает конец прогона.
+    using _timers = spyOn(globalThis, 'setTimeout').mockImplementation(((
+      run: (...args: unknown[]) => void,
+      ms = 0,
+      ...args: unknown[]
+    ) => {
+      if (ms >= 60_000) asked.push(ms);
+      return real(run, ms >= 60_000 ? 1 : ms, ...args);
+    }) as typeof setTimeout);
+    const reader = s.reader(board);
+
+    reader.start();
+    await until(() => state.runs >= 10);
+    await reader.stop();
+
+    const seconds = asked.map((ms) => ms / 1000);
+    expect([...new Set(seconds)]).toEqual([60, 120, 240, 480, 960, 1920, 3600]);
+    expect(seconds.filter((t) => t === 3600).length).toBeGreaterThan(1);
+  });
+
   test('один издатель висит — второй идёт', async () => {
     const w = world();
     const s = setup(w);

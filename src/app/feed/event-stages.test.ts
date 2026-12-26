@@ -23,6 +23,12 @@ const NEVER = 3_600_000;
 /** Срок этапа, который тест дожидается: с запасом на занятую машину. */
 const DEADLINE = 200;
 
+/** Наборы поводов, отданные сверке; пустой набор — ничего. */
+const needed = (need: { mock: { calls: unknown[][] } }) =>
+  need.mock.calls
+    .map(([reasons]) => reasons as string[])
+    .filter((reasons) => reasons.length > 0);
+
 const titleOf = (e: EventEnvelope) => (e.payload as { title: string }).title;
 
 /** Читатели одного приложения: этапы общие, лента и закладка — свои. */
@@ -44,7 +50,13 @@ async function setup(times: Partial<StageTimes> = {}) {
       stages,
       logger: w.app.logger,
       clock: w.app.clock,
-      times: { pollMs: NEVER, downMs: NEVER, resyncWaitMs: NEVER },
+      times: {
+        pollMs: NEVER,
+        downMs: NEVER,
+        resyncWaitMs: NEVER,
+        resyncMs: NEVER,
+        resyncMaxMs: NEVER,
+      },
     });
     const send = async (...titles: string[]) => {
       const envelopes = titles.map(added);
@@ -156,7 +168,7 @@ describe('EventStages: попытки', () => {
       ]);
       expect(s.called('два')).toEqual(['first', 'second', 'wide']);
       expect(s.errors()).toEqual([['base/first', code]]);
-      expect(need.mock.calls).toEqual([['start'], ['skipped']]);
+      expect(needed(need)).toEqual([['start'], ['skipped']]);
     },
   );
 
@@ -294,7 +306,7 @@ describe('EventStages: счёт запусков', () => {
       ['base/first', 'процесс трижды не пережил этот этап'],
     ]);
     expect(s.history('base/first')[0]).toEqual(passed(3));
-    expect(need.mock.calls).toEqual([['start'], ['skipped']]);
+    expect(needed(need)).toEqual([['start'], ['skipped']]);
   });
 
   test('подписчики: «начата» до deliver, «пройдена» после', async () => {
@@ -453,7 +465,7 @@ describe('EventStages: срок этапа', () => {
 
     expect(healthy).toEqual(['раз', 'два', 'сосед']);
     expect(s.errors()).toEqual([['subscribers', 'не ответил вовремя']]);
-    expect(need.mock.calls).toEqual([['start'], ['skipped'], ['start']]);
+    expect(needed(need)).toEqual([['start'], ['skipped'], ['start']]);
   });
 });
 

@@ -8,7 +8,13 @@ import { type EventStages, FEED_READER_SOURCE, nameOf } from './event-stages';
 import type { FeedCursor, FeedPage, Publisher } from './feed.types';
 import { FeedSourceError } from './feed-source-error';
 import { Halted, halting, pause } from './halt';
-import { FEED_DOWN_MS, FEED_POLL_MS, FEED_RESYNC_WAIT_MS } from './limits';
+import {
+  FEED_DOWN_MS,
+  FEED_POLL_MS,
+  FEED_RESYNC_MAX_MS,
+  FEED_RESYNC_MS,
+  FEED_RESYNC_WAIT_MS,
+} from './limits';
 import { Outage } from './outage';
 import { Resync, type ResyncReason } from './resync';
 
@@ -16,12 +22,16 @@ export type FeedTimes = {
   readonly pollMs: number;
   readonly downMs: number;
   readonly resyncWaitMs: number;
+  readonly resyncMs: number;
+  readonly resyncMaxMs: number;
 };
 
 const TIMES: FeedTimes = {
   pollMs: FEED_POLL_MS,
   downMs: FEED_DOWN_MS,
   resyncWaitMs: FEED_RESYNC_WAIT_MS,
+  resyncMs: FEED_RESYNC_MS,
+  resyncMaxMs: FEED_RESYNC_MAX_MS,
 };
 
 const Text = v.pipe(v.string(), v.nonEmpty());
@@ -55,6 +65,8 @@ export class PublisherLoop {
   private readonly times: FeedTimes;
   /** Перерыв в ответах издателя. */
   private readonly outage: Outage;
+  /** Неожиданные сбои самого цикла. */
+  private readonly faults: Outage;
   /** Незнакомые имена, о которых уже сказано. */
   private readonly unknown = new Set<string>();
   /** `lost` без единой страницы между ними: пишется раз. */
@@ -86,11 +98,13 @@ export class PublisherLoop {
       retryMs: times.downMs,
     });
     this.outage = new Outage(logger, spec.clock);
+    this.faults = new Outage(logger, spec.clock);
     this.resync = new Resync({
       publisher: publisher.name,
       run: publisher.resync,
       logger,
-      waitMs: times.resyncWaitMs,
+      clock: spec.clock,
+      times,
     });
     this.events = new Map(
       publisher.modules.flatMap((m) =>
@@ -104,26 +118,35 @@ export class PublisherLoop {
   /** Читает, пока не остановят. */
   async run(stopped: AbortSignal): Promise<void> {
     const waiting = { stopped, retry: true };
-    while (!stopped.aborted) {
-      let delay: number;
-      try {
-        delay = await this.step(waiting);
-      } catch (error) {
-        if (error instanceof Halted) return;
-        this.broken(error);
-        delay = this.times.downMs;
+    this.resync.enter(waiting);
+    try {
+      while (!stopped.aborted) {
+        let delay: number;
+        try {
+          delay = await this.step(waiting);
+        } catch (error) {
+          if (error instanceof Halted) return;
+          this.broken(error);
+          delay = this.times.downMs;
+        }
+        if (delay > 0) await pause(delay, stopped);
       }
-      if (delay > 0) await pause(delay, stopped);
+    } finally {
+      this.resync.leave();
     }
   }
 
   /** Дочитывает до конца без пауз и ждёт сверку. */
   async drain(stopped: AbortSignal): Promise<void> {
+    const waiting = { stopped, retry: false };
+    this.resync.enter(waiting);
     try {
-      while ((await this.step({ stopped, retry: false })) === 0);
+      while ((await this.step(waiting)) === 0);
       await halting(this.resync.settled(), stopped);
     } catch (error) {
       if (!(error instanceof Halted)) throw error;
+    } finally {
+      this.resync.leave();
     }
   }
 
@@ -152,24 +175,25 @@ export class PublisherLoop {
       if (returned) this.owed.add('returned');
       const delay = await this.place(page, cursor, waiting);
       this.announce();
+      this.recovered();
       return delay;
     }
     if (returned) this.owed.add('returned');
     this.announce();
     this.losing = false;
-    if (page.events.length > 0) {
-      await halting(this.resync.settled(), stopped);
-    }
     for (const { seq, envelope } of page.events) {
       if (stopped.aborted) throw new Halted();
       // Чужой порт может вернуть прочитанное: реакции повторились бы.
       if (seq <= (this.bookmark.cursor?.seq ?? 0)) continue;
+      await halting(this.resync.settled(), stopped);
       await this.take(seq, envelope, waiting);
+      this.announce();
     }
     const grew = (page.next?.seq ?? 0) > (cursor?.seq ?? 0);
     if ((page.next?.seq ?? 0) > (this.bookmark.cursor?.seq ?? 0)) {
       await this.bookmark.moveTo(page.next, waiting);
     }
+    this.recovered();
     return grew ? 0 : this.times.pollMs;
   }
 
@@ -179,9 +203,9 @@ export class PublisherLoop {
     this.owed.add('start');
   }
 
-  /** Поводы — сверке; зовётся, только когда закладка записана. */
+  /** Поводы — сверке набором; зовётся, только когда закладка записана. */
   private announce(): void {
-    for (const reason of this.owed) this.resync.need(reason);
+    this.resync.need([...this.owed]);
     this.owed.clear();
   }
 
@@ -200,11 +224,17 @@ export class PublisherLoop {
   /** Неожиданное не должно молча остановить цикл. */
   private broken(error: unknown): void {
     const { name } = this.spec.publisher;
-    this.spec.logger.error(
-      FEED_READER_SOURCE,
+    this.faults.failed(
+      'error',
       `Сбой чтения издателя ${name}: ${nameOf(error)}`,
       { publisher: name, error: nameOf(error) },
     );
+  }
+
+  /** Шаг прошёл целиком — полоса сбоев кончилась. */
+  private recovered(): void {
+    const { name } = this.spec.publisher;
+    this.faults.over(`Чтение издателя ${name} снова идёт`, { publisher: name });
   }
 
   /** Остановка не ждёт запроса, а его поздний исход не виден. */
@@ -255,7 +285,7 @@ export class PublisherLoop {
         `Издатель ${publisher.name}: под номером ${seq} не конверт события, пропущено`,
         { publisher: publisher.name, seq },
       );
-      this.resync.need('skipped');
+      this.owed.add('skipped');
       return;
     }
     const envelope: EventEnvelope = parsed.output;
@@ -275,7 +305,7 @@ export class PublisherLoop {
       publisher: this.spec.publisher.name,
       envelope: { ...envelope, payload: payload.value },
       marks: this.bookmark.marks(envelope.eventId, waiting),
-      skipped: () => this.resync.need('skipped'),
+      skipped: () => this.owed.add('skipped'),
       pauses: waiting.retry,
       stopped: waiting.stopped,
     });
@@ -312,7 +342,7 @@ export class PublisherLoop {
       `Событие ${name} издателя ${publisher} не по схеме, пропущено: ${paths.join(', ')}`,
       { publisher, event: name, eventId, paths },
     );
-    this.resync.need('skipped');
+    this.owed.add('skipped');
     return undefined;
   }
 }
