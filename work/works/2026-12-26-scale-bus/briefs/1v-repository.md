@@ -173,7 +173,7 @@ real: (path) => new TaskSqliteRepo(new SqliteStore({ path, modules: [TodoModuleD
 - `git diff 64ee9eb --numstat -- src/testing/repo-contract.test.ts` — только добавленные строки (0 удалённых).
 - `smoke.ts` из `consumer-e2e.sh` прогнан отдельно на пакете по ссылке из временного каталога — прошёл; это не e2e: установка из tarball не проверялась.
 - `flock "$HEAVY_RUN_LOCK" bun run check` (менеджер) — код 0, 6500 pass, 0 fail, 34 с.
-- bun run e2e — не запущено: прогон менеджера после коммита фазы.
+- bun run e2e — код 0 на `f3679f3` (менеджер).
 
 **Красные до кода:** 1–3 (нет `sqlite-repository`), SIGKILL — нет (зелёный сразу), `task.sqlite-repo.test.ts` (нет модуля, затем 10 fail: набор писал JSON в файл базы).
 
@@ -244,5 +244,7 @@ real: (path) => new TaskSqliteRepo(new SqliteStore({ path, modules: [TodoModuleD
 - `checkRecords` читает в одной транзакции: на большой таблице запись других процессов ждёт дольше 2 с и отказывает (то же у `checkEvents`).
 - С-6 на базе строит битый агрегат через `Object.create`: агрегат с `#`-полями даст `TypeError` в наборе. Ещё ему нужно, чтобы таблица и `writeBeside` продукта приняли uuid `not-a-uuid`.
 - С-4 и С-6 кладут несколько записей из одного `sample`: уникальный столбец с одним значением на всех (у polis — `UNIQUE (person, agent, name)`) даст `VersionConflict`, пока образец не выводит его из uuid.
+
+**Ошибка брифа:** «годный снимок с uuid `not-a-uuid`» через `restore` не строится — состояние сверяет база агрегата; набор подменяет uuid и `snapshot()` готового агрегата.
 
 **Хвосты:** `biome.json` пакета расходится с картой проекта (`lint-map.ts`) в исключении тест-китов — поправлена только секция TST-07 примера.

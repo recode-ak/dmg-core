@@ -33,9 +33,9 @@
 
 ## Ф1в. Репозиторий
 
-- [x] Бриф — [1c](./briefs/1c-repository.md)
+- [x] Бриф — [1v](./briefs/1v-repository.md)
 - [x] `SqliteRepository`, `RepoContract` на базе, `SIGKILL`, `e2e` — критерии 1, 10, 11
-- [ ] Сдача
+- [x] Сдача
 - [ ] Ревью отдельной комнатой
 
 ## Ф2а. Порт и журнал
