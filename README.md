@@ -105,7 +105,8 @@ bunx dmg-core init
 | Импорт | Что |
 |---|---|
 | `dmg-core` | ядро и Def-классы (`XxxDef.define`), база `Def` для своего вида, текст отказа `ErrorText`, след `Trace` и его JSON `TraceJson` (D-102) — единственное, что импортирует домен |
-| `dmg-core/app` | прикладной слой: UC/ER/Job по Def, модуль, UoW, фасады, репозитории; подписка внешнего слоя `EventSubscriber`, сверка `DeclaredSet` |
+| `dmg-core/app` | прикладной слой: UC/ER/Job по Def, модуль, UoW, фасады, репозитории; подписка внешнего слоя `EventSubscriber`, сверка `DeclaredSet`; события другого приложения — `FeedOutbox`, `FeedReader` ([гайд](docs/guides/external-events.md)) |
+| `dmg-core/app/sqlite` | лента событий на диске `SqliteEventFeed`; отдельно, потому что `bun:sqlite` ломает сборку для браузера |
 | `dmg-core/graph` | ядро графа, поставщик домена и граф приложения, нормализация Def, `DefIndex`, `StateDocs` и `GraphDocsKind` — состояние из графа ([граф приложения](docs/reference/graph.md)) |
 | `dmg-core/agent` | модуль «Агент»: `AgentModuleDef` и Def его операций, `AgentManifest` — что открыто агенту, поставщик графа `AgentProvider` — [гайд](docs/guides/agent.md) |
 | `dmg-core/agent/app` | исполнение агента: `createAgentModule`, порты модели (`AgentModel`), наборов инструментов (`ToolSet`) и хранилищ, наборы чтений приложения `OperationTools`, карты `GraphTools` и страниц состояния `StateTools`, `TalkAr`, `TalkMemoryRepo` |

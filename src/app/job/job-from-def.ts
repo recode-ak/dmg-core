@@ -58,10 +58,10 @@ export abstract class JobFromDef<
    * исходом и идёт сам: начатый раньше повода мог его не увидеть.
    */
   handle(trace: Trace): Promise<Result<JobReport, DomainError>> {
-    return this.oneAtATime.run(() => this.runOnce(trace));
+    return this.oneAtATime.run(() => this.journaledRun(trace));
   }
 
-  private runOnce(trace: Trace): Promise<Result<JobReport, DomainError>> {
+  private journaledRun(trace: Trace): Promise<Result<JobReport, DomainError>> {
     const call = { input: null, caller: this.caller, trace };
     return this.journal(
       call,

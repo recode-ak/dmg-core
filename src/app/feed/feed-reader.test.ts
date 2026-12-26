@@ -1,12 +1,17 @@
 import { describe, expect, spyOn, test } from 'bun:test';
+import * as v from 'valibot';
 import { EventSubscriber } from '#core/app/events/event-subscriber';
 import { ModuleDef } from '#core/domain/contracts/module-def';
+import { EventDef } from '#core/domain/events/event-def';
 import { CoreErrors } from '#core/kernel/errors/core-errors';
+import { F } from '#core/kernel/fields/fields';
 import { ok } from '#core/kernel/result/result';
 import { MemoryBus } from '#core/testing/memory-bus';
 import { useTempDir } from '#core/testing/temp-dir';
+import { testEnvelope } from '#core/testing/test-envelope';
 import { JsonFile } from '../storage/json-file';
 import type { FeedApi, Publisher } from './feed.types';
+import { FeedOutbox } from './feed-outbox';
 import { FeedReader } from './feed-reader';
 import {
   added,
@@ -23,6 +28,8 @@ import {
   watched,
   world,
 } from './feed-reader.test-kit';
+import { MemoryEventFeed } from './memory-event-feed';
+import { route } from './route';
 
 const dir = useTempDir();
 
@@ -650,6 +657,53 @@ describe('FeedReader: несколько издателей и вызовов', 
 
     expect(stuck.asked).toEqual([undefined]);
     await reader.stop();
+  });
+
+  test('читает двух издателей и само издаёт: в своей ленте — только своё', async () => {
+    const NoteEvents = EventDef.define('desk.note', {
+      made: {
+        label: 'Записано',
+        description: 'Своё событие приложения.',
+        exposed: true,
+        payload: v.object({ title: F.string('текст') }),
+      },
+    });
+    const w = world();
+    const s = setup(w);
+    const own = new MemoryEventFeed(w.app.clock);
+    const outbox = new FeedOutbox({
+      bus: w.bus,
+      feed: own,
+      logger: w.app.logger,
+      modules: [contract('desk', 'note', NoteEvents)],
+      routes: [route(NoteEvents.made, 'all')],
+    });
+    w.behaviour.set('first', () =>
+      outbox.put([testEnvelope(NoteEvents.made, { title: 'по карточке' })]),
+    );
+    const down = spied(new MemoryEventFeed(w.app.clock));
+    down.control.answer = () => Promise.reject(new Error('издатель лежит'));
+    const people = publisher(down, watched(dir().file('people.json')), {
+      name: 'people',
+      modules: [PeopleModuleDef],
+    });
+    const reader = new FeedReader({
+      app: 'school',
+      api: w.api,
+      context: w.app,
+      publishers: [people, s.board],
+    });
+    await s.progress.file.write({ cursor: null });
+    await s.send(added('раз'));
+
+    reader.start();
+    await until(() => w.calls.includes('wide:раз'));
+    await reader.stop();
+
+    expect(down.asked).toHaveLength(1);
+    expect(await own.read('кто угодно', null)).toMatchObject({
+      events: [{ seq: 1, envelope: { name: 'desk.note.made' } }],
+    });
   });
 
   test.each(['start', 'catchUp'] as const)(

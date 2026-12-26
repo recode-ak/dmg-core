@@ -249,7 +249,7 @@ expect(sent).toEqual([…]);
 
 - **Граф, `gen`, `init`** не меняются: внешнее событие, реакция и `exposed` в графе уже есть.
 - **`arch:check`:** MAN-06 — строка о событии без `exposed` (`src/arch/def-checker.ts:224`).
-- **Документы:** `external-service.md` — «отдать событие», «слушать событие», «где застряло»; `transport.md`, `event-reaction.md`, `aggregate-lifecycle.md`, `extract-module.md`, `testing.md`; решение; `DEBT-5` — остаётся отсев команд.
+- **Документы:** два своих листа — `external-events.md` («отдать событие», «слушать событие») и `external-events-stuck.md` («где застряло»); формой намечались разделы `external-service.md`, но вопрос у читателя другой, а бюджет листа исчерпан; `transport.md`, `event-reaction.md`, `aggregate-lifecycle.md`, `extract-module.md`, `testing.md`; решение; `DEBT-5` — остаётся отсев команд.
 - **DISC-118** закрывается (§ 11). **DISC-117:** у ленты пауза своя, для команд ждёт третьего пакета.
 
 ## 9. Контракт порта
