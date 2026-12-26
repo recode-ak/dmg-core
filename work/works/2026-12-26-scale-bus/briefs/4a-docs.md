@@ -96,3 +96,55 @@
 А и Б — Sonnet medium, разом. Б: решения → гайды 1–4 → прочее → очереди → проба. Долгое — частями и разом, тяжёлых процессов не больше трёх на двоих; команды — с `< /dev/null`. Сдача — текстом менеджеру.
 
 ## Сдача
+
+**Статус:** готово, до ревью. Слова — `281549c`, гайды и решения — следующий коммит.
+
+**Сделано:**
+
+- А: три текста по таблице; «лента» → «журнал» или «шина» в тестах, комментариях и `feed-contract.ts`; `external-events-stuck.md`. Точные тексты записей о потере места и негодной закладке теперь держат тесты: прежде — только уровень.
+- Б: новые `external-events-publish.md`, `module-store.md`, `event-bus.md`; `external-events.md` — только слушатель, номера §§ 3–8 прежние; D-177 переписан, D-178, D-179, сноски у D-15, D-47, D-94, D-128, D-164; очереди, DISC-131; `CHANGELOG.md`, `README.md`.
+- Менеджер: пример pm2 — без `max_restarts` (после двух падений шина осталась бы лежать) и с `cwd`, из чужого каталога прогнан под pm2; довод против WAL в D-179 — по форме.
+
+**Отступления:**
+
+- D-177, «Что сломано», п. 6 — сверх формы (§ 11: «JSON-модули правок не требуют»): репозиторий продукта со своим членом `store` или `writeOf` — исключение при регистрации. В репозиториях продуктов на этой машине таких членов нет (поиск по `*repo*.ts`).
+- Три строки DISC-130 вне прямой речи перефразированы.
+- Код `StoredOutbox` в гайде — ссылкой на `transport-bus.md` и образец `users`.
+- В бэкапе — оставшийся рядом `<база>-journal` убрать: пробой не проверено.
+
+**Пробелы:** не перепроверялись, взяты из ревью прошлых фаз: копия `outgoing.db` дольше 2 с, зависший `next`, 500 МиБ `feed.db` за 20 с.
+
+**Обязательное → где** (publish — `external-events-publish.md`)
+
+| Обязательно | Где |
+|---|---|
+| старт после слушания, `stop()` до 6 с и `kill_timeout`; `flush()`; издатель и слушатель в одном процессе | publish § 4 |
+| `to` — чистая функция; id, а не слова | publish § 2 |
+| оговорки `StoredOutbox` | publish § 3 |
+| встроенный издатель; застряло | publish §§ 5, 6 |
+| переспросить состояние; расписание; срок < 60 с; пропуск 20 с и пять падений | `external-events.md` §§ 3–5 |
+| выбор, сборка, репозиторий, посев, `MATCH`, столбец, память базы | `module-store.md` §§ 1–3 |
+| `RepoContract`, `writeBeside`; выкатка, история; бэкап | `module-store.md` §§ 4–6 |
+| своя или внутри, каталог, pm2, `/health`, `--apps`, порядок, копия | `event-bus.md` §§ 1–5 |
+
+**Красные до кода:** 7 — `feed-reader.test.ts` (3), `feed-routes.test.ts` (3), `sqlite-store.test.ts` (1).
+
+**Проверки:**
+
+- `bun test src/app/feed` — 563 pass; `src/app/sqlite src/testing src/arch` — 1223; `lint`, `tslint`, `docs:check`, `docs:covers` — код 0.
+- `flock "$HEAVY_RUN_LOCK" bun run check` (менеджер, до ревью) — код 0, 6884 теста, 0 красных.
+- [probes/docs/guide.ts](../probes/docs/guide.ts) — блоки гайдов дословно и исполнены, 1,6 с; `tsc` по ней — код 0.
+
+**Документы (`bun run docs:impact`):**
+
+- docs/concepts/layers.md — обновлён.
+- docs/concepts/manifests.md — не затронут, потому что в `def-checker.ts` изменён комментарий.
+- docs/guides/event-bus.md — обновлён.
+- docs/guides/external-events-publish.md — обновлён.
+- docs/guides/external-events-stuck.md — обновлён.
+- docs/guides/external-events.md — обновлён.
+- docs/guides/module-store.md — обновлён.
+- docs/guides/layer-code.md, docs/guides/layer-review.md — не затронуты, потому что правка `src/arch` — комментарий.
+- docs/reference/example.md — не затронут, потому что в примере менялись имена тестов.
+- docs/reference/testing.md — обновлён.
+- docs/reference/transport-bus.md — не затронут, потому что изменённых текстов лога в нём нет.
