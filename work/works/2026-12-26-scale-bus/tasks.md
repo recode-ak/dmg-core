@@ -33,7 +33,7 @@
 
 ## Ф1в. Репозиторий
 
-- [ ] Бриф
+- [x] Бриф — [1c](./briefs/1c-repository.md)
 - [ ] `SqliteRepository`, `RepoContract` на базе, `SIGKILL`, `e2e` — критерии 1, 10, 11
 - [ ] Сдача
 - [ ] Ревью отдельной комнатой

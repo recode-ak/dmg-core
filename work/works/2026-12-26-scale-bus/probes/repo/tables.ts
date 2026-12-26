@@ -1,0 +1,25 @@
+import { Database } from 'bun:sqlite';
+const path = `${process.argv[2]}/a.db`;
+const S = `
+  CREATE TABLE IF NOT EXISTS "job-run" (uuid TEXT PRIMARY KEY, version INTEGER NOT NULL, state TEXT NOT NULL) STRICT;
+  CREATE INDEX IF NOT EXISTS job_run_v ON "job-run" (version);
+  CREATE TABLE IF NOT EXISTS side (k TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
+`;
+const a = new Database(path, { create: true }), b = new Database(path);
+for (const d of [a, b]) d.run('PRAGMA busy_timeout = 0');
+const attempt = (name: string, f: () => unknown) => { try { console.log(name, 'ok', f()); } catch (e: any) { console.log(name, e.code, e.message); if (b.inTransaction) b.run('ROLLBACK'); } };
+a.run('CREATE TABLE x (y)');
+a.run('BEGIN IMMEDIATE');
+attempt('1 таблиц нет, файл занят записью, BEGIN + схема', () => { b.run('BEGIN'); b.run(S); b.run('COMMIT'); });
+a.run('COMMIT');
+attempt('2 свободен: схема из трёх команд одним run', () => { b.run('BEGIN'); b.run(S); b.run('COMMIT'); return b.query("select name from sqlite_master where type<>'index' or name='job_run_v'").all().map((r: any) => r.name).join(); });
+a.run('BEGIN IMMEDIATE');
+attempt('3 таблицы есть, файл занят записью', () => { b.run('BEGIN'); b.run(S); const n = b.query('select count(*) n from "job-run"').get(); b.run('COMMIT'); return JSON.stringify(n); });
+a.run('COMMIT');
+b.run('BEGIN'); b.run('INSERT INTO "job-run" VALUES (\'u1\',1,\'{}\'),(\'u2\',1,\'x\'),(\'u3\',1,\'{}\')'); b.run('COMMIT');
+for (let i = 0; i < 2; i++) attempt('4 обход бросил посреди', () => { b.run('BEGIN'); try { for (const r of b.query<any, []>('SELECT * FROM "job-run"').iterate()) if (r.state === 'x') throw new Error('битая'); b.run('COMMIT'); } finally { if (b.inTransaction) b.run('ROLLBACK'); } });
+attempt('5 запись другим после обрыва', () => { a.run('BEGIN IMMEDIATE'); a.run('UPDATE "job-run" SET version=2'); a.run('COMMIT'); return b.query('select max(version) m from "job-run"').get(); });
+attempt('6 NOT NULL при OR IGNORE', () => b.query('INSERT OR IGNORE INTO "job-run" VALUES (?,?,?)').run('u9', 1, null).changes);
+attempt('7 NOT NULL при ON CONFLICT DO NOTHING', () => b.query('INSERT INTO "job-run" VALUES (?,?,?) ON CONFLICT DO NOTHING').run('u9', 1, null).changes);
+attempt('8 занятый uuid при ON CONFLICT DO NOTHING', () => b.query('INSERT INTO "job-run" VALUES (?,?,?) ON CONFLICT DO NOTHING').run('u1', 1, '{}').changes);
+const t = performance.now(); for (let i = 0; i < 1000; i++) { b.run(S); } console.log('9 схема повторно, мкс', Math.round(performance.now() - t));
