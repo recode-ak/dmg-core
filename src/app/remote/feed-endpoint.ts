@@ -3,7 +3,7 @@ import { serializeError } from '#core/kernel/errors/serialize-error';
 import type { Logger } from '../context';
 import type { Feed, FeedBatch } from '../feed/feed.types';
 import { FeedError } from '../feed/feed-error';
-import { ABSENT, FEED_SOURCE } from '../feed/presence';
+import { absentOf, FEED_SOURCE } from '../feed/presence';
 import { APP_HEADER, readJson } from './command-wire';
 import { cursorOf, EVENTS_PATH, WireBatch } from './feed-wire';
 
@@ -126,11 +126,6 @@ export class FeedEndpoint {
     this.spec.logger.warn(FEED_SOURCE, `Запрос отклонён: ${reason}`, meta);
     return new Response(reason, { status });
   }
-}
-
-/** Код причины по её словам; чужие слова по сети не идут. */
-function absentOf(reason: string): string | undefined {
-  return Object.entries(ABSENT).find(([, words]) => words === reason)?.[0];
 }
 
 /** Имя по умолчанию — `dmg-app`; канала следа здесь нет. */

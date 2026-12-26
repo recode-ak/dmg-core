@@ -93,6 +93,21 @@ export type Feed = {
   from(publisher: string): FeedSource;
 };
 
+/** Кто когда писал и читал шину. */
+export type FeedState = {
+  readonly publishers: readonly {
+    readonly name: string;
+    readonly at: Timestamp;
+    /** Нет поля — на связи. */
+    readonly absent?: 'stopped' | 'silent';
+  }[];
+  /** `at` — с точностью до минуты. */
+  readonly readers: readonly {
+    readonly name: string;
+    readonly at: Timestamp;
+  }[];
+};
+
 /** Какое событие и кому отдаёт издатель; собирается `route`. */
 export type FeedRoute = {
   readonly event: AnyEventDef;

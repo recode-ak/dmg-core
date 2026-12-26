@@ -115,7 +115,7 @@ bunx dmg-core init
 | `dmg-core/testing` | хелперы тестов, мини-монорепо `Monorepo` для проверок единиц выноса и учебное приложение (`ExampleAppDef`, `ExampleGraph`, `ExampleArch`); образец расширения графа — исходники `src/testing/example/screen/` и `src/testing/example/screen-code/` (читаются как образец, стабильным входом не являются) |
 | `dmg-core/testing/example` | учебное приложение для тестов внешних пакетов; состав и стабильность — [example.md](docs/reference/example.md) |
 | `dmg-core/testing/example-agent` | учебное приложение с агентом, образцы подключения к модели (`ClaudeModel`) и промпта — [example.md](docs/reference/example.md) |
-| `dmg-core/cli` | `DmgCoreCli`: `init`, `gen`, `launch` как API; `CliResult`, `LaunchResult` (итог `launch`), `PackageSource` и тип `ProviderPackage`; команды CLI `bunx dmg-core` — `init`, `gen`, `oplog`, `graph`, `web`, `docs --check`, `docs gen <файл> [--check]`, `docs show <ID…>` |
+| `dmg-core/cli` | `DmgCoreCli`: `init`, `gen`, `launch` как API; `CliResult`, `LaunchResult` (итог `launch`), `PackageSource` и тип `ProviderPackage`; команды CLI `bunx dmg-core` — `init`, `gen`, `oplog`, `graph`, `web`, `docs --check`, `docs gen <файл> [--check]`, `docs show <ID…>`, `feed --data --port` (шина событий процессом) |
 
 ## Документация
 

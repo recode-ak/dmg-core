@@ -12,6 +12,7 @@ export class Outage {
   constructor(
     private readonly logger: Logger,
     private readonly clock: Clock,
+    private readonly source = FEED_READER_SOURCE,
   ) {}
 
   failed(
@@ -23,7 +24,7 @@ export class Outage {
     if (this.since !== undefined && !worse) return;
     this.since ??= this.clock();
     this.level = level;
-    this.logger[level](FEED_READER_SOURCE, message, meta);
+    this.logger[level](this.source, message, meta);
   }
 
   /** Конец перерыва; `true` — он был. */
@@ -32,7 +33,7 @@ export class Outage {
     const ms = this.clock() - this.since;
     this.since = undefined;
     this.level = 'warn';
-    this.logger.info(FEED_READER_SOURCE, message, { ...meta, ms });
+    this.logger.info(this.source, message, { ...meta, ms });
     return true;
   }
 }

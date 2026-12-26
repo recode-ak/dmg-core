@@ -7,6 +7,8 @@
 # 1. npm publish --dry-run без исправлений package.json; состав tarball.
 # 1а. Поставка деревом выпуска: release-tree, установка по git, состав.
 # 2. Установка tarball в пустой проект → импорт, ArchChecker и Monorepo.
+# 2а. dmg-core feed из установленного пакета: партия, чтение, /health,
+#    SIGTERM.
 # 3. dmg-core init (и sync — подсказка, код 2); документация и ссылки на
 #    месте, в корне только .dmg (consumer-check.ts); biome потребителя
 #    загружает плагины пакета.
@@ -208,6 +210,63 @@ if (!committed.ok || !found || (await store.eventsOf(uuid)).length !== 1) {
 console.log('consumer: dmg-core импортируется, ArchChecker чист');
 TS
 bun run smoke.ts
+
+echo "e2e: шина из установленного пакета (dmg-core feed)"
+cat >bus.ts <<'TS'
+import { HttpFeed } from 'dmg-core/app';
+
+const fail = (why: string): never => {
+  throw new Error(`consumer: шина — ${why}`);
+};
+const bus = Bun.spawn(
+  ['node_modules/.bin/dmg-core', 'feed', '--data', 'bus', '--port', '0'],
+  { stdout: 'pipe', stderr: 'inherit', timeout: 30_000, killSignal: 'SIGKILL' },
+);
+try {
+  let log = '';
+  let url: string | undefined;
+  for await (const chunk of bus.stdout.values({ preventCancel: true })) {
+    log += new TextDecoder().decode(chunk);
+    url = /Шина слушает (http:\/\/127\.0\.0\.1:\d+) /.exec(log)?.[1];
+    if (url) break;
+  }
+  if (!url) fail(`нет адреса в логе: ${log}`);
+  const feed = new HttpFeed({ url: url as string });
+  await feed.send('shop', {
+    run: 'run-1',
+    events: [
+      {
+        from: 'shop',
+        to: 'all',
+        envelope: {
+          name: 'consumer.smoke.sent',
+          payload: {},
+          eventId: 'e-1',
+          occurredAt: Date.now(),
+          aggregateId: 'a-1',
+          cause: { kind: 'request', requestId: 'r-1' },
+          correlationId: 'c-1',
+        },
+      },
+    ],
+  });
+  const page = await feed.from('shop').read('consumer', null);
+  if (page.kind !== 'page' || page.events.length !== 1) {
+    fail('не вернула записанное');
+  }
+  const health = await (await fetch(`${url}/health`)).json();
+  if (health.ok !== true || health.publishers[0]?.name !== 'shop') {
+    fail(`/health — ${JSON.stringify(health)}`);
+  }
+  bus.kill('SIGTERM');
+  const code = await bus.exited;
+  if (code !== 0) fail(`SIGTERM — код ${code}, ждали 0`);
+} finally {
+  bus.kill('SIGKILL');
+}
+TS
+mkdir bus
+bun run bus.ts
 
 echo "e2e: init и документация в проекте-потребителе"
 bunx dmg-core init

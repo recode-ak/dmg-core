@@ -61,6 +61,7 @@ export type {
   FeedRoute,
   FeedRoutes,
   FeedSource,
+  FeedState,
   Outgoing,
   OutgoingMark,
   Published,

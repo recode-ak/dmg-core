@@ -1,19 +1,25 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { feedContract } from '#core/testing/feed-contract';
 import { MemoryLogger } from '#core/testing/memory-logger';
 import { useTempDir } from '#core/testing/temp-dir';
 import { testUuid } from '#core/testing/test-uuid';
 import type { EventEnvelope } from '../events/event-envelope';
-import type { Audience, FeedBatch, FeedPage } from '../feed/feed.types';
+import type {
+  Audience,
+  FeedBatch,
+  FeedCursor,
+  FeedPage,
+} from '../feed/feed.types';
 import {
   FEED_RETENTION_MS,
   FEED_SEEN_MS,
@@ -22,6 +28,7 @@ import {
 import { SqliteEventFeed } from './sqlite-event-feed';
 import { SqliteFeed } from './sqlite-feed';
 
+const KILLED = join(import.meta.dir, 'sqlite-feed.kill.test-kit.ts');
 const FILE = 'feed.db';
 const NOW = Date.UTC(2026, 11, 26);
 const PUB = 'магазин';
@@ -293,5 +300,125 @@ describe('SqliteFeed — файл', () => {
     expect(logger.records.map((r) => r.message)).toEqual([
       'Приложение бот ещё не подключалось; проверьте имя',
     ]);
+  });
+
+  test('known: имя из списка — тишина, вне списка — раз', async () => {
+    const logger = new MemoryLogger();
+    const list = new Set(['склад']);
+    const asked: string[] = [];
+    clock.now = NOW;
+    const feed = new SqliteFeed({
+      path: file(),
+      clock: () => clock.now,
+      logger,
+      known: (app) => {
+        asked.push(app);
+        return list.has(app);
+      },
+    });
+    const to = (n: number, app: string) =>
+      feed.send(PUB, batch([envelope(n)], { to: { app } }));
+    await feed.send('школа', { run: 'run-9', events: [] });
+    await read(feed, 'школа').catch(() => {});
+    await feed.from('школа').read('касса', null);
+    await to(10, 'склад');
+    await to(11, 'бот');
+    await to(12, 'бот');
+    // Писавшего и читавшего шина знает сама.
+    await to(13, 'школа');
+    await to(14, 'касса');
+    expect(asked).toEqual(['склад', 'бот', 'бот']);
+    expect(logger.records.map((r) => r.meta)).toEqual([{ app: 'бот' }]);
+    list.delete('склад');
+    await to(15, 'склад');
+    expect(logger.records.map((r) => r.meta)).toEqual([
+      { app: 'бот' },
+      { app: 'склад' },
+    ]);
+  });
+
+  test('state пустого файла: оба списка пусты', async () => {
+    expect(await open().state()).toEqual({ publishers: [], readers: [] });
+  });
+
+  test('state: кто писал и читал, по имени; отметку не трогает', async () => {
+    const feed = open();
+    await feed.send('склад', { run: 'run-9', events: [] });
+    clock.now = NOW + FEED_SILENT_MS;
+    await feed.send('касса', { run: 'run-8', events: [], bye: true });
+    await feed.send(PUB, batch());
+    await feed.from(PUB).read('школа', null);
+    await feed.from(PUB).read('бот', null);
+    clock.now += 1;
+    const sent = NOW + FEED_SILENT_MS;
+    const seen = {
+      publishers: [
+        { name: 'касса', at: sent, absent: 'stopped' },
+        { name: PUB, at: sent },
+        { name: 'склад', at: NOW, absent: 'silent' },
+      ],
+      readers: [
+        { name: 'бот', at: sent },
+        { name: 'школа', at: sent },
+      ],
+    } as const;
+    expect(await feed.state()).toStrictEqual(seen);
+    expect(await feed.state()).toStrictEqual(seen);
+    expect(await read(feed)).toMatchObject({ publisher: { mark: 1 } });
+  });
+
+  test('state: писать некуда — исключение', async () => {
+    const feed = open();
+    await feed.send(PUB, batch());
+    chmodSync(dirname(file()), 0o555);
+    try {
+      await expect(feed.state()).rejects.toThrow('readonly');
+    } finally {
+      chmodSync(dirname(file()), 0o755);
+    }
+  });
+
+  test('убит посреди партии — ни события, ни отметки; та же партия потом принята целиком', async () => {
+    await open().send(PUB, batch());
+    const before = readFileSync(file());
+
+    const writer = Bun.spawn([process.execPath, KILLED, file()], {
+      stderr: 'inherit',
+      timeout: 20_000,
+    });
+    await writer.exited;
+    expect(writer.signalCode).toBe('SIGKILL');
+    // Без тронутого файла откат не проверен.
+    expect(readFileSync(file()).equals(before)).toBe(false);
+
+    const feed = new SqliteFeed({
+      path: file(),
+      clock: Date.now,
+      logger: new MemoryLogger(),
+    });
+    const all = async () => {
+      const found: string[] = [];
+      let after: FeedCursor | null = null;
+      for (;;) {
+        const page: FeedPage = await feed.from(PUB).read('бот', after);
+        if (page.kind !== 'page' || page.events.length === 0) return found;
+        found.push(...ids(page));
+        after = page.next;
+      }
+    };
+    // Отметка издателя — прежняя.
+    clock.now = NOW;
+    expect(await read(reopen())).toMatchObject({
+      publisher: { run: 'run-1', mark: 1 },
+    });
+    await feed.send(PUB, batch([]));
+    expect(await all()).toEqual([]);
+    const sent = [1, 2, 3, 4, 5].map((n) =>
+      envelope(n + 30, { text: 'а'.repeat(125_000) }),
+    );
+    const again = batch(sent, { to: { app: 'бот' } });
+    await feed.send(PUB, again);
+    await feed.send(PUB, again);
+    expect(await all()).toEqual(sent.map((e) => e.eventId));
   });
 });

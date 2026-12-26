@@ -7,12 +7,14 @@ import type {
   FeedPage,
   FeedReceipt,
   FeedSource,
+  FeedState,
 } from '../feed/feed.types';
 import { type Accepted, checkBatch, TAKEN } from '../feed/feed-batch';
 import { FeedError } from '../feed/feed-error';
 import { FEED_RETENTION_MS, FEED_RUN_MS, FEED_SEEN_MS } from '../feed/limits';
 import { FEED_SELECT_LIMIT, type FeedRow, pageOf } from '../feed/page';
 import {
+  absentOf,
   checkReader,
   FeedWarnings,
   onAir,
@@ -65,7 +67,7 @@ type Said = { readonly twice: boolean; readonly strangers: readonly string[] };
 type Written = {
   /** Их `eventId` записан другим издателем. */
   readonly taken: FeedReceipt['refused'];
-  /** Адресаты, которые не писали и не читали. */
+  /** Адресаты, которые не писали, не читали и не названы `known`. */
   readonly strangers: readonly string[];
 };
 
@@ -84,10 +86,18 @@ export class SqliteFeed implements Feed {
   private readonly path: string;
   private readonly clock: Clock;
   private readonly warnings: FeedWarnings;
+  private readonly known: ((app: string) => boolean) | undefined;
   /** С этого момента шина слушает: раньше молчание издателя не считается. */
   private readonly since: number;
 
-  constructor(spec: { path: string; clock: Clock; logger: Logger }) {
+  /** `known` — имя есть в списке приложений: предупреждать о нём нечего. */
+  constructor(spec: {
+    path: string;
+    clock: Clock;
+    logger: Logger;
+    known?: (app: string) => boolean;
+  }) {
+    this.known = spec.known;
     this.path = spec.path;
     this.clock = spec.clock;
     this.warnings = new FeedWarnings(spec.logger);
@@ -113,6 +123,31 @@ export class SqliteFeed implements Feed {
 
   from(publisher: string): FeedSource {
     return { read: (app, after) => this.read(publisher, app, after) };
+  }
+
+  /** Для `/health`: и читает, и пишет — не смогла, значит исключение. */
+  state(): Promise<FeedState> {
+    return this.file.patiently(() =>
+      this.file.transaction('BEGIN IMMEDIATE', (db): FeedState => {
+        // Настоящая запись, не меняющая данных.
+        db.run(`PRAGMA user_version = ${FORMAT}`);
+        const now = this.clock();
+        const names = (table: 'publishers' | 'readers') =>
+          db
+            .query<{ name: string; at: number }, []>(
+              `SELECT name, at FROM ${table} ORDER BY name`,
+            )
+            .all();
+        const publishers = names('publishers').map(({ name, at }) => {
+          const found = onAir(this.presence(db, name), now, this.since);
+          if (typeof found !== 'string') return { name, at };
+          // Строка есть, значит «не подключался» здесь не бывает.
+          const absent = absentOf(found) as 'stopped' | 'silent';
+          return { name, at, absent };
+        });
+        return { publishers, readers: names('readers') };
+      }),
+    );
   }
 
   private async read(
@@ -190,7 +225,7 @@ export class SqliteFeed implements Feed {
     const insert = db.query(
       'INSERT INTO events (event_id, publisher, name, at, app, envelope) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (event_id) DO NOTHING',
     );
-    const known = db.query(
+    const seen = db.query(
       'SELECT 1 FROM publishers WHERE name = ?1 UNION ALL SELECT 1 FROM readers WHERE name = ?1',
     );
     const owner = db.query<{ publisher: string }, [string]>(
@@ -204,7 +239,9 @@ export class SqliteFeed implements Feed {
         taken.push({ eventId, reason: TAKEN });
         continue;
       }
-      if (app !== null && known.get(app) === null) strangers.push(app);
+      if (app !== null && seen.get(app) === null && !this.known?.(app)) {
+        strangers.push(app);
+      }
     }
     return { taken, strangers };
   }

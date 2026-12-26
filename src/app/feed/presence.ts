@@ -12,6 +12,11 @@ export const ABSENT = {
   silent: 'молчит',
 } as const;
 
+/** Код причины по её словам; чужие слова по сети не идут. */
+export function absentOf(reason: string): string | undefined {
+  return Object.entries(ABSENT).find(([, words]) => words === reason)?.[0];
+}
+
 /** Что шина помнит об издателе. */
 export type Presence = {
   /** Последний впервые встреченный запуск. */
