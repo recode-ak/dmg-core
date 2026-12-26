@@ -8,6 +8,7 @@ import {
 } from '#core/app/index';
 import { OperationLogReader } from '#core/app/oplog/operation-log-reader';
 import { SystemCaller, UserCaller } from '#core/kernel/caller/caller';
+import { CoreErrors } from '#core/kernel/errors/core-errors';
 import { ok } from '#core/kernel/result/result';
 import { Trace } from '#core/kernel/trace/trace';
 import { TEST_NOW } from '#core/testing/app-context';
@@ -42,7 +43,9 @@ describe('учебный пример шины: читатель', () => {
     let down = false;
     const transport: CommandTransport<AppUser> = {
       send: async (_module, command) => {
-        if (down) throw new Error('сервис лежит');
+        if (down) {
+          return CoreErrors.SERVICE_UNAVAILABLE.err({ service: 'users' });
+        }
         const { userId } = v.parse(GetUserUcDef.input, command.input);
         return ok({ userId, active: !removed.has(userId) });
       },
