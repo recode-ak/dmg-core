@@ -1,4 +1,5 @@
 import type { AnyAggregateDef } from '#core/domain/aggregate/aggregate-def';
+import type { EventEnvelope } from '../events/event-envelope';
 
 /**
  * Минимальный контракт репозитория для UoW. Порт репозитория модуля
@@ -10,6 +11,20 @@ export type Repository<A> = {
   /** Чьи агрегаты хранит — для сверки с `touches`/`scans` (ER, Job). */
   readonly aggregate: AnyAggregateDef;
   save(ar: A): Promise<void>;
+};
+
+/**
+ * База модуля: записи и события фиксации — целиком или никак. Версия записи
+ * в базе разошлась с загруженной — `commit` бросает `VersionConflict`.
+ */
+export type ModuleStore<W = unknown> = {
+  commit(writes: readonly W[], events: readonly EventEnvelope[]): Promise<void>;
+};
+
+/** Репозиторий в базе модуля. `writeOf` готовит запись, не исполняя. */
+export type StoredRepository<A, W = unknown> = Repository<A> & {
+  readonly store: ModuleStore<W>;
+  writeOf(ar: A): W;
 };
 
 /**

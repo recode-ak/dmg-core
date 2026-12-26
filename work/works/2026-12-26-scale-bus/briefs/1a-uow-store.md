@@ -127,4 +127,50 @@ type StoredRepository<A, W = unknown> = Repository<A> & {
 
 ## Сдача
 
-Пишет исполнитель.
+**Статус:** готово.
+
+**Сделано:**
+
+- `src/app/uow/repository.types.ts` — `ModuleStore`, `StoredRepository`; экспорт — `repository.ts`, `src/app/index.ts`.
+- `src/app/uow/unit-of-work.ts` — проверки базы при регистрации; один `commit()` с развилкой на `commitToStore` и `commitOneByOne`; `error` в контексте.
+- `src/app/operation/operation-from-def.ts` — `createUow` передаёт `error` в `logger.error` с `serializeError`.
+- Тесты: новый `src/app/uow/unit-of-work.store.test.ts` (случаи 1–11, 13), случай 12 — в `src/app/operation/operation-from-def.test.ts`.
+
+**Отступления:**
+
+- Ритм — не по одному, а группами: 1–4, 5–8, 9 с двумя соседними, 11, 12.
+- Сверх случаев: «записи без событий — outbox не зван», «события без изменённых агрегатов — commit с пустыми writes», повторная регистрация того же агрегата репозиторием без базы.
+- Вне перечня «Да»: `docs/reference/errors-result.md` (две строки об UoW вообще — по признаку поиска) и `docs/reference/oplog.md` («между `save` и `markStored`» стало неверным).
+- В `@see` метода `commit` добавлен новый файл тестов.
+
+**Проверки:**
+
+- `bun test src/app/uow src/app/operation src/app/oplog` — 424 pass, 0 fail.
+- `flock "$HEAVY_RUN_LOCK" bun run check` — код 0, тесты 6385 pass, 0 fail, 30 с; повторён менеджером после его правок (первый прогон был красным: ссылка reference → concepts в `errors-result.md`, убрана).
+- `git diff 45ea63f -- src/app/uow/unit-of-work.test.ts` — пусто; `grep -rn sqlite src/app/uow` — пусто.
+- bun run e2e — не запущено: по брифу не нужен, CLI, каркас и поставка не меняются.
+
+**Красные до кода:** 1–4 (`store` не читается, зовётся `save`), 5, 9, 11. Зелёные сразу — 6–8, 10, случаи без событий и изменённых, случай 12 про production, 13 (проверка типом). Поломки руками: любое исключение `commit` проглочено — упали 5 и 6; проглочено исключение `writeOf` — 7; сверка `emits` после `commit` — 8; снят пропуск повторной регистрации — 10; патч после `markStored` — 10 (патч); разные базы уходят в `onViolation` — 11 и 12 (production).
+
+**Места правки:** `grep -rnE "Отката|не атомарн|записанн(ых|ые) до" docs src --include=*.md --include=*.ts`. Исправлены `docs/concepts/aggregate-lifecycle.md`, `docs/reference/errors-result.md`, описание `UnitOfWork`. Оставлены: `docs/guides/job.md:41` (гайды — Ф4а), `docs/decisions.md:342` и `:419` (по брифу — Ф4а), `src/testing/example/platform/domain/todo/task-completion.dcs.ts:10` (пример на JSON), имена тестов `unit-of-work.test.ts` (путь без базы).
+
+**Документы (`bun run docs:impact`):**
+
+- docs/concepts/aggregate-lifecycle.md — обновлён.
+- docs/concepts/caller.md — не затронут, потому что об UoW там только запрет записи из query, он прежний.
+- docs/concepts/uc-path.md — не затронут, потому что фиксацию описывает ссылкой на жизненный цикл, сказанное верно для обоих путей.
+- docs/guides/repo.md — не затронут, потому что репозиторий с базой появится у платформы в Ф1б–Ф1в, гайд — Ф4а.
+- docs/guides/use-case.md — не затронут, потому что порядок шагов UC и `uow.register` прежние.
+- docs/guides/events.md — не затронут, потому что о сбое outbox в нём ничего нет.
+- docs/guides/event-reaction.md — не затронут, потому что события уходят в `Outbox` при фиксации у обоих путей; «outbox в хранилище — у проекта» (раздел 8) верно до Ф1б, правится в Ф4а.
+
+**Крайние случаи:** по таблице брифа закрыты все. **Лишние тесты:** нет — у каждого своя ветка.
+
+**Мутации:** `dmg-core mutate --base 45ea63f --tests` (`unit-of-work.store`, `unit-of-work`, `repository`, `operation-from-def`), отчёт вне репо. 54 мутанта: убито 52, отсеяно типами 1, выжил 1 — снят `readonly` в типе параметра `commitOneByOne` (шум).
+
+**Пробелы:** нет. В первом прогоне выжил разделитель имён событий в тексте `error` — закрыт тестом сбоя outbox с двумя событиями.
+
+**Сомнения:**
+
+- `src/app/events/outbox.ts`, описание `Outbox`: «сбой `put` — исключение фиксации» неверно для пути с базой. Файл вне «Границ»; правку внёс менеджер в этой фазе, как и слово «база» о `baselineState` в `aggregate-lifecycle.md`: рядом с базой модуля оно двусмысленно.
+- Бросающий `ctx.error` выйдет исключением после записи. У `createUow` это логгер; обёртка — код на случай, которого не было.

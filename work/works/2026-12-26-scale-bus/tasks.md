@@ -20,8 +20,8 @@
 ## Ф1а. UoW и порт базы
 
 - [x] Бриф — [1a](./briefs/1a-uow-store.md)
-- [ ] `ModuleStore`, `StoredRepository`, UoW — критерии 2, 9, 11
-- [ ] Сдача
+- [x] `ModuleStore`, `StoredRepository`, UoW — критерии 2, 9, 11
+- [x] Сдача
 - [ ] Ревью отдельной комнатой
 
 ## Ф1б. База модуля

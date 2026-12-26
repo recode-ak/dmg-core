@@ -137,8 +137,10 @@ export { JsonFile } from './storage/json-file';
 export { DeclaredSet, type ViolationHandler } from './uow/declared-set';
 export { Lock } from './uow/lock';
 export {
+  type ModuleStore,
   type Repository,
   type StoredRecord,
+  type StoredRepository,
   VersionConflict,
   type Versioned,
   VersionedRepository,

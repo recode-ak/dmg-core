@@ -4,7 +4,8 @@ import type { EventEnvelope } from './event-envelope';
 /**
  * Порт outbox (D-47): конверты записанных агрегатов одной фиксации — одной
  * партией, по порядку записи; до шины их доставляет реализация. Сбой `put` —
- * исключение фиксации.
+ * исключение фиксации; у модуля с базой (`ModuleStore`) — `error` в лог:
+ * события уже записаны.
  * @see docs/concepts/aggregate-lifecycle.md
  */
 export type Outbox = {

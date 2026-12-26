@@ -24,12 +24,13 @@ import {
   TaskAr,
   TaskArDef,
   TaskErrors,
+  TaskEvents,
   TodoModuleDef,
 } from '#core/testing/example/platform/domain/todo/index';
 import { UserEvents } from '#core/testing/example/platform/domain/users/index';
 import { expectErr, expectOk, testAppContext } from '#core/testing/index';
 import { StubFacade } from '#core/testing/stub-facade';
-import { MemoryTasks, OWNER, T0, TASK, taskRow } from '../app.fixture';
+import { MemoryTasks, OWNER, T0, TASK, TASK_2, taskRow } from '../app.fixture';
 import type { ModuleDeps } from '../context';
 import type { EnvelopeOf } from '../events/event-envelope';
 import { ModuleFacade } from '../facade/module-facade';
@@ -37,6 +38,7 @@ import { ModuleFacades } from '../facade/module-facades';
 import { JobFromDef, type JobRun } from '../job/job-from-def';
 import { ModuleFromDef } from '../module/module-from-def';
 import { ReactionFromDef } from '../reaction/reaction-from-def';
+import type { StoredRepository } from '../uow/repository';
 import type { UnitOfWork } from '../uow/unit-of-work';
 import { UseCaseFromDef } from '../use-case/use-case-from-def';
 
@@ -650,5 +652,109 @@ describe('OperationFromDef.call — заместитель в цепочке (D-
       reason: 'personal',
     });
     expectOk(await peek.handle({}, new UserCaller(principal), REQ));
+  });
+});
+
+// Операция над репозиторием в базе модуля: что `createUow` делает со сбоем
+// `Outbox` после записи и с разными базами.
+const AddTaskUcDef = UseCaseDef.define({
+  name: 'addTask',
+  label: 'Добавить задачу',
+  description: 'Пишет задачу в базу модуля.',
+  type: 'command',
+  aggregate: TaskArDef,
+  callers: ['user'],
+  policy: allowAll,
+  input: v.object({}),
+  output: v.object({}),
+  errors: [],
+  emits: [TaskEvents.created],
+});
+
+const StoredModuleDef = ModuleDef.define({
+  name: 'stored',
+  label: 'База',
+  description: 'Модуль с репозиторием в базе.',
+  dependsOn: [],
+  aggregates: [TaskArDef],
+  useCases: [AddTaskUcDef],
+  reactions: [],
+  jobs: [],
+});
+
+const storedTasks = (): StoredRepository<TaskAr, string> => ({
+  aggregate: TaskArDef,
+  store: { async commit() {} },
+  async save() {},
+  writeOf: (ar) => ar.uuid,
+});
+
+class AddTask extends UseCaseFromDef<
+  typeof AddTaskUcDef,
+  ModuleDeps,
+  undefined,
+  User
+> {
+  constructor(deps: ModuleDeps) {
+    super(AddTaskUcDef, deps, StoredModuleDef);
+  }
+  protected async load() {
+    return ok(undefined);
+  }
+  protected async execute(
+    _: Record<string, never>,
+    __: undefined,
+    uow: UnitOfWork,
+  ) {
+    const task = TaskAr.create(
+      { uuid: TASK, ownerId: OWNER, title: 'Хлеб' },
+      T0,
+    );
+    if (!task.ok) return task;
+    uow.register(task.value, storedTasks());
+    return ok({});
+  }
+}
+
+describe('OperationFromDef.createUow — база модуля', () => {
+  test('outbox бросил после записи — ответ Ok, событие и writes в журнале, одна error', async () => {
+    const { app, logs, oplog } = testAppContext({ at: T0 });
+    const uc = new AddTask({
+      ...deps,
+      app: {
+        ...app,
+        outbox: {
+          async put() {
+            throw new Error('outbox недоступен');
+          },
+        },
+      },
+    });
+    const res = await uc.handle({}, new UserCaller({ uuid: OWNER }), REQ);
+    expectOk(res);
+    const [record] = oplog.records;
+    expect(record?.events.map((e) => e.name)).toEqual(['todo.task.created']);
+    expect(record?.writes.map((w) => w.uuid)).toEqual([TASK]);
+    expect(logs).toEqual([
+      {
+        level: 'error',
+        source: 'addTask',
+        message:
+          'UoW: записано, но outbox не принял события: todo.task.created',
+        meta: expect.objectContaining({ message: 'outbox недоступен' }),
+      },
+    ]);
+  });
+
+  test('production: разные базы — исключение, а не warn', () => {
+    const prod = testAppContext({ mode: 'production', at: T0 });
+    const uow = new UowProbeUc({ ...deps, app: prod.app }, ProbeModuleDef).uow(
+      REQ,
+    );
+    uow.register(TaskAr.restore(taskRow(TASK)), storedTasks());
+    expect(() =>
+      uow.register(TaskAr.restore(taskRow(TASK_2)), storedTasks()),
+    ).toThrow('в разных базах');
+    expect(prod.logs).toEqual([]);
   });
 });
