@@ -1,7 +1,7 @@
 /**
- * Отказ шины: `setup` — неверно настроено (имена, партия), `unavailable` —
- * издателя нет на связи, `tooLarge` — запрос не влез в предел. В `reason` —
- * только имена и `eventId`.
+ * Отказ шины: `setup` — неверно настроено (имена, партия, адрес),
+ * `unavailable` — издателя нет на связи или не ответила сама шина, `tooLarge` —
+ * запрос не влез в предел. Значений полей события в `reason` нет.
  */
 export class FeedError extends Error {
   override readonly name = 'FeedError';

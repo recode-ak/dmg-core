@@ -90,10 +90,18 @@ export class FeedEndpoint {
     );
   }
 
-  /** Отказ самой шины; пропавший издатель — обычное состояние, не в лог. */
+  /**
+   * Отказ самой шины. Пропавший издатель — обычное состояние, не в лог; иная
+   * причина (за входом — шина другого процесса) видна только здесь.
+   */
   private declined(app: string, { kind, reason }: FeedError): Response {
     if (kind === 'unavailable') {
-      return Response.json({ absent: absentOf(reason) }, { status: 503 });
+      const absent = absentOf(reason);
+      if (absent === undefined) {
+        const message = `Шина не отвечает: ${reason}`;
+        this.spec.logger.warn(FEED_SOURCE, message, { app });
+      }
+      return Response.json({ absent }, { status: 503 });
     }
     return this.refuse(kind === 'setup' ? 400 : 413, reason, { app });
   }

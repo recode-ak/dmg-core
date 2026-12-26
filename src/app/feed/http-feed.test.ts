@@ -266,8 +266,12 @@ describe('HttpFeed: ответы шины', () => {
     [299, 'unavailable: шина ответила 299'],
     [300, 'unavailable: редирект'],
     [399, 'unavailable: редирект'],
-    [403, 'unavailable: шина ответила 403'],
-    [405, 'unavailable: шина ответила 405'],
+    [402, 'setup: шина ответила 402'],
+    [403, 'setup: шина ответила 403'],
+    [405, 'setup: шина ответила 405'],
+    [408, 'unavailable: шина ответила 408'],
+    [429, 'unavailable: шина ответила 429'],
+    [499, 'setup: шина ответила 499'],
     [500, 'unavailable: шина ответила 500'],
     [502, 'unavailable: шина ответила 502'],
   ])('статус %d — %s', async (status, reason) => {
@@ -334,6 +338,28 @@ describe('HttpFeed: ответы шины', () => {
     expect(await refusals(`http://127.0.0.1:${server.port}`)).toEqual(
       twice('unavailable: нет ответа (ECONNRESET)'),
     );
+  });
+
+  test('срок покрывает и тело: замерший ответ очередь не держит', async () => {
+    const url = serve(
+      () =>
+        new Response(
+          new ReadableStream({
+            start: (controller) => controller.enqueue(new Uint8Array([123])),
+          }),
+        ),
+    );
+    const feed = new HttpFeed({ url }, 200);
+
+    const found = await Promise.race([
+      Promise.all([
+        refusal(feed.send(APP, batch())),
+        refusal(feed.send(APP, batch())),
+      ]),
+      Bun.sleep(10_000).then(() => ['очередь стоит']),
+    ]);
+
+    expect(found).toEqual(twice('unavailable: нет ответа (TimeoutError)'));
   });
 
   test('соединение из пула не берётся', async () => {
@@ -505,6 +531,20 @@ describe('HttpFeed: порядок партий', () => {
     expect(await first).toBe('unavailable: шина ответила 500');
     expect(await second).toEqual({ refused: [] });
     expect(arrived).toEqual(['1', '2']);
+  });
+
+  test('ожидание в очереди в срок не входит', async () => {
+    const url = serve(async () => {
+      await Bun.sleep(700);
+      return accepted();
+    });
+    const feed = new HttpFeed({ url }, 2000);
+
+    const all = ['1', '2', '3', '4'].map((run) =>
+      feed.send(APP, { run, events: [] }),
+    );
+
+    expect(await Promise.all(all)).toHaveLength(4);
   });
 
   test('чтение партии не ждёт', async () => {

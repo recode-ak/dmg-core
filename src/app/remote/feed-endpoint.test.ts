@@ -427,7 +427,6 @@ describe('FeedEndpoint: отказы шины', () => {
     [ABSENT.unknown, '{"absent":"unknown"}'],
     [ABSENT.stopped, '{"absent":"stopped"}'],
     [ABSENT.silent, '{"absent":"silent"}'],
-    ['чужое слово', '{}'],
   ])('издателя нет («%s») — 503 %s без записей', async (words, body) => {
     const { answers, logs } = await failing(
       new FeedError('unavailable', words),
@@ -438,6 +437,24 @@ describe('FeedEndpoint: отказы шины', () => {
       [503, body],
     ]);
     expect(logs).toEqual([]);
+  });
+
+  test('unavailable с другой причиной — 503 {}, и причина в логе', async () => {
+    const { answers, logs } = await failing(
+      new FeedError('unavailable', 'нет ответа (ECONNREFUSED)'),
+    );
+
+    expect(answers).toEqual([
+      [503, '{}'],
+      [503, '{}'],
+    ]);
+    const record = {
+      level: 'warn' as const,
+      source: 'feed',
+      message: 'Шина не отвечает: нет ответа (ECONNREFUSED)',
+      meta: { app: APP },
+    };
+    expect(logs).toStrictEqual([record, record]);
   });
 
   test('иное исключение — 500 без текста сбоя и error', async () => {

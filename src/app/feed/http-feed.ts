@@ -34,6 +34,9 @@ const DECLINED: Readonly<Record<number, readonly [FeedError['kind'], string]>> =
     413: ['tooLarge', 'запрос больше предела шины'],
   };
 
+/** Прочие 4xx — настройка, а эти проходят сами: срок и частота запросов. */
+const PASSING: ReadonlySet<number> = new Set([408, 429]);
+
 /**
  * Шина другого процесса по `/events` к `FeedEndpoint`. Отказ — `FeedError`;
  * сам не повторяет и по редиректам не ходит. Партии одного экземпляра идут по
@@ -157,6 +160,8 @@ function refusal(
     const absent = v.safeParse(Absent, body.json);
     if (absent.success) return unavailable(ABSENT[absent.output.absent]);
   }
-  const redirect = status >= 300 && status < 400;
-  return unavailable(redirect ? 'редирект' : `шина ответила ${status}`);
+  if (status >= 300 && status < 400) return unavailable('редирект');
+  const reason = `шина ответила ${status}`;
+  const setup = status >= 400 && status < 500 && !PASSING.has(status);
+  return new FeedError(setup ? 'setup' : 'unavailable', reason);
 }
