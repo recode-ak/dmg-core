@@ -586,13 +586,20 @@ describe('EventStages: этап идёт один', () => {
   });
 });
 
-/** Пауза началась, когда отказ записан: счёт запусков вернулся к прежнему. */
+/**
+ * Пауза началась, когда отказ записан: счёт запусков вернулся к прежнему.
+ * Не вернулся за секунду — расхождение покажет `expect` теста.
+ */
 async function paused(
   s: { stored(): Promise<unknown> },
   launches: number,
 ): Promise<void> {
   const expected = { 'base/first': started(launches) };
-  while (!Bun.deepEquals(await s.stored(), expected)) await Bun.sleep(1);
+  const deadline = Date.now() + 1000;
+  while (!Bun.deepEquals(await s.stored(), expected)) {
+    if (Date.now() > deadline) return;
+    await Bun.sleep(1);
+  }
 }
 
 describe('EventStages: пауза и падение соседа', () => {
@@ -621,6 +628,7 @@ describe('EventStages: остановка', () => {
     const run = s.start();
     await until(() => s.calls.length === 1);
     await paused(s, launches);
+    expect(await s.stored()).toEqual({ 'base/first': started(launches) });
 
     await run.stop();
 

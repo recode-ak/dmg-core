@@ -2092,7 +2092,7 @@ UoW после записи агрегатов передаёт конверты
 4. MAN-06: реакция на событие внешнего модуля без `exposed` — `arch:check` красный.
 5. `HttpCommandTransport`: адрес с `?` или `#` — отказ сборки.
 6. `UoW` узнаёт базу модуля по членам `store` и `writeOf` репозитория: репозиторий, у которого есть свой член с одним из этих имён (и приватное поле), — исключение при регистрации.
-7. Новые публичные методы у базовых классов: `ApiApp` — `defs`, `reactionsTo`, `react`; `ModuleFromDef` — `reactionsTo`, `react`; `ReactionFromDef` — `listensTo`, `handleUnclaimed`. Наследник со своим членом с таким именем не пройдёт `tsc`.
+7. Новые публичные методы у базовых классов: `ApiApp` — `defs`, `reactionsTo`, `react`; `ModuleFromDef` — `reactionsTo`, `react`; `ReactionFromDef` — `listensTo`, `handleUnclaimed`. Наследник со своим членом с таким именем не пройдёт `tsc`, а с совместимой сигнатурой молча переопределит метод — переименуй. У `JobFromDef` новые приватные `oneAtATime` и `journaledRun`: эти имена тоже заняты.
 
 *Подъём:*
 
