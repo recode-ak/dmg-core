@@ -18,6 +18,7 @@ import {
   readJson,
   STATUS,
   TRACE_HEADER,
+  targetOf,
   WireCommand,
 } from './command-wire';
 import { cursorOf } from './feed-wire';
@@ -77,7 +78,7 @@ export class CommandEndpoint {
   }
 
   readonly handle = async (request: Request): Promise<Response> => {
-    const url = new URL(request.url);
+    const url = targetOf(request);
     const { feed } = this.options;
     if (feed !== undefined && url.pathname === FEED_PATH) {
       if (request.method !== 'GET') return onlyMethod('GET');

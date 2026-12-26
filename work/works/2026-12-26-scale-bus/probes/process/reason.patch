@@ -1,0 +1,12 @@
+diff --git a/src/cli/feed/app-list.ts b/src/cli/feed/app-list.ts
+index 9362cec..cb98a1f 100644
+--- a/src/cli/feed/app-list.ts
++++ b/src/cli/feed/app-list.ts
+@@ -83,7 +83,6 @@ export class AppList {
+   }
+ 
+   private async ask(): Promise<void> {
+-    this.reason = undefined;
+     const wire = await this.transport.send(
+       'apps',
+       { uc: 'listApps', input: {} },

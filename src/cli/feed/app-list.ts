@@ -28,8 +28,10 @@ export class AppList {
   private saved: string | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private stopped = false;
-  /** Почему не ответил сервис — из записи транспорта. */
-  private reason: string | undefined;
+  /** Почему не ответил сервис — запись транспорта. */
+  private fault:
+    | { readonly reason: string; readonly meta?: Record<string, unknown> }
+    | undefined;
   private readonly transport: HttpCommandTransport;
   private readonly copy: JsonFile;
   private readonly outage: Outage;
@@ -43,8 +45,8 @@ export class AppList {
     },
     private readonly pauseMs = PAUSE_MS,
   ) {
-    const keep = (_: string, message: string) => {
-      this.reason = message.replace('Сервис недоступен: ', '');
+    const keep: Logger['warn'] = (_, message, meta) => {
+      this.fault = { reason: message.replace('Сервис недоступен: ', ''), meta };
     };
     this.transport = new HttpCommandTransport({
       url: spec.url,
@@ -83,23 +85,25 @@ export class AppList {
   }
 
   private async ask(): Promise<void> {
-    this.reason = undefined;
     const wire = await this.transport.send(
       'apps',
       { uc: 'listApps', input: {} },
       new GuestCaller(),
       Trace.forJob({ name: APP }),
     );
+    const { fault } = this;
+    this.fault = undefined;
     if (this.stopped) return;
     const listed = wire.ok ? v.safeParse(Listed, wire.value) : undefined;
     if (listed?.success) {
       await this.take(listed.output.apps.map(({ name }) => name).sort());
     } else {
       const reason =
-        this.reason ??
+        fault?.reason ??
         (wire.ok ? 'ответ не по форме' : `ошибка ${wire.error.code}`);
       this.outage.failed('warn', `Список приложений не получен: ${reason}`, {
         url: this.spec.url,
+        ...fault?.meta,
       });
     }
     this.timer = setTimeout(() => this.ask(), this.pauseMs);

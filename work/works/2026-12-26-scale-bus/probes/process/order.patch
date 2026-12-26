@@ -1,0 +1,40 @@
+diff --git a/src/cli/feed-command.ts b/src/cli/feed-command.ts
+index 9d105b4..eb1c6d5 100644
+--- a/src/cli/feed-command.ts
++++ b/src/cli/feed-command.ts
+@@ -68,6 +68,8 @@ export class FeedCommand {
+     const lock = takeLock(dir, data);
+     let list: AppList | undefined;
+     try {
++      const file = join(dir, 'feed.db');
++      const feed = await this.open(file, (app) => list?.has(app) ?? false);
+       if (apps !== undefined) {
+         list = new AppList({
+           url: apps,
+@@ -77,9 +79,7 @@ export class FeedCommand {
+         });
+         await list.start();
+       }
+-      // После списка: льгота молчащим издателям идёт от конструктора.
+-      const file = join(dir, 'feed.db');
+-      const feed = await this.open(file, list);
++      // X После списка: льгота молчащим издателям идёт от конструктора.
+       const server = listen(feed, this.logger, port);
+       const stop = this.stopped();
+       const url = `http://127.0.0.1:${server.port}`;
+@@ -96,13 +96,13 @@ export class FeedCommand {
+   /** Негодный файл — отказ до начала приёма. */
+   private async open(
+     path: string,
+-    list: AppList | undefined,
++    known: (app: string) => boolean,
+   ): Promise<SqliteFeed> {
+     const feed = new SqliteFeed({
+       path,
+       clock: systemClock,
+       logger: this.logger,
+-      known: list && ((app) => list.has(app)),
++      known,
+     });
+     try {
+       await feed.state();

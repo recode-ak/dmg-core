@@ -1,0 +1,17 @@
+diff --git a/src/cli/feed-command.ts b/src/cli/feed-command.ts
+index 9d105b4..5265212 100644
+--- a/src/cli/feed-command.ts
++++ b/src/cli/feed-command.ts
+@@ -81,10 +81,10 @@ export class FeedCommand {
+       const file = join(dir, 'feed.db');
+       const feed = await this.open(file, list);
+       const server = listen(feed, this.logger, port);
+-      const stop = this.stopped();
+       const url = `http://127.0.0.1:${server.port}`;
+       this.logger.info(FEED_SOURCE, `Шина слушает ${url}`, { url, file });
+-      await stop;
++      await Bun.sleep(300);
++      await this.stopped();
+       await drain(server);
+       this.logger.info(FEED_SOURCE, 'Шина остановлена');
+     } finally {

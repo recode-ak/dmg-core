@@ -1,0 +1,13 @@
+diff --git a/src/app/sqlite/sqlite-feed.ts b/src/app/sqlite/sqlite-feed.ts
+index ef3a05b..3648f60 100644
+--- a/src/app/sqlite/sqlite-feed.ts
++++ b/src/app/sqlite/sqlite-feed.ts
+@@ -127,7 +127,7 @@ export class SqliteFeed implements Feed {
+ 
+   /** Для `/health`: и читает, и пишет — не смогла, значит исключение. */
+   state(): Promise<FeedState> {
+-    return this.file.patiently(() =>
++    return (async (f: () => FeedState) => f())(() =>
+       this.file.transaction('BEGIN IMMEDIATE', (db): FeedState => {
+         // Настоящая запись, не меняющая данных.
+         db.run(`PRAGMA user_version = ${FORMAT}`);

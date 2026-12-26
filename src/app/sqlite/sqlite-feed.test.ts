@@ -367,6 +367,15 @@ describe('SqliteFeed — файл', () => {
     expect(await read(feed)).toMatchObject({ publisher: { mark: 1 } });
   });
 
+  test('state: занятый файл ждёт', async () => {
+    const feed = open();
+    await feed.send(PUB, batch());
+    const release = occupy(file());
+    const state = feed.state();
+    release();
+    expect((await state).publishers).toHaveLength(1);
+  });
+
   test('state: писать некуда — исключение', async () => {
     const feed = open();
     await feed.send(PUB, batch());

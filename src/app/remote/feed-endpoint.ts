@@ -4,7 +4,7 @@ import type { Logger } from '../context';
 import type { Feed, FeedBatch } from '../feed/feed.types';
 import { FeedError } from '../feed/feed-error';
 import { absentOf, FEED_SOURCE } from '../feed/presence';
-import { APP_HEADER, readJson } from './command-wire';
+import { APP_HEADER, readJson, targetOf } from './command-wire';
 import { cursorOf, EVENTS_PATH, WireBatch } from './feed-wire';
 
 /**
@@ -26,7 +26,7 @@ export class FeedEndpoint {
   ) {}
 
   readonly handle = async (request: Request): Promise<Response> => {
-    const url = new URL(request.url);
+    const url = targetOf(request);
     if (url.pathname !== EVENTS_PATH) {
       return new Response('нет такого адреса', { status: 404 });
     }

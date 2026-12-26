@@ -1,0 +1,12 @@
+diff --git a/src/cli/feed-command.ts b/src/cli/feed-command.ts
+index 9d105b4..3c0dbb7 100644
+--- a/src/cli/feed-command.ts
++++ b/src/cli/feed-command.ts
+@@ -88,7 +88,6 @@ export class FeedCommand {
+       await drain(server);
+       this.logger.info(FEED_SOURCE, 'Шина остановлена');
+     } finally {
+-      list?.stop();
+       lock.close();
+     }
+   }

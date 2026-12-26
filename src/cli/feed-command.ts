@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { type Logger, systemClock } from '../app/context';
 import { FEED_SOURCE } from '../app/feed/presence';
 import { ConsoleLogger } from '../app/logger/console-logger';
-import { serviceUrl } from '../app/remote/command-wire';
+import { serviceUrl, targetOf } from '../app/remote/command-wire';
 import { FeedEndpoint } from '../app/remote/feed-endpoint';
 import { SqliteFeed } from '../app/sqlite/sqlite-feed';
 import { isBusy } from '../app/sqlite/sqlite-file';
@@ -107,7 +107,10 @@ export class FeedCommand {
     try {
       await feed.state();
     } catch (error) {
-      throw unopened(error);
+      if (!isBusy(error)) throw unopened(error);
+      throw new FeedRefusal(
+        `feed: журнал ${path} занят другим процессом (идёт копия?) — дождись его и запусти снова`,
+      );
     }
     return feed;
   }
@@ -135,9 +138,11 @@ function listen(feed: SqliteFeed, logger: Logger, port: number) {
   try {
     return Bun.serve({
       hostname: '127.0.0.1',
+      // Иначе на сбой Bun отвечает отладочной страницей с путями к коду.
+      development: false,
       port,
       fetch: (request) =>
-        new URL(request.url).pathname === '/health'
+        targetOf(request).pathname === '/health'
           ? health(feed, request)
           : endpoint.handle(request),
     });

@@ -58,6 +58,15 @@ export function serviceUrl(owner: string, url: string): string {
   return url.replace(/\/+$/, '');
 }
 
+/**
+ * Путь и параметры запроса. `Host` не читается: без него (HTTP/1.0) и с негодным
+ * `request.url` — не адрес, и `new URL` бросил бы.
+ */
+export function targetOf(request: Request): URL {
+  const target = request.url.replace(/^https?:\/\/[^/?#]*/, '');
+  return new URL(`http://service${target}`);
+}
+
 /** Заголовок HTTP не несёт кириллицу — JSON кодируется. */
 export function encodeHeader(json: unknown): string {
   return encodeURIComponent(JSON.stringify(json));

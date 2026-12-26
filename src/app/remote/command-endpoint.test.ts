@@ -119,6 +119,16 @@ describe('CommandEndpoint', () => {
     expect(calls[0]).toHaveProperty('1.input.text', 'ы');
   });
 
+  test('Host негоден — операция исполнена', async () => {
+    const { handle, calls } = endpoint();
+    const request = post('/api/notebook');
+    // Так Bun отдаёт запрос без `Host` или с пробелом в нём.
+    Object.defineProperty(request, 'url', { value: '/api/notebook' });
+
+    expect((await handle(request)).status).toBe(200);
+    expect(calls).toHaveLength(1);
+  });
+
   test.each(['/', '/api', '/api/', '/api/notebook/x', '/x/api/notebook'])(
     'путь %s — 404 текстом',
     async (path) => {

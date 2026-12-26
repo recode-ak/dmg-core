@@ -259,6 +259,20 @@ describe('dmg-core feed', () => {
     }
   });
 
+  test('feed.db занят дольше срока — отказ говорит подождать', async () => {
+    mkdirSync(data());
+    await passes();
+    const release = occupy(file());
+    try {
+      expect(await refusal(...good)).toBe(
+        `feed: журнал ${file()} занят другим процессом (идёт копия?) — дождись его и запусти снова`,
+      );
+    } finally {
+      release();
+    }
+    await passes();
+  });
+
   test('запуск: адрес в первой записи, партия и чтение через HttpFeed', async () => {
     mkdirSync(data());
     const bus = launch(...good);
@@ -285,6 +299,51 @@ describe('dmg-core feed', () => {
       message: 'Шина остановлена',
     });
     await expect(fetch(url)).rejects.toThrow();
+  });
+
+  test('слушает только 127.0.0.1, без отладочных страниц', async () => {
+    mkdirSync(data());
+    const serve = spyOn(Bun, 'serve');
+    try {
+      const bus = launch(...good);
+      await bus.url;
+      expect(serve.mock.calls[0]?.[0]).toMatchObject({
+        hostname: '127.0.0.1',
+        development: false,
+      });
+    } finally {
+      serve.mockRestore();
+    }
+  });
+
+  test.each([
+    ['без Host, HTTP/1.0', 'HTTP/1.0'],
+    ['пробел в Host', 'HTTP/1.1\r\nhost: a b'],
+    ['Host — не адрес', 'HTTP/1.1\r\nhost: :::'],
+  ])('%s — ответ как обычно', async (_, tail) => {
+    mkdirSync(data());
+    const url = await launch(...good).url;
+    const ask = async (path: string) => {
+      const closed = Promise.withResolvers<void>();
+      let answer = '';
+      const socket = await Bun.connect({
+        hostname: '127.0.0.1',
+        port: Number(new URL(url).port),
+        socket: {
+          data: (_, chunk) => {
+            answer += chunk.toString();
+          },
+          close: () => closed.resolve(),
+        },
+      });
+      socket.write(
+        `GET ${path} ${tail}\r\ndmg-app: x\r\nconnection: close\r\n\r\n`,
+      );
+      await closed.promise;
+      return answer;
+    };
+    expect(await ask('/health')).toContain('"ok":true');
+    expect(await ask('/events')).toEndWith('издатель не назван');
   });
 
   test('/health: кто писал и читал; 503 при испорченном журнале; не GET — 405', async () => {

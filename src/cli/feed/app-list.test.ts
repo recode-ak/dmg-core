@@ -186,6 +186,11 @@ describe('AppList', () => {
     expect(said(logger.records)).toEqual([
       ['warn', 'feed', 'Список приложений не получен: нет ответа'],
     ]);
+    // Чем кончилось — отказом соединения или сроком: в чём дело, скажет запись.
+    expect(logger.records[0]?.meta).toMatchObject({
+      url,
+      message: expect.stringContaining('connect'),
+    });
   });
 
   test.each([
