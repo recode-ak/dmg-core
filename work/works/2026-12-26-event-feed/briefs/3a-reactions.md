@@ -133,6 +133,7 @@ eventBusContract(kit: { name; open(): { bus; published? }; delivers: boolean }):
 
 - `docs/guides/job.md` — обновлён: § 7;
 - `docs/reference/testing.md` — обновлён: `deliver` тестовых шин, `eventBusContract`, `testEnvelope`;
+- `docs/reference/transport.md` — обновлён после ревью: `lost` без конца;
 - `docs/concepts/aggregate-lifecycle.md` — не затронут, потому что доставка шиной и `Inbox` прежние; читатель — Ф4б;
 - `docs/concepts/layers.md` — не затронут, потому что слои и сборка прежние;
 - `docs/concepts/transport.md` — не затронут, потому что вход команд не менялся;
@@ -148,5 +149,7 @@ eventBusContract(kit: { name; open(): { bus; published? }; delivers: boolean }):
 - прогон задания начинается с микрозадачи, а не синхронно в `runJob`, и у свободного задания тоже: тесты пакета не заметили, у продукта заметит только тест, читающий состояние сразу после вызова без `await`;
 - `react` сверяет имя события с `on`, но не схему полей: разбор — у читателя (Ф3б);
 - `testEnvelope` отдаёт поля как поданы: лишние не срезает — их режет читатель.
+
+**После ревью** ([отчёт](../reviews/3a-reactions.md)): случаи на второе событие реакции, время записи ждавшего прогона, «не дожидаясь друг друга» в наборе шины — код был верен, каждый краснеет от поломки руками; `follows` — `lost` без конца на «было пусто», красный до кода; цена замка — в `job.md` и D-164; оговорки `testEnvelope` и `AwaitingBus`. На `c3ce56c`: `check` — код 0, 6126; `bun run e2e` — код 0; мутации `http-feed-source.ts` — 6, выживших нет; прочие правки кода — тесты и комментарии.
 
 **Хвосты:** нет.
