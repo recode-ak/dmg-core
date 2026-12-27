@@ -19,7 +19,7 @@ export const CoreErrors = ErrorDef.define('', {
   UNAUTHORIZED: {
     kind: 'unauthorized',
     label: 'Вызов не разрешён',
-    description: 'Действие недоступно. Возможно, сначала нужно войти.',
+    description: 'Действие недоступно.',
     payload: v.object({
       callerKind: v.pipe(v.string(), v.description('Вид вызывающего')),
       reason: v.optional(
