@@ -74,3 +74,51 @@ throw new ServiceUnavailable('polis', { cause: error });
 
 - 2026-12-28, база: `check` на `e44d0e9a` — 6884 теста, 0 падений, ≈ 59 с. Первый прогон ложно покраснел: `bun` под нагрузкой дописал в stderr «Slow filesystem detected», `main-init-provider.test.ts` сверяет stderr дословно.
 - 2026-12-28, проверка формы (platform-architect, отдельная комната, Opus high): возврат, 8 находок, приняты все — потеря событий (п. 4), `cause`, резолвер (DISC-139), `this.call`, `covers:`, `service`, `stored`, плохие значения.
+
+## Сдача
+
+**Статус:** готово. `ServiceUnavailable` (`src/app/uow/repository.ts`, экспорт `dmg-core/app`), перевод — `src/app/system/caught.ts`, два места в `src/app/uow/unit-of-work.ts`; D-180; DISC-137 снята, DISC-117 дополнена.
+
+**Отступления:**
+
+- Кроме случаев брифа — три теста UoW: outbox бросил `ServiceUnavailable` с `error` в контексте и без (`unit-of-work.store.test.ts`), `save` и outbox отказали вместе (`unit-of-work.test.ts`). Причина: путь с базой модуля случаи 1–9 не проходят, а случай 4 `mutate` не видит.
+- Текст обёртки outbox — «UoW: outbox не принял события: <сообщение>»: форма его не задаёт, а без сообщения в `AggregateError` не был бы виден сбой outbox.
+- Коммитов несколько, первый из кодовых включает D-180: без записи реестра pre-commit (`docs --check`) не пропускает ссылки на неё в коде.
+- `verified` — в `layer-access.md`, `use-case.md`, `module-store.md`.
+
+**Проверки:**
+
+- `bun run check` на `@@SHA@@` — @@RES@@. База: 6884 теста.
+- Красные до кода — 11 тестов (после исправления импорта `TaskAr` в тесте).
+- `bun run e2e` — не запущено: каркас, CLI и состав поставки фаза не правит.
+
+**Случаи:** все в тестах. Зелёные до кода — 4 «с причиной», 4б и 8: нынешний код уже отвечал `SERVER_INTERNAL` и `error`. Поломка руками — в `UnitOfWork.put` `if (!(error instanceof ServiceUnavailable)) throw error;` → `throw error;`: упали 4а и 4б (`use-case-from-def.test.ts`, 2 из 86). У 4 «с причиной» своей поломки нет: при занятом `cause` `AggregateError` давало и прежнее правило. Случай 8 — характеризация.
+
+**Все ли крайние случаи:** по форме — да. Без своего теста: `inbox.claim`, бросивший `ServiceUnavailable` (тот же `runLogged`, ветвления нет). **Лишних тестов нет:** каждый держит своё — загрузка, причина, фиксация без базы и с базой, отказ outbox, реакция, задание, отсев повторов.
+
+**docs:impact** (`bun run docs:impact` по изменённым `src/`):
+
+- docs/concepts/aggregate-lifecycle.md — обновлён: `AggregateError` и обёртка outbox.
+- docs/concepts/errors.md — обновлён: схема и п. 4.
+- docs/concepts/uc-path.md — обновлён: п. 6.
+- docs/guides/event-reaction.md — обновлён: § 3, § 8, `covers:`.
+- docs/guides/job.md — обновлён: § 5, `covers:`.
+- docs/guides/layer-access.md — не затронут, потому что перехват исключений не описывает; `verified`.
+- docs/guides/module-store.md — не затронут, потому что сбой outbox после фиксации по-прежнему `error` в лог, а не отказ; `verified`.
+- docs/guides/repo.md — обновлён: «Часть записи из другого сервиса».
+- docs/guides/use-case.md — не затронут, потому что порядок шагов и `errors` прежние; `verified`.
+
+Вне перечня обновлены: docs/reference/errors-result.md § 2, § 3; docs/guides/external-service.md § 4; docs/decisions.md; docs/roadmap/discussion.md; CHANGELOG.md. Искали по `SERVER_INTERNAL`, `SERVICE_UNAVAILABLE`, `VersionConflict`, `runLogged`, `DISC-137`.
+
+**Места правки:** `catch`, переводящий исключение операции, был в двух местах — `UseCaseFromDef.handle` и `runLogged`, оба зовут `caught`. `CommandReplay`, `replay.claim`, `remoteModule`, резолвер — без правок (форма, п. 7).
+
+**Пробелы:**
+
+Выживших по делу нет. Первый прогон (`73c0f6f2`): 1 выживший, `unit-of-work.ts:380` — ложный (ловит случай 4, его тест вне графа `mutate`), закрыт тестом UoW; второй (`c610351f`): 21 мутант, убито 20, выжило 0, отсеяно типами 1 — [mutations.md](./mutations.md).
+
+**Сомнения:**
+
+- `dmg-core/app/sqlite` и JSON-репозиторий сами `ServiceUnavailable` не бросают и тестом с настоящей базой его не проверяли: `commitToStore` пропускает прочие исключения `store.commit` как есть. Альтернатива не нужна, сигнал.
+- `outbox`, бросивший `ServiceUnavailable`, в `AggregateError` виден только текстом сообщения: `serializeError` не разворачивает `errors`. Так было и раньше для любого сбоя.
+
+**Хвосты:** `docs:covers --strict` красен на предупреждениях, бывших до фазы: `guides/errors.md` (`src/kernel/errors/**`), `guides/layer-code.md`, `guides/layer-review.md`, `reference/example.md` (`src/testing/example/**`). Перед выпуском их надо сверить.
