@@ -1227,15 +1227,26 @@ describe('FeedSender: встроенная шина и провод', () => {
       },
       from: (publisher) => file.from(publisher),
     };
+    const real = base('a.db');
     await write(
-      base('a.db'),
+      real,
       ...Array.from({ length: 1000 }, (_, i) => changed(i + 1)),
     );
+    const all = Promise.withResolvers<void>();
+    let marked = 0;
+    const store: Outgoing = {
+      ...locked(real).flaky,
+      mark: async (marks) => {
+        await real.mark(marks);
+        marked += marks.length;
+        if (marked >= 1000) all.resolve();
+      },
+    };
 
-    await running(senderOf(feed, [base('a.db')]), () =>
-      until(() => sends >= 10 && states().every((x) => x === 'sent')),
-    );
+    await running(senderOf(feed, [store]), () => all.promise);
 
+    expect(new Set(states())).toEqual(new Set(['sent']));
+    expect(sends).toBe(10);
     expect(starved).toBe(0);
   }, 60_000);
 
