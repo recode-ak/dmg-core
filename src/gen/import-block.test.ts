@@ -32,7 +32,8 @@ describe('ImportBlock', () => {
     expect(text).toBe(`import { a } from 'a-pkg';\n${MARKER}`);
   });
 
-  // Пустую строку перед маркером ставит сам biome, когда после него есть код.
+  // Пустую строку перед маркером ставит сам `biome check --write`, когда за
+  // маркером объявление без `export`.
   it('пустая строка перед маркером блок не обрывает: порядок источников тот же', () => {
     const { result, text } = insert(
       ["import { a } from 'a-pkg';", "import { z } from 'z-pkg';", ''],
