@@ -147,6 +147,7 @@ export { Lock } from './uow/lock';
 export {
   type ModuleStore,
   type Repository,
+  ServiceUnavailable,
   type StoredRecord,
   type StoredRepository,
   VersionConflict,

@@ -14,12 +14,12 @@ import type { DomainRuleDef } from '#core/domain/rules/domain-rule-def';
 import type { Caller, Identified } from '#core/kernel/caller/caller';
 import { CoreErrors } from '#core/kernel/errors/core-errors';
 import type { DomainError } from '#core/kernel/errors/error';
-import { serializeError } from '#core/kernel/errors/serialize-error';
 import { ok, type Result } from '#core/kernel/result/result';
 import type { Trace } from '#core/kernel/trace/trace';
 import type { ModuleDeps } from '../context';
 import { OperationFromDef } from '../operation/operation-from-def';
 import type { OperationRun } from '../oplog/operation-run';
+import { caught } from '../system/caught';
 import type { UnitOfWork } from '../uow/unit-of-work';
 import { Admission, checked, issues } from './admission';
 
@@ -159,8 +159,8 @@ export abstract class UseCaseFromDef<
   /**
    * Шаги: `checkCaller` → допуск заместителя → `parseInput` → `load` →
    * `checkPolicy` → `fetch` → `checkRules` → `execute` → `parseOutput` → фиксация (с публикацией) →
-   * запись в лог операций (любой исход; выход query — сводкой, D-73). Непредвиденное исключение —
-   * `SERVER_INTERNAL` с записью в лог; ошибка ответа вне `errors` и ядра — по режиму (`declared`, D-150).
+   * запись в лог операций (любой исход; выход query — сводкой, D-73). Исключение — `caught`:
+   * `ServiceUnavailable` → `SERVICE_UNAVAILABLE`, прочее → `SERVER_INTERNAL`; ошибка ответа вне `errors` и ядра — по режиму (`declared`, D-150).
    */
   handle(
     input: unknown,
@@ -173,12 +173,12 @@ export abstract class UseCaseFromDef<
         try {
           return this.declared(await this.run(input, caller, trace, run));
         } catch (error) {
-          this.resolve.app.logger.error(
+          return caught(
+            this.resolve.app,
             this.def.name,
+            error,
             'Непредвиденный сбой UC',
-            serializeError(error),
           );
-          return CoreErrors.SERVER_INTERNAL.err();
         }
       },
       this.def.type === 'query' ? 'size' : 'full',

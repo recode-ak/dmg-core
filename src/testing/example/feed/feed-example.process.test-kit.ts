@@ -9,6 +9,8 @@
  */
 
 import { HttpFeed } from '#core/app/feed/http-feed';
+import { ConsoleLogger } from '#core/app/logger/console-logger';
+import { HttpCommandTransport } from '#core/app/remote/http-command-transport';
 import { UserCaller } from '#core/kernel/caller/caller';
 import { Trace } from '#core/kernel/trace/trace';
 import { expectOk } from '#core/testing/expect-result';
@@ -18,9 +20,9 @@ import {
   CreateTaskUcDef,
 } from '../platform/domain/todo/contract';
 import type { AppUser } from '../platform/kernel/app-user';
-import { FeedTodoModuleDef } from './feed-example.app';
+import { FEED_EXAMPLE_APP, FeedTodoModuleDef } from './feed-example.app';
 import { FeedExampleApp } from './feed-example.assembly';
-import { FeedBotApp } from './feed-example.bot';
+import { FEED_BOT_APP, FeedBotApp } from './feed-example.bot';
 import { UsersServiceApp } from './feed-example.service';
 
 const [ANNA, BORIS, VERA] = [testUuid(1), testUuid(2), testUuid(3)];
@@ -36,6 +38,16 @@ type Runner = {
   stop(): Promise<void>;
   command?(line: string): Promise<void>;
 };
+
+/** Сосед с терпеливым сроком команды: у клиента по умолчанию — 3 с. */
+const neighbour = (app: string, url: string) => ({
+  transport: new HttpCommandTransport({
+    url,
+    app,
+    logger: new ConsoleLogger(),
+    timeoutMs: PATIENT_MS,
+  }),
+});
 
 const say = (line: string) => process.stdout.write(`${line}\n`);
 
@@ -65,7 +77,12 @@ function tasks(
   usersUrl: string,
 ): Runner {
   const app = new FeedExampleApp(
-    { mode: 'test', dataDir, users: { url: usersUrl }, feed: bus },
+    {
+      mode: 'test',
+      dataDir,
+      users: neighbour(FEED_EXAMPLE_APP, usersUrl),
+      feed: bus,
+    },
     { clock },
   );
   app.start();
@@ -114,8 +131,8 @@ function bot(
       mode: 'test',
       dataDir,
       feed: bus,
-      users: { url: usersUrl },
-      tasks: { url: tasksUrl },
+      users: neighbour(FEED_BOT_APP, usersUrl),
+      tasks: neighbour(FEED_BOT_APP, tasksUrl),
       send: async (chat, text) => {
         say(`SENT ${JSON.stringify([chat, text])}`);
       },
