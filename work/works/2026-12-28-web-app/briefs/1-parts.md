@@ -25,7 +25,7 @@
 
 ## Шаги, каждый — свой коммит
 
-**1. Зависимости и типы.** `devDependencies`: `svelte`, `react`, `react-dom`, `@types/react`, `@types/react-dom`, `@sveltejs/ts-content-mapper`, `typescript` `^7.1.2`. `svelte` — ещё в `peerDependencies` с `optional` в `peerDependenciesMeta`. В `dependencies` — ничего. До и после — `df -h /home`. TypeScript 7.1 даёт одну ошибку: `packages/example/src/frontend/todo/logic/shared/tasks-section.pcode.test.ts:50` — поправить тип в тесте.
+**1. Зависимости и типы.** `devDependencies`: `svelte`, `react`, `react-dom`, `@types/react`, `@types/react-dom`, `@sveltejs/ts-content-mapper`, `typescript` `^7.1.2`. `svelte` — ещё в `peerDependencies` с `optional` в `peerDependenciesMeta`. В `dependencies` — ничего. До и после — `df -h /home`. TypeScript 7.1 даёт одну ошибку: `packages/example/src/frontend/todo/logic/shared/tasks-section.pcode.test.ts:50` — поправить тип в тесте. Нижняя граница поднимается и в `package.json`, и в `bun.lock`.
 
 Новая программа `packages/example/src/runners/web-app/tsconfig.json`: `lib` с `DOM` и `DOM.Iterable`, `jsx: react-jsx`, `types: ["bun","node","svelte"]`, `"contentMappers":[{"package":"@sveltejs/ts-content-mapper","include":["./**/*"]}]`. В неё входят клиент раннера, `packages/web-svelte/src`, `frontend/*/web-app`, `frontend/web-app-kit`; из корневой программы их исключить. В `tslint` добавить `tsc --noEmit --runExternalCode -p …`: без флага — ошибка TS18068.
 
@@ -101,6 +101,7 @@ class RegionModules<Target> { constructor(spec: { client; region; slot; entries;
 - **Код экранов (`scode`) — во входном куске.** Если он не приедет, область останется пустой, а `retry()` промолчит.
 - **`process.` в сборке.** В `react-dom` остаётся `process.emit`. Проверку слов снять только с куска, где есть вход `react-dom`; тест — что в других кусках она работает.
 - **Проверки репозитория** потребуют записи о новых местах: `checks/package-directions.ts`, `core-import-scanner.ts`, `browser-globals.ts`, `package-manifest*.test.ts`, `tsconfig.test.ts`, `repo-file-names.test.ts`, `biome.json` (новый `server/main.ts`; для `*.svelte` выключить `noUnusedVariables` и `noUnusedImports` — ложные срабатывания). Место добавить, правило не ослаблять.
+- **Поставка.** Новое (`packages/web-svelte`, файлы `.svelte`) должно попадать в `files` манифеста. В поставляемых листах путь к файлу вне `files` — кодом, а не ссылкой: со следующего ядра такая ссылка — красный гейт.
 - **`scripts/consumer-smoke.sh`** не умеет `.svelte`. В тесте манифеста — явное исключение для `./web-svelte` с причиной; установку проверит фаза 5.
 
 ## Не трогать
