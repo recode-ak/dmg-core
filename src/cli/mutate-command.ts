@@ -453,21 +453,22 @@ export class ProcessRunner implements MutateRunner {
  * всех строк файлов (база не нужна, если файлы названы). Изменённое — от
  * общего предка базы и `HEAD`. Файлов нет — изменённые файлы кода вне тестов
  * в каталоге запуска (`.ts`, `.tsx`, `.mts`, `.cts`; удалённые — нет). Прогон
- * — в копии репо, в каталоге запуска внутри неё: сначала связанные тесты —
- * по имени (`relatedTests`), по графу импортов тестов каталога запуска (не
- * дальше двух шагов, `ImportGraph`, D-151) и `--tests` — и `tsc` без
- * мутаций: красные тесты исключают файл (красны только по графу — файл идёт
- * с тестами по имени), красный `tsc` выключает отсев; новый файл вне git —
- * все строки; пробы работ, помощники тестов и фикстуры из изменённых —
- * строкой вывода, не в прогон; нет мутантов — тесты файла не идут; прогон без мутаций задаёт пределы мутанта:
- * время — 30 с и три таких прогона (от 60 до 300 с), память группы — 1 ГБ
- * или три пика;
- * затем на мутант: не разбирается — «не разобран», тесты не идут; иначе
- * `bun test`: снят по пределу — «таймаут» или «память» (не убит и не выжил),
- * выживший —
- * `tsc --noEmit`: не собирается — отсеян типами (D-162). Нет базы или не git — отказ, код 1. `--report` — строка в
- * файл отчёта работы от каталога запуска (нет — заводится с шапкой) после
- * последней строки отчёта; пропущенный файл с мутантами — в её «Пробелах».
+ * — в копии репо, в каталоге запуска внутри неё: первый круг — тесты по
+ * имени (`relatedTests`), по графу импортов тестов каталога запуска (не
+ * дальше двух шагов, входы прозрачны, `ImportGraph`, D-151, D-184) и
+ * `--tests`; красные до мутаций исключают файл (красны только по графу —
+ * файл идёт с тестами по имени). Красный `tsc` выключает отсев; новый файл
+ * вне git — все строки; пробы работ, помощники тестов и фикстуры из
+ * изменённых — строкой вывода, не в прогон; нет мутантов — тесты файла не
+ * идут. Прогон без мутаций задаёт пределы мутанта: время — 30 с и три таких
+ * прогона (от 60 до 300 с), память группы — 1 ГБ или три пика. Мутант: не
+ * разбирается — «не разобран», тесты не идут; иначе `bun test`: снят по
+ * пределу — «таймаут» или «память» (не убит и не выжил), выживший — `tsc
+ * --noEmit`: не собирается — отсеян типами (D-162), собирается — дальние
+ * тесты (второй круг, свои пределы; первого круга нет — они первые). Нет
+ * базы или не git — отказ, код 1. `--report` — строка в файл отчёта работы
+ * от каталога запуска (нет — заводится с шапкой) после последней строки
+ * отчёта; пропущенный файл с мутантами — в её «Пробелах».
  * Пропуск файла — строкой вывода (нет тестов, красные до мутаций).
  * `--strict` — не ok при выживших. Сигнал — копия снята, код 128 + номер.
  * @see src/cli/main-mutate.test.ts
@@ -564,6 +565,10 @@ export class MutateCommand {
       ...done.narrowed.map(
         ({ file, tail }) =>
           `- ${file} — тесты по графу красные до мутаций: только по имени и \`--tests\`${tail}`,
+      ),
+      ...done.farRed.map(
+        ({ file, tail }) =>
+          `- ${file} — дальние тесты красные до мутаций: выжившие проверены без них${tail}`,
       ),
       ...rows.flatMap(({ file, line, change, outcome }) => {
         const why =
@@ -674,6 +679,8 @@ export class MutateCommand {
     const red: Red[] = [];
     const narrowed: Red[] = [];
     const graphRed: Red[] = [];
+    /** Дальние тесты файла красны до мутаций: выжившие — без них */
+    const farRed: Red[] = [];
     /** Нет `ps` — предел памяти не держится */
     let unmeasured = false;
     /** Пропущенные файлы с мутантами — в «Пробелы» строки отчёта */
@@ -734,6 +741,12 @@ export class MutateCommand {
           ...graph.near(file),
           ...args.tests.map(fromRoot),
         ]);
+        /** Дальние тесты: ими проверяют выжившего первого круга */
+        const beyond = () =>
+          inRun(graph.far(file)).filter((t) => !tests.includes(t));
+        // Первого круга нет — дальние идут первым, второго тогда нет.
+        const alone = tests.length === 0;
+        if (alone) tests = beyond();
         if (tests.length === 0) {
           untested.push(file);
           skip(file, 'нет тестов');
@@ -749,24 +762,51 @@ export class MutateCommand {
         if (round.limits === undefined) {
           // Тест по графу бывает красным сам по себе (окружение пакета, e2e):
           // файл не теряется — идёт с тестами по имени, как до графа.
-          const alone =
+          const byName =
             named.length > 0 && named.length < tests.length
               ? await measure(named)
               : undefined;
-          if (alone?.limits === undefined) {
-            const tail = (alone ?? round).tail;
+          if (byName?.limits === undefined) {
+            const tail = (byName ?? round).tail;
             (named.length === 0 ? graphRed : red).push({ file, tail });
             skip(file, 'тесты красные до мутаций');
             continue;
           }
           narrowed.push({ file, tail: round.tail });
-          round = alone;
+          round = byName;
           tests = named;
         }
         const path = join(dir, file);
         // Исходник, который `scan` не берёт, — проверка выключена: иначе все
         // мутанты молча ушли бы в «не разобран».
         const checked = parses(file, text);
+        /**
+         * Второй круг: дальние тесты со своими пределами — меряются на
+         * первом выжившем; `null` — их нет или они красные до мутаций
+         */
+        let second:
+          | { tests: readonly string[]; limits: RunLimits }
+          | null
+          | undefined = alone ? null : undefined;
+        /** Исход выжившего первого круга: дальние, если они есть */
+        const further = async (mutant: string): Promise<Outcome> => {
+          if (second === undefined) {
+            const far = beyond();
+            second = null;
+            if (far.length > 0) {
+              writeFileSync(path, text);
+              const measured = await measure(far);
+              writeFileSync(path, mutant);
+              if (measured.limits === undefined)
+                farRed.push({ file, tail: measured.tail });
+              else second = { tests: far, limits: measured.limits };
+            }
+          }
+          if (second === null) return 'выжил';
+          const run = await this.runner.test(at, second.tests, second.limits);
+          if (run === 'зелёные') return 'выжил';
+          return run === 'красные' ? 'убит' : run;
+        };
         try {
           for (const { line, ...mutant } of planned) {
             const mutated = [...source];
@@ -788,7 +828,8 @@ export class MutateCommand {
                 }
                 const builds =
                   typed === 'да' ? await this.runner.typecheck(at) : true;
-                if (builds === false) outcome = 'отсеян типами';
+                outcome =
+                  builds === false ? 'отсеян типами' : await further(next);
               }
             }
             rows.push({ ...mutant, file, line, outcome });
@@ -809,6 +850,7 @@ export class MutateCommand {
       red,
       graphRed,
       narrowed,
+      farRed,
       skipped,
       typed,
       unmeasured,

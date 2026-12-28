@@ -213,4 +213,60 @@ describe('ImportGraph', () => {
       expect(reaches(files, 'c.ts')).toEqual([true]);
     });
   });
+
+  describe('дальние тесты', () => {
+    /** Цепочка `тест → a → b → x.ts`; `steps` — лишние звенья */
+    const chain = (tests: Record<string, number>) => {
+      const edges: Record<string, string[]> = {};
+      for (const [t, steps] of Object.entries(tests)) {
+        let from = t;
+        for (let i = 1; i < steps; i++) {
+          const link = `links/${t}/${i}.ts`;
+          edges[from] = [link];
+          from = link;
+        }
+        edges[from] = ['src/dir/x.ts'];
+      }
+      return graph(edges, Object.keys(tests)).g;
+    };
+
+    test('дальше двух шагов — в дальних, ближние — нет', () => {
+      const g = chain({ 'a.test.ts': 1, 'b.test.ts': 2, 'c.test.ts': 3 });
+      expect(g.near('src/dir/x.ts')).toEqual(['a.test.ts', 'b.test.ts']);
+      expect(g.far('src/dir/x.ts')).toEqual(['c.test.ts']);
+      expect(g.far('src/none.ts')).toEqual([]);
+    });
+
+    test('сперва каталог файла, затем меньше шагов, затем ближе по пути, затем по имени', () => {
+      const tests = {
+        'other/deep/er/a.test.ts': 3,
+        'src/b.test.ts': 4,
+        'src/dir/c.test.ts': 6,
+        'src/other/d.test.ts': 3,
+        'src/e.test.ts': 3,
+        'src/f.test.ts': 3,
+      };
+      const order = [
+        'src/dir/c.test.ts',
+        'src/e.test.ts',
+        'src/f.test.ts',
+        'src/other/d.test.ts',
+        'other/deep/er/a.test.ts',
+        'src/b.test.ts',
+      ];
+      expect(chain(tests).far('src/dir/x.ts')).toEqual(order);
+      // порядок тестов на входе не решает
+      const reversed = Object.fromEntries(Object.entries(tests).reverse());
+      expect(chain(reversed).far('src/dir/x.ts')).toEqual(order);
+    });
+
+    test('не больше десяти', () => {
+      const g = chain(
+        Object.fromEntries(
+          Array.from({ length: 12 }, (_, i) => [`t${10 + i}.test.ts`, 3]),
+        ),
+      );
+      expect(g.far('src/dir/x.ts')).toHaveLength(10);
+    });
+  });
 });

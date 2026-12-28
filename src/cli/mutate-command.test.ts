@@ -1262,6 +1262,183 @@ describe('MutateCommand', () => {
     expect(row).toContain('| таймаут: x.ts:3; память: x.ts:2 |');
   });
 
+  /**
+   * `x.ts` с двумя выживающими мутантами; `far.test.ts` — в трёх шагах, по
+   * имени — `x.test.ts`, если не убран из списка файлов
+   */
+  function rounds(
+    over: Partial<MutateRunner> = {},
+    listed = 'x.ts\nx.test.ts\nfar.test.ts\n',
+    now?: () => number,
+  ) {
+    const seen: string[] = [];
+    const chain: Record<string, string> = {
+      'far.test.ts': 'a.ts',
+      'a.ts': 'b.ts',
+      'b.ts': 'x.ts',
+    };
+    const stand = setup(
+      {
+        git: (args) =>
+          ok(
+            args[0] === 'rev-parse'
+              ? args[1] === '--show-toplevel'
+                ? stand.root
+                : 'abc1234'
+              : args.includes('--cached')
+                ? listed
+                : args.includes('--name-only')
+                  ? 'x.ts\n'
+                  : '@@ -2 +2 @@\n@@ -3 +3 @@\n',
+          ),
+        links: (file) => {
+          const to = chain[basename(file)];
+          return imported(to !== undefined, join(stand.root, to ?? ''));
+        },
+        test: (_dir, files) => {
+          seen.push(files.join(','));
+          return 'зелёные';
+        },
+        ...over,
+      },
+      now,
+    );
+    writeFileSync(
+      join(stand.root, 'x.ts'),
+      [
+        'export function f(a: number, b: number) {',
+        '  const x = a >= 0;',
+        '  return a <= b;',
+        '}',
+      ].join('\n'),
+    );
+    return { ...stand, seen };
+  }
+  /** Дальний тест: красный на мутанте строки `line`, до мутаций — зелёный */
+  const kills = (root: () => string, seen: string[], mark: string) =>
+    ((_dir, files) => {
+      seen.push(files.join(','));
+      const text = readFileSync(join(root(), 'x.ts'), 'utf8');
+      return files.includes('far.test.ts') && text.includes(mark)
+        ? 'красные'
+        : 'зелёные';
+    }) satisfies MutateRunner['test'];
+
+  test('выжившего первого круга проверяют дальние: упал — убит; прогон без мутаций — один', async () => {
+    const seen: string[] = [];
+    const stand = rounds({
+      test: kills(() => stand.root, seen, 'a > 0'),
+    });
+    const done = await stand.command.run([]);
+    expect(seen).toEqual([
+      'x.test.ts',
+      'x.test.ts',
+      'far.test.ts',
+      'far.test.ts',
+      'x.test.ts',
+      'far.test.ts',
+    ]);
+    expect(summary(done.out)).toBe(
+      'Мутантов — 2: убито 1, выжило 1, отсеяно типами 0; 0.0 с.',
+    );
+  });
+
+  test('прогон дальних без мутаций идёт на исходном тексте', async () => {
+    const texts: string[] = [];
+    const stand = rounds({
+      baseline: (_dir, files) => {
+        texts.push(
+          `${files}:${readFileSync(join(stand.root, 'x.ts'), 'utf8').includes('a >= 0')}`,
+        );
+        return { run: 'зелёные', peak: 0 };
+      },
+    });
+    await stand.command.run([]);
+    expect(texts).toEqual(['x.test.ts:true', 'far.test.ts:true']);
+  });
+
+  test('пределы второго круга — от своего прогона без мутаций', async () => {
+    let now = 0;
+    const limits: string[] = [];
+    const stand = rounds(
+      {
+        baseline: (_dir, files) => {
+          now += (files.includes('far.test.ts') ? 40 : 11) * 1000;
+          return { run: 'зелёные', peak: 0 };
+        },
+        test: (_dir, files, { ms }) => {
+          limits.push(`${files}:${ms / 1000}`);
+          return 'зелёные';
+        },
+      },
+      undefined,
+      () => now,
+    );
+    await stand.command.run([]);
+    expect(limits.slice(0, 2)).toEqual(['x.test.ts:63', 'far.test.ts:150']);
+  });
+
+  test('файл без первого круга идёт с дальними — и второго круга у него нет', async () => {
+    const stand = rounds({}, 'x.ts\nfar.test.ts\n');
+    const done = await stand.command.run([]);
+    expect(stand.seen).toEqual(['far.test.ts', 'far.test.ts', 'far.test.ts']);
+    expect(done.out?.join('\n')).not.toContain('нет связанных тестов');
+    expect(summary(done.out)).toContain('выжило 2');
+  });
+
+  test('дальние красные до мутаций — выживший остаётся, строкой об этом; повторно не меряются', async () => {
+    let bases = 0;
+    const stand = rounds({
+      baseline: (_dir, files) => {
+        bases += 1;
+        return files.includes('far.test.ts')
+          ? { run: 'красные', red: 'far.test.ts, «т»' }
+          : { run: 'зелёные', peak: 0 };
+      },
+    });
+    const done = await stand.command.run([]);
+    expect(bases).toBe(2);
+    expect(stand.seen).toEqual(['x.test.ts', 'x.test.ts']);
+    expect(done.out).toContain(
+      '- x.ts — дальние тесты красные до мутаций: выжившие проверены без них; первый красный — far.test.ts, «т»',
+    );
+    expect(summary(done.out)).toContain('выжило 2');
+  });
+
+  test('отсеянный типами и убитый первым кругом до дальних не доходят; выживших нет — дальние не зваются', async () => {
+    let checks = 0;
+    const typed = rounds({ typecheck: () => checks++ === 0 });
+    await typed.command.run([]);
+    expect(typed.seen).toEqual(['x.test.ts', 'x.test.ts', 'x.test.ts']);
+    const seen: string[] = [];
+    const dead = rounds({
+      baseline: () => ({ run: 'зелёные', peak: 0 }),
+      test: (_dir, files) => {
+        seen.push(files.join(','));
+        return 'красные';
+      },
+    });
+    await dead.command.run([]);
+    expect(seen).toEqual(['x.test.ts', 'x.test.ts']);
+  });
+
+  test('дальние сняты по пределу — «таймаут», а не убит и не выжил', async () => {
+    const stand = rounds({
+      baseline: () => ({ run: 'зелёные', peak: 0 }),
+      test: (_dir, files) =>
+        files.includes('far.test.ts') ? 'таймаут' : 'зелёные',
+    });
+    expect(summary((await stand.command.run([])).out)).toContain(
+      'убито 0, выжило 0, отсеяно типами 0, таймаут 2',
+    );
+  });
+
+  test('тест, названный `--tests`, во втором круге не повторяется', async () => {
+    const stand = rounds();
+    await stand.command.run(['--tests', 'far.test.ts']);
+    expect(new Set(stand.seen)).toEqual(new Set(['x.test.ts,far.test.ts']));
+  });
+
   test('неизвестный флаг — справка', async () => {
     expect(await setup().command.run(['--bad'])).toMatchObject({
       ok: false,
