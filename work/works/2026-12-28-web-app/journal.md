@@ -12,6 +12,7 @@
 | 2026-12-28 | Выпуск `dmg-core` `v0.34.1` | `main` ушёл вперёд, слома нет, ветку не подтягивали: макету он не нужен. Свободны `D-181`, `DISC-141`, `DEBT-15`. При слиянии возможен конфликт в `work/index.md`, `work/observations.md`, `docs/roadmap/discussion.md`. `dmg` берёт R-156 в dmg-ui, перед правкой `core/src/form` и `runtime` напишет |
 | 2026-12-28 | `dmg` начал R-156 в dmg-ui | Ветка `work/2026-12-28-package-screens`; правит `core/src/runtime` (`action-run`, `screen-unit`, `notification-code`), `server/ui-notifier`, мастер в `chat-ui`; `form` и `PageFormModel` не трогает. Нас не задевает: dmg-ui не правим. `D-UI-235` занят, `DISC-UI-101` наш, свободен `DISC-UI-102` |
 | 2026-12-28 | R-156 закрывается | Порядок слияния в dmg-ui: сначала R-156, потом `web-app` обновляется от `main`; слияние — по «да» Нурболата. Заняты `D-UI-235`, `DISC-UI-102`, `DISC-UI-103`, записи `dmg` идут с `DISC-UI-104`; `DISC-UI-101` наш. Новое: `skipped` у уведомления, `{ error, form: true }`, `afterPlug` в коде экрана места |
+| 2026-12-28 | Выпуск `dmg-ui` `v0.64.0` | R-156 слита; ветка `web-app` dmg-ui перемотана на `main` (`74688f22`), своих коммитов в ней нет. Последние номера: `D-UI-235`, `DISC-UI-103`, `DEBT-UI-97`; `DISC-UI-101` наш |
 
 ## Хвосты
 
