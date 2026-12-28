@@ -74,7 +74,7 @@
 
 **Документы `docs:impact`.**
 
-- `docs/reference/docs-format.md` — обновлён (§ 1, § 11, § 12), `verified: 067ac79e`.
+- `docs/reference/docs-format.md` — обновлён (§ 1, § 11, § 12), `verified: 111109e3`.
 
 **Места правки по признаку** (после правок): `grep -rniE 'не едет|в поставк|DOC-04|`files`|bun pm pack' docs/reference docs/guides docs/concepts docs/product docs/writing-docs.md llms.txt README.md AGENTS.md RELEASING.md`:
 
@@ -96,3 +96,11 @@
 - Проверено запуском на пробном проекте: ссылка на `work/index.md` при `work/` в `exempt` и `files` без него — код 1; путь кодом — код 0; без `files` — код 0; `files` без `name` и `version` — «состав не собрать», без `files` — молчит.
 - Затронутые тесты (`src/cli/docs`, `docs-command`, `main-docs`) — 493 pass, 0 fail.
 - Гейт на `c88bcb84`: `bun run check` — код 0, 7075 pass, 0 fail, 64 с; `bun run e2e` — зелёный, код 0, 41 с; `docs:covers --strict` — код 0; `docs:impact --check … --base eedf7d65` — код 0. Мутации не повторялись: в коде сменён только текст замечания.
+
+**После ревью** ([review.md](./reviews/review.md), приняты все; `111109e3`, `fb38d2b8`).
+
+- В-1: код не менялся. `extending.md` — продукт, поставляющий `docs/product/`, пишет «Основу» путём кодом, разделы основы — без ссылки; тот же случай в § 9 `docs-format.md` и в D-185; DISC-151 — каркас `launch`. Запуском на пробном продукте с `files`: путь кодом — код 0, копия строки основы — DOC-10, битый путь — DOC-04, ссылка — замечание о поставке.
+- М-1: `docs-format.md` § 1. М-2: D-185 «Подъём» и строка § 2 формы; запуском: файл под `docs/.gitignore` и симлинк, названные в `files`, не едут.
+- М-3: «устрани причину». М-4: тест «в PATH нет bun» в `main-docs.test.ts`; с `'bun'` вместо `process.execPath` он красный.
+- Другие листы, велящие ссылаться в `node_modules/`: `grep -rnE 'node_modules/[^ `)]*\.md|\]\([^)]*node_modules|\*\*Основа:\*\*|относительн' docs/product docs/guides docs/reference docs/concepts llms.txt README.md` и `grep -rniE 'ссылк[а-я]* (на|в) (основ|лист ядра|лист пакета)|основ[а-я]* — ссылкой|относительной ссылкой|ссылкой с якорем|лист[а-я]* пакета ссылк' docs/product docs/guides docs/reference docs/concepts docs/writing-docs.md llms.txt README.md AGENTS.md` — велит только `extending.md` («Шапка», «Тело»); примеры 1–3 там же — для продукта без `docs/product/` в поставке, оставлены.
+- Гейт на `fb38d2b8`: `bun run check` — код 0, 7076 pass, 0 fail, 64 с (прогон до него — 2 тайм-аута процессных тестов под чужой нагрузкой: `feed` «SIGKILL под потоком партий» и `SqliteRepository` «убитый процесс»); `bun run e2e` — зелёный, код 0, 26 с; `docs:covers --strict` — код 0; `docs:impact --check … --base eedf7d65` — код 0. Мутации не повторялись: в коде сменён только текст.
