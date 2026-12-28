@@ -560,6 +560,7 @@
 ### DISC-151. Каркас `launch` у пакета с `files` пишет ссылки в `node_modules/`
 - **Откуда:** ревью D-185, 2026-12-29.
 - **Суть:** заготовки дополнений (`src/cli/launch/launch-templates.ts`) называют «Основу» и разделы основы ссылками в `node_modules/`. Если проект поставляет `docs/product/`, `docs --check` отвергает их (DOC-04).
+- **И каркас `init`:** его дополнения основы — такими же ссылками; `init --profile single` на `v0.34.6`, затем `files` с `docs` — семь замечаний о `node_modules/`.
 - **Воспроизведение:** `package.json` с `files: ["docs", "llms.txt"]` и пакет в `node_modules/dmg-core`; `launch --write`, затем `docs --check` — восемь замечаний о поставке.
 - **Сейчас:** никого не задевает: такие дополнения держат polis и open-users, но `docs/product/` не поставляют; `dmg-ui` пишет путём кодом. Выход руками — `extending.md`, «Шапка».
 - **Открыто:** писать заготовки путём кодом, когда у проекта `files` с `docs/product/`, или всегда.
