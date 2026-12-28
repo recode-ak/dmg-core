@@ -186,6 +186,19 @@ describe('dmg-core docs --check: поставка (DOC-04)', () => {
     }
   });
 
+  test('в PATH нет bun — состав собирает тот bun, что исполняет CLI', async () => {
+    await put(temp().path, {
+      ...PROJECT,
+      'package.json': pkg({ files: ['docs', 'llms.txt'] }),
+    });
+    const proc = Bun.spawnSync([process.execPath, MAIN, 'docs', '--check'], {
+      cwd: temp().path,
+      env: { ...process.env, PATH: temp().path },
+    });
+    expect(proc.stderr.toString()).toContain(ROW);
+    expect(proc.exitCode).toBe(1);
+  });
+
   test('тот же проект без files — код 0', async () => {
     await put(temp().path, { ...PROJECT, 'package.json': pkg({}) });
     const result = run('--check');

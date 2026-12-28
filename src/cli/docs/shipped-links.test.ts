@@ -175,7 +175,7 @@ describe('состав поставки не дан', () => {
 
   test('состав не собрать — одно замечание у package.json', () => {
     expect(check(docs, { error: 'причина' })).toEqual([
-      'DOC-04: package.json — состав поставки не собрать (bun pm pack: причина): исправь package.json',
+      'DOC-04: package.json — состав поставки не собрать (bun pm pack: причина): устрани причину',
     ]);
   });
 });

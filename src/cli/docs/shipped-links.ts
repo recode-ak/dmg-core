@@ -51,7 +51,7 @@ export class ShippedLinks {
         RULE,
         'package.json',
         undefined,
-        `состав поставки не собрать (bun pm pack: ${this.shipment.error}): исправь package.json`,
+        `состав поставки не собрать (bun pm pack: ${this.shipment.error}): устрани причину`,
       );
       return;
     }
