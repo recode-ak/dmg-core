@@ -36,13 +36,14 @@ verified: 591a8d7
 | Пропущено | Чем ловится |
 |---|---|
 | пакет сервиса в `package.json` | ARC-14 — только в monorepo |
-| `contract.ts` | `tsc` |
+| `contract.ts` | `tsc`, если паспорт импортирует его |
 | строка в `biome.json` | `lint` |
-| `dependsOn` | MAN-05, MAN-06 |
+| `dependsOn` | MAN-06; модуль уже есть в приложении — ARC-04 |
 | `AppDef.modules`, когда зовёт только раннер | **ничем** |
-| фабрика в сборке | исключение `ApiApp` при запуске; в `check` — если тест строит сборку |
-| `publishers` у `FeedReader` ([слушать](./external-events.md)) | `warn` при запуске |
-| `publishers` у `EventSubscriber` | **ничем** |
+| фабрика в сборке, модуль в чьём-то `dependsOn` | исключение `ApiApp` при запуске; в `check` — если тест строит сборку |
+| фабрика в сборке, когда зовёт только раннер | `OPERATION_NOT_FOUND` при вызове |
+| издатель в `publishers` `FeedReader`, событие ждёт реакция ([слушать](./external-events.md)) | `warn` при запуске |
+| издатель там же, событие ждёт только `EventSubscriber` | **ничем** |
 
 ## 3. У сервиса
 
