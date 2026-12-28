@@ -16,7 +16,7 @@ import { expectErr, expectOk } from '#core/testing/index';
 import { MemoryTasks, T0, TASK, TASK_2, taskRow } from '../app.fixture';
 import type { ModuleDeps } from '../context';
 import { ModuleFacades } from '../facade/module-facades';
-import { ServiceUnavailable } from '../uow/repository';
+import { ServiceUnavailable } from '../index';
 import type { UnitOfWork } from '../uow/unit-of-work';
 import { JobFromDef, type JobReport, type JobRun } from './job-from-def';
 

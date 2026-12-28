@@ -35,12 +35,23 @@ covers:
 
 ### Часть записи из другого сервиса (D-180)
 
-- Сервис не ответил — репозиторий бросает `ServiceUnavailable` (`dmg-core/app`): операция отвечает `SERVICE_UNAVAILABLE`, в логе `warn`. Порт остаётся без `Result`.
-- `Err(SERVICE_UNAVAILABLE)` соседа в исключение переводит сам репозиторий: `throw new ServiceUnavailable(res.error.payload.service)`; бросил свой клиент — `new ServiceUnavailable('polis', { cause: error })`.
-- `service` — имя внешнего модуля, как у `HttpCommandTransport`, а не своего продукта. `cause` — только `Error`: `DomainError` — простой объект и в журнале станет `[object Object]`.
-- Бросай само исключение: завёрнутое в другой `Error` остаётся `SERVER_INTERNAL`.
+Сервис не ответил — репозиторий бросает `ServiceUnavailable` (`dmg-core/app`): операция отвечает `SERVICE_UNAVAILABLE`, в логе `warn`. Порт остаётся без `Result`.
+
+```ts
+if (!res.ok) {
+  if (res.error.code === 'SERVICE_UNAVAILABLE') {
+    throw new ServiceUnavailable(res.error.payload.service);
+  }
+  throw new Error(`users.getUser: ${res.error.code}`); // дефект — SERVER_INTERNAL
+}
+```
+
+- **Прочий отказ соседа — не «не ответил»:** ожидаемый («нет записи») разбери по коду, остальное — обычный `Error`, иначе дефект договора уйдёт в `warn`.
+- Свой клиент бросил исключение связи — `new ServiceUnavailable('users', error instanceof Error ? { cause: error } : undefined)`. Лови только сам вызов клиента: общий `catch` превратил бы в «не ответил» и дефект. `cause` — только `Error`: отказ соседа — простой объект, в журнале стал бы `[object Object]`.
+- `service` — имя внешнего модуля, а не своего продукта. Завёрнутое в другой `Error` исключение остаётся `SERVER_INTERNAL`.
+- **Клиента** (`ModuleApi`, [external-service.md](./external-service.md)) репозиторию отдаёт сборка. От чьего имени звать — готового пути нет: порт не получает `caller` и `trace`. Репозиторий зовёт системой, со своим следом, и цепочка операции у соседа обрывается (DISC-140). Нужны человек или цепочка — зови из операции: `this.call`.
 - Из `save` в чужой сервис не пиши, из `stored` — не читай.
-- Резолвер вызывающего перевод не закрывает: получил `SERVICE_UNAVAILABLE` от UC и бросил обычный `Error` — человек увидит «Внутренняя ошибка» на каждом действии.
+- **Резолвер вызывающего перевод не закрывает:** получил от UC `SERVICE_UNAVAILABLE` и бросил `Error` — человек увидит «Внутренняя ошибка» на каждом действии. Решения в ядре пока нет (DISC-139): то, по чему узнаёшь человека, держи у себя.
 
 ## 4. Чеклист правил
 
@@ -65,4 +76,4 @@ covers:
 
 ## 6. Как тестировать
 
-Что и сколько — строка «Репозиторий» пирамиды ([testing.md](../reference/testing.md) §3). Как: временный каталог — `useTempDir`/`TempDir` из `dmg-core/testing`, не ручной `mkdtemp` и не рабочие данные; версия, занятый uuid и битая запись — вызовом `RepoContract` из `dmg-core/testing` ([repo-contract.md](../reference/repo-contract.md)), а не копией; сценарии выборки — в его `queries`, прогоняются на настоящем репозитории и на фейке. Выборка с условием по полям, записанная долгом, — ещё и контрактный тест: на одном наборе записей она совпадает с фильтром вопросом Ar (D-87). В тестах UC/ER/Job порт — фейк.
+Что и сколько — строка «Репозиторий» пирамиды ([testing.md](../reference/testing.md) §3). Как: временный каталог — `useTempDir`/`TempDir` из `dmg-core/testing`, не ручной `mkdtemp` и не рабочие данные; версия, занятый uuid и битая запись — вызовом `RepoContract` из `dmg-core/testing` ([repo-contract.md](../reference/repo-contract.md)), а не копией; сценарии выборки — в его `queries`, прогоняются на настоящем репозитории и на фейке. Выборка с условием по полям, записанная долгом, — ещё и контрактный тест: на одном наборе записей она совпадает с фильтром вопросом Ar (D-87). В тестах UC/ER/Job порт — фейк. Молчание соседа — метод фейка бросает `ServiceUnavailable`, тест ждёт `SERVICE_UNAVAILABLE`.

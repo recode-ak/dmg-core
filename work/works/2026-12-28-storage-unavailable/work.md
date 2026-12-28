@@ -27,7 +27,7 @@
 // сосед ответил отказом связи: причину транспорт уже записал в `warn`
 throw new ServiceUnavailable(res.error.payload.service);
 // свой клиент бросил исключение: причина — в журнал
-throw new ServiceUnavailable('polis', { cause: error });
+throw new ServiceUnavailable('polis', error instanceof Error ? { cause: error } : undefined);
 ```
 
 `service` — имя внешнего модуля, как у `HttpCommandTransport`; есть `Err` соседа — берётся из его payload. `cause` — только `Error`: `DomainError` — простой объект, в журнале стал бы `[object Object]`. Пустое имя не проверяем: отказ в конструкторе подменил бы сбой соседа багом; `cause: undefined` — то же, что без неё.
@@ -74,6 +74,7 @@ throw new ServiceUnavailable('polis', { cause: error });
 
 - 2026-12-28, база: `check` на `e44d0e9a` — 6884 теста, 0 падений, ≈ 59 с. Первый прогон ложно покраснел: `bun` под нагрузкой дописал в stderr «Slow filesystem detected», `main-init-provider.test.ts` сверяет stderr дословно.
 - 2026-12-28, проверка формы (platform-architect, отдельная комната, Opus high): возврат, 8 находок, приняты все — потеря событий (п. 4), `cause`, резолвер (DISC-139), `this.call`, `covers:`, `service`, `stored`, плохие значения.
+- 2026-12-28, ревью фазы (reviewer, Opus medium, отдельная комната): возврат только по документам, код принят; 6 находок, приняты все. Поломок руками 12, поймано 11 — двенадцатая, экспорт, закрыта.
 
 ## Сдача
 
@@ -84,7 +85,7 @@ throw new ServiceUnavailable('polis', { cause: error });
 - Кроме случаев брифа — три теста UoW: outbox бросил `ServiceUnavailable` с `error` в контексте и без (`unit-of-work.store.test.ts`), `save` и outbox отказали вместе (`unit-of-work.test.ts`). Причина: путь с базой модуля случаи 1–9 не проходят, а случай 4 `mutate` не видит.
 - Текст обёртки outbox — «UoW: outbox не принял события: <сообщение>»: форма его не задаёт, а без сообщения в `AggregateError` не был бы виден сбой outbox.
 - Коммитов несколько, первый из кодовых включает D-180: без записи реестра pre-commit (`docs --check`) не пропускает ссылки на неё в коде.
-- `verified` — в `layer-access.md`, `use-case.md`, `module-store.md`.
+- `verified` — в `layer-access.md`, `use-case.md`, `module-store.md`; после ревью — и в `docs/concepts/errors.md`: предупреждение `docs:covers` о `src/kernel/errors/**` погасила правка листа, ревьюер сверил его с кодом — разошёлся бы только текст `UNAUTHORIZED`, лист его не приводит.
 
 **Проверки:**
 
@@ -120,5 +121,7 @@ throw new ServiceUnavailable('polis', { cause: error });
 
 - `dmg-core/app/sqlite` и JSON-репозиторий сами `ServiceUnavailable` не бросают и тестом с настоящей базой его не проверяли: `commitToStore` пропускает прочие исключения `store.commit` как есть. Альтернатива не нужна, сигнал.
 - `outbox`, бросивший `ServiceUnavailable`, в `AggregateError` виден только текстом сообщения: `serializeError` не разворачивает `errors`. Так было и раньше для любого сбоя.
+
+**После ревью (правил менеджер):** раздел `repo.md` переписан — образец проходит `tsc`, прочие отказы соседа, откуда клиент и от чьего имени звать (готового пути нет — DISC-140), молчание соседа в тесте; `external-service.md` § 4 — однозначно; экспорт `ServiceUnavailable` держит `job-from-def.test.ts` (импорт из `../index`).
 
 **Хвосты:** `docs:covers --strict` красен на предупреждениях, бывших до фазы: `guides/errors.md` (`src/kernel/errors/**`), `guides/layer-code.md`, `guides/layer-review.md`, `reference/example.md` (`src/testing/example/**`). Перед выпуском их надо сверить.
