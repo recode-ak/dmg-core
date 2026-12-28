@@ -27,6 +27,8 @@
 | `bun add <пакет>@<тег>` в корне с каталогом | `catalog:` в `dependencies` заменён тегом, каталог прежний |
 | клон u7-dev, каталог: 23 места → 4 строки | `install`, `--frozen-lockfile`, `arch:check`, `tsc` — зелёные; `gen module --write` пишет `"dmg-core": "catalog:"` |
 | клон polis, `open-users` тегом только в корне: 5 мест → `peerDependencies` | `install`, `--frozen-lockfile`, `arch:check`, `tsc` — зелёные; тесты проекта не гонялись |
+| ревью: клон open-school (без `overrides`) с `open-polis`, где `dmg-core` в `dependencies` корня | два ядра, `tsc` — 25 ошибок; в `devDependencies` и `peerDependencies` — одно ядро, `tsc` зелёный |
+| ревью: `--frozen-lockfile` без `--dry-run` | переставляет `node_modules`; с `--dry-run` забытую установку ловит так же |
 
 ## Задачи
 
@@ -39,3 +41,4 @@
 ## Журнал
 
 - 2026-12-28 — рамка: сверена с возможностями Bun до брифа; вопрос Нурболату, ответа за 3 минуты нет, взят рекомендованный; позже Нурболат ответил тем же — A.
+- 2026-12-28 — ревью (Opus medium, отдельная комната; 142 тыс. токенов, 5 мин): возражение, 7 находок. Блокирующая — текст велел сервису держать `dmg-core` в `dependencies`; причина — проба менеджера была только на `open-users`. Все правки внесены.
