@@ -7,6 +7,7 @@ import {
 } from '#core/domain/contracts/module-def';
 import { EventDef } from '#core/domain/events/event-def';
 import { SystemCaller } from '#core/kernel/caller/caller';
+import { CoreErrors } from '#core/kernel/errors/core-errors';
 import type { DomainError } from '#core/kernel/errors/error';
 import { F } from '#core/kernel/fields/fields';
 import { ok, type Result } from '#core/kernel/result/result';
@@ -34,6 +35,7 @@ import type { ModuleDeps } from '../context';
 import type { EnvelopeOf } from '../events/event-envelope';
 import type { Inbox } from '../events/inbox';
 import { ModuleFacades } from '../facade/module-facades';
+import { ServiceUnavailable } from '../uow/repository';
 import type { UnitOfWork } from '../uow/unit-of-work';
 import { ReactionFromDef } from './reaction-from-def';
 
@@ -176,6 +178,40 @@ describe('ReactionFromDef.handle', () => {
     };
     expectErr(await er.handle(removed()), 'SERVER_INTERNAL');
     expect(ctx.logs.map((l) => l.level)).toEqual(['error']);
+  });
+
+  test('сервис не ответил → SERVICE_UNAVAILABLE и warn; повтор того же события исполняется (D-180)', async () => {
+    const archive = er.step;
+    er.step = async () => {
+      throw new ServiceUnavailable('polis');
+    };
+    const res = await er.handle(removed());
+    expect(expectErr(res, 'SERVICE_UNAVAILABLE')).toMatchObject({
+      payload: { service: 'polis' },
+    });
+    expect(ctx.logs).toEqual([
+      {
+        level: 'warn',
+        source: 'releaseRemovedUserTasks',
+        message: 'Сервис недоступен: polis',
+        meta: {
+          message: 'Сервис недоступен: polis',
+          name: 'ServiceUnavailable',
+        },
+      },
+    ]);
+    er.step = archive;
+    expectOk(await er.handle(removed()));
+    expect(tasks.rows.get(TASK)?.status).toBe('archived');
+  });
+
+  test('возвращённый Err(SERVICE_UNAVAILABLE) — отказ в логе уровня error', async () => {
+    er.step = async () =>
+      CoreErrors.SERVICE_UNAVAILABLE.err({ service: 'polis' });
+    expectErr(await er.handle(removed()), 'SERVICE_UNAVAILABLE');
+    expect(ctx.logs.map((l) => [l.level, l.message])).toEqual([
+      ['error', 'Отказ: SERVICE_UNAVAILABLE'],
+    ]);
   });
 
   test('агрегат вне touches → SERVER_INTERNAL', async () => {

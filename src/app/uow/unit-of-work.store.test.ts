@@ -13,6 +13,7 @@ import type { Outbox } from '../events/outbox';
 import {
   type ModuleStore,
   type Repository,
+  ServiceUnavailable,
   type StoredRepository,
   VersionConflict,
 } from './repository';
@@ -273,6 +274,39 @@ describe('UnitOfWork.commit с базой модуля — сбой outbox', () 
     expect(await uow.commit().catch((e: unknown) => e)).toBe(failure);
     expect(uow.writes.map((w) => w.uuid)).toEqual([A]);
     expect(uow.published.map((e) => e.name)).toEqual(['todo.task.created']);
+  });
+
+  describe('outbox бросил ServiceUnavailable — потеря событий не выдаётся за него (D-180)', () => {
+    const lost = new ServiceUnavailable('broker');
+    const unavailable: Outbox = {
+      async put() {
+        throw lost;
+      },
+    };
+    const wrapped = new Error(
+      'UoW: outbox не принял события: Сервис недоступен: broker',
+      { cause: lost },
+    );
+
+    test('без error в контексте — обычный Error с причиной', async () => {
+      const uow = unit({ outbox: unavailable });
+      uow.register(task(A), storedRepo());
+      const error = await uow.commit().catch((e: unknown) => e);
+      expect(error).not.toBeInstanceOf(ServiceUnavailable);
+      expect(error).toEqual(wrapped);
+      expect((error as Error).cause).toBe(lost);
+    });
+
+    test('с error в контексте — Ok, в error тот же обычный Error', async () => {
+      const reported: unknown[] = [];
+      const uow = unit({
+        outbox: unavailable,
+        error: (_message, error) => reported.push(error),
+      });
+      uow.register(task(A), storedRepo());
+      expectOk(await uow.commit());
+      expect(reported).toEqual([wrapped]);
+    });
   });
 
   test('записи без событий — outbox не зван', async () => {

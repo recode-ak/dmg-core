@@ -15,6 +15,7 @@ import { DeclaredSet } from './declared-set';
 import {
   type ModuleStore,
   type Repository,
+  ServiceUnavailable,
   type StoredRepository,
   VersionConflict,
 } from './repository';
@@ -219,7 +220,7 @@ export class UnitOfWork {
   private async putStored(events: readonly EventEnvelope[]): Promise<void> {
     if (events.length === 0) return;
     try {
-      await this.ctx.outbox.put(events);
+      await this.put(events);
     } catch (error) {
       if (this.ctx.error === undefined) throw error;
       const names = events.map((e) => e.name).join(', ');
@@ -310,8 +311,23 @@ export class UnitOfWork {
 
   private async send(envelopes: readonly EventEnvelope[]): Promise<void> {
     if (envelopes.length === 0) return;
-    await this.ctx.outbox.put(envelopes);
+    await this.put(envelopes);
     this.markPublished(envelopes);
+  }
+
+  /**
+   * `outbox.put`: агрегаты уже записаны, поэтому потеря событий не уходит
+   * отказом `ServiceUnavailable` — только обычным `Error` (D-180).
+   */
+  private async put(envelopes: readonly EventEnvelope[]): Promise<void> {
+    try {
+      await this.ctx.outbox.put(envelopes);
+    } catch (error) {
+      if (!(error instanceof ServiceUnavailable)) throw error;
+      throw new Error(`UoW: outbox не принял события: ${error.message}`, {
+        cause: error,
+      });
+    }
   }
 
   private markPublished(envelopes: readonly EventEnvelope[]): void {
@@ -355,10 +371,15 @@ function baseOf<A>(ar: A, repo: Repository<A>): Base | undefined {
 
 /**
  * Исходное исключение сохранения со сбоем outbox после него: сбой outbox —
- * в `cause`, если он свободен; иначе — `AggregateError` из обоих.
+ * в `cause`, если он свободен; иначе и у `ServiceUnavailable` (события
+ * потеряны, D-180) — `AggregateError` из обоих.
  */
 function withOutboxFailure(error: unknown, outboxError: unknown): unknown {
-  if (error instanceof Error && error.cause === undefined) {
+  if (
+    error instanceof Error &&
+    !(error instanceof ServiceUnavailable) &&
+    error.cause === undefined
+  ) {
     error.cause = outboxError;
     return error;
   }

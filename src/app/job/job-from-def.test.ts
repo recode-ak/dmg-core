@@ -16,6 +16,7 @@ import { expectErr, expectOk } from '#core/testing/index';
 import { MemoryTasks, T0, TASK, TASK_2, taskRow } from '../app.fixture';
 import type { ModuleDeps } from '../context';
 import { ModuleFacades } from '../facade/module-facades';
+import { ServiceUnavailable } from '../uow/repository';
 import type { UnitOfWork } from '../uow/unit-of-work';
 import { JobFromDef, type JobReport, type JobRun } from './job-from-def';
 
@@ -144,6 +145,35 @@ describe('JobFromDef.handle', () => {
     };
     expectErr(await job.handle(run), 'SERVER_INTERNAL');
     expect(ctx.logs).toHaveLength(1);
+  });
+
+  test('сервис не ответил на загрузке → SERVICE_UNAVAILABLE и warn (D-180)', async () => {
+    tasks.findDone = async () => {
+      throw new ServiceUnavailable('polis');
+    };
+    const res = await job.handle(run);
+    expect(expectErr(res, 'SERVICE_UNAVAILABLE')).toMatchObject({
+      payload: { service: 'polis' },
+    });
+    expect(ctx.logs.map((l) => [l.level, l.source, l.message])).toEqual([
+      ['warn', 'archiveDoneTasks', 'Сервис недоступен: polis'],
+    ]);
+  });
+
+  test('сервис не ответил на одной записи — она в failed, обход продолжается, warn', async () => {
+    const archive = job.step;
+    job.step = async (task, uow) => {
+      if (task.uuid === TASK) throw new ServiceUnavailable('polis');
+      return archive(task, uow);
+    };
+    expect(expectOk(await job.handle(run))).toEqual({
+      processed: 1,
+      failed: 1,
+    });
+    expect(tasks.rows.get(TASK_2)?.status).toBe('archived');
+    expect(ctx.logs.map((l) => [l.level, l.message])).toEqual([
+      ['warn', 'Сервис недоступен: polis'],
+    ]);
   });
 });
 
