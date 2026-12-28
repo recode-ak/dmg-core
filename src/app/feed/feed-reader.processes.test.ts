@@ -226,6 +226,7 @@ function startApp(
     );
   return {
     child,
+    said,
     count,
     wait,
     /** Место сохранено, первая сверка прошла. */
@@ -309,7 +310,7 @@ scenario(
         at.silence();
         return app.count('log:warn', from) > 0;
       },
-      () => 'приложение видит пропажу',
+      () => `приложение видит пропажу; ${app.said()}`,
     );
     // Лежащий издатель сверке не ответит: успех после этого места — новый.
     const back = app.now();

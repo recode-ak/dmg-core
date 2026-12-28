@@ -83,7 +83,10 @@ describe('dmg-core feed процессом', () => {
     throw new Error(await new Response(proc.stderr).text());
   }
 
-  /** Запрос, не трогающий файл: отвечен — соединения, открытые раньше, приняты. */
+  /**
+   * Запрос, не трогающий файл: отвечен — запросы, посланные раньше по открытому
+   * соединению, приняты. Соединение без байтов — ещё нет.
+   */
   const ping = async (url: string) => {
     await (await fetch(`${url}/ping`, { keepalive: false })).text();
   };
