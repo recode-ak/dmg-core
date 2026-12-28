@@ -6,7 +6,9 @@
 
 ## В работе
 
-Нет.
+- [Хранилище за репозиторием не ответило](./works/2026-12-28-storage-unavailable/work.md) — agora R-159, DISC-137; держит выпуск школы. Рамка готова, дальше форма.
+
+**Следом** — agora R-156 в `dmg-ui`: DISC-UI-37, 98, 99, 100 [его очереди](https://github.com/recode-ak/dmg-ui/blob/main/docs/roadmap/discussion.md); с `dmgweb` согласовано 2026-12-28, перед правкой `packages/core/src/form` и `runtime` — предупредить.
 
 ## Ждёт выпуска
 
