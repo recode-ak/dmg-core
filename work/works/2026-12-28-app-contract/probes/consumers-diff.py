@@ -79,6 +79,9 @@ def fits(prod, cons, path, out, side):
         for k in sorted(set(pp) - set(cp)):
             if side == 'вход' and c.get('additionalProperties') is False:
                 out.append(('условно' if k not in pr else 'сразу', 'лишнее поле входа', f'{path}.{k}', ''))
+            elif side == 'ответ' and c.get('additionalProperties') is False:
+                # v.strictObject у клиента лишнее поле не срезает, а отвергает весь ответ
+                out.append(('сразу' if k in pr else 'условно', 'лишнее поле строгого ответа', f'{path}.{k}', ''))
             elif side == 'ответ':
                 out.append(('безобидно', 'поле ответа клиенту не видно', f'{path}.{k}', ''))
         for k in sorted(set(cp) - set(pp) - cr):
