@@ -258,7 +258,7 @@ Ctrl+C, `kill`, закрытое окно (`mutate-command.signals.test.ts`) —
 
 ### Документы (`docs:impact`)
 
-- `docs/reference/mutate.md` — обновлён, `verified: a30b94cc`.
+- `docs/reference/mutate.md` — обновлён, `verified: 89add5e6`.
 
 Сверх `covers`, поиском по «mutate», «двух шагов», «таймаут»: `docs/product/processes/stages/implementation.md` — обновлён (дальний тест больше не повод для `--tests`, строка «память»); `docs/decisions.md` — D-184 и «Уточнено D-184» у D-143, D-151, D-162; `docs/roadmap/discussion.md` — сняты 101, 109, 127, 141, сужены 100 и 102; `keeper.md`, `request.md`, `testing.md`, `works.md`, `reference/index.md` — не затронуты: ни чисел, ни шагов графа не называют.
 

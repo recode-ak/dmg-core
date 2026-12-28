@@ -773,6 +773,13 @@ describe('MutateCommand', () => {
     expect(gaps(root)).toBe('');
   });
 
+  test('названный файл, которого нет, — строкой о тестах, без падения', async () => {
+    const { command } = setup();
+    expect((await command.run(['gone.ts'])).out).toContain(
+      '- gone.ts — нет связанных тестов (`--tests`)',
+    );
+  });
+
   test('«Пробелы»: «|» в имени файла — экранирован', async () => {
     const { root, command } = setup({
       test: () => 'красные',

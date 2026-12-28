@@ -5,7 +5,7 @@ covers:
   - src/cli/mutate/import-graph.ts
   - src/cli/mutate/module-links.ts
   - src/cli/mutate/review-mutants.ts
-verified: a30b94cc
+verified: 89add5e6
 ---
 
 # Мутации: `dmg-core mutate`
