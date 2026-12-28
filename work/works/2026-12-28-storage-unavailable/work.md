@@ -88,11 +88,11 @@ throw new ServiceUnavailable('polis', { cause: error });
 
 **Проверки:**
 
-- `bun run check` на `@@SHA@@` — @@RES@@. База: 6884 теста.
+- `bun run check` на `5fcd42fb` — код 0, 6899 тестов, 0 падений. База: 6884 теста.
 - Красные до кода — 11 тестов (после исправления импорта `TaskAr` в тесте).
 - `bun run e2e` — не запущено: каркас, CLI и состав поставки фаза не правит.
 
-**Случаи:** все в тестах. Зелёные до кода — 4 «с причиной», 4б и 8: нынешний код уже отвечал `SERVER_INTERNAL` и `error`. Поломка руками — в `UnitOfWork.put` `if (!(error instanceof ServiceUnavailable)) throw error;` → `throw error;`: упали 4а и 4б (`use-case-from-def.test.ts`, 2 из 86). У 4 «с причиной» своей поломки нет: при занятом `cause` `AggregateError` давало и прежнее правило. Случай 8 — характеризация.
+**Случаи:** все в тестах. Зелёные до кода — 4 «с причиной», 4б и 8: нынешний код уже отвечал `SERVER_INTERNAL` и `error`. Поломка руками — в `UnitOfWork.put` `if (!(error instanceof ServiceUnavailable)) throw error;` → `throw error;`: упали 4а и 4б (`use-case-from-def.test.ts`, 2 из 86). У 4 «с причиной» своей поломки нет: при занятом `cause` `AggregateError` давало и прежнее правило. Случай 8 — характеризация. Тест UoW «save бросил ServiceUnavailable, затем сбой outbox» написан после кода: краснеет от снятия строки `!(error instanceof ServiceUnavailable) &&` — мутант убит вторым прогоном.
 
 **Все ли крайние случаи:** по форме — да. Без своего теста: `inbox.claim`, бросивший `ServiceUnavailable` (тот же `runLogged`, ветвления нет). **Лишних тестов нет:** каждый держит своё — загрузка, причина, фиксация без базы и с базой, отказ outbox, реакция, задание, отсев повторов.
 
