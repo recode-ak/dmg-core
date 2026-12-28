@@ -1,0 +1,246 @@
+diff --git a/src/app/feed/feed-reader.process.test-kit.ts b/src/app/feed/feed-reader.process.test-kit.ts
+index 9160aaf6..210427d8 100644
+--- a/src/app/feed/feed-reader.process.test-kit.ts
++++ b/src/app/feed/feed-reader.process.test-kit.ts
+@@ -117,7 +117,6 @@ const reader = new FeedReader({
+           crash('resync');
+           const response = await fetch(`${publisherUrl}/records`, {
+             keepalive: false,
+-            signal: AbortSignal.timeout(3000),
+           });
+           const titles = v.parse(Titles, await response.json());
+           await cards.write(titles);
+diff --git a/src/app/feed/feed-reader.processes.test.ts b/src/app/feed/feed-reader.processes.test.ts
+index 9767c0d8..a0a91065 100644
+--- a/src/app/feed/feed-reader.processes.test.ts
++++ b/src/app/feed/feed-reader.processes.test.ts
+@@ -8,16 +8,14 @@ import { FeedEndpoint } from '../remote/feed-endpoint';
+ import { SqliteFeed } from '../sqlite/sqlite-feed';
+ import { Lock } from '../uow/lock';
+ import { FeedError } from './feed-error';
++import { FEED_SILENT_MS } from './limits';
+ 
+ const PUBLISHER = `${import.meta.dir}/feed-publisher.process.test-kit.ts`;
+ const READER = `${import.meta.dir}/feed-reader.process.test-kit.ts`;
+ /** Минута читателя — за секунду. */
+ const FAST = 60;
+-/**
+- * Часы шины и сроки отправителя — в десять раз быстрее: при шестидесяти
+- * молчанием стала бы любая задержка диска.
+- */
+-const BUS_FAST = 10;
++/** Сроки отправителя — в десять раз быстрее; часы шины идут как обычно. */
++const SENDER_FAST = 10;
+ 
+ const readText = (path: string) =>
+   existsSync(path) ? readFileSync(path, 'utf8') : '';
+@@ -46,19 +44,19 @@ class Bench {
+ 
+   private server: ReturnType<typeof Bun.serve> | undefined;
+   private busPort = 0;
+-  private readonly born = Date.now();
+-  /** Во сколько раз часы шины и сроки отправителя быстрее настоящих. */
+-  pace = BUS_FAST;
++  /** На сколько часы шины впереди настоящих. */
++  private ahead = 0;
++  /** Во сколько раз сроки отправителя короче настоящих. */
++  pace = SENDER_FAST;
+   /** Шина, отвечающая сейчас. */
+   private feed: SqliteFeed | undefined;
+   readonly busDir = this.temp.file('bus');
+ 
+   /** Шина в процессе теста, над `busDir`: поднятая заново — тот же адрес. */
+   listen(): void {
+-    const at = this.born;
+     const feed = new SqliteFeed({
+       path: `${this.busDir}/feed.db`,
+-      clock: () => at + (Date.now() - at) * this.pace,
++      clock: () => Date.now() + this.ahead,
+       logger: new MemoryLogger(),
+     });
+     const endpoint = new FeedEndpoint({ feed, logger: new MemoryLogger() });
+@@ -75,6 +73,11 @@ class Bench {
+     await this.server?.stop(true);
+   }
+ 
++  /** Для шины срок молчания прошёл: задержка машины её не обманет. */
++  silence(): void {
++    this.ahead += FEED_SILENT_MS + 1;
++  }
++
+   get busUrl(): string {
+     if (this.server === undefined) this.listen();
+     return `http://127.0.0.1:${this.busPort}`;
+@@ -226,7 +229,14 @@ function startApp(
+     count,
+     wait,
+     /** Место сохранено, первая сверка прошла. */
+-    ready: () => wait('resync-ok'),
++    async ready() {
++      // Без места запись прошла бы мимо: первое подключение — с конца журнала.
++      await until(
++        () => bookmarked(dir) !== undefined,
++        () => `место в журнале; ${said()}`,
++      );
++      await wait('resync-ok');
++    },
+     /** Подписчик `b` — последний шаг события. */
+     delivered: (title: string) => wait(`b:${title}`),
+     /** Конец журнала запуска — отсюда считать новое. */
+@@ -291,10 +301,20 @@ scenario(
+   async (at) => {
+     const { publisher, app } = await connected(at);
+ 
++    const from = app.now();
+     await publisher.writeAndDie('X', 'before-outbox');
+-    await app.wait('log:warn');
++    await until(
++      () => {
++        // Отметка, посланная до смерти, могла дойти уже после: ещё раз.
++        at.silence();
++        return app.count('log:warn', from) > 0;
++      },
++      () => 'приложение видит пропажу',
++    );
++    // Лежащий издатель сверке не ответит: успех после этого места — новый.
++    const back = app.now();
+     const again = await publisher.again();
+-    await app.wait('resync-ok', 2);
++    await app.wait('resync-ok', 1, back);
+ 
+     expect(app.steps('X')).toEqual([]);
+     await converged(at.reader, again);
+diff --git a/src/app/feed/feed-sender.test.ts b/src/app/feed/feed-sender.test.ts
+index 1758c683..6f8a32de 100644
+--- a/src/app/feed/feed-sender.test.ts
++++ b/src/app/feed/feed-sender.test.ts
+@@ -1227,15 +1227,26 @@ describe('FeedSender: встроенная шина и провод', () => {
+       },
+       from: (publisher) => file.from(publisher),
+     };
++    const real = base('a.db');
+     await write(
+-      base('a.db'),
++      real,
+       ...Array.from({ length: 1000 }, (_, i) => changed(i + 1)),
+     );
++    const all = Promise.withResolvers<void>();
++    let marked = 0;
++    const store: Outgoing = {
++      ...locked(real).flaky,
++      mark: async (marks) => {
++        await real.mark(marks);
++        marked += marks.length;
++        if (marked >= 1000) all.resolve();
++      },
++    };
+ 
+-    await running(senderOf(feed, [base('a.db')]), () =>
+-      until(() => sends >= 10 && states().every((x) => x === 'sent')),
+-    );
++    await running(senderOf(feed, [store]), () => all.promise);
+ 
++    expect(new Set(states())).toEqual(new Set(['sent']));
++    expect(sends).toBe(10);
+     expect(starved).toBe(0);
+   }, 60_000);
+ 
+diff --git a/src/cli/feed-command.test.ts b/src/cli/feed-command.test.ts
+index 4fde739a..13ef7b23 100644
+--- a/src/cli/feed-command.test.ts
++++ b/src/cli/feed-command.test.ts
+@@ -7,6 +7,7 @@ import { useTempDir } from '#core/testing/temp-dir';
+ import { testUuid } from '#core/testing/test-uuid';
+ import type { FeedBatch } from '../app/feed/feed.types';
+ import { HttpFeed } from '../app/feed/http-feed';
++import { SqliteFeed } from '../app/sqlite/sqlite-feed';
+ import { FeedCommand } from './feed-command';
+ 
+ /** Лог, по которому ждут запуска. */
+@@ -45,7 +46,7 @@ const batch = (n: number, app?: string): FeedBatch => ({
+   ],
+ });
+ 
+-/** Запрос, не трогающий файл: пока он отвечен, посланные раньше уже приняты. */
++/** Запрос, не трогающий файл: отвечен — соединения, открытые раньше, приняты. */
+ const ping = async (url: string) => {
+   await (await fetch(`${url}/ping`, { keepalive: false })).text();
+ };
+@@ -388,12 +389,24 @@ describe('dmg-core feed', () => {
+     const bus = launch(...good);
+     const url = await bus.url;
+     const release = occupy(file());
+-    const sent = new HttpFeed({ url }).send('магазин', batch(10));
+-    await ping(url);
+-    const done = bus.stop();
+-    release();
+-    expect(await sent).toEqual({ refused: [] });
+-    expect((await done).ok).toBe(true);
++    const arrived = Promise.withResolvers<void>();
++    const write = SqliteFeed.prototype.send;
++    const send = spyOn(SqliteFeed.prototype, 'send').mockImplementation(
++      function (this: SqliteFeed, ...args) {
++        arrived.resolve();
++        return write.apply(this, args);
++      },
++    );
++    try {
++      const sent = new HttpFeed({ url }).send('магазин', batch(10));
++      await arrived.promise;
++      const done = bus.stop();
++      release();
++      expect(await sent).toEqual({ refused: [] });
++      expect((await done).ok).toBe(true);
++    } finally {
++      send.mockRestore();
++    }
+   });
+ 
+   test('остановка: оборванное тело держит не дольше 3 с', async () => {
+diff --git a/src/cli/main-feed.test.ts b/src/cli/main-feed.test.ts
+index a601b944..fe020648 100644
+--- a/src/cli/main-feed.test.ts
++++ b/src/cli/main-feed.test.ts
+@@ -83,7 +83,7 @@ describe('dmg-core feed процессом', () => {
+     throw new Error(await new Response(proc.stderr).text());
+   }
+ 
+-  /** Запрос, не трогающий файл: пока он отвечен, посланные раньше приняты. */
++  /** Запрос, не трогающий файл: отвечен — соединения, открытые раньше, приняты. */
+   const ping = async (url: string) => {
+     await (await fetch(`${url}/ping`, { keepalive: false })).text();
+   };
+@@ -107,13 +107,31 @@ describe('dmg-core feed процессом', () => {
+       const path = dir().file('bus', 'feed.db');
+       const other = new Database(path);
+       other.run('BEGIN EXCLUSIVE');
+-      const sent = new HttpFeed({ url }).send('магазин', batch(10));
++      // Сокетом, а не HttpFeed: послано до ping — значит, шина уже приняла.
++      const closed = Promise.withResolvers<void>();
++      let answer = '';
++      const socket = await Bun.connect({
++        hostname: '127.0.0.1',
++        port: Number(new URL(url).port),
++        socket: {
++          data: (_, chunk) => {
++            answer += chunk.toString();
++          },
++          close: () => closed.resolve(),
++        },
++      });
++      const body = JSON.stringify(batch(10));
++      socket.write(
++        `POST /events HTTP/1.1\r\nhost: x\r\ndmg-app: ${encodeURIComponent('магазин')}\r\nconnection: close\r\ncontent-length: ${Buffer.byteLength(body)}\r\n\r\n${body}`,
++      );
+       await ping(url);
+       proc.kill(signal);
+       await deaf(url);
+       other.run('COMMIT');
+       other.close();
+-      expect(await sent).toEqual({ refused: [] });
++      await closed.promise;
++      expect(answer).toStartWith('HTTP/1.1 200 ');
++      expect(answer).toEndWith('{"refused":[]}');
+       expect(await proc.exited).toBe(0);
+       const file = new Database(path);
+       expect(file.query('SELECT count(*) AS n FROM events').get()).toEqual({
