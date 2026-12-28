@@ -16,11 +16,11 @@
 
 ## 1. Штурмы — [plan.md](./plan.md)
 
-- [ ] Т1. Каркас и модули — `storms/t1-modules.md`
-- [ ] Т2. Состояние и обмен — `storms/t2-state.md`
-- [ ] Т3. Плагины площадок — `storms/t3-plugins.md`
-- [ ] П1. Путь человека — `storms/p1-journey.md`
-- [ ] П2. Вид — `storms/p2-look.md`
+- [x] Т1. Каркас и модули — `storms/t1-modules.md`
+- [x] Т2. Состояние и обмен — `storms/t2-state.md`
+- [x] Т3. Плагины площадок — `storms/t3-plugins.md`
+- [x] П1. Путь человека — `storms/p1-journey.md`
+- [x] П2. Вид — `storms/p2-look.md`
 - [ ] Сведение — `storms/summary.md`
 - [ ] Критик — отдельная комната
 - [ ] Черновик Т3 — координаторам `pls` и `users`
