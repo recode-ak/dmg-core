@@ -32,6 +32,48 @@ describe('ImportBlock', () => {
     expect(text).toBe(`import { a } from 'a-pkg';\n${MARKER}`);
   });
 
+  // Пустую строку перед маркером ставит сам `biome check --write`, когда за
+  // маркером объявление без `export`.
+  it('пустая строка перед маркером блок не обрывает: порядок источников тот же', () => {
+    const { result, text } = insert(
+      ["import { a } from 'a-pkg';", "import { z } from 'z-pkg';", ''],
+      "import { m } from 'm-pkg';",
+    );
+    expect(result).toEqual({ kind: 'inserted' });
+    expect(text).toBe(
+      [
+        "import { a } from 'a-pkg';",
+        "import { m } from 'm-pkg';",
+        "import { z } from 'z-pkg';",
+        '',
+        MARKER,
+      ].join('\n'),
+    );
+  });
+
+  it('последний по порядку импорт встаёт к блоку, а не после пустых строк', () => {
+    const { text } = insert(
+      ["import { a } from 'a-pkg';", '', ''],
+      "import { z } from 'z-pkg';",
+    );
+    expect(text).toBe(
+      [
+        "import { a } from 'a-pkg';",
+        "import { z } from 'z-pkg';",
+        '',
+        '',
+        MARKER,
+      ].join('\n'),
+    );
+  });
+
+  it('пустая строка перед маркером: повтор вставки дубля не даёт', () => {
+    const lines = ["import { a } from 'a-pkg';", ''];
+    const { result, text } = insert(lines, lines[0] ?? '');
+    expect(result).toEqual({ kind: 'present' });
+    expect(text).toBe([...lines, MARKER].join('\n'));
+  });
+
   it('сливает имена из одного источника в отсортированный список', () => {
     const { result, text } = insert(
       ["import { b } from 'pkg';"],
@@ -39,6 +81,16 @@ describe('ImportBlock', () => {
     );
     expect(result).toEqual({ kind: 'inserted' });
     expect(text).toBe(`import { a, b } from 'pkg';\n${MARKER}`);
+  });
+
+  it('слитые имена — в порядке biome: заглавная раньше строчной', () => {
+    const { text } = insert(
+      ["import { createCustomerModule } from 'pkg';"],
+      "import { CustomerJsonRepo } from 'pkg';",
+    );
+    expect(text).toBe(
+      `import { CustomerJsonRepo, createCustomerModule } from 'pkg';\n${MARKER}`,
+    );
   });
 
   it('сливает с многострочным импортом', () => {

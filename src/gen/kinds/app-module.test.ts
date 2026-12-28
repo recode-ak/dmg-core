@@ -43,6 +43,32 @@ export { createStreamModule, type StreamDeps } from './stream.module';
   );
 });
 
+test('index.ts — имена в порядке biome и у модуля раньше `create` по алфавиту', () => {
+  const p = planAppModule(
+    parseArgs(
+      ['module', 'course'],
+      new GenLayout({ domain: '/d/{m}', backend: '/p/{m}/src' }, '.'),
+    ),
+  );
+  const index = p.files.find((f) => f.path.endsWith('index.ts'))?.content;
+  expect(index).toContain(
+    "export { type CourseDeps, createCourseModule } from './course.module';",
+  );
+});
+
+test('index.ts — `customer`: заглавная раньше строчной уже на первом различии', () => {
+  const p = planAppModule(
+    parseArgs(
+      ['module', 'customer'],
+      new GenLayout({ domain: '/d/{m}', backend: '/p/{m}/src' }, '.'),
+    ),
+  );
+  const index = p.files.find((f) => f.path.endsWith('index.ts'))?.content;
+  expect(index).toContain(
+    "export { type CustomerDeps, createCustomerModule } from './customer.module';",
+  );
+});
+
 const MONO = {
   domainImport: '@acme/domain/{m}',
   package: '@acme/{m}',

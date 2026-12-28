@@ -54,10 +54,11 @@ export class ImportBlock {
     private readonly statements: Statement[],
   ) {}
 
-  /** Блок операторов, примыкающий к строке маркера сверху. */
+  /** Блок операторов над строкой маркера; пустые строки между ними его не обрывают. */
   static above(lines: string[], marker: number): ImportBlock {
     const statements: Statement[] = [];
     let i = marker - 1;
+    while (i >= 0 && (lines[i] ?? '').trim() === '') i--;
     while (i >= 0) {
       const line = (lines[i] ?? '').trim();
       if (isImportSource(line)) {
@@ -109,7 +110,9 @@ export class ImportBlock {
       }
     }
     const next = this.statements.find((s) => importBefore(line, s.text));
-    this.lines.splice(next?.start ?? this.marker, 0, line);
+    const last = this.statements.at(-1);
+    const end = last === undefined ? this.marker : last.end + 1;
+    this.lines.splice(next?.start ?? end, 0, line);
     return { kind: 'inserted' };
   }
 
