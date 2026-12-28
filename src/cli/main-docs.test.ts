@@ -145,6 +145,41 @@ describe('dmg-core docs --check: шапка листа (DOC-14)', () => {
   });
 });
 
+describe('dmg-core docs --check: поставка (DOC-04)', () => {
+  const pkg = (extra: Record<string, unknown>) =>
+    JSON.stringify({ name: 'x', version: '1.0.0', ...extra });
+  const PROJECT = {
+    'llms.txt': '# Демо\n\n- [Лист](docs/a.md): когда открыть\n',
+    'docs/a.md': '# А\n\n**Назначение:** [t](../acceptance/a.test.ts)\n',
+    'acceptance/a.test.ts': 'export {};\n',
+  };
+  const ROW =
+    'DOC-04: docs/a.md:3 — ссылка ../acceptance/a.test.ts ведёт в acceptance/a.test.ts: файл не едет в поставку';
+
+  test('пакет с files — код 1 и строка, и при FORCE_COLOR', async () => {
+    await put(temp().path, {
+      ...PROJECT,
+      'package.json': pkg({ files: ['docs', 'llms.txt'] }),
+    });
+    for (const env of [process.env, { ...process.env, FORCE_COLOR: '1' }]) {
+      const proc = Bun.spawnSync(['bun', MAIN, 'docs', '--check'], {
+        cwd: temp().path,
+        env,
+      });
+      expect(proc.stderr.toString()).toContain(ROW);
+      expect(proc.stderr.toString()).toContain('нарушений — 1');
+      expect(proc.exitCode).toBe(1);
+    }
+  });
+
+  test('тот же проект без files — код 0', async () => {
+    await put(temp().path, { ...PROJECT, 'package.json': pkg({}) });
+    const result = run('--check');
+    expect(result.stderr).toBe('');
+    expect(result.code).toBe(0);
+  });
+});
+
 describe('dmg-core docs --check: вход и секция docs', () => {
   test('нет конфига: вход llms.txt; его нет — DOC-05, код 1', async () => {
     await put(temp().path, { 'README.md': '# Демо\n' });

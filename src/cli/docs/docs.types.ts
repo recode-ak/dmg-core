@@ -65,6 +65,17 @@ export type DocsTreeRead = {
   readonly missingEntries: readonly string[];
 };
 
+/** Состав поставки: пути файлов от корня пакета или причина, по которой его не собрать */
+export type Shipment =
+  | { readonly files: readonly string[] }
+  | { readonly error: string };
+
+/** Свой пакет по корневому `package.json`: `name` и есть ли поле `files` */
+export type OwnPackage = {
+  readonly name: string | undefined;
+  readonly files: boolean;
+};
+
 /** Часть общего отчёта `docs --check`: добавляет свои нарушения в отчёт */
 export type DocReportPart = {
   report(into: DocReport): void;

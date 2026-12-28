@@ -5,7 +5,11 @@ import { BaseCopies } from './docs/base-copies';
 import { DocIds } from './docs/doc-ids';
 import type { DocRegistries } from './docs/doc-registries';
 import { DocSources } from './docs/doc-sources';
-import type { DocResolution, DocsTreeRead } from './docs/docs.types';
+import type {
+  DocResolution,
+  DocsTreeRead,
+  OwnPackage,
+} from './docs/docs.types';
 import { DocsChecker } from './docs/docs-checker';
 import { DocsLibrary } from './docs/docs-library';
 import { DocsSettings } from './docs/docs-settings';
@@ -17,6 +21,7 @@ import { PackagePaths } from './docs/package-paths';
 import { PhaseHandover } from './docs/phase-handover';
 import { ProjectEntry } from './docs/project-entry';
 import { SheetHeader } from './docs/sheet-header';
+import { ShippedLinks } from './docs/shipped-links';
 import { WorkIndex } from './docs/work-index';
 import type { DocsInspection, DocsResult } from './docs-command.types';
 import { DocsGenCommand } from './docs-gen-command';
@@ -120,6 +125,7 @@ export class DocsCommand {
     const { settings, docsTree, tree, registries, providers } =
       await this.load();
     const sources = await new DocSources(this.root, settings).read();
+    const own = this.ownPackage();
     const violations = new DocsChecker(settings).check(tree, [
       registries,
       new DocIds(registries, tree.docs, sources),
@@ -130,12 +136,17 @@ export class DocsCommand {
         exists: tree.exists,
         read: (path) => this.readDoc(tree, path),
       }),
-      new PackagePaths(tree.docs, tree.exists, this.ownName()),
+      new PackagePaths(tree.docs, tree.exists, own.name),
+      new ShippedLinks(
+        tree.docs,
+        tree.exists,
+        own.files ? ShippedLinks.pack(this.root) : undefined,
+      ),
       WorkIndex.read(this.root, tree, (path) => this.readDoc(tree, path)),
       PhaseHandover.read(this.root, (path) => this.readDoc(tree, path)),
       new ProjectEntry({
         agents: this.readDoc(tree, ProjectEntry.file),
-        core: this.ownName() === 'dmg-core',
+        core: own.name === 'dmg-core',
         exists: tree.exists,
       }),
       new SheetHeader(tree.docs, settings),
@@ -159,19 +170,22 @@ export class DocsCommand {
     }
   }
 
-  /** Имя своего пакета — `name` корневого `package.json`; нет — undefined */
-  private ownName(): string | undefined {
+  /** Корневой `package.json`; нет или не разбирается — без имени и `files` */
+  private ownPackage(): OwnPackage {
     try {
       const data: unknown = JSON.parse(
         readFileSync(join(this.root, 'package.json'), 'utf8'),
       );
-      const name =
-        typeof data === 'object' && data !== null && 'name' in data
-          ? data.name
-          : undefined;
-      return typeof name === 'string' ? name : undefined;
+      if (typeof data !== 'object' || data === null) {
+        return { name: undefined, files: false };
+      }
+      const name = 'name' in data ? data.name : undefined;
+      return {
+        name: typeof name === 'string' ? name : undefined,
+        files: 'files' in data,
+      };
     } catch {
-      return undefined;
+      return { name: undefined, files: false };
     }
   }
 
