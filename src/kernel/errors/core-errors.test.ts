@@ -14,6 +14,7 @@ describe('CoreErrors', () => {
       ['OPERATION_NOT_FOUND', 'not_found'],
       ['REQUEST_CONFLICT', 'conflict'],
       ['SERVICE_UNAVAILABLE', 'internal'],
+      ['SERVICE_REFUSED', 'conflict'],
       ['SERVER_INTERNAL', 'internal'],
     ]);
   });
@@ -22,6 +23,7 @@ describe('CoreErrors', () => {
     ['UNAUTHORIZED', 'Вызов не разрешён'],
     ['INPUT_VALIDATION', 'Некорректные данные'],
     ['ACCESS_DENIED', 'Доступ запрещён'],
+    ['SERVICE_REFUSED', 'Сейчас это сделать нельзя'],
   ] as const)(
     '%s читает вызвавший: без слов об устройстве, label прежний',
     (code, label) => {
@@ -31,6 +33,33 @@ describe('CoreErrors', () => {
       );
     },
   );
+
+  // Отказ сервиса, которого приложение на прежнем ядре не знает, оно читает
+  // как «не сделано» (SERVICE_REFUSED): код, после которого дело может быть
+  // записано, — только вида `internal`. Знает это автор кода, отсюда таблица.
+  it('не internal, но дело может быть записано — только REQUEST_CONFLICT', () => {
+    const outcomes: Record<keyof typeof CoreErrors, 'refused' | 'maybe-done'> =
+      {
+        UNAUTHORIZED: 'refused',
+        DELEGATION_DENIED: 'refused',
+        INPUT_VALIDATION: 'refused',
+        ACCESS_DENIED: 'refused',
+        OUTPUT_VALIDATION: 'refused',
+        // Часть может быть записана (D-15), но повтор доводит.
+        VERSION_CONFLICT: 'refused',
+        OPERATION_NOT_FOUND: 'refused',
+        REQUEST_CONFLICT: 'maybe-done',
+        SERVICE_UNAVAILABLE: 'maybe-done',
+        SERVICE_REFUSED: 'refused',
+        SERVER_INTERNAL: 'maybe-done',
+      };
+    const risky = Object.values(CoreErrors)
+      .filter((d) => d.kind !== 'internal')
+      .map((d) => d.code as keyof typeof CoreErrors)
+      .filter((code) => outcomes[code] !== 'refused');
+
+    expect(risky).toEqual(['REQUEST_CONFLICT']);
+  });
 
   // Один текст на все отказы: читает и гость, и заместитель, поэтому без
   // совета, «ты» и «вы»; подробности разработчику — в справочнике.
