@@ -669,6 +669,24 @@ describe('описания, visible, пустой шаблон с тегом (D-
   });
 });
 
+describe('пути реэкспортов и импортов (D-184)', () => {
+  test.each([
+    "export * from './a';",
+    "export * as n from './a';",
+    "export*from './a';",
+    "} from './a';",
+    "  } from './a'",
+    "export { a } from './a';",
+  ])('путь не мутирует — у входа мутантов нет: %s', (line) => {
+    expect(mutantsOf(line)).toEqual([]);
+  });
+
+  test('строка с `from` в коде — мутирует', () => {
+    expect(mutantsOf("  return rows.from('a');")).not.toEqual([]);
+    expect(mutantsOf("  } finally { from('a'); }")).not.toEqual([]);
+  });
+});
+
 describe('relatedTests', () => {
   test('тест с тем же именем — первым, за ним тесты-разрезы рядом', () => {
     const files = [
