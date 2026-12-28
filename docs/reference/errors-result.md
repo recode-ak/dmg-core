@@ -29,7 +29,7 @@
 - Коды — UPPER_SNAKE с префиксом сущности, **уникальны в приложении** (контрактный тест).
 - Агрегат объявляет ошибки группой `ErrorDef.define`; UC и фасад **ссылаются** на них, результат Ar возвращается как есть.
 - Ошибки зависимостей — по ссылке через контракт фасада; перевод — только при смене смысла.
-- **Сериализация:** в ответе транспорта только `code`, `kind`, `payload` (`ErrorDef.serialize`); тексты клиент восстанавливает по Def (`ErrorDef.restore`, `UseCaseDef.restoreResult`). Код или payload вне контракта UC восстанавливаются как `SERVER_INTERNAL`, о расхождении сообщает клиент транспорта (`moduleApi`).
+- **Сериализация:** в ответе транспорта только `code`, `kind`, `payload` (`ErrorDef.serialize`); тексты клиент восстанавливает по Def (`ErrorDef.restore`, `UseCaseDef.restoreResult`). `restoreResult` код или payload вне контракта UC восстанавливает как `SERVER_INTERNAL`; клиент вне процесса (`ModuleApi`) делает из незнакомого отказа `SERVICE_REFUSED` ([transport.md](./transport.md) §4) и сообщает о расхождении.
 
 **Текст отказа по умолчанию** — `ErrorText.of(error)` (корень `dmg-core`, D-99): только из значения ошибки, без Def и графа; `summary` — главная строка, `fields` — `{ path, message }`, `toString()` — `summary` либо `summary:` и по строке `- <path>: <message>` (пустой `path` — `- <message>`). Адаптер вправе дать свой текст; сама ошибка текстов UI не знает (ERR-05).
 
@@ -54,7 +54,8 @@
 | `OPERATION_NOT_FOUND` | `not_found` | по адресу нет модуля или UC с именем из команды (D-49) | `{ module, uc }` |
 | `REQUEST_CONFLICT` | `conflict` | повтор command UC с тем же `requestId` клиента (D-56, [transport.md](./transport.md) §2) | `{ requestId, reason: 'input' \| 'in_progress' \| 'executed' }` |
 | `SERVICE_UNAVAILABLE` | `internal` | другое приложение не ответило или сбоит ([transport.md](./transport.md) §2), в том числе за репозиторием (§3, D-180); исполнена ли команда — неизвестно | `{ service }` |
-| `SERVER_INTERNAL` | `internal` | непредвиденное исключение, ошибка вне контракта | нет |
+| `SERVICE_REFUSED` | `conflict` | другое приложение отказало, а это приложение такого отказа не знает или поля другие ([transport.md](./transport.md) §4); сделано ли дело раньше, отказ не говорит | `{ service, code }` |
+| `SERVER_INTERNAL` | `internal` | непредвиденное исключение, ошибка вне контракта (незнакомый отказ сервиса — `SERVICE_REFUSED`) | нет |
 
 **`UNAUTHORIZED` — почему отказано.** `description` у него один на всех и годится для показа человеку: «Действие недоступно.» Причину разработчик читает в payload:
 

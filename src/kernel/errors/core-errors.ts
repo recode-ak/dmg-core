@@ -14,7 +14,11 @@ export const Issues = v.object({
   ),
 });
 
-/** Базовые ошибки ядра: подмешиваются к `errors` каждого UC. */
+/**
+ * Базовые ошибки ядра: подмешиваются к `errors` каждого UC.
+ * Новый код, после которого дело может быть записано, — только вида `internal`:
+ * приложение на прежнем ядре прочтёт любой другой как отказ.
+ */
 export const CoreErrors = ErrorDef.define('', {
   UNAUTHORIZED: {
     kind: 'unauthorized',
@@ -108,6 +112,19 @@ export const CoreErrors = ErrorDef.define('', {
       'Другое приложение не ответило или сбоит. Исполнена ли команда — неизвестно; повторите позже.',
     payload: v.object({
       service: v.pipe(v.string(), v.description('Внешний модуль')),
+    }),
+  },
+  SERVICE_REFUSED: {
+    kind: 'conflict',
+    label: 'Сейчас это сделать нельзя',
+    description:
+      'Другое приложение отказало, а это приложение такого отказа не знает: обычно оно отстало от сервиса. Сделано ли это раньше, отказ не говорит. Исходный код отказа — в `code`.',
+    payload: v.object({
+      service: v.pipe(v.string(), v.description('Внешний модуль')),
+      code: v.pipe(
+        v.string(),
+        v.description('Код отказа, как его назвал сервис'),
+      ),
     }),
   },
   SERVER_INTERNAL: {
