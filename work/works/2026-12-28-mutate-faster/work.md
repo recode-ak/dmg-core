@@ -237,7 +237,7 @@ Ctrl+C, `kill`, закрытое окно (`mutate-command.signals.test.ts`) —
 
 ## Сдача
 
-**Статус:** MUTSTATUS
+**Статус:** готово, ждёт ревью.
 
 ### Что сделано
 
@@ -292,5 +292,10 @@ Ctrl+C, `kill`, закрытое окно (`mutate-command.signals.test.ts`) —
 
 ### Гейт
 
-GATE
+На `42332b74`, каждая команда под своим замком:
+
+- `bun run check` — зелёный, код 0: 7042 теста (линия 6937), 72 с.
+- `bun run e2e` — зелёный, код 0.
+- `bun run docs:covers --strict` — код 0.
+- `bun run docs:impact --check work/works/2026-12-28-mutate-faster/work.md --base 08d47107` — код 0.
 
