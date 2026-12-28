@@ -126,6 +126,8 @@ const conflict = () =>
   CoreErrors.VERSION_CONFLICT.err({ aggregate: 'card', uuid: 'u' });
 const denied = () =>
   CoreErrors.ACCESS_DENIED.err({ rule: 'r', denyMessage: 'нет' });
+const refused = () =>
+  CoreErrors.SERVICE_REFUSED.err({ service: 'todo', code: 'ALIEN_CODE' });
 
 const started = (launches: number) => ({ launches, done: false });
 const passed = (launches: number) => ({ launches, done: true });
@@ -173,15 +175,20 @@ describe('EventStages: попытки', () => {
     },
   );
 
-  test('постоянный отказ — один вызов и пропуск', async () => {
+  test.each([
+    ['ACCESS_DENIED', denied],
+    ['SERVICE_REFUSED', refused],
+  ])('постоянный отказ %s — один вызов и пропуск', async (code, fail) => {
+    using need = spyOn(Resync.prototype, 'need');
     const s = await setup();
-    s.behaviour.set('first', answer(denied()));
+    s.behaviour.set('first', answer(fail()));
     await s.send('раз');
 
     await s.drain();
 
     expect(s.called('раз')).toEqual(['first', 'second', 'wide']);
-    expect(s.errors()).toEqual([['base/first', 'ACCESS_DENIED']]);
+    expect(s.errors()).toEqual([['base/first', code]]);
+    expect(needed(need)).toEqual([['start'], ['skipped']]);
   });
 
   test('бросок react приложения — один вызов', async () => {

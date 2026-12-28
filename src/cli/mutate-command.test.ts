@@ -14,11 +14,13 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import type { ModuleLinks } from './mutate/module-links';
 import {
   type GitResult,
   MutateCommand,
   type MutateRunner,
   ProcessRunner,
+  type RunLimits,
 } from './mutate-command';
 
 const SOURCE = [
@@ -29,6 +31,12 @@ const SOURCE = [
 ].join('\n');
 
 const ok = (out: string): GitResult => ({ code: 0, out });
+const WIDE = { ms: 300_000, bytes: Number.POSITIVE_INFINITY };
+const MB = 1024 * 1024;
+/** Связи подмены: файл `yes` импортирует `path` */
+const imported = (yes: boolean, path: string): ModuleLinks => ({
+  imports: yes ? [{ path, names: '*' }] : [],
+});
 
 /** Временные каталоги теста — снимаются после него */
 const made: string[] = [];
@@ -47,7 +55,7 @@ afterEach(() => {
  * проект, git отдаёт дифф строки 2, тест «ловит» мутанта, только если в
  * файле `a > 0`.
  */
-function setup(over: Partial<MutateRunner> = {}) {
+function setup(over: Partial<MutateRunner> = {}, now: () => number = () => 0) {
   const root = temp('dmg-mutate-test-');
   writeFileSync(join(root, 'x.ts'), SOURCE);
   const line = () =>
@@ -71,12 +79,17 @@ function setup(over: Partial<MutateRunner> = {}) {
       seen.push(`${files.join(',')}:${line()}`);
       return line() !== 'return a > 0;' ? 'зелёные' : 'красные';
     },
+    // Прогон без мутаций — тот же `test`: счёт прогонов один.
+    baseline: async (dir, files) => ({
+      run: await runner.test(dir, files, WIDE),
+      peak: 0,
+    }),
     typecheck: () => true,
-    imports: () => [],
+    links: () => ({ imports: [] }),
     ...over,
   };
   const command = new MutateCommand(root, '0.23.1', runner, {
-    now: () => 0,
+    now,
     today: () => '2026-12-15',
   });
   return { root, seen, cleaned, line, command };
@@ -267,8 +280,9 @@ describe('MutateCommand', () => {
         runs.push(`${dir}:${files.join(',')}`);
         return 'зелёные';
       },
+      baseline: () => ({ run: 'зелёные', peak: 0 }),
       typecheck: () => true,
-      imports: () => [],
+      links: () => ({ imports: [] }),
     };
     const command = new MutateCommand(join(root, 'pkg'), '0.23.1', runner);
     const done = await command.run([
@@ -383,8 +397,8 @@ describe('MutateCommand', () => {
         if (args.includes('--name-only')) return ok('');
         return ok('');
       },
-      imports: (file) =>
-        file === join(root, 'y.test.ts') ? [join(root, 'x.ts')] : [],
+      links: (file) =>
+        imported(file === join(root, 'y.test.ts'), join(root, 'x.ts')),
     });
     const done = await command.run(['--base', 'main']);
     expect(seen).toEqual([
@@ -416,8 +430,7 @@ describe('MutateCommand', () => {
         if (args.includes('--name-only')) return ok(`${probe}\nx.ts\n${own}\n`);
         return ok('@@ -2 +2 @@\n');
       },
-      imports: (file) =>
-        file.endsWith('y.test.ts') ? [join(root, 'x.ts')] : [],
+      links: (file) => imported(file.endsWith('y.test.ts'), join(root, 'x.ts')),
     });
     mkdirSync(dirname(join(root, own)), { recursive: true });
     writeFileSync(join(root, own), SOURCE);
@@ -440,6 +453,36 @@ describe('MutateCommand', () => {
       `- ${probe} — нет связанных тестов (\`--tests\`)`,
     );
     expect(named.out?.join('\n')).not.toContain('проба работы');
+  });
+
+  test('помощники тестов и фикстуры из изменённых и вне git — не код: пропуск назван; названный файл — мутирует', async () => {
+    const kit = 'a.test-kit.ts';
+    const fixture = 'b.fixture.tsx';
+    const { root, seen, command } = setup({
+      git: (args) => {
+        if (args[0] === 'rev-parse')
+          return ok(args[1] === '--show-toplevel' ? root : 'abc1234');
+        if (args[0] === 'ls-files')
+          return ok(
+            args.includes('--cached')
+              ? `${kit}\n${fixture}\nx.ts\nx.test.ts\n`
+              : `${fixture}\n`,
+          );
+        if (args.includes('--name-only')) return ok(`${kit}\nx.ts\n`);
+        return ok('@@ -2 +2 @@\n');
+      },
+    });
+    writeFileSync(join(root, kit), SOURCE);
+    const done = await command.run(['--strict', '--report', 'work/m.md']);
+    expect(done.out).toContain(`- ${kit} — помощник тестов: не мутируется`);
+    expect(done.out).toContain(`- ${fixture} — помощник тестов: не мутируется`);
+    expect(seen).toHaveLength(2);
+    expect(readFileSync(join(root, 'work/m.md'), 'utf8')).not.toContain(
+      'пропущено',
+    );
+    const named = await command.run([kit, '--tests', 'x.test.ts']);
+    expect(named.out?.join('\n')).not.toContain('помощник');
+    expect(seen.length).toBeGreaterThan(2);
   });
 
   test('только проба в изменённых — мутантов 0, пропуск назван, `--strict` — ok', async () => {
@@ -468,8 +511,8 @@ describe('MutateCommand', () => {
         if (args.includes('--name-only')) return ok('x.ts\n');
         return ok('@@ -2 +2 @@\n');
       },
-      imports: (file) =>
-        file === join(root, 'y.test.ts') ? [join(root, 'x.ts')] : [],
+      links: (file) =>
+        imported(file === join(root, 'y.test.ts'), join(root, 'x.ts')),
       test: (_dir, files) => {
         runs.push([...files]);
         return 'красные';
@@ -499,15 +542,17 @@ describe('MutateCommand', () => {
               : ok('@@ -2 +2 @@\n'),
       prepare: () => link,
       cleanup: () => {},
-      test: (_dir, files) => {
+      test: () => 'зелёные',
+      baseline: (_dir, files) => {
         seen.push(files.join(','));
-        return 'зелёные';
+        return { run: 'зелёные', peak: 0 };
       },
       typecheck: () => true,
-      imports: (file) =>
-        realpathSync(file) === join(real, 'y.test.ts')
-          ? [join(real, 'x.ts')]
-          : [],
+      links: (file) =>
+        imported(
+          realpathSync(file) === join(real, 'y.test.ts'),
+          join(real, 'x.ts'),
+        ),
     };
     writeFileSync(join(real, 'y.test.ts'), '');
     const command = new MutateCommand(link, '0.26.0', runner, {
@@ -530,8 +575,8 @@ describe('MutateCommand', () => {
         if (args.includes('--name-only')) return ok('x.ts\n');
         return ok('@@ -2 +2 @@\n');
       },
-      imports: (file) =>
-        file === join(root, 'y.test.ts') ? [join(root, 'x.ts')] : [],
+      links: (file) =>
+        imported(file === join(root, 'y.test.ts'), join(root, 'x.ts')),
       test: (_dir, files) => {
         const text = readFileSync(join(root, 'x.ts'), 'utf8').split('\n')[1];
         seen.push(`${files.join(',')}:${text?.trim()}`);
@@ -710,6 +755,39 @@ describe('MutateCommand', () => {
     expect(gaps(root)).toBe('пропущено: x.ts — нет тестов');
   });
 
+  test('файл без тестов и без мутантов — не назван ни строкой, ни в «Пробелах»', async () => {
+    const { root, command } = setup({
+      git: (args) =>
+        ok(
+          args[0] === 'rev-parse'
+            ? args[1] === '--show-toplevel'
+              ? root
+              : 'abc1234'
+            : args.includes('--cached') || args.includes('--name-only')
+              ? 'x.ts\n'
+              : '@@ -3 +3 @@\n+}\n',
+        ),
+    });
+    const { out } = await command.run(['--report', 'work/m.md']);
+    expect(out?.join('\n')).not.toContain('x.ts');
+    expect(gaps(root)).toBe('');
+  });
+
+  test('названный файл, которого нет, — строкой о тестах, без падения', async () => {
+    const { command } = setup();
+    expect((await command.run(['gone.ts'])).out).toContain(
+      '- gone.ts — нет связанных тестов (`--tests`)',
+    );
+  });
+
+  test('названный каталог — строкой о тестах, остальные файлы идут', async () => {
+    const { root, seen, command } = setup();
+    mkdirSync(join(root, 'dir'));
+    const { out } = await command.run(['dir', 'x.ts']);
+    expect(out).toContain('- dir — нет связанных тестов (`--tests`)');
+    expect(seen).toContain('x.test.ts:return a > 0;');
+  });
+
   test('«Пробелы»: «|» в имени файла — экранирован', async () => {
     const { root, command } = setup({
       test: () => 'красные',
@@ -754,7 +832,8 @@ describe('MutateCommand', () => {
     });
     const out = (await command.run(['--report', 'work/m.md'])).out;
     expect(gaps(root)).toBe('');
-    expect(out).toContain('- x.ts — тесты красные до мутаций: файл пропущен');
+    // Мутировать нечего — тесты не идут, и о красных сказать нечего.
+    expect(out?.join('\n')).not.toContain('x.ts');
   });
 
   test('«Пробелы»: два пропущенных — через «; », в порядке файлов', async () => {
@@ -782,8 +861,7 @@ describe('MutateCommand', () => {
 
   test('«Пробелы»: тесты только по графу, красные, по имени тестов нет — назван', async () => {
     const { root, command } = setup({
-      imports: (file) =>
-        file.endsWith('z.test.ts') ? [join(root, 'x.ts')] : [],
+      links: (file) => imported(file.endsWith('z.test.ts'), join(root, 'x.ts')),
       test: () => 'красные',
       git: (args) =>
         ok(
@@ -816,8 +894,7 @@ describe('MutateCommand', () => {
 
   test('«Пробелы»: тесты по графу красные, по имени зелёные — не пропуск', async () => {
     const { root, command } = setup({
-      imports: (file) =>
-        file.endsWith('z.test.ts') ? [join(root, 'x.ts')] : [],
+      links: (file) => imported(file.endsWith('z.test.ts'), join(root, 'x.ts')),
       test: (_dir, files) =>
         files.some((f) => f.endsWith('z.test.ts')) ? 'красные' : 'зелёные',
       git: (args) =>
@@ -1002,7 +1079,7 @@ describe('MutateCommand', () => {
     const { command } = setup({ test: () => 'таймаут' });
     const done = await command.run([]);
     expect(done.out).toContain(
-      '- x.ts — тесты красные до мутаций: файл пропущен',
+      '- x.ts — тесты красные до мутаций: файл пропущен; прогон снят по пределу 300 с',
     );
     expect(summary(done.out)).toBe(
       'Мутантов — 0: убито 0, выжило 0, отсеяно типами 0; 0.0 с.',
@@ -1011,8 +1088,7 @@ describe('MutateCommand', () => {
 
   test('таймаут до мутаций только у тестов по графу — файл идёт с тестами по имени', async () => {
     const { root, command } = setup({
-      imports: (file) =>
-        file.endsWith('z.test.ts') ? [join(root, 'x.ts')] : [],
+      links: (file) => imported(file.endsWith('z.test.ts'), join(root, 'x.ts')),
       test: (_dir, files) =>
         files.some((f) => f.endsWith('z.test.ts')) ? 'таймаут' : 'зелёные',
       git: (args) =>
@@ -1048,6 +1124,392 @@ describe('MutateCommand', () => {
     expect(count()).toBe(before);
   });
 
+  /** Мутант — после прогона без мутаций, который длился `seconds` */
+  async function limitsAfter(seconds: number, peak: number | undefined) {
+    let now = 0;
+    const limits: RunLimits[] = [];
+    const { command } = setup(
+      {
+        baseline: () => {
+          now += seconds * 1000;
+          return { run: 'зелёные', peak };
+        },
+        test: (_dir, _files, given) => {
+          limits.push(given);
+          return 'красные';
+        },
+      },
+      () => now,
+    );
+    const { out } = await command.run([]);
+    return { limits, out: out ?? [] };
+  }
+
+  test.each([
+    [0, 60],
+    [11, 63],
+    [40, 150],
+    [100, 300],
+  ])(
+    'прогон без мутаций %d с — предел мутанта %d с',
+    async (seconds, limit) => {
+      const { limits } = await limitsAfter(seconds, 0);
+      expect(limits.map(({ ms }) => ms)).toEqual([limit * 1000]);
+    },
+  );
+
+  test('предел памяти — 1 ГБ или три пика прогона без мутаций', async () => {
+    expect((await limitsAfter(1, 0)).limits[0]?.bytes).toBe(1024 * MB);
+    expect((await limitsAfter(1, 400 * MB)).limits[0]?.bytes).toBe(1200 * MB);
+  });
+
+  test('пика нет (нет `ps`) — памяти нет предела, строка одна на прогон', async () => {
+    const limits: RunLimits[] = [];
+    const { root, command } = setup({
+      git: (args) =>
+        ok(
+          args[0] === 'rev-parse'
+            ? root
+            : args.includes('--cached')
+              ? 'x.ts\nx.test.ts\ny.ts\ny.test.ts\n'
+              : '@@ -2 +2 @@\n',
+        ),
+      baseline: () => ({ run: 'зелёные' }),
+      test: (_dir, _files, given) => {
+        limits.push(given);
+        return 'красные';
+      },
+    });
+    writeFileSync(join(root, 'y.ts'), SOURCE);
+    const { out } = await command.run([join(root, 'x.ts'), join(root, 'y.ts')]);
+    expect(limits.map(({ bytes }) => bytes)).toEqual([
+      Number.POSITIVE_INFINITY,
+      Number.POSITIVE_INFINITY,
+    ]);
+    expect(out?.filter((l) => l.includes('`ps`'))).toEqual([
+      'Предел памяти не держится: нет `ps`.',
+    ]);
+    expect((await limitsAfter(1, 0)).out.join('\n')).not.toContain('`ps`');
+  });
+
+  /** Изменён один `x.ts`, тесты — по имени и по графу (`y.test.ts`) */
+  function twoSets(
+    baseline: MutateRunner['baseline'],
+    tests = 'x.ts\nx.test.ts\ny.test.ts\n',
+  ) {
+    const stand = setup({
+      git: (args) =>
+        ok(
+          args[0] === 'rev-parse'
+            ? args[1] === '--show-toplevel'
+              ? stand.root
+              : 'abc1234'
+            : args.includes('--cached')
+              ? tests
+              : args.includes('--name-only')
+                ? 'x.ts\n'
+                : '@@ -2 +2 @@\n',
+        ),
+      links: (file) =>
+        imported(file.endsWith('y.test.ts'), join(stand.root, 'x.ts')),
+      baseline,
+    });
+    writeFileSync(join(stand.root, 'y.test.ts'), '');
+    return stand;
+  }
+
+  test('красные до мутаций — назван первый красный тест прогона, из-за которого файл пропущен', async () => {
+    const red = (files: readonly string[]) => ({
+      run: 'красные' as const,
+      red: `${files.at(-1)}, «т»`,
+    });
+    const both = twoSets((_dir, files) => red(files));
+    expect((await both.command.run([])).out).toContain(
+      '- x.ts — тесты красные до мутаций: файл пропущен; первый красный — x.test.ts, «т»',
+    );
+    const graphOnly = twoSets((_dir, files) => red(files), 'x.ts\ny.test.ts\n');
+    expect((await graphOnly.command.run([])).out).toContain(
+      '- x.ts — тесты по графу красные до мутаций, по имени тестов нет: файл пропущен; первый красный — y.test.ts, «т»',
+    );
+    const narrowed = twoSets((_dir, files) =>
+      files.includes('y.test.ts') ? red(files) : { run: 'зелёные', peak: 0 },
+    );
+    expect((await narrowed.command.run([])).out).toContain(
+      '- x.ts — тесты по графу красные до мутаций: только по имени и `--tests`; первый красный — y.test.ts, «т»',
+    );
+  });
+
+  test('прогон без мутаций снят по пределу — так и сказано; имени нет — без хвоста', async () => {
+    const slow = twoSets(() => ({ run: 'таймаут' }), 'x.ts\nx.test.ts\n');
+    expect((await slow.command.run([])).out).toContain(
+      '- x.ts — тесты красные до мутаций: файл пропущен; прогон снят по пределу 300 с',
+    );
+    const mute = twoSets(() => ({ run: 'красные' }), 'x.ts\nx.test.ts\n');
+    expect((await mute.command.run([])).out).toContain(
+      '- x.ts — тесты красные до мутаций: файл пропущен',
+    );
+  });
+
+  test('файл без мутантов — тесты не гоняются', async () => {
+    let runs = 0;
+    const { root, command } = setup({
+      baseline: () => {
+        runs += 1;
+        return { run: 'красные' };
+      },
+    });
+    writeFileSync(join(root, 'x.ts'), "export * from './y';\n\n");
+    const { out } = await command.run([]);
+    expect(runs).toBe(0);
+    expect(out?.join('\n')).not.toContain('x.ts');
+  });
+
+  test('снят по памяти — не убит и не выжил: tsc не идёт, строка, «Пробелы»', async () => {
+    let checks = 0;
+    let runs = 0;
+    const lines = [
+      'export function f(a: number, b: number) {',
+      '  const x = a >= 0;',
+      '  const y = a <= b;',
+      '  return b >= a;',
+      '}',
+    ];
+    const { root, command } = project(lines, [2, 3, 4], {
+      test: () =>
+        (['зелёные', 'память', 'таймаут'] as const)[runs++] ?? 'красные',
+      typecheck: () => {
+        checks += 1;
+        return true;
+      },
+    });
+    const done = await command.run(['--strict', '--report', 'work/m.md']);
+    expect(checks).toBe(0);
+    expect(done.ok).toBe(true);
+    expect(done.out).toContain(
+      'Мутантов — 3: убито 1, выжило 0, отсеяно типами 0, таймаут 1, снято по памяти 1; 0.0 с.',
+    );
+    expect(done.out).toContain(
+      '- x.ts:2 — >= → >: снят по памяти — не убит и не выжил',
+    );
+    const row = readFileSync(join(root, 'work/m.md'), 'utf8');
+    expect(row).toContain('| таймаут: x.ts:3; память: x.ts:2 |');
+  });
+
+  /**
+   * `x.ts` с двумя выживающими мутантами; `far.test.ts` — в трёх шагах, по
+   * имени — `x.test.ts`, если не убран из списка файлов
+   */
+  function rounds(
+    over: Partial<MutateRunner> = {},
+    listed = 'x.ts\nx.test.ts\nfar.test.ts\n',
+    now?: () => number,
+  ) {
+    const seen: string[] = [];
+    const chain: Record<string, string> = {
+      'far.test.ts': 'a.ts',
+      'a.ts': 'b.ts',
+      'b.ts': 'x.ts',
+    };
+    const stand = setup(
+      {
+        git: (args) =>
+          ok(
+            args[0] === 'rev-parse'
+              ? args[1] === '--show-toplevel'
+                ? stand.root
+                : 'abc1234'
+              : args.includes('--cached')
+                ? listed
+                : args.includes('--name-only')
+                  ? 'x.ts\n'
+                  : '@@ -2 +2 @@\n@@ -3 +3 @@\n',
+          ),
+        links: (file) => {
+          const to = chain[basename(file)];
+          return imported(to !== undefined, join(stand.root, to ?? ''));
+        },
+        test: (_dir, files) => {
+          seen.push(files.join(','));
+          return 'зелёные';
+        },
+        ...over,
+      },
+      now,
+    );
+    writeFileSync(
+      join(stand.root, 'x.ts'),
+      [
+        'export function f(a: number, b: number) {',
+        '  const x = a >= 0;',
+        '  return a <= b;',
+        '}',
+      ].join('\n'),
+    );
+    return { ...stand, seen };
+  }
+  /** Дальний тест: красный на мутанте строки `line`, до мутаций — зелёный */
+  const kills = (root: () => string, seen: string[], mark: string) =>
+    ((_dir, files) => {
+      seen.push(files.join(','));
+      const text = readFileSync(join(root(), 'x.ts'), 'utf8');
+      return files.includes('far.test.ts') && text.includes(mark)
+        ? 'красные'
+        : 'зелёные';
+    }) satisfies MutateRunner['test'];
+
+  test('выжившего первого круга проверяют дальние: упал — убит; прогон без мутаций — один', async () => {
+    const seen: string[] = [];
+    const stand = rounds({
+      test: kills(() => stand.root, seen, 'a > 0'),
+    });
+    const done = await stand.command.run([]);
+    expect(seen).toEqual([
+      'x.test.ts',
+      'x.test.ts',
+      'far.test.ts',
+      'far.test.ts',
+      'x.test.ts',
+      'far.test.ts',
+    ]);
+    expect(summary(done.out)).toBe(
+      'Мутантов — 2: убито 1, выжило 1, отсеяно типами 0; 0.0 с.',
+    );
+  });
+
+  test('прогон дальних без мутаций идёт на исходном тексте', async () => {
+    const texts: string[] = [];
+    const stand = rounds({
+      baseline: (_dir, files) => {
+        texts.push(
+          `${files}:${readFileSync(join(stand.root, 'x.ts'), 'utf8').includes('a >= 0')}`,
+        );
+        return { run: 'зелёные', peak: 0 };
+      },
+    });
+    await stand.command.run([]);
+    expect(texts).toEqual(['x.test.ts:true', 'far.test.ts:true']);
+  });
+
+  test('пределы второго круга — от своего прогона без мутаций', async () => {
+    let now = 0;
+    const limits: string[] = [];
+    const stand = rounds(
+      {
+        baseline: (_dir, files) => {
+          now += (files.includes('far.test.ts') ? 40 : 11) * 1000;
+          return { run: 'зелёные', peak: 0 };
+        },
+        test: (_dir, files, { ms }) => {
+          limits.push(`${files}:${ms / 1000}`);
+          return 'зелёные';
+        },
+      },
+      undefined,
+      () => now,
+    );
+    await stand.command.run([]);
+    expect(limits.slice(0, 2)).toEqual(['x.test.ts:63', 'far.test.ts:150']);
+  });
+
+  test('файл без первого круга идёт с дальними — и второго круга у него нет', async () => {
+    const stand = rounds({}, 'x.ts\nfar.test.ts\n');
+    const done = await stand.command.run([]);
+    expect(stand.seen).toEqual(['far.test.ts', 'far.test.ts', 'far.test.ts']);
+    expect(done.out?.join('\n')).not.toContain('нет связанных тестов');
+    expect(summary(done.out)).toContain('выжило 2');
+  });
+
+  test('дальние красные до мутаций — выживший остаётся, строкой об этом; повторно не меряются', async () => {
+    let bases = 0;
+    const stand = rounds({
+      baseline: (_dir, files) => {
+        bases += 1;
+        return files.includes('far.test.ts')
+          ? { run: 'красные', red: 'far.test.ts, «т»' }
+          : { run: 'зелёные', peak: 0 };
+      },
+    });
+    const done = await stand.command.run([]);
+    expect(bases).toBe(2);
+    expect(stand.seen).toEqual(['x.test.ts', 'x.test.ts']);
+    expect(done.out).toContain(
+      '- x.ts — дальние тесты красные до мутаций: выжившие проверены без них; первый красный — far.test.ts, «т»',
+    );
+    expect(summary(done.out)).toContain('выжило 2');
+  });
+
+  test('отсеянный типами и убитый первым кругом до дальних не доходят; выживших нет — дальние не зваются', async () => {
+    let checks = 0;
+    const typed = rounds({ typecheck: () => checks++ === 0 });
+    await typed.command.run([]);
+    expect(typed.seen).toEqual(['x.test.ts', 'x.test.ts', 'x.test.ts']);
+    const seen: string[] = [];
+    const dead = rounds({
+      baseline: () => ({ run: 'зелёные', peak: 0 }),
+      test: (_dir, files) => {
+        seen.push(files.join(','));
+        return 'красные';
+      },
+    });
+    await dead.command.run([]);
+    expect(seen).toEqual(['x.test.ts', 'x.test.ts']);
+  });
+
+  test('дальние сняты по пределу — «таймаут», а не убит и не выжил', async () => {
+    const stand = rounds({
+      baseline: () => ({ run: 'зелёные', peak: 0 }),
+      test: (_dir, files) =>
+        files.includes('far.test.ts') ? 'таймаут' : 'зелёные',
+    });
+    expect(summary((await stand.command.run([])).out)).toContain(
+      'убито 0, выжило 0, отсеяно типами 0, таймаут 2',
+    );
+  });
+
+  test('тест, названный `--tests`, во втором круге не повторяется', async () => {
+    const stand = rounds();
+    await stand.command.run(['--tests', 'far.test.ts']);
+    expect(new Set(stand.seen)).toEqual(new Set(['x.test.ts,far.test.ts']));
+  });
+
+  test('запуск из подкаталога: дальние тесты — от него', async () => {
+    const root = temp('dmg-mutate-test-');
+    mkdirSync(join(root, 'pkg'));
+    writeFileSync(join(root, 'pkg/x.ts'), SOURCE);
+    const chain: Record<string, string> = {
+      'far.test.ts': 'a.ts',
+      'a.ts': 'b.ts',
+      'b.ts': 'x.ts',
+    };
+    const runs: string[] = [];
+    const command = new MutateCommand(join(root, 'pkg'), '0.23.1', {
+      git: (args) =>
+        ok(
+          args[0] === 'rev-parse'
+            ? root
+            : args.includes('--cached')
+              ? 'pkg/x.ts\npkg/far.test.ts\n'
+              : args.includes('--name-only')
+                ? 'pkg/x.ts\n'
+                : '@@ -2 +2 @@\n',
+        ),
+      prepare: () => root,
+      cleanup: () => {},
+      baseline: (_dir, files) => {
+        runs.push(files.join(','));
+        return { run: 'зелёные', peak: 0 };
+      },
+      test: () => 'красные',
+      typecheck: () => true,
+      links: (file) => {
+        const to = chain[basename(file)];
+        return imported(to !== undefined, join(root, 'pkg', to ?? ''));
+      },
+    });
+    await command.run([]);
+    expect(runs).toEqual(['far.test.ts']);
+  });
+
   test('неизвестный флаг — справка', async () => {
     expect(await setup().command.run(['--bad'])).toMatchObject({
       ok: false,
@@ -1072,6 +1534,39 @@ describe('MutateCommand', () => {
 
 describe('ProcessRunner', () => {
   const dir = () => temp('dmg-mutate-run-');
+  /** Пределы, до которых прогон теста не доходит */
+  const wide = { ms: 60_000, bytes: Number.POSITIVE_INFINITY };
+  const MB = 1024 * 1024;
+
+  /** Процесс снят: сигнал 0 до него не доходит */
+  async function gone(pid: number) {
+    for (let i = 0; i < 100; i++) {
+      try {
+        process.kill(pid, 0);
+      } catch {
+        return true;
+      }
+      await Bun.sleep(20);
+    }
+    process.kill(pid, 'SIGKILL');
+    return false;
+  }
+
+  /** Тест, запустивший `sleep`: pid внука — в файле `pid`, дальше `tail` */
+  const spawner = (tail: string) =>
+    [
+      "import { writeFileSync } from 'node:fs';",
+      "import { test } from 'bun:test';",
+      "test('внук', () => {",
+      "  const child = Bun.spawn(['sleep', '30']);",
+      '  child.unref();',
+      "  writeFileSync('pid', String(child.pid));",
+      `  ${tail}`,
+      '});',
+      '',
+    ].join('\n');
+  const grandchild = (root: string) =>
+    Number(readFileSync(join(root, 'pid'), 'utf8'));
 
   test('копия репо: всё дерево без `.git`, ссылки ссылкой, пакеты — на оригинал, workspace — на копию; снимается', () => {
     const root = dir();
@@ -1178,14 +1673,14 @@ describe('ProcessRunner', () => {
     writeFileSync(join(root, 'ok.test.ts'), body(true));
     writeFileSync(join(root, 'bad.test.ts'), body(false));
     const runner = new ProcessRunner(root, dir());
-    expect(await runner.test(root, ['ok.test.ts'])).toBe('зелёные');
-    expect(await runner.test(root, ['bad.test.ts'])).toBe('красные');
+    expect(await runner.test(root, ['ok.test.ts'], wide)).toBe('зелёные');
+    expect(await runner.test(root, ['bad.test.ts'], wide)).toBe('красные');
     // --bail: после упавшего файла следующий не идёт.
     writeFileSync(
       join(root, 'mark.test.ts'),
       "import { test } from 'bun:test';\nimport { writeFileSync } from 'node:fs';\ntest('m', () => writeFileSync('mark', ''));\n",
     );
-    expect(await runner.test(root, ['bad.test.ts', 'mark.test.ts'])).toBe(
+    expect(await runner.test(root, ['bad.test.ts', 'mark.test.ts'], wide)).toBe(
       'красные',
     );
     expect(existsSync(join(root, 'mark'))).toBe(false);
@@ -1201,7 +1696,7 @@ describe('ProcessRunner', () => {
       "import { test } from 'bun:test';\ntest('t', () => Bun.sleep(6_000));\n",
     );
     const runner = new ProcessRunner(root, dir());
-    expect(await runner.test(root, ['slow.test.ts'])).toBe('зелёные');
+    expect(await runner.test(root, ['slow.test.ts'], wide)).toBe('зелёные');
   }, 30_000);
 
   test('предел прогона: синхронный цикл — «таймаут», и со своим обработчиком SIGTERM; упавший и убивший себя — «красные»', async () => {
@@ -1215,12 +1710,13 @@ describe('ProcessRunner', () => {
     file('deaf.test.ts', "process.on('SIGTERM', () => {});\nfor (;;) {}");
     file('red.test.ts', 'expect(1).toBe(2);');
     file('self.test.ts', "process.kill(process.pid, 'SIGTERM');\nfor (;;) {}");
-    const short = new ProcessRunner(root, dir(), 1_000);
-    expect(await short.test(root, ['loop.test.ts'])).toBe('таймаут');
-    expect(await short.test(root, ['deaf.test.ts'])).toBe('таймаут');
-    const long = new ProcessRunner(root, dir(), 20_000);
-    expect(await long.test(root, ['red.test.ts'])).toBe('красные');
-    expect(await long.test(root, ['self.test.ts'])).toBe('красные');
+    const runner = new ProcessRunner(root, dir());
+    const short = { ...wide, ms: 1_000 };
+    expect(await runner.test(root, ['loop.test.ts'], short)).toBe('таймаут');
+    expect(await runner.test(root, ['deaf.test.ts'], short)).toBe('таймаут');
+    const long = { ...wide, ms: 20_000 };
+    expect(await runner.test(root, ['red.test.ts'], long)).toBe('красные');
+    expect(await runner.test(root, ['self.test.ts'], long)).toBe('красные');
   }, 60_000);
 
   test('stop снимает и синхронный цикл со своим обработчиком SIGTERM', async () => {
@@ -1229,8 +1725,8 @@ describe('ProcessRunner', () => {
       join(root, 'deaf.test.ts'),
       "import { writeFileSync } from 'node:fs';\nimport { test } from 'bun:test';\ntest('t', () => {\nprocess.on('SIGTERM', () => {});\nwriteFileSync('started', '');\nfor (;;) {}\n});\n",
     );
-    const runner = new ProcessRunner(root, dir(), 10_000);
-    const run = runner.test(root, ['deaf.test.ts']);
+    const runner = new ProcessRunner(root, dir());
+    const run = runner.test(root, ['deaf.test.ts'], { ...wide, ms: 10_000 });
     while (!existsSync(join(root, 'started'))) await Bun.sleep(20);
     runner.stop();
     // Не снятый `stop` прогон дожил бы до предела — «таймаут».
@@ -1244,7 +1740,9 @@ describe('ProcessRunner', () => {
       "import { test } from 'bun:test';\ntest('t', () => {});\n",
     );
     const script = `import { ProcessRunner } from ${JSON.stringify(join(import.meta.dir, 'mutate-command.ts'))};
-await new ProcessRunner(process.cwd(), process.cwd(), 60_000).test(process.cwd(), ['ok.test.ts']);`;
+const runner = new ProcessRunner(process.cwd(), process.cwd(), 60_000);
+await runner.baseline(process.cwd(), ['ok.test.ts']);
+await runner.test(process.cwd(), ['ok.test.ts'], { ms: 60_000, bytes: 2 ** 40 });`;
     writeFileSync(join(root, 'run.ts'), script);
     const proc = Bun.spawnSync(['bun', 'run.ts'], {
       cwd: root,
@@ -1254,7 +1752,205 @@ await new ProcessRunner(process.cwd(), process.cwd(), 60_000).test(process.cwd()
     expect(proc.exitCode).toBe(0);
   }, 30_000);
 
-  test('импорты файла: относительный и `#…` — реальные пути; shebang не мешает; пакет без файла — мимо', () => {
+  test('снят по пределу — снят и процесс, который запустил тест', async () => {
+    const root = dir();
+    writeFileSync(join(root, 'hang.test.ts'), spawner('for (;;) {}'));
+    const runner = new ProcessRunner(root, dir());
+    expect(
+      await runner.test(root, ['hang.test.ts'], { ...wide, ms: 3_000 }),
+    ).toBe('таймаут');
+    expect(await gone(grandchild(root))).toBe(true);
+  }, 30_000);
+
+  test('после зелёного прогона процесс теста тоже снят', async () => {
+    const root = dir();
+    writeFileSync(join(root, 'left.test.ts'), spawner(''));
+    const runner = new ProcessRunner(root, dir());
+    expect(await runner.test(root, ['left.test.ts'], wide)).toBe('зелёные');
+    expect(await gone(grandchild(root))).toBe(true);
+  }, 30_000);
+
+  test('stop снимает и процесс, который запустил тест', async () => {
+    const root = dir();
+    writeFileSync(join(root, 'hang.test.ts'), spawner('for (;;) {}'));
+    const runner = new ProcessRunner(root, dir());
+    const run = runner.test(root, ['hang.test.ts'], { ...wide, ms: 10_000 });
+    while (!existsSync(join(root, 'pid'))) await Bun.sleep(20);
+    await Bun.sleep(50);
+    runner.stop();
+    expect(await run).toBe('красные');
+    expect(await gone(grandchild(root))).toBe(true);
+  }, 30_000);
+
+  test('память группы выше предела — «память», а не «таймаут»', async () => {
+    const root = dir();
+    // Не больше 600 МБ: тест не занимает гигабайты и без предела.
+    writeFileSync(
+      join(root, 'hog.test.ts'),
+      [
+        "import { test } from 'bun:test';",
+        "test('копит', () => {",
+        '  const kept: Buffer[] = [];',
+        '  while (kept.length < 60) kept.push(Buffer.alloc(10 * 1024 * 1024, 1));',
+        '  for (;;) {}',
+        '});',
+        '',
+      ].join('\n'),
+    );
+    const runner = new ProcessRunner(root, dir());
+    expect(
+      await runner.test(root, ['hog.test.ts'], {
+        ms: 10_000,
+        bytes: 200 * MB,
+      }),
+    ).toBe('память');
+  }, 30_000);
+
+  test('прогон без мутаций: пик памяти группы; красный — файл и имя теста', async () => {
+    const root = dir();
+    const head = "import { describe, expect, test } from 'bun:test';\n";
+    const file = (name: string, body: string) =>
+      writeFileSync(join(root, name), `${head}${body}\n`);
+    file(
+      'ok.test.ts',
+      "test('ок', () => { console.error('чужой.test.ts:'); });",
+    );
+    file(
+      'bad.test.ts',
+      "describe('Замок', () => { test('снят', () => { expect(1).toBe(2); }); });",
+    );
+    file('load.test.ts', "import './нет';\ntest('т', () => {});");
+    const temps = dir();
+    const runner = new ProcessRunner(root, temps);
+    const green = await runner.baseline(root, ['ok.test.ts']);
+    expect(green.run).toBe('зелёные');
+    expect(green.peak).toBeGreaterThanOrEqual(0);
+    expect(green.red).toBeUndefined();
+    expect(
+      await runner.baseline(root, ['ok.test.ts', 'bad.test.ts']),
+    ).toMatchObject({ run: 'красные', red: 'bad.test.ts, «Замок > снят»' });
+    // Не загрузился — имени нет; хвост прежнего прогона не читается.
+    expect(await runner.baseline(root, ['load.test.ts'])).toMatchObject({
+      run: 'красные',
+      red: 'load.test.ts',
+    });
+    expect(readdirSync(temps)).toEqual([]);
+  }, 30_000);
+
+  test('прогон без мутаций: пик не меньше занятого тестом', async () => {
+    const root = dir();
+    writeFileSync(
+      join(root, 'big.test.ts'),
+      "import { test } from 'bun:test';\ntest('t', async () => { const kept = Buffer.alloc(150 * 1024 * 1024, 1); await Bun.sleep(1_500); kept.at(0); });\n",
+    );
+    const runner = new ProcessRunner(root, dir());
+    const done = await runner.baseline(root, ['big.test.ts']);
+    expect(done.peak).toBeGreaterThan(150 * MB);
+  }, 30_000);
+
+  test('прогон без мутаций снят по пределу — «таймаут»', async () => {
+    const root = dir();
+    writeFileSync(
+      join(root, 'loop.test.ts'),
+      "import { test } from 'bun:test';\ntest('t', () => { for (;;) {} });\n",
+    );
+    const runner = new ProcessRunner(root, dir(), 1_000);
+    expect((await runner.baseline(root, ['loop.test.ts'])).run).toBe('таймаут');
+  }, 30_000);
+
+  /** Прогон без мутаций и мутант в отдельном процессе — со своим окружением */
+  function apart(root: string, env: Record<string, string>, body: string) {
+    writeFileSync(
+      join(root, 'run.ts'),
+      `import { ProcessRunner } from ${JSON.stringify(join(import.meta.dir, 'mutate-command.ts'))};
+const runner = new ProcessRunner(process.cwd(), process.cwd());
+${body}`,
+    );
+    const proc = Bun.spawnSync([process.execPath, 'run.ts'], {
+      cwd: root,
+      stdin: 'ignore',
+      env,
+      timeout: 20_000,
+    });
+    return JSON.parse(proc.stdout.toString());
+  }
+
+  test('заголовок `GITHUB_ACTIONS` — имя то же; заголовка нет — имени нет, без ошибки', () => {
+    const root = dir();
+    writeFileSync(
+      join(root, 'bad.test.ts'),
+      "import { test } from 'bun:test';\ntest('t', () => { throw new Error('x'); });\n",
+    );
+    writeFileSync(join(root, 'exit.test.ts'), 'process.exit(1);\n');
+    const red = (file: string) =>
+      `const done = await runner.baseline(process.cwd(), ['${file}']);
+console.log(JSON.stringify({ ...done, peak: undefined }));`;
+    // Без режима агента `bun test` пишет заголовок группой GitHub.
+    const path = { PATH: `${dirname(process.execPath)}:/usr/bin:/bin` };
+    expect(
+      apart(root, { ...path, GITHUB_ACTIONS: 'true' }, red('bad.test.ts')),
+    ).toEqual({ run: 'красные', red: 'bad.test.ts, «t»' });
+    // В режиме агента упавший без `(fail)` файл не назван вовсе.
+    expect(
+      apart(root, { ...path, CLAUDECODE: '1' }, red('exit.test.ts')),
+    ).toEqual({ run: 'красные' });
+  }, 30_000);
+
+  test('нет `ps` — прогон идёт, пика нет, предел памяти не держится', () => {
+    const root = dir();
+    writeFileSync(
+      join(root, 'ok.test.ts'),
+      "import { test } from 'bun:test';\ntest('t', () => Bun.sleep(700));\n",
+    );
+    const bin = dir();
+    symlinkSync(process.execPath, join(bin, 'bun'));
+    const done = apart(
+      root,
+      { PATH: bin },
+      `const base = await runner.baseline(process.cwd(), ['ok.test.ts']);
+const run = await runner.test(process.cwd(), ['ok.test.ts'], { ms: 60_000, bytes: 1 });
+console.log(JSON.stringify({ ...base, run, peak: base.peak ?? 'нет' }));`,
+    );
+    expect(done).toEqual({ run: 'зелёные', peak: 'нет' });
+  }, 30_000);
+
+  test('`ps` есть, но отказал, — предел памяти не держится', () => {
+    const root = dir();
+    writeFileSync(
+      join(root, 'ok.test.ts'),
+      "import { test } from 'bun:test';\ntest('t', () => {});\n",
+    );
+    const bin = dir();
+    symlinkSync(process.execPath, join(bin, 'bun'));
+    writeFileSync(join(bin, 'ps'), '#!/bin/sh\nexit 1\n');
+    chmodSync(join(bin, 'ps'), 0o755);
+    const done = apart(
+      root,
+      { PATH: bin },
+      `const base = await runner.baseline(process.cwd(), ['ok.test.ts']);
+console.log(JSON.stringify({ run: base.run, peak: base.peak ?? 'нет' }));`,
+    );
+    expect(done).toEqual({ run: 'зелёные', peak: 'нет' });
+  }, 30_000);
+
+  test('пик — только своей группы, а не всех процессов', () => {
+    const root = dir();
+    writeFileSync(
+      join(root, 'ok.test.ts'),
+      "import { test } from 'bun:test';\ntest('t', () => Bun.sleep(700));\n",
+    );
+    // Сам запускающий держит 400 МБ: в пик прогона они не входят.
+    const done = apart(
+      root,
+      { PATH: `${dirname(process.execPath)}:/usr/bin:/bin` },
+      `const kept = Buffer.alloc(400 * 1024 * 1024, 1);
+const base = await runner.baseline(process.cwd(), ['ok.test.ts']);
+console.log(JSON.stringify({ peak: base.peak, held: kept.length }));`,
+    );
+    expect(done.peak).toBeLessThan(300 * MB);
+  }, 30_000);
+
+  test('связи файла: относительный и `#…` — реальные пути; shebang не мешает; пакет без файла — мимо', () => {
     const root = realpathSync(dir());
     writeFileSync(
       join(root, 'package.json'),
@@ -1276,20 +1972,62 @@ await new ProcessRunner(process.cwd(), process.cwd(), 60_000).test(process.cwd()
       ].join('\n'),
     );
     const runner = new ProcessRunner(root, dir());
-    expect(runner.imports(join(root, 'a.ts'))).toEqual([
-      join(root, 'src/b.ts'),
-      join(root, 'src/c.ts'),
+    expect(runner.links(join(root, 'a.ts')).imports).toEqual([
+      { path: join(root, 'src/b.ts'), names: ['b'] },
+      { path: join(root, 'src/c.ts'), names: ['c'] },
     ]);
-    expect(runner.imports(join(root, 'none.ts'))).toEqual([]);
+    expect(runner.links(join(root, 'none.ts'))).toEqual({ imports: [] });
     // `.ts` — загрузчик `ts`: приведение `<T>x` в `tsx` не разбирается.
     writeFileSync(
       join(root, 'cast.ts'),
       "import { b } from './src/b';\nexport const n = <number>(b as unknown);\n",
     );
-    expect(runner.imports(join(root, 'cast.ts'))).toEqual([
-      join(root, 'src/b.ts'),
+    expect(runner.links(join(root, 'cast.ts')).imports).toEqual([
+      { path: join(root, 'src/b.ts'), names: ['b'] },
+    ]);
+    writeFileSync(join(root, 'src/index.ts'), "export { b } from './b';\n");
+    expect(runner.links(join(root, 'src/index.ts')).entry).toEqual([
+      { path: join(root, 'src/b.ts'), names: new Map([['b', 'b']]) },
     ]);
   });
+
+  test('сквозной: изменённый файл-вход — ни строки о тестах, ни прогона', async () => {
+    const root = realpathSync(dir());
+    const git = (...args: string[]) =>
+      Bun.spawnSync(['git', ...args], { cwd: root, stdin: 'ignore' });
+    git('init', '-q');
+    git('config', 'user.email', 't@t');
+    git('config', 'user.name', 't');
+    writeFileSync(join(root, 'deep.ts'), 'export const a = 1;\n');
+    writeFileSync(join(root, 'index.ts'), "export { a } from './deep';\n");
+    writeFileSync(
+      join(root, 'y.test.ts'),
+      "import { expect, test } from 'bun:test';\nimport { a } from './index';\ntest('a', () => expect(a).toBe(1));\n",
+    );
+    git('add', '.');
+    git('commit', '-qm', 'base');
+    writeFileSync(
+      join(root, 'index.ts'),
+      "export * as deep from './deep';\nexport { a } from './deep';\n",
+    );
+    let runs = 0;
+    const runner = new (class extends ProcessRunner {
+      override baseline(at: string, files: readonly string[]) {
+        runs += 1;
+        return super.baseline(at, files);
+      }
+    })(root, dir());
+    const command = new MutateCommand(root, '0.26.0', runner, {
+      now: () => 0,
+      today: () => '2026-12-29',
+    });
+    const done = await command.run(['--base', 'HEAD']);
+    expect(done.out).toContain(
+      'Мутантов — 0: убито 0, выжило 0, отсеяно типами 0; 0.0 с.',
+    );
+    expect(done.out?.join('\n')).not.toContain('index.ts');
+    expect(runs).toBe(0);
+  }, 60_000);
 
   test('сквозной: мутанта убивает тест другого имени, держащий файл через цепочку импортов', async () => {
     const root = realpathSync(dir());

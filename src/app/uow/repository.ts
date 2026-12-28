@@ -25,6 +25,21 @@ export class VersionConflict extends Error {
 }
 
 /**
+ * Сервис за репозиторием не ответил (D-180): бросает репозиторий; операция
+ * отвечает `SERVICE_UNAVAILABLE { service }`. `service` — имя внешнего модуля;
+ * `cause` — только `Error`.
+ */
+export class ServiceUnavailable extends Error {
+  constructor(
+    readonly service: string,
+    options?: { readonly cause?: Error | undefined },
+  ) {
+    super(`Сервис недоступен: ${service}`, options);
+    this.name = 'ServiceUnavailable';
+  }
+}
+
+/**
  * База репозитория с оптимистичной блокировкой (D-36): `save` под замком
  * (`Lock`) читает запись хранилища (`stored`), сверяет версию и пишет
  * агрегат (`write`). Наследник реализует только чтение записи и запись —

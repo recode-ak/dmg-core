@@ -7,6 +7,7 @@ import type {
 } from '#core/domain/contracts/use-case-def';
 import type { Caller, Identified } from '#core/kernel/caller/caller';
 import { CoreErrors } from '#core/kernel/errors/core-errors';
+import { ERROR_KINDS } from '#core/kernel/errors/error';
 import type { Result } from '#core/kernel/result/result';
 import type { SerializedResult } from '#core/kernel/result/serialized-result.types';
 import type { Trace } from '#core/kernel/trace/trace';
@@ -58,25 +59,41 @@ export class ModuleApi<
   }
 
   /**
-   * Ответ транспорта из простых данных — по Def UC команды. Ошибка вне
-   * контракта (другая версия сервиса) становится `SERVER_INTERNAL`, исходный
-   * `code` уходит в `warn` (ERR-07): ядро о расхождении не сообщает.
+   * Ответ транспорта из простых данных — по Def UC команды. Не восстановился
+   * (другая версия сервиса): вид из `ERROR_KINDS`, не `internal`, и код не из
+   * `CoreErrors` — `SERVICE_REFUSED` без полей сервиса; иначе `SERVER_INTERNAL`,
+   * сделано ли дело, неизвестно. Исходные `code` и `kind` уходят в `warn`
+   * (ERR-07): ядро о расхождении не сообщает.
    */
   restore<D extends M['useCases'][number]>(
     command: Command<D>,
     wire: SerializedResult,
   ): Result<OutputOf<D>, UseCaseErrorOf<D>> {
-    const restored = this.useCase(command).restoreResult(wire);
+    let restored = this.useCase(command).restoreResult(wire);
     if (
       !wire.ok &&
       !restored.ok &&
       restored.error.code === CoreErrors.SERVER_INTERNAL.code &&
       wire.error.code !== CoreErrors.SERVER_INTERNAL.code
     ) {
+      const { code, kind } = wire.error;
+      const refused =
+        ERROR_KINDS.includes(kind) &&
+        kind !== 'internal' &&
+        !Object.values(CoreErrors).some((e) => e.code === code);
+      if (refused) {
+        restored = CoreErrors.SERVICE_REFUSED.err({
+          service: this.def.name,
+          code,
+        });
+      }
+      const became = refused
+        ? CoreErrors.SERVICE_REFUSED.code
+        : CoreErrors.SERVER_INTERNAL.code;
       this.logger.warn(
         `${this.def.name}.${command.uc}`,
-        `ответ вне контракта UC: код ${wire.error.code} восстановлен как ${CoreErrors.SERVER_INTERNAL.code}`,
-        { code: wire.error.code, kind: wire.error.kind },
+        `ответ вне контракта UC: код ${code} восстановлен как ${became}`,
+        { code, kind },
       );
     }
     // Def найден по имени команды среди UC модуля — это `D`.

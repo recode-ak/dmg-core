@@ -83,7 +83,10 @@ describe('dmg-core feed процессом', () => {
     throw new Error(await new Response(proc.stderr).text());
   }
 
-  /** Запрос, не трогающий файл: пока он отвечен, посланные раньше приняты. */
+  /**
+   * Запрос, не трогающий файл: отвечен — запросы, посланные раньше по открытому
+   * соединению, приняты. Соединение без байтов — ещё нет.
+   */
   const ping = async (url: string) => {
     await (await fetch(`${url}/ping`, { keepalive: false })).text();
   };
@@ -107,13 +110,31 @@ describe('dmg-core feed процессом', () => {
       const path = dir().file('bus', 'feed.db');
       const other = new Database(path);
       other.run('BEGIN EXCLUSIVE');
-      const sent = new HttpFeed({ url }).send('магазин', batch(10));
+      // Сокетом, а не HttpFeed: послано до ping — значит, шина уже приняла.
+      const closed = Promise.withResolvers<void>();
+      let answer = '';
+      const socket = await Bun.connect({
+        hostname: '127.0.0.1',
+        port: Number(new URL(url).port),
+        socket: {
+          data: (_, chunk) => {
+            answer += chunk.toString();
+          },
+          close: () => closed.resolve(),
+        },
+      });
+      const body = JSON.stringify(batch(10));
+      socket.write(
+        `POST /events HTTP/1.1\r\nhost: x\r\ndmg-app: ${encodeURIComponent('магазин')}\r\nconnection: close\r\ncontent-length: ${Buffer.byteLength(body)}\r\n\r\n${body}`,
+      );
       await ping(url);
       proc.kill(signal);
       await deaf(url);
       other.run('COMMIT');
       other.close();
-      expect(await sent).toEqual({ refused: [] });
+      await closed.promise;
+      expect(answer).toStartWith('HTTP/1.1 200 ');
+      expect(answer).toEndWith('{"refused":[]}');
       expect(await proc.exited).toBe(0);
       const file = new Database(path);
       expect(file.query('SELECT count(*) AS n FROM events').get()).toEqual({

@@ -111,8 +111,8 @@ export class UseCaseDef<
   /**
    * Ответ UC из формы транспорта: ошибку восстанавливает Def из `errors` UC
    * или базовых ошибок ядра. Код или payload вне контракта (другая версия
-   * сервиса) — `SERVER_INTERNAL`; сообщить о расхождении — дело клиента
-   * транспорта (ядро не логирует).
+   * сервиса) — `SERVER_INTERNAL`; отказ сервиса (`SERVICE_REFUSED`) и сообщение
+   * о расхождении — дело клиента транспорта `ModuleApi` (ядро не логирует).
    */
   restoreResult(
     serialized: SerializedResult,

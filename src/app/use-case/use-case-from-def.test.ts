@@ -26,7 +26,7 @@ import { F } from '#core/kernel/fields/fields';
 import { ok, type Result } from '#core/kernel/result/result';
 import {
   CompleteTaskUcDef,
-  type TaskAr,
+  TaskAr,
   TaskArDef,
   TaskErrors,
   TaskEvents,
@@ -34,13 +34,16 @@ import {
 } from '#core/testing/example/platform/domain/todo/index';
 import type { TaskState } from '#core/testing/example/platform/domain/todo/task/task.state';
 import { expectErr, expectOk, testAppContext } from '#core/testing/index';
-import { MemoryTasks, OWNER, T0, TASK, taskRow } from '../app.fixture';
+import { MemoryTasks, OWNER, T0, TASK, TASK_2, taskRow } from '../app.fixture';
 
 const T1 = T0 + 60_000;
 
 import { Trace } from '#core/kernel/trace/trace';
 import type { ModuleDeps } from '../context';
+import type { Outbox } from '../events/outbox';
 import { ModuleFacades } from '../facade/module-facades';
+import { CommandReplay } from '../replay/command-replay';
+import { ServiceUnavailable, VersionConflict } from '../uow/repository';
 import type { UnitOfWork } from '../uow/unit-of-work';
 import { UseCaseFromDef } from './use-case-from-def';
 
@@ -888,6 +891,179 @@ describe('UseCaseFromDef.fetch — чужие вызовы после Policy (D-
     );
     expectOk(res);
     expect(Object.keys(seen as object)).toEqual(['task']);
+  });
+});
+
+describe('UseCaseFromDef — сервис за репозиторием не ответил (D-180)', () => {
+  const unavailable = {
+    level: 'warn',
+    source: 'completeTask',
+    message: 'Сервис недоступен: polis',
+    meta: { message: 'Сервис недоступен: polis', name: 'ServiceUnavailable' },
+  } as const;
+
+  const failLoad = (error: Error) => {
+    tasks.findById = async () => {
+      throw error;
+    };
+  };
+
+  /** Завершает две задачи; вторую пишет репозиторий с этим `save`. */
+  class CompleteTwo extends CompleteTask {
+    constructor(
+      deps: Deps,
+      private readonly secondSave: () => Promise<void>,
+    ) {
+      super(deps);
+    }
+
+    protected override async execute(
+      _input: { taskId: string },
+      { task }: Loaded,
+      uow: UnitOfWork,
+    ) {
+      const second = TaskAr.restore(taskRow(TASK_2));
+      for (const ar of [task, second]) {
+        const res = ar.complete(this.now());
+        if (!res.ok) return res;
+      }
+      uow.register(task, this.resolve.tasks);
+      uow.register(second, {
+        aggregate: TaskArDef,
+        save: this.secondSave,
+      });
+      return ok({});
+    }
+  }
+
+  const failingOutbox = (error: Error): Outbox => ({
+    async put() {
+      throw error;
+    },
+  });
+
+  const two = (secondSave: () => Promise<void>, outbox?: Outbox) =>
+    new CompleteTwo(
+      {
+        app: outbox === undefined ? ctx.app : { ...ctx.app, outbox },
+        facades,
+        tasks,
+      },
+      secondSave,
+    );
+
+  const throwing = (error: Error) => async () => {
+    throw error;
+  };
+
+  test('бросила загрузка → SERVICE_UNAVAILABLE с сервисом, warn без стека', async () => {
+    failLoad(new ServiceUnavailable('polis'));
+    const res = await uc.handle({ taskId: TASK }, user(OWNER), REQ);
+    const error = expectErr(res, 'SERVICE_UNAVAILABLE');
+    expect(error.payload).toEqual({ service: 'polis' });
+    expect(ctx.logs).toEqual([unavailable]);
+    expect(ctx.oplog.records).toEqual([
+      expect.objectContaining({ result: { ok: false, error }, events: [] }),
+    ]);
+  });
+
+  test('с причиной — в журнале её текст, стека нет', async () => {
+    failLoad(
+      new ServiceUnavailable('polis', { cause: new Error('ECONNREFUSED') }),
+    );
+    const res = await uc.handle({ taskId: TASK }, user(OWNER), REQ);
+    expectErr(res, 'SERVICE_UNAVAILABLE');
+    expect(ctx.logs).toEqual([
+      {
+        ...unavailable,
+        meta: { ...unavailable.meta, cause: 'ECONNREFUSED' },
+      },
+    ]);
+  });
+
+  test('бросил save второго агрегата — тот же отказ, первый записан и его события ушли', async () => {
+    const res = await two(throwing(new ServiceUnavailable('polis'))).handle(
+      { taskId: TASK },
+      user(OWNER),
+      REQ,
+    );
+    expect(expectErr(res, 'SERVICE_UNAVAILABLE').payload).toEqual({
+      service: 'polis',
+    });
+    expect(ctx.logs).toEqual([unavailable]);
+    expect(ctx.oplog.records[0]?.writes.map((w) => w.uuid)).toEqual([TASK]);
+    expect(ctx.published.map((e) => [e.name, e.aggregateId])).toEqual([
+      [TaskEvents.completed.name, TASK],
+    ]);
+  });
+
+  test.each([
+    ['без причины', new ServiceUnavailable('polis')],
+    [
+      'с причиной',
+      new ServiceUnavailable('polis', { cause: new Error('ECONNREFUSED') }),
+    ],
+  ])(
+    'save бросил (%s), и outbox отказал → SERVER_INTERNAL, в журнале оба сбоя',
+    async (_name, failure) => {
+      const uc2 = two(
+        throwing(failure),
+        failingOutbox(new Error('outbox недоступен')),
+      );
+      const res = await uc2.handle({ taskId: TASK }, user(OWNER), REQ);
+      expectErr(res, 'SERVER_INTERNAL');
+      expect(ctx.logs.map((l) => l.level)).toEqual(['error']);
+      expect(ctx.logs[0]?.meta).toMatchObject({
+        message:
+          'UoW: сбой сохранения (Сервис недоступен: polis), затем сбой outbox (outbox недоступен)',
+      });
+    },
+  );
+
+  test('всё записано, outbox бросил ServiceUnavailable → SERVER_INTERNAL, error', async () => {
+    const uc2 = two(
+      async () => {},
+      failingOutbox(new ServiceUnavailable('broker')),
+    );
+    const res = await uc2.handle({ taskId: TASK }, user(OWNER), REQ);
+    expectErr(res, 'SERVER_INTERNAL');
+    expect(ctx.logs.map((l) => l.level)).toEqual(['error']);
+    expect(ctx.logs[0]?.meta).toMatchObject({
+      message: 'UoW: outbox не принял события: Сервис недоступен: broker',
+      stack: expect.any(String),
+    });
+    expect(ctx.oplog.records[0]?.writes.map((w) => w.uuid)).toEqual([
+      TASK,
+      TASK_2,
+    ]);
+  });
+
+  test('второй save — конфликт версии, outbox бросил ServiceUnavailable → SERVER_INTERNAL, error', async () => {
+    const uc2 = two(
+      throwing(new VersionConflict(TaskArDef, TASK_2)),
+      failingOutbox(new ServiceUnavailable('broker')),
+    );
+    const res = await uc2.handle({ taskId: TASK }, user(OWNER), REQ);
+    expectErr(res, 'SERVER_INTERNAL');
+    expect(ctx.logs.map((l) => l.level)).toEqual(['error']);
+  });
+
+  test('команда с requestId после отказа исполняется снова', async () => {
+    const replay = new CommandReplay('todo', ctx.app);
+    const send = () =>
+      replay.run(
+        CompleteTaskUcDef,
+        CompleteTaskUcDef.command({ taskId: TASK }),
+        user(OWNER),
+        REQ,
+        () => uc.handle({ taskId: TASK }, user(OWNER), REQ),
+      );
+    const find = tasks.findById;
+    failLoad(new ServiceUnavailable('polis'));
+    expectErr(await send(), 'SERVICE_UNAVAILABLE');
+    tasks.findById = find;
+    expectOk(await send());
+    expect(tasks.rows.get(TASK)?.status).toBe('done');
   });
 });
 

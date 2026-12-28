@@ -1,7 +1,7 @@
 ---
 covers:
   - src/app/remote/**
-verified: c3ce56c
+verified: 68470766
 ---
 
 # Транспорт
@@ -18,7 +18,7 @@ verified: c3ce56c
   { "ok": true, "value": { } }
   { "ok": false, "error": { "code": "TASK_ALREADY_DONE", "kind": "conflict", "payload": { } } }
   ```
-- Сериализует и восстанавливает ответ Def UC: `serializeResult` / `restoreResult`; ошибка — без `label`/`description`, их клиент берёт из Def ([errors-result.md](./errors-result.md) §2). Код или payload вне контракта UC → `SERVER_INTERNAL`.
+- Сериализует и восстанавливает ответ Def UC: `serializeResult` / `restoreResult`; ошибка — без `label`/`description`, их клиент берёт из Def ([errors-result.md](./errors-result.md) §2). Код или payload вне контракта UC → `SERVER_INTERNAL`; незнакомый отказ сервиса у `ModuleApi` — `SERVICE_REFUSED` (§ 4).
 - Выход UC — только простые данные: время — `Timestamp`-число; без `Date`, `Map`, `undefined` в значениях. Клиент выход повторно схемой не проверяет — кроме `remoteModule` (§ 4): внешний сервис может быть другой версии.
 - Агрегаты передаются **снапшотом**; клиент восстанавливает их в `ReadonlyAr`.
 - Маппинг `kind` → представление транспорта — **только в адаптере**.
@@ -78,7 +78,7 @@ verified: c3ce56c
 - **Канал следа** у сервиса — имя приложения; `visitorId`, если был, — `<прежний канал>:<visitorId>`: иначе гости разных каналов сольются (D-56).
 - **Доверие.** Вход верит заголовкам, в том числе имени приложения — это адрес на конверте, а не замок: раннер слушает `127.0.0.1` (`Bun.serve` без `hostname` слушает все адреса). Адрес и `Origin` вход не проверяет.
 - **Открыто** — только операции договоров, переданных `CommandEndpoint`; чужой модуль или UC — `OPERATION_NOT_FOUND`. Модуль без `external: true` вход не примет — исключение при сборке.
-- **Пределы:** тело команды и тело ответа — 4 МиБ, считается по мере чтения, не по `Content-Length`; ответ вместе с телом клиент ждёт 3000 мс (`timeoutMs`).
+- **Пределы:** тело команды и тело ответа — 4 МиБ, считается по мере чтения, не по `Content-Length`; ответ вместе с телом клиент ждёт 3000 мс (`timeoutMs`). **Пауза** (`pauseMs`, по умолчанию нет): после тайм-аута вызовы экземпляра не отправляются; затем идёт один, остальным пока отказ; ответ или сбой не по сроку паузу снимает.
 - **Без повторов:** клиент не повторяет запрос, по редиректу не ходит, соединение из пула не берёт.
 
 | Отказ входа без `Result` | Статус |
@@ -92,12 +92,13 @@ verified: c3ce56c
 
 | Сбой у клиента | Ответ вызывающему | Лог приложения |
 |---|---|---|
-| нет связи, обрыв, тайм-аут; статус 3xx (причина «редирект», тело не читается); тело не JSON или больше предела; ответ не по протоколу | `SERVICE_UNAVAILABLE` `{ service }` | `warn` с причиной; отказ входа без `Result` (в том числе 401) — «не JSON» и статус |
+| нет связи, обрыв, тайм-аут; статус 3xx (причина «редирект», тело не читается); тело не JSON или больше предела; ответ не по протоколу | `SERVICE_UNAVAILABLE` `{ service }` | `warn` с причиной, без стека; поставлена пауза — `pauseMs` в `meta`; отказ входа без `Result` (в том числе 401) — «не JSON» и статус |
+| пауза, запрос не отправлен | `SERVICE_UNAVAILABLE` `{ service }` | — |
 | сервис ответил `SERVER_INTERNAL` или `OUTPUT_VALIDATION` | `SERVICE_UNAVAILABLE` `{ service }` | `warn` с кодом |
 | `OPERATION_NOT_FOUND` | как есть | `warn` |
-| прочий отказ, в том числе `SERVICE_UNAVAILABLE` самого сервиса | как есть; статус HTTP не смотрится | — |
+| прочий отказ, в том числе `SERVICE_UNAVAILABLE` самого сервиса | транспорт отдаёт как есть (незнакомый разбирает `ModuleApi`, § 4); статус HTTP не смотрится | — |
 
-`SERVICE_UNAVAILABLE` на команде значит: исполнена ли она — неизвестно. Вход команды и тело ответа в лог не пишутся.
+`SERVICE_UNAVAILABLE` не говорит, начиналась ли команда и исполнена ли. Вход команды и тело ответа в лог не пишутся.
 
 ### Кто спрашивает
 
@@ -124,9 +125,10 @@ verified: c3ce56c
 |---|---|---|
 | приложение в процессе (бот, story, CLI) | `apiApp.dispatch(moduleDef, ucDef.command(input), caller, trace)` | `Result<OutputOf<D>, UseCaseErrorOf<D>>` как есть |
 | вызов по имени (`call <module>.<operation>` раннера каркаса) | `apiApp.dispatchByName(module, { uc, input }, caller, trace)` | `Result`; вход проверяет схема UC (`INPUT_VALIDATION`) |
-| клиент вне процесса (web UI, другой сервис) | `moduleApi.dispatch(ucDef.command(input), caller, trace)`; `ModuleApi` (`dmg-core/app`) — Def модуля и `CommandTransport` | `Result`, восстановленный по Def UC; ошибка вне контракта — `SERVER_INTERNAL` и `warn` с исходным `code` (ERR-07) |
+| клиент вне процесса (web UI, другой сервис) | `moduleApi.dispatch(ucDef.command(input), caller, trace)`; `ModuleApi` (`dmg-core/app`) — Def модуля и `CommandTransport` | `Result`, восстановленный по Def UC; ошибка вне контракта — `SERVICE_REFUSED` или `SERVER_INTERNAL` (ниже) и `warn` с исходным `code` (ERR-07) |
 | другой модуль | фасад `ModuleFacade` (D-43) — сахар поверх команды | `Result`; `ReadonlyAr` строит вызывающий |
 
+- **Ошибка вне контракта у `ModuleApi`** (незнакомый код или payload не по схеме). Вид из `ERROR_KINDS`, не `internal`, и код не из `CoreErrors` — `SERVICE_REFUSED { service, code }`: поля сервиса не переносятся ни в ответ, ни в лог. Иначе — `SERVER_INTERNAL`: сделано ли дело, неизвестно.
 - `apiApp.dispatch` по Def — обёртка над `dispatchByName`. Команда UC другого модуля — ошибка компиляции; модуль не подключён или UC не найден — `OPERATION_NOT_FOUND`.
 - Caller и `Trace` — явные аргументы, их строит раннер.
 - `CommandTransport`: `send(module, command, caller, trace)` → `SerializedResult`; caller и trace транспорт переводит в токен и заголовки. Реализация пакета — `HttpCommandTransport` (§ 2).

@@ -5,6 +5,7 @@ covers:
   - src/app/sqlite/sqlite-file.ts
   - src/app/uow/unit-of-work.ts
   - src/testing/example/backend/todo/infra/task.sqlite-repo.ts
+verified: 64c5e520
 ---
 
 # База модуля

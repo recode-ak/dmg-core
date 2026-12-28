@@ -564,6 +564,136 @@ describe('операторы DISC-94', () => {
 });
 // biome-ignore-end lint/suspicious/noTemplateCurlyInString: тексты исходников
 
+describe('описания, visible, пустой шаблон с тегом (D-184)', () => {
+  /** Замены строковых литералов на пустые */
+  const emptied = (line: string, file?: string) =>
+    mutantsOf(line, file)
+      .map(({ change }) => change)
+      .filter((change) => /→ (''|``)$/.test(change));
+
+  test.each([
+    "v.description('Текст')",
+    `v.description(\`Время \${x}\`)`,
+    "  v.description( 'Текст' ),",
+    "v.pipe(F.boolean('Да?'), v.description('Ответ'))",
+    "F.uuid('задачи')",
+    "v.optional(F.int('Номер'))",
+    "F.timestamp('создан'), F.day('день'), F.string('имя'), F.expectedVersion('версия')",
+  ])('описание не мутирует: %s', (line) => {
+    expect(mutantsOf(line)).toEqual([]);
+  });
+
+  test.each([
+    "F.picklist(['a', 'b'], 'Вид')",
+    "v.optional(F.picklist(['a', 'b'], 'Вид'))",
+  ])('у picklist мутируют варианты, не подпись: %s', (line) => {
+    expect(emptied(line)).toEqual(["'a' → ''", "'b' → ''"]);
+  });
+
+  test('picklist с именованными вариантами; подпись — второй аргумент', () => {
+    expect(mutantsOf("F.picklist(KINDS, 'Вид')")).toEqual([]);
+    expect(mutantsOf("F.picklist(of(a, ')'), 'Вид')").length).toBeGreaterThan(
+      0,
+    );
+    expect(emptied("F.picklist(of(a, ')'), 'Вид')")).toEqual(["')' → ''"]);
+  });
+
+  test('рядом с описанием прочие строки мутируют', () => {
+    expect(emptied("F.string('Имя'), f('x')")).toEqual(["'x' → ''"]);
+    expect(emptied("F.picklist(['a'], 'Вид'), f('x', 'y')")).toEqual([
+      "'a' → ''",
+      "'x' → ''",
+      "'y' → ''",
+    ]);
+  });
+
+  test.each([
+    "G.string('x')",
+    "description('x')",
+    "xv.description('x')",
+    "xF.uuid('x')",
+    "a.F.uuid('x')",
+    "F.other('x')",
+  ])('не описание — мутирует: %s', (line) => {
+    expect(emptied(line)).toEqual(["'x' → ''"]);
+  });
+
+  test.each([
+    ['      visible: true,', 'a.uc.ts'],
+    ['  visible: false, // почему', 'src/a.ar.ts'],
+    ['  visible: true', 'a.module.ts'],
+    ['const x = { visible: true };', 'a.process.ts'],
+  ])('visible операции не мутирует: %s в %s', (line, file) => {
+    expect(mutantsOf(line, file)).toEqual([]);
+  });
+
+  test.each(['a.events.ts', 'a.errors.ts', 'a.ts', 'uc.ts', undefined])(
+    'visible там, где снимок его не печатает, мутирует: %s',
+    (file) => {
+      expect(mutantsOf('  visible: true,', file).map((m) => m.change)).toEqual([
+        'true → false',
+      ]);
+    },
+  );
+
+  test('visible выражением и чужое поле — мутируют', () => {
+    expect(
+      mutantsOf('  visible: isOpen === true,', 'a.uc.ts').map((m) => m.change),
+    ).toEqual(['=== → !==', 'true → false']);
+    expect(mutantsOf('  visible: true && open,', 'a.uc.ts')[1]?.change).toBe(
+      'true → false',
+    );
+    expect(mutantsOf('  invisible: true,', 'a.uc.ts')).toHaveLength(1);
+  });
+
+  test.each([
+    ['String.raw`\\d+`', 'String.raw``', '`\\d+` → ``'],
+    ['a.b`x`', 'a.b``', '`x` → ``'],
+    ['const q = sql `x`;', 'const q = sql ``;', '`x` → ``'],
+    ['const q = make()`x`;', 'const q = make()``;', '`x` → ``'],
+    ['const q = a.return`x`;', 'const q = a.return``;', '`x` → ``'],
+  ])('шаблон с тегом пустеет шаблоном: %s', (line, text, change) => {
+    expect(mutantsOf(line)).toContainEqual({ text, change });
+  });
+
+  test.each([
+    'return `x`;',
+    'const t = typeof `x`;',
+    'case `x`:',
+    'const q = await `x`;',
+    'const q = `x`;',
+    "const q = of 'x';",
+  ])('слово перед шаблоном — не тег: %s', (line) => {
+    expect(emptied(line)).toHaveLength(1);
+    expect(emptied(line)[0]).toEndWith("→ ''");
+  });
+});
+
+describe('пути реэкспортов и импортов (D-184)', () => {
+  test.each([
+    "export * from './a';",
+    "export * as n from './a';",
+    "export*from './a';",
+    "} from './a';",
+    "  } from './a'",
+    "export { a } from './a';",
+  ])('путь не мутирует — у входа мутантов нет: %s', (line) => {
+    expect(mutantsOf(line)).toEqual([]);
+  });
+
+  test("пустую строку не на что менять; не шаблон после имени — `''`", () => {
+    expect(mutantsOf("f('', x)").map((m) => m.change)).not.toContain("'' → ''");
+    expect(mutantsOf("const t = v as 'y';").map((m) => m.change)).toEqual([
+      "'y' → ''",
+    ]);
+  });
+
+  test('строка с `from` в коде — мутирует', () => {
+    expect(mutantsOf("  return rows.from('a');")).not.toEqual([]);
+    expect(mutantsOf("  } finally { from('a'); }")).not.toEqual([]);
+  });
+});
+
 describe('relatedTests', () => {
   test('тест с тем же именем — первым, за ним тесты-разрезы рядом', () => {
     const files = [

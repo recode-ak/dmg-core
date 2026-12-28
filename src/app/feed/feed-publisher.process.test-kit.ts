@@ -78,7 +78,7 @@ const outbox = new StoredOutbox({
   },
 });
 
-/** Сроки отправителя — в `speed` раз короче, как часы шины. */
+/** Сроки отправителя — в `speed` раз короче. */
 const sender = new FeedSender(
   {
     app: 'board',

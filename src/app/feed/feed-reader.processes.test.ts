@@ -8,16 +8,14 @@ import { FeedEndpoint } from '../remote/feed-endpoint';
 import { SqliteFeed } from '../sqlite/sqlite-feed';
 import { Lock } from '../uow/lock';
 import { FeedError } from './feed-error';
+import { FEED_SILENT_MS } from './limits';
 
 const PUBLISHER = `${import.meta.dir}/feed-publisher.process.test-kit.ts`;
 const READER = `${import.meta.dir}/feed-reader.process.test-kit.ts`;
 /** Минута читателя — за секунду. */
 const FAST = 60;
-/**
- * Часы шины и сроки отправителя — в десять раз быстрее: при шестидесяти
- * молчанием стала бы любая задержка диска.
- */
-const BUS_FAST = 10;
+/** Сроки отправителя — в десять раз быстрее; часы шины идут как обычно. */
+const SENDER_FAST = 10;
 
 const readText = (path: string) =>
   existsSync(path) ? readFileSync(path, 'utf8') : '';
@@ -46,19 +44,19 @@ class Bench {
 
   private server: ReturnType<typeof Bun.serve> | undefined;
   private busPort = 0;
-  private readonly born = Date.now();
-  /** Во сколько раз часы шины и сроки отправителя быстрее настоящих. */
-  pace = BUS_FAST;
+  /** На сколько часы шины впереди настоящих. */
+  private ahead = 0;
+  /** Во сколько раз сроки отправителя короче настоящих. */
+  pace = SENDER_FAST;
   /** Шина, отвечающая сейчас. */
   private feed: SqliteFeed | undefined;
   readonly busDir = this.temp.file('bus');
 
   /** Шина в процессе теста, над `busDir`: поднятая заново — тот же адрес. */
   listen(): void {
-    const at = this.born;
     const feed = new SqliteFeed({
       path: `${this.busDir}/feed.db`,
-      clock: () => at + (Date.now() - at) * this.pace,
+      clock: () => Date.now() + this.ahead,
       logger: new MemoryLogger(),
     });
     const endpoint = new FeedEndpoint({ feed, logger: new MemoryLogger() });
@@ -73,6 +71,11 @@ class Bench {
 
   async unplug(): Promise<void> {
     await this.server?.stop(true);
+  }
+
+  /** Для шины срок молчания прошёл: задержка машины её не обманет. */
+  silence(): void {
+    this.ahead += FEED_SILENT_MS + 1;
   }
 
   get busUrl(): string {
@@ -223,10 +226,18 @@ function startApp(
     );
   return {
     child,
+    said,
     count,
     wait,
     /** Место сохранено, первая сверка прошла. */
-    ready: () => wait('resync-ok'),
+    async ready() {
+      // Без места запись прошла бы мимо: первое подключение — с конца журнала.
+      await until(
+        () => bookmarked(dir) !== undefined,
+        () => `место в журнале; ${said()}`,
+      );
+      await wait('resync-ok');
+    },
     /** Подписчик `b` — последний шаг события. */
     delivered: (title: string) => wait(`b:${title}`),
     /** Конец журнала запуска — отсюда считать новое. */
@@ -291,10 +302,20 @@ scenario(
   async (at) => {
     const { publisher, app } = await connected(at);
 
+    const from = app.now();
     await publisher.writeAndDie('X', 'before-outbox');
-    await app.wait('log:warn');
+    await until(
+      () => {
+        // Отметка, посланная до смерти, могла дойти уже после: ещё раз.
+        at.silence();
+        return app.count('log:warn', from) > 0;
+      },
+      () => `приложение видит пропажу; ${app.said()}`,
+    );
+    // Лежащий издатель сверке не ответит: успех после этого места — новый.
+    const back = app.now();
     const again = await publisher.again();
-    await app.wait('resync-ok', 2);
+    await app.wait('resync-ok', 1, back);
 
     expect(app.steps('X')).toEqual([]);
     await converged(at.reader, again);
