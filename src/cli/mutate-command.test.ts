@@ -1072,6 +1072,39 @@ describe('MutateCommand', () => {
 
 describe('ProcessRunner', () => {
   const dir = () => temp('dmg-mutate-run-');
+  /** Пределы, до которых прогон теста не доходит */
+  const wide = { ms: 60_000, bytes: Number.POSITIVE_INFINITY };
+  const MB = 1024 * 1024;
+
+  /** Процесс снят: сигнал 0 до него не доходит */
+  async function gone(pid: number) {
+    for (let i = 0; i < 100; i++) {
+      try {
+        process.kill(pid, 0);
+      } catch {
+        return true;
+      }
+      await Bun.sleep(20);
+    }
+    process.kill(pid, 'SIGKILL');
+    return false;
+  }
+
+  /** Тест, запустивший `sleep`: pid внука — в файле `pid`, дальше `tail` */
+  const spawner = (tail: string) =>
+    [
+      "import { writeFileSync } from 'node:fs';",
+      "import { test } from 'bun:test';",
+      "test('внук', () => {",
+      "  const child = Bun.spawn(['sleep', '30']);",
+      '  child.unref();',
+      "  writeFileSync('pid', String(child.pid));",
+      `  ${tail}`,
+      '});',
+      '',
+    ].join('\n');
+  const grandchild = (root: string) =>
+    Number(readFileSync(join(root, 'pid'), 'utf8'));
 
   test('копия репо: всё дерево без `.git`, ссылки ссылкой, пакеты — на оригинал, workspace — на копию; снимается', () => {
     const root = dir();
@@ -1178,14 +1211,14 @@ describe('ProcessRunner', () => {
     writeFileSync(join(root, 'ok.test.ts'), body(true));
     writeFileSync(join(root, 'bad.test.ts'), body(false));
     const runner = new ProcessRunner(root, dir());
-    expect(await runner.test(root, ['ok.test.ts'])).toBe('зелёные');
-    expect(await runner.test(root, ['bad.test.ts'])).toBe('красные');
+    expect(await runner.test(root, ['ok.test.ts'], wide)).toBe('зелёные');
+    expect(await runner.test(root, ['bad.test.ts'], wide)).toBe('красные');
     // --bail: после упавшего файла следующий не идёт.
     writeFileSync(
       join(root, 'mark.test.ts'),
       "import { test } from 'bun:test';\nimport { writeFileSync } from 'node:fs';\ntest('m', () => writeFileSync('mark', ''));\n",
     );
-    expect(await runner.test(root, ['bad.test.ts', 'mark.test.ts'])).toBe(
+    expect(await runner.test(root, ['bad.test.ts', 'mark.test.ts'], wide)).toBe(
       'красные',
     );
     expect(existsSync(join(root, 'mark'))).toBe(false);
@@ -1201,7 +1234,7 @@ describe('ProcessRunner', () => {
       "import { test } from 'bun:test';\ntest('t', () => Bun.sleep(6_000));\n",
     );
     const runner = new ProcessRunner(root, dir());
-    expect(await runner.test(root, ['slow.test.ts'])).toBe('зелёные');
+    expect(await runner.test(root, ['slow.test.ts'], wide)).toBe('зелёные');
   }, 30_000);
 
   test('предел прогона: синхронный цикл — «таймаут», и со своим обработчиком SIGTERM; упавший и убивший себя — «красные»', async () => {
@@ -1215,12 +1248,13 @@ describe('ProcessRunner', () => {
     file('deaf.test.ts', "process.on('SIGTERM', () => {});\nfor (;;) {}");
     file('red.test.ts', 'expect(1).toBe(2);');
     file('self.test.ts', "process.kill(process.pid, 'SIGTERM');\nfor (;;) {}");
-    const short = new ProcessRunner(root, dir(), 1_000);
-    expect(await short.test(root, ['loop.test.ts'])).toBe('таймаут');
-    expect(await short.test(root, ['deaf.test.ts'])).toBe('таймаут');
-    const long = new ProcessRunner(root, dir(), 20_000);
-    expect(await long.test(root, ['red.test.ts'])).toBe('красные');
-    expect(await long.test(root, ['self.test.ts'])).toBe('красные');
+    const runner = new ProcessRunner(root, dir());
+    const short = { ...wide, ms: 1_000 };
+    expect(await runner.test(root, ['loop.test.ts'], short)).toBe('таймаут');
+    expect(await runner.test(root, ['deaf.test.ts'], short)).toBe('таймаут');
+    const long = { ...wide, ms: 20_000 };
+    expect(await runner.test(root, ['red.test.ts'], long)).toBe('красные');
+    expect(await runner.test(root, ['self.test.ts'], long)).toBe('красные');
   }, 60_000);
 
   test('stop снимает и синхронный цикл со своим обработчиком SIGTERM', async () => {
@@ -1229,8 +1263,8 @@ describe('ProcessRunner', () => {
       join(root, 'deaf.test.ts'),
       "import { writeFileSync } from 'node:fs';\nimport { test } from 'bun:test';\ntest('t', () => {\nprocess.on('SIGTERM', () => {});\nwriteFileSync('started', '');\nfor (;;) {}\n});\n",
     );
-    const runner = new ProcessRunner(root, dir(), 10_000);
-    const run = runner.test(root, ['deaf.test.ts']);
+    const runner = new ProcessRunner(root, dir());
+    const run = runner.test(root, ['deaf.test.ts'], { ...wide, ms: 10_000 });
     while (!existsSync(join(root, 'started'))) await Bun.sleep(20);
     runner.stop();
     // Не снятый `stop` прогон дожил бы до предела — «таймаут».
@@ -1244,7 +1278,9 @@ describe('ProcessRunner', () => {
       "import { test } from 'bun:test';\ntest('t', () => {});\n",
     );
     const script = `import { ProcessRunner } from ${JSON.stringify(join(import.meta.dir, 'mutate-command.ts'))};
-await new ProcessRunner(process.cwd(), process.cwd(), 60_000).test(process.cwd(), ['ok.test.ts']);`;
+const runner = new ProcessRunner(process.cwd(), process.cwd(), 60_000);
+await runner.baseline(process.cwd(), ['ok.test.ts']);
+await runner.test(process.cwd(), ['ok.test.ts'], { ms: 60_000, bytes: 2 ** 40 });`;
     writeFileSync(join(root, 'run.ts'), script);
     const proc = Bun.spawnSync(['bun', 'run.ts'], {
       cwd: root,
@@ -1252,6 +1288,168 @@ await new ProcessRunner(process.cwd(), process.cwd(), 60_000).test(process.cwd()
       timeout: 20_000,
     });
     expect(proc.exitCode).toBe(0);
+  }, 30_000);
+
+  test('снят по пределу — снят и процесс, который запустил тест', async () => {
+    const root = dir();
+    writeFileSync(join(root, 'hang.test.ts'), spawner('for (;;) {}'));
+    const runner = new ProcessRunner(root, dir());
+    expect(
+      await runner.test(root, ['hang.test.ts'], { ...wide, ms: 3_000 }),
+    ).toBe('таймаут');
+    expect(await gone(grandchild(root))).toBe(true);
+  }, 30_000);
+
+  test('после зелёного прогона процесс теста тоже снят', async () => {
+    const root = dir();
+    writeFileSync(join(root, 'left.test.ts'), spawner(''));
+    const runner = new ProcessRunner(root, dir());
+    expect(await runner.test(root, ['left.test.ts'], wide)).toBe('зелёные');
+    expect(await gone(grandchild(root))).toBe(true);
+  }, 30_000);
+
+  test('stop снимает и процесс, который запустил тест', async () => {
+    const root = dir();
+    writeFileSync(join(root, 'hang.test.ts'), spawner('for (;;) {}'));
+    const runner = new ProcessRunner(root, dir());
+    const run = runner.test(root, ['hang.test.ts'], { ...wide, ms: 10_000 });
+    while (!existsSync(join(root, 'pid'))) await Bun.sleep(20);
+    await Bun.sleep(50);
+    runner.stop();
+    expect(await run).toBe('красные');
+    expect(await gone(grandchild(root))).toBe(true);
+  }, 30_000);
+
+  test('память группы выше предела — «память», а не «таймаут»', async () => {
+    const root = dir();
+    // Не больше 600 МБ: тест не занимает гигабайты и без предела.
+    writeFileSync(
+      join(root, 'hog.test.ts'),
+      [
+        "import { test } from 'bun:test';",
+        "test('копит', () => {",
+        '  const kept: Buffer[] = [];',
+        '  while (kept.length < 60) kept.push(Buffer.alloc(10 * 1024 * 1024, 1));',
+        '  for (;;) {}',
+        '});',
+        '',
+      ].join('\n'),
+    );
+    const runner = new ProcessRunner(root, dir());
+    expect(
+      await runner.test(root, ['hog.test.ts'], {
+        ms: 10_000,
+        bytes: 200 * MB,
+      }),
+    ).toBe('память');
+  }, 30_000);
+
+  test('прогон без мутаций: пик памяти группы; красный — файл и имя теста', async () => {
+    const root = dir();
+    const head = "import { describe, expect, test } from 'bun:test';\n";
+    const file = (name: string, body: string) =>
+      writeFileSync(join(root, name), `${head}${body}\n`);
+    file(
+      'ok.test.ts',
+      "test('ок', () => { console.error('чужой.test.ts:'); });",
+    );
+    file(
+      'bad.test.ts',
+      "describe('Замок', () => { test('снят', () => { expect(1).toBe(2); }); });",
+    );
+    file('load.test.ts', "import './нет';\ntest('т', () => {});");
+    const temps = dir();
+    const runner = new ProcessRunner(root, temps);
+    const green = await runner.baseline(root, ['ok.test.ts']);
+    expect(green.run).toBe('зелёные');
+    expect(green.peak).toBeGreaterThanOrEqual(0);
+    expect(green.red).toBeUndefined();
+    expect(
+      await runner.baseline(root, ['ok.test.ts', 'bad.test.ts']),
+    ).toMatchObject({ run: 'красные', red: 'bad.test.ts, «Замок > снят»' });
+    // Не загрузился — имени нет; хвост прежнего прогона не читается.
+    expect(await runner.baseline(root, ['load.test.ts'])).toMatchObject({
+      run: 'красные',
+      red: 'load.test.ts',
+    });
+    expect(readdirSync(temps)).toEqual([]);
+  }, 30_000);
+
+  test('прогон без мутаций: пик не меньше занятого тестом', async () => {
+    const root = dir();
+    writeFileSync(
+      join(root, 'big.test.ts'),
+      "import { test } from 'bun:test';\ntest('t', async () => { const kept = Buffer.alloc(150 * 1024 * 1024, 1); await Bun.sleep(1_500); kept.at(0); });\n",
+    );
+    const runner = new ProcessRunner(root, dir());
+    const done = await runner.baseline(root, ['big.test.ts']);
+    expect(done.peak).toBeGreaterThan(150 * MB);
+  }, 30_000);
+
+  test('прогон без мутаций снят по пределу — «таймаут»', async () => {
+    const root = dir();
+    writeFileSync(
+      join(root, 'loop.test.ts'),
+      "import { test } from 'bun:test';\ntest('t', () => { for (;;) {} });\n",
+    );
+    const runner = new ProcessRunner(root, dir(), 1_000);
+    expect((await runner.baseline(root, ['loop.test.ts'])).run).toBe('таймаут');
+  }, 30_000);
+
+  /** Прогон без мутаций и мутант в отдельном процессе — со своим окружением */
+  function apart(root: string, env: Record<string, string>, body: string) {
+    writeFileSync(
+      join(root, 'run.ts'),
+      `import { ProcessRunner } from ${JSON.stringify(join(import.meta.dir, 'mutate-command.ts'))};
+const runner = new ProcessRunner(process.cwd(), process.cwd());
+${body}`,
+    );
+    const proc = Bun.spawnSync([process.execPath, 'run.ts'], {
+      cwd: root,
+      stdin: 'ignore',
+      env,
+      timeout: 20_000,
+    });
+    return JSON.parse(proc.stdout.toString());
+  }
+
+  test('заголовок `GITHUB_ACTIONS` — имя то же; заголовка нет — имени нет, без ошибки', () => {
+    const root = dir();
+    writeFileSync(
+      join(root, 'bad.test.ts'),
+      "import { test } from 'bun:test';\ntest('t', () => { throw new Error('x'); });\n",
+    );
+    writeFileSync(join(root, 'exit.test.ts'), 'process.exit(1);\n');
+    const red = (file: string) =>
+      `const done = await runner.baseline(process.cwd(), ['${file}']);
+console.log(JSON.stringify({ ...done, peak: undefined }));`;
+    // Без режима агента `bun test` пишет заголовок группой GitHub.
+    const path = { PATH: `${dirname(process.execPath)}:/usr/bin:/bin` };
+    expect(
+      apart(root, { ...path, GITHUB_ACTIONS: 'true' }, red('bad.test.ts')),
+    ).toEqual({ run: 'красные', red: 'bad.test.ts, «t»' });
+    // В режиме агента упавший без `(fail)` файл не назван вовсе.
+    expect(
+      apart(root, { ...path, CLAUDECODE: '1' }, red('exit.test.ts')),
+    ).toEqual({ run: 'красные' });
+  }, 30_000);
+
+  test('нет `ps` — прогон идёт, пика нет, предел памяти не держится', () => {
+    const root = dir();
+    writeFileSync(
+      join(root, 'ok.test.ts'),
+      "import { test } from 'bun:test';\ntest('t', () => Bun.sleep(700));\n",
+    );
+    const bin = dir();
+    symlinkSync(process.execPath, join(bin, 'bun'));
+    const done = apart(
+      root,
+      { PATH: bin },
+      `const base = await runner.baseline(process.cwd(), ['ok.test.ts']);
+const run = await runner.test(process.cwd(), ['ok.test.ts'], { ms: 60_000, bytes: 1 });
+console.log(JSON.stringify({ ...base, run, peak: base.peak ?? 'нет' }));`,
+    );
+    expect(done).toEqual({ run: 'зелёные', peak: 'нет' });
   }, 30_000);
 
   test('импорты файла: относительный и `#…` — реальные пути; shebang не мешает; пакет без файла — мимо', () => {

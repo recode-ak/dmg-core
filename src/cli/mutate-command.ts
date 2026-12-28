@@ -1,11 +1,15 @@
 import {
+  closeSync,
   copyFileSync,
   existsSync,
+  fstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   readlinkSync,
+  readSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -27,8 +31,24 @@ import {
 /** Итог `git <args>`: код выхода и stdout */
 export type GitResult = { readonly code: number; readonly out: string };
 
-/** Итог прогона тестов; `таймаут` — предел вышел, тесты не зелёные и не красные */
-export type TestRun = 'зелёные' | 'красные' | 'таймаут';
+/**
+ * Итог прогона тестов; `таймаут` и `память` — предел вышел, тесты не зелёные
+ * и не красные
+ */
+export type TestRun = 'зелёные' | 'красные' | 'таймаут' | 'память';
+
+/** Пределы прогона мутанта: время и память группы его процессов */
+export type RunLimits = { readonly ms: number; readonly bytes: number };
+
+/**
+ * Прогон без мутаций: `peak` — пик памяти группы в байтах, нет `ps` —
+ * `undefined`; `red` — первый красный тест: `<файл>, «<имя>»`
+ */
+export type Baseline = {
+  readonly run: TestRun;
+  readonly peak?: number;
+  readonly red?: string;
+};
 
 /** Запуск внешних команд: подменяется в тестах */
 export type MutateRunner = {
@@ -39,7 +59,11 @@ export type MutateRunner = {
   /** Снять каталог прогона */
   cleanup(dir: string): void;
   /** `bun test` по файлам в каталоге прогона; итог — сравнивать с `'зелёные'`: любая строка истинна */
-  test(dir: string, files: readonly string[]): TestRun | Promise<TestRun>;
+  test(
+    dir: string,
+    files: readonly string[],
+    limits: RunLimits,
+  ): TestRun | Promise<TestRun>;
   /** `tsc --noEmit` в каталоге проекта внутри прогона; `undefined` — `tsc` в проекте нет */
   typecheck(dir: string): boolean | undefined | Promise<boolean | undefined>;
   /** Абсолютные пути импортов абсолютного файла (реальные); не разобран — пусто */
@@ -70,6 +94,12 @@ const TEST = /\.test\.[cm]?tsx?$/;
 const PROBE = /(^|\/)work\/works\/[^/]+\/probes\//;
 /** Предел одного теста, мс: умолчание `bun test` (5 с) под загрузкой роняет медленный */
 const TEST_LIMIT = 30_000;
+/** Дольше этого не ждём никогда, мс; он же предел прогона без мутаций и `tsc` */
+const RUN_CEILING = 300_000;
+/** Как часто меряется память группы процессов, мс */
+const MEMORY_STEP = 500;
+/** Сколько читать с конца stderr прогона без мутаций, байт */
+const LOG_TAIL = 4 * 1024 * 1024;
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 /** Строка отчёта: строка таблицы, первая ячейка — дата (`\\|` в ячейках счёт столбцов сбивает) */
 const REPORT_ROW = /^\| \d{4}-\d{2}-\d{2} \|/;
@@ -100,11 +130,14 @@ export class ProcessRunner implements MutateRunner {
   /** Копия последнего `prepare`: до неё `typecheck` ищет `tsc` вверх */
   private copy: string | undefined;
 
-  /** `temp` — где класть копии (умолчание — временный каталог ОС); `limit` — предел прогона процесса, мс */
+  /**
+   * `temp` — где класть копии (умолчание — временный каталог ОС); `limit` —
+   * предел прогона без мутаций и `tsc`, мс: у мутанта предел свой.
+   */
   constructor(
     private readonly cwd: string,
     private readonly temp: string = tmpdir(),
-    private readonly limit: number = 300_000,
+    private readonly limit: number = RUN_CEILING,
   ) {}
 
   git(args: readonly string[]): GitResult {
@@ -131,32 +164,57 @@ export class ProcessRunner implements MutateRunner {
     rmSync(dir, { recursive: true });
   }
 
-  async test(dir: string, files: readonly string[]): Promise<TestRun> {
-    const paths = files.map((f) => `./${f}`);
-    // Убитому мутанту хватает первого упавшего теста.
-    const { code, timedOut } = await this.spawn(dir, [
-      'bun',
-      'test',
-      '--bail',
-      `--timeout=${TEST_LIMIT}`,
-      ...paths,
-    ]);
-    if (timedOut) return 'таймаут';
-    return code === 0 ? 'зелёные' : 'красные';
+  /**
+   * stderr — в файл, а не в `pipe`: внук с унаследованным stderr держал бы
+   * чтение. Файл — новый на прогон и снят с диска сразу: читается по
+   * дескриптору, после сигнала и `kill -9` не остаётся.
+   */
+  async baseline(dir: string, files: readonly string[]): Promise<Baseline> {
+    const path = join(this.temp, `dmg-mutate-${process.pid}-stderr`);
+    const log = openSync(path, 'w+');
+    rmSync(path);
+    try {
+      const { code, stopped, peak } = await this.spawn(
+        dir,
+        ProcessRunner.bunTest(files),
+        { ms: this.limit, bytes: Number.POSITIVE_INFINITY },
+        { stderr: log, sampled: true },
+      );
+      const run = stopped ?? (code === 0 ? 'зелёные' : 'красные');
+      const red = run === 'красные' ? ProcessRunner.red(log) : undefined;
+      return { run, peak, red };
+    } finally {
+      closeSync(log);
+    }
+  }
+
+  async test(
+    dir: string,
+    files: readonly string[],
+    limits: RunLimits,
+  ): Promise<TestRun> {
+    const { code, stopped } = await this.spawn(
+      dir,
+      ProcessRunner.bunTest(files),
+      limits,
+    );
+    return stopped ?? (code === 0 ? 'зелёные' : 'красные');
   }
 
   async typecheck(dir: string): Promise<boolean | undefined> {
     // `tsc` проекта или выше — до корня копии (монорепо: в корне).
     for (let at = dir; ; at = dirname(at)) {
       const tsc = join(at, 'node_modules/.bin/tsc');
-      if (existsSync(tsc))
-        return (await this.spawn(dir, [tsc, '--noEmit'])).code === 0;
+      if (existsSync(tsc)) {
+        const limits = { ms: this.limit, bytes: Number.POSITIVE_INFINITY };
+        return (await this.spawn(dir, [tsc, '--noEmit'], limits)).code === 0;
+      }
       if (at === this.copy || dirname(at) === at) return undefined;
     }
   }
 
   stop(): void {
-    this.current?.kill('SIGKILL');
+    if (this.current !== undefined) ProcessRunner.killGroup(this.current.pid);
   }
 
   imports(file: string): readonly string[] {
@@ -188,29 +246,111 @@ export class ProcessRunner implements MutateRunner {
   }
 
   /**
-   * Свой таймер, а не `timeout` у `spawn`: по коду выхода таймаут не отличить
-   * от чужого сигнала. `SIGKILL` — синхронный цикл с обработчиком `SIGTERM`
-   * иначе не снять.
+   * Процесс — в своей группе, снимается группа: вместе с тем, что запустил
+   * тест, и после обычного конца тоже. Свой таймер, а не `timeout` у `spawn`:
+   * по коду выхода таймаут не отличить от чужого сигнала. `SIGKILL` —
+   * синхронный цикл с обработчиком `SIGTERM` иначе не снять. Память группы —
+   * по `ps`, пока предел конечен или нужен пик (`sampled`).
    */
-  private async spawn(cwd: string, cmd: string[]) {
+  private async spawn(
+    cwd: string,
+    cmd: string[],
+    limits: RunLimits,
+    { stderr = 'ignore' as number | 'ignore', sampled = false } = {},
+  ) {
     const proc = Bun.spawn(cmd, {
       cwd,
       stdin: 'ignore',
       stdout: 'ignore',
-      stderr: 'ignore',
+      stderr,
+      detached: true,
     });
     this.current = proc;
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      proc.kill('SIGKILL');
-    }, this.limit);
+    let stopped: 'таймаут' | 'память' | undefined;
+    let peak: number | undefined;
+    const stop = (why: 'таймаут' | 'память') => {
+      stopped ??= why;
+      ProcessRunner.killGroup(proc.pid);
+    };
+    const sample = () => {
+      const bytes = ProcessRunner.memory(proc.pid);
+      if (bytes === undefined) return;
+      peak = Math.max(peak ?? 0, bytes);
+      if (bytes > limits.bytes) stop('память');
+    };
+    if (sampled) sample();
+    const watch =
+      sampled || Number.isFinite(limits.bytes)
+        ? setInterval(sample, MEMORY_STEP)
+        : undefined;
+    const timer = setTimeout(() => stop('таймаут'), limits.ms);
     try {
-      return { code: await proc.exited, timedOut };
+      return { code: await proc.exited, stopped, peak };
     } finally {
       clearTimeout(timer);
+      clearInterval(watch);
+      ProcessRunner.killGroup(proc.pid);
       this.current = undefined;
     }
+  }
+
+  /** Убитому мутанту хватает первого упавшего теста. */
+  private static bunTest(files: readonly string[]): string[] {
+    const paths = files.map((f) => `./${f}`);
+    return ['bun', 'test', '--bail', `--timeout=${TEST_LIMIT}`, ...paths];
+  }
+
+  /** Группы уже нет (`ESRCH`; у macOS из одних зомби — `EPERM`) — не ошибка */
+  private static killGroup(pid: number): void {
+    try {
+      process.kill(-pid, 'SIGKILL');
+    } catch (error) {
+      const { code } = error as NodeJS.ErrnoException;
+      if (code !== 'ESRCH' && code !== 'EPERM') throw error;
+    }
+  }
+
+  /** Память группы процессов в байтах; нет `ps` — `undefined` */
+  private static memory(group: number): number | undefined {
+    let found: { exitCode: number | null; stdout: Buffer };
+    try {
+      // два `-o`: в `-o pgid=,rss=` BSD читает `,rss=` как заголовок
+      found = Bun.spawnSync(['ps', '-A', '-o', 'pgid=', '-o', 'rss='], {
+        stdin: 'ignore',
+        stderr: 'ignore',
+      });
+    } catch {
+      return undefined;
+    }
+    if (found.exitCode !== 0) return undefined;
+    let kilobytes = 0;
+    for (const row of found.stdout.toString().split('\n')) {
+      const [pgid, rss] = row.trim().split(/\s+/);
+      if (Number(pgid) === group) kilobytes += Number(rss) || 0;
+    }
+    return kilobytes * 1024;
+  }
+
+  /**
+   * Первый красный из stderr прогона с `--bail`: последний заголовок
+   * `<файл>.test.ts:` (под `GITHUB_ACTIONS` — с `::group::`) и `(fail)
+   * <имя>` после него; не загрузился — имени нет; нет заголовка — ничего.
+   */
+  private static red(log: number): string | undefined {
+    const { size } = fstatSync(log);
+    const tail = Buffer.alloc(Math.min(size, LOG_TAIL));
+    readSync(log, tail, 0, tail.length, size - tail.length);
+    const text = Bun.stripANSI(tail.toString());
+    const header = [
+      ...text.matchAll(/^(?:::group::)?(.+\.test\.[cm]?tsx?):$/gm),
+    ].at(-1);
+    if (header === undefined) return undefined;
+    const name = [
+      ...text
+        .slice(header.index)
+        .matchAll(/^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/gm),
+    ].at(-1)?.[1];
+    return name === undefined ? header[1] : `${header[1]}, «${name}»`;
   }
 
   /** Каталог `at` репо — в копию: файлы копией, ссылки ссылкой, `.git` — нет */
@@ -538,13 +678,14 @@ export class MutateCommand {
           skip(file, untested, 'нет тестов');
           continue;
         }
-        if ((await this.runner.test(at, tests)) !== 'зелёные') {
+        const wide = { ms: RUN_CEILING, bytes: Number.POSITIVE_INFINITY };
+        if ((await this.runner.test(at, tests, wide)) !== 'зелёные') {
           // Тест по графу бывает красным сам по себе (окружение пакета, e2e):
           // файл не теряется — идёт с тестами по имени, как до графа.
           const narrow =
             named.length > 0 &&
             named.length < tests.length &&
-            (await this.runner.test(at, named)) === 'зелёные';
+            (await this.runner.test(at, named, wide)) === 'зелёные';
           if (!narrow) {
             skip(
               file,
@@ -570,7 +711,10 @@ export class MutateCommand {
               let outcome: Outcome = 'не разобран';
               if (!checked || parses(file, next)) {
                 writeFileSync(path, next);
-                const run = await this.runner.test(at, tests);
+                const run = await this.runner.test(at, tests, {
+                  ms: RUN_CEILING,
+                  bytes: Number.POSITIVE_INFINITY,
+                });
                 outcome = run === 'таймаут' ? 'таймаут' : 'убит';
                 if (run === 'зелёные') {
                   if (typed === undefined) {
