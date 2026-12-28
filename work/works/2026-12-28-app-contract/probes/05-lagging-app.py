@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""python3 work/works/2026-12-28-app-contract/probes/05-lagging-app.py <каталог с vX.Y.Z.json> [--each | <версия приложения> <выпуск>]
+"""python3 work/works/2026-12-28-app-contract/probes/05-lagging-app.py <каталог с vX.Y.Z.json> [--each | --stands <версия приложения> | <версия приложения> <выпуск> [--no-trace]]
 Приложение стоит на старой версии несколько выпусков: что из опасного новое, а что было уже в прошлом выпуске.
-Новое = опасное(приложение → выпуск) − опасное(приложение → прошлый выпуск). Хранить ответы не нужно.
+Новое = опасное(приложение → выпуск) − опасное(приложение → прошлый выпуск). 
+Вычитать можно, только если прошлый выпуск сверял это приложение на этой версии; следа нет (--no-trace) — новое всё.
 Входы — вывод consumers-dump.ts на каждый тег. Новые отказы не считаются опасными (решение 3)."""
 import re, subprocess, sys
 from pathlib import Path
@@ -20,10 +21,18 @@ def danger(client, service):
     return rows - soft, len(soft)
 
 
-if len(sys.argv) == 4:
-    app, new = sys.argv[2:]
+if sys.argv[2:3] == ['--stands']:
+    app = sys.argv[3]
+    at = tags.index(app)
+    print(f'приложение стоит на {app}; выпуск: новых / прежних')
+    for prev, new in zip(tags[at:], tags[at + 1:]):
+        before, _ = danger(app, prev)
+        now, _ = danger(app, new)
+        print(f'  {new:8} {len(now - before)}/{len(now & before)}')
+elif len(sys.argv) > 3:
+    app, new = sys.argv[2:4]
     prev = tags[tags.index(new) - 1]
-    before, _ = danger(app, prev)
+    before = set() if '--no-trace' in sys.argv else danger(app, prev)[0]
     now, soft = danger(app, new)
     print(f'{app} → {new}, прошлый выпуск {prev}: новых {len(now - before)}, прежних {len(now & before)}, снято {len(before - now)}, новых отказов {soft}')
     for title, rows in (('новое', now - before), ('прежнее', now & before)):
@@ -40,3 +49,5 @@ else:
             now, _ = danger(tags[i - lag], new)
             cells.append(f'{tags[i - lag]}: {len(now - before)}/{len(now & before)}')
         print(f'  {new:8}', '; '.join(cells))
+    last = [danger(a, b) for a, b in zip(tags, tags[1:])]
+    print(f'отстаёт на один: из {len(last)} выпусков с опасным {sum(bool(d) for d, _ in last)}, вместе с новыми отказами {sum(bool(d) or s > 0 for d, s in last)}')
