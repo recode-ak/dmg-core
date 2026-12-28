@@ -1,7 +1,7 @@
 ---
 covers:
   - src/kernel/errors/**
-verified: 25715eb
+verified: 81dc4202
 ---
 
 # Errors — гайд

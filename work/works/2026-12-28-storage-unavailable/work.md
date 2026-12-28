@@ -75,6 +75,8 @@ throw new ServiceUnavailable('polis', error instanceof Error ? { cause: error } 
 - 2026-12-28, база: `check` на `e44d0e9a` — 6884 теста, 0 падений, ≈ 59 с. Первый прогон ложно покраснел: `bun` под нагрузкой дописал в stderr «Slow filesystem detected», `main-init-provider.test.ts` сверяет stderr дословно.
 - 2026-12-28, проверка формы (platform-architect, отдельная комната, Opus high): возврат, 8 находок, приняты все — потеря событий (п. 4), `cause`, резолвер (DISC-139), `this.call`, `covers:`, `service`, `stored`, плохие значения.
 - 2026-12-28, ревью фазы (reviewer, Opus medium, отдельная комната): возврат только по документам, код принят; 6 находок, приняты все. Поломок руками 12, поймано 11 — двенадцатая, экспорт, закрыта.
+- 2026-12-28, повторный взгляд ревьюера на правки (`81dc4202`): принято; просил показать в гайде, от чьего имени звать, — сделано.
+- 2026-12-28, проба гайда: см. «После пробы гайда» в сдаче.
 
 ## Сдача
 
@@ -124,4 +126,6 @@ throw new ServiceUnavailable('polis', error instanceof Error ? { cause: error } 
 
 **После ревью (правил менеджер):** раздел `repo.md` переписан — образец проходит `tsc`, прочие отказы соседа, откуда клиент и от чьего имени звать (готового пути нет — DISC-140), молчание соседа в тесте; `external-service.md` § 4 — однозначно; экспорт `ServiceUnavailable` держит `job-from-def.test.ts` (импорт из `../index`).
 
-**Хвосты:** `docs:covers --strict` красен на предупреждениях, бывших до фазы: `guides/errors.md` (`src/kernel/errors/**`), `guides/layer-code.md`, `guides/layer-review.md`, `reference/example.md` (`src/testing/example/**`). Перед выпуском их надо сверить.
+**После пробы гайда:** агент без контекста (Sonnet medium, вход — `llms.txt`) собрал репозиторий и тест, код верен; 7 мест, где гадал. Закрыто в `repo.md` § 3, § 6 и `external-service.md` § 4: когда соседа зовёт операция, а когда репозиторий, полный вызов с `SystemCaller` и `Trace`, `dependsOn`, тест самого репозитория подменой `send`. Не закрыто: поля `testAppContext` в гайдах не названы — вне этой работы. Проба прошла после ревью, а не до него — отступление от [приёмки](../../../docs/product/processes/stages/acceptance.md).
+
+**Хвосты:** четыре листа, отстававшие в `docs:covers --strict` до фазы, сверены менеджером с 2026-12-28: `guides/errors.md` — сменился только текст `UNAUTHORIZED`, лист его не приводит; `guides/layer-code.md`, `guides/layer-review.md`, `reference/example.md` — сменились сроки учебных тестов шины, листы о них не говорят. `verified` обновлён.
