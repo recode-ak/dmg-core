@@ -24,21 +24,25 @@
 **Имя — `ServiceUnavailable`**, как `VersionConflict` → `VERSION_CONFLICT`: класс называется по коду отказа. Лежит рядом с ним (`src/app/uow/repository.ts`), экспорт — `dmg-core/app`.
 
 ```ts
-throw new ServiceUnavailable('polis');                    // service — в payload отказа
-throw new ServiceUnavailable('polis', { cause: error });  // причина — в журнал
+// сосед ответил отказом связи: причину транспорт уже записал в `warn`
+throw new ServiceUnavailable(res.error.payload.service);
+// свой клиент бросил исключение: причина — в журнал
+throw new ServiceUnavailable('polis', { cause: error });
 ```
+
+`service` — имя внешнего модуля, как у `HttpCommandTransport`; есть `Err` соседа — берётся из его payload. `cause` — только `Error`: `DomainError` — простой объект, в журнале стал бы `[object Object]`. Пустое имя не проверяем: отказ в конструкторе подменил бы сбой соседа багом; `cause: undefined` — то же, что без неё.
 
 1. **Кто переводит.** Одна функция `src/app/system/caught.ts` вместо двух одинаковых `catch` (`UseCaseFromDef.handle`, `runLogged`): `ServiceUnavailable` → `SERVICE_UNAVAILABLE { service }` и `warn`; прочее — как сейчас, со своим текстом лога у UC и у системной операции.
 2. **Лог** — `warn`, «Сервис недоступен: <service>», meta — `serializeError` без `stack`; `cause` там — только текст причины.
 3. **При фиксации — тот же отказ.** Кто бы ни бросил, ответ один: описание кода уже говорит «исполнена ли команда — неизвестно», а `SERVER_INTERNAL` не сказал бы больше. Записанное до сбоя видно в `writes` лога операций.
-4. **Исключение из п. 3 — потерянные события.** После сбоя `save` UoW отдаёт события записанных агрегатов; откажет и outbox — его сбой сейчас ложится в `cause` исходного исключения. У `ServiceUnavailable` это спрятало бы потерю событий в `warn`, поэтому здесь всегда `AggregateError`: ответ `SERVER_INTERNAL`, `error` со стеком (`withOutboxFailure`).
+4. **Потеря событий — никогда не `ServiceUnavailable`.** Агрегаты записаны, а outbox события не принял — это `SERVER_INTERNAL` и `error` со стеком, кто бы что ни бросил. Два места в UoW: сбой самого outbox этим классом заворачивается в обычный `Error` с `cause` (прочие его исключения — как есть); после сбоя `save` классом `ServiceUnavailable` отказ outbox всегда даёт `AggregateError` (`withOutboxFailure`), а не ложится в `cause`.
 5. **Задание и реакция** — тоже `warn`, как обещано школе. В обходе `forEach` запись идёт в `failed`, обход продолжается. Реакция на своё событие при сбое его теряет, как и сейчас: след — в логе операций; об этом строка гайда.
-6. **Возвращённый `Err(SERVICE_UNAVAILABLE)` не трогаем:** у задания и реакции он остаётся `error`. Уровень для всех продуктов патчем не меняем; два уровня у одного сбоя — строкой в DISC-117.
-7. **Вне операции — без правок.** `inbox.claim` идёт через `runLogged` и переводится сам; `replay.claim`, резолвер вызывающего и `remoteModule` — не репозитории, остаются `SERVER_INTERNAL`.
+6. **Возвращённый `Err(SERVICE_UNAVAILABLE)` не трогаем:** у задания и реакции он остаётся `error`. Сюда же — отказ UC, который задание или реакция позвали через `this.call`: сам UC напишет `warn`, но `runLogged` следом — `error`, у обхода — на каждую запись. Уровень для всех продуктов патчем не меняем; школе сказать прямо, два уровня у одного сбоя — строкой в DISC-117.
+7. **Вне операции — без правок.** `inbox.claim` идёт через `runLogged` и переводится сам. `replay.claim` и `remoteModule` — не репозитории, остаются `SERVER_INTERNAL`. **Резолвер вызывающего перевод не закрывает:** он может читать репозиторий через UC (образец — `getUser`), получить честный `SERVICE_UNAVAILABLE` и бросить обычный `Error` — человек увидит «Внутренняя ошибка» на каждом действии. Здесь — строка гайда, решение — DISC-139.
 
 **Отвергнуто:** `Result` в порте репозитория — ломает каждый порт и каждый `load`; `StorageUnavailable` — второе слово для того же отказа; признак «временный» на любом исключении — отказ без имени сервиса; `SERVER_INTERNAL` при фиксации — второе правило ради случая, которого по гайду быть не должно.
 
-**Что сломано:** ничего. **Подъём:** свой класс исключения заменить на `ServiceUnavailable`.
+**Что сломано:** ничего. **Подъём:** свой класс исключения заменить на `ServiceUnavailable`. Кто начал бросать: HTTP-клиенты продукта увидят в `service` имя его соседа, а не самого продукта, и своего `warn` транспорта не получат.
 
 ## Бриф
 
@@ -50,16 +54,23 @@ throw new ServiceUnavailable('polis', { cause: error });  // причина — 
 | 2 | то же с `cause` | текст причины в meta, стека нет |
 | 3 | UC: `save` второго агрегата бросил при фиксации | тот же отказ; первый — в `writes`, его события ушли |
 | 4 | то же, и outbox отказал | `SERVER_INTERNAL`, `error`, в журнале видны оба сбоя; с `cause` и без него |
+| 4а | все `save` прошли, outbox бросил `ServiceUnavailable` | `SERVER_INTERNAL`, `error`; записанное — в `writes` |
+| 4б | второй `save` — `VersionConflict`, outbox бросил `ServiceUnavailable` | `SERVER_INTERNAL`, `error` |
 | 5 | реакция бросила | тот же отказ, `warn`; доставка снята (`release`), повтор исполняется |
 | 6 | задание: бросила загрузка | `Err(SERVICE_UNAVAILABLE)`, `warn` |
 | 7 | задание: бросила одна запись обхода | `failed` 1, остальные обработаны |
 | 8 | прочее исключение; возвращённый `Err(SERVICE_UNAVAILABLE)` у реакции | как сейчас: `error` |
 | 9 | команда с `requestId`, отказ, повтор | исполняется снова |
 
-**Документы:** D-180 в `decisions.md`; `repo.md` — когда бросать, что `Err` соседа переводит в исключение сам репозиторий, из `save` в чужой сервис не писать; `errors-result.md` § 2, § 3; `concepts/errors.md` — схема и п. 4; `external-service.md` § 4; JSDoc `handle`, `runLogged`, `JobFromDef.handle`; прочие — по `docs:impact`. DISC-137 закрыть, DISC-117 дополнить.
+**Документы:** D-180 в `decisions.md`; `repo.md` — когда бросать, что `Err` соседа переводит в исключение сам репозиторий, из `save` в чужой сервис не писать, из `stored` — не читать; что писать в `service`; завёрнутый в другой `Error` остаётся `SERVER_INTERNAL`; резолвер вызывающего; `errors-result.md` § 2, § 3; `concepts/errors.md` — схема и п. 4; `external-service.md` § 4; `event-reaction.md` (строка о `SERVER_INTERNAL`; потеря своего события) и `job.md` — им же в `covers:` `src/app/system/**`; `CHANGELOG.md`, «Готовится»; JSDoc `handle`, `runLogged`, `JobFromDef.handle`; прочие — по `docs:impact`. DISC-137 закрыть, DISC-117 дополнить.
 
 **Критерий:** `bun run check` зелёный; случаи 1–9 — тестами; `docs:impact --check` по сдаче.
 
 ## Ход
 
 Форма — Opus high; реализация — Sonnet medium, тест раньше кода; ревью — Opus medium. Гейт — `check` под `flock "$HEAVY_RUN_LOCK"`; `e2e` — если тронут каркас, CLI или поставка. Школе в R-159 — имя класса, когда форма готова.
+
+## Журнал
+
+- 2026-12-28, база: `check` на `e44d0e9a` — 6884 теста, 0 падений, ≈ 59 с. Первый прогон ложно покраснел: `bun` под нагрузкой дописал в stderr «Slow filesystem detected», `main-init-provider.test.ts` сверяет stderr дословно.
+- 2026-12-28, проверка формы (platform-architect, отдельная комната, Opus high): возврат, 8 находок, приняты все — потеря событий (п. 4), `cause`, резолвер (DISC-139), `this.call`, `covers:`, `service`, `stored`, плохие значения.
