@@ -53,7 +53,7 @@
 | `VERSION_CONFLICT` | `conflict` | версия агрегата в хранилище или ожидаемая версия клиента расходится с текущей (D-36, D-57) | `{ aggregate, uuid }` |
 | `OPERATION_NOT_FOUND` | `not_found` | по адресу нет модуля или UC с именем из команды (D-49) | `{ module, uc }` |
 | `REQUEST_CONFLICT` | `conflict` | повтор command UC с тем же `requestId` клиента (D-56, [transport.md](./transport.md) §2) | `{ requestId, reason: 'input' \| 'in_progress' \| 'executed' }` |
-| `SERVICE_UNAVAILABLE` | `internal` | другое приложение не ответило или сбоит ([transport.md](./transport.md) §2), в том числе за репозиторием (§3, D-180); исполнена ли команда — неизвестно | `{ service }` |
+| `SERVICE_UNAVAILABLE` | `internal` | другое приложение не ответило или сбоит ([transport.md](./transport.md) §2), в том числе за репозиторием (§3, D-180); не говорит, начиналась ли команда и исполнена ли | `{ service }` |
 | `SERVICE_REFUSED` | `conflict` | другое приложение отказало, а это приложение такого отказа не знает или поля другие ([transport.md](./transport.md) §4); сделано ли дело раньше, отказ не говорит | `{ service, code }` |
 | `SERVER_INTERNAL` | `internal` | непредвиденное исключение, ошибка вне контракта (незнакомый отказ сервиса — `SERVICE_REFUSED`) | нет |
 
