@@ -1,0 +1,74 @@
+platform/domain/src/history/history/uc/get-history.uc.ts:17	'guest' → ''	убит
+platform/domain/src/history/history/uc/get-history.uc.ts:17	'user' → ''	убит
+platform/domain/src/history/history/uc/get-history.uc.ts:17	'system' → ''	отсеян типами
+platform/domain/src/history/history/uc/get-history.uc.ts:19	обёртка actionInput(…) снята	убит
+platform/domain/src/history/history/uc/get-history.uc.ts:22	true → false	убит
+platform/domain/src/history/history/uc/get-history.uc.ts:31	обёртка UseCaseDef.define(…) снята	убит
+platform/domain/src/history/history/history.state.ts:15	`Вид: ${label}` → ''	выжил
+platform/domain/src/history/history/history.state.ts:15	вызов убран	не разобран
+platform/domain/src/history/history/history.state.ts:20	'payload' → ''	отсеян типами
+platform/domain/src/history/history/history.state.ts:20	'entries' → ''	отсеян типами
+platform/domain/src/history/history/history.state.ts:27	обёртка Object.entries(…) снята	убит
+platform/domain/src/history/history/history.state.ts:32	'kind' → ''	убит
+platform/domain/src/history/history/history.state.ts:33	'Записи по порядку' → ''	выжил
+platform/domain/src/history/history/history.state.ts:47	'Чья история' → ''	выжил
+platform/domain/src/history/history/history.state.ts:47	вызов убран	не разобран
+platform/domain/src/history/history/history.state.ts:53	'object' → ''	убит
+platform/domain/src/history/history/history.state.ts:56	'polis' → ''	убит
+platform/domain/src/history/history/history.state.ts:56	обёртка object(…) снята	убит
+platform/domain/src/history/history/history.state.ts:57	обёртка recordsOf(…) снята	убит
+platform/domain/src/history/history/history.state.ts:61	'project' → ''	убит
+platform/domain/src/history/history/history.state.ts:61	обёртка object(…) снята	убит
+platform/domain/src/history/history/history.state.ts:62	обёртка recordsOf(…) снята	убит
+platform/domain/src/history/history/history.state.ts:66	'task' → ''	убит
+platform/domain/src/history/history/history.state.ts:66	обёртка object(…) снята	убит
+platform/domain/src/history/history/history.state.ts:67	обёртка recordsOf(…) снята	убит
+platform/domain/src/history/history/history.state.ts:78	'компании, проекта или задачи' → ''	выжил
+platform/domain/src/history/history/history.state.ts:80	'человека' → ''	выжил
+platform/domain/src/history/history/history.state.ts:86	'начала' → ''	выжил
+platform/domain/src/history/history/history.state.ts:87	'С какого мига, включая его; нет — с самого начала' → ''	выжил
+platform/domain/src/projects/project/project-plan.ts:10	'./project.state' → ''	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:21	обёртка readonly(…) снята	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:22	!== → ===	убит
+platform/domain/src/projects/project/project-plan.ts:22	вызов убран	не разобран
+platform/domain/src/projects/project/project-plan.ts:26	> → >=	выжил
+platform/domain/src/projects/project/project-plan.ts:33	=== → !==	выжил
+platform/domain/src/projects/project/project-plan.ts:49	'accepted' → ''	убит
+platform/domain/src/projects/project/project-plan.ts:51	'submitted' → ''	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:52	'started' → ''	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:54	'removed' → ''	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:55	'split' → ''	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:65	обёртка latest(…) снята	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:70	обёртка latest(…) снята	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:70	обёртка defined(…) снята	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:77	=== → !==	выжил
+platform/domain/src/projects/project/project-plan.ts:77	=== → !==	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:77	|| → &&	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:77	'accepted' → ''	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:77	операнд || снят	выжил
+platform/domain/src/projects/project/project-plan.ts:77	операнд || снят	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:77	охранная строка снята	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:78	< → <=	выжил
+platform/domain/src/projects/project/project-plan.ts:78	|| → &&	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:78	снято !	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:78	операнд || снят	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:78	операнд || снят	выжил
+platform/domain/src/projects/project/project-plan.ts:118	'record' → ''	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:118	'by' → ''	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:118	'at' → ''	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:118	'reason' → ''	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:123	'split' → ''	убит
+platform/domain/src/projects/project/project-plan.ts:123	вызов убран	убит
+platform/domain/src/projects/project/project-plan.ts:133	'state' → ''	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:134	'record' → ''	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:134	'by' → ''	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:134	'at' → ''	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:134	'reason' → ''	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:137	вызов убран	убит
+platform/domain/src/projects/project/project-plan.ts:138	!== → ===	убит
+platform/domain/src/projects/project/project-plan.ts:149	=== → !==	убит
+platform/domain/src/projects/project/project-plan.ts:151	=== → !==	выжил
+platform/domain/src/projects/project/project-plan.ts:152	вызов убран	убит
+platform/domain/src/projects/project/project-plan.ts:157	=== → !==	убит
+platform/domain/src/projects/project/project-plan.ts:160	'state' → ''	отсеян типами
+platform/domain/src/projects/project/project-plan.ts:161	=== → !==	выжил
