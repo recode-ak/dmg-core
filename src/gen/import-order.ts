@@ -67,9 +67,37 @@ export const LINE_WIDTH = 80;
 /** Ключ сортировки имени импорта: `type X` — по `X`. */
 const nameKey = (name: string) => name.replace(/^type /, '');
 
-/** Имена импорта в порядке biome: без учёта регистра и `type`. */
+/** Куски имени, как сравнивает biome: цифры подряд — одним, прочее — по знаку. */
+const chunks = (name: string): string[] => name.match(/\d+|\D/g) ?? [];
+
+/** Место куска у biome: `_`, `$`, числа, буквы. */
+const rank = (chunk: string) =>
+  chunk === '_' ? 0 : chunk === '$' ? 1 : /^\d/.test(chunk) ? 2 : 3;
+
+const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * Порядок имён biome: по первому несовпавшему куску. Числа — короткое раньше
+ * длинного; буквы — без учёта регистра, та же буква — заглавная раньше.
+ */
+function nameOrder(a: string, b: string): number {
+  const [x, y] = [chunks(nameKey(a)), chunks(nameKey(b))];
+  const at = x.findIndex((chunk, i) => chunk !== y[i]);
+  if (at === -1) return x.length - y.length;
+  const [p = '', q] = [x[at], y[at]];
+  if (q === undefined) return 1;
+  return (
+    rank(p) - rank(q) ||
+    (rank(p) === 2
+      ? p.length - q.length
+      : compare(p.toLowerCase(), q.toLowerCase())) ||
+    compare(p, q)
+  );
+}
+
+/** Имена импорта в порядке biome; `type` на место не влияет. */
 export function sortNames(names: readonly string[]): string[] {
-  return [...names].sort((a, b) => nameKey(a).localeCompare(nameKey(b)));
+  return [...names].sort(nameOrder);
 }
 
 /**

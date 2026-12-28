@@ -10,7 +10,7 @@ covers:
   - src/gen/apply.ts
   - src/gen/validate.ts
   - src/gen/kinds/**
-verified: a8546fe
+verified: e3862af3
 ---
 
 # Генератор `dmg-core gen`
@@ -53,7 +53,7 @@ verified: a8546fe
 { "gen": { "domain": "platform/domain/src/{m}", "backend": "backend/{m}/src", "kernel": "platform/kernel/src", "domainImport": "@acme/domain/{m}", "package": "@acme/be-{m}", "assembly": "runners/assembly/src", "appDef": "platform/domain/src/school.app.ts" } }
 ```
 
-**Пакет единицы.** `package.json` пакета модуля: вход `src/index.ts`, `scripts` — `gen.packageScripts`, `dependencies` — `dmg-core`, `valibot` и пакет домена (`workspace:*`) по алфавиту. Спецификатор `dmg-core` и `valibot` — тот, что объявлен в `dependencies` (затем `devDependencies`) `package.json` корня проекта (git-тег: `github:…#v…`); не объявлен — `^<версия пакета>` и peer `valibot` пакета. Путь (`./…`, `../…`, `x.tgz`, `file:<относительный>`) — от корня проекта, а bun разрешает его от пакета: `gen` пересчитывает его от каталога пакета (`../../dmg-core-0.1.0.tgz`); абсолютный путь, git и URL — как есть. Зависимость, которую `gen` вписывает в существующий `package.json` (пакет сборки, корень у видов поставщиков), встаёт по алфавиту, как у `bun add`.
+**Пакет единицы.** `package.json` пакета модуля: вход `src/index.ts`, `scripts` — `gen.packageScripts`, `dependencies` — `dmg-core`, `valibot` и пакет домена (`workspace:*`) по алфавиту. Спецификатор `dmg-core` и `valibot` — тот, что объявлен в `dependencies` (затем `devDependencies`) `package.json` корня проекта (git-тег: `github:…#v…`); не объявлен — `^<версия пакета>` и peer `valibot` пакета. Путь (`./…`, `../…`, `x.tgz`, `file:<относительный>`) — от корня проекта, а bun разрешает его от пакета: `gen` пересчитывает его от каталога пакета (`../../dmg-core-0.1.0.tgz`); абсолютный путь, git и URL — как есть. У проекта, который ставят другим, `dmg-core` в пакете модуля переносят в `peerDependencies` (`"*"`) руками (D-182). Зависимость, которую `gen` вписывает в существующий `package.json` (пакет сборки, корень у видов поставщиков), встаёт по алфавиту, как у `bun add`.
 
 Ключи `gen.app` и `gen.compositionRoot` переименованы в `gen.backend` и `gen.assembly` (D-106): старый ключ — ошибка чтения с новым именем, без псевдонима.
 
