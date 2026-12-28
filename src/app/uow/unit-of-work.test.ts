@@ -16,6 +16,7 @@ import type { EventEnvelope } from '../events/event-envelope';
 import { InProcOutbox, type Outbox } from '../events/outbox';
 import {
   type Repository,
+  ServiceUnavailable,
   type StoredRecord,
   VersionConflict,
   VersionedRepository,
@@ -727,6 +728,29 @@ describe('UnitOfWork — outbox (D-47)', () => {
     );
     expect((error as AggregateError).errors).toEqual([
       disk,
+      new Error('outbox недоступен'),
+    ]);
+  });
+
+  test('save бросил ServiceUnavailable, затем сбой outbox — AggregateError: потеря событий не выдаётся за него (D-180)', async () => {
+    const out = new UnitOfWork({
+      module: TodoModuleDef,
+      outbox: recordingOutbox([], true),
+      trace: TRACE,
+      clock: () => AT,
+    });
+    const silent = new ServiceUnavailable('polis');
+    out.register(task(A), slowRepo(log));
+    out.register(task(B), {
+      aggregate: TaskArDef,
+      async save() {
+        throw silent;
+      },
+    });
+    const error = await out.commit().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AggregateError);
+    expect((error as AggregateError).errors).toEqual([
+      silent,
       new Error('outbox недоступен'),
     ]);
   });
