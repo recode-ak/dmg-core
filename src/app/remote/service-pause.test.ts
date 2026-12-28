@@ -54,6 +54,41 @@ describe('ServicePause', () => {
     expect(pause.enter()).toBeDefined();
   });
 
+  test('опоздавший срок вызова до паузы не укорачивает срок пробы', () => {
+    const { pause, clock } = setup(200, 1000);
+    const first = pause.enter() as number;
+    const second = pause.enter() as number;
+    clock.now += 1000;
+    pause.expire(first);
+    clock.now += 200;
+    expect(pause.enter()).toBeDefined();
+    clock.now += 300;
+    pause.expire(second);
+
+    clock.now += 200;
+    expect(pause.enter()).toBeUndefined();
+    clock.now += 500;
+    expect(pause.enter()).toBeDefined();
+  });
+
+  test('пауза короче срока: и первая, и после пробы — ровно pauseMs', () => {
+    const { pause, clock, hang } = setup(200, 1000);
+    const probeAfterPause = () => {
+      clock.now += 199;
+      expect(pause.enter()).toBeUndefined();
+      clock.now += 1;
+      const probe = pause.enter() as number;
+      expect(probe).toBeDefined();
+      return probe;
+    };
+    hang();
+    const probe = probeAfterPause();
+    clock.now += 1000;
+    pause.expire(probe);
+
+    probeAfterPause();
+  });
+
   test('срок вызова, начатого до ответа сервиса, паузы не ставит', () => {
     const { pause } = setup();
     const late = pause.enter() as number;

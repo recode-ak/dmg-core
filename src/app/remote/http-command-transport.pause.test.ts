@@ -160,6 +160,29 @@ describe('HttpCommandTransport: пауза', () => {
     expect(net).toHaveBeenCalledTimes(3);
   });
 
+  test('опоздавший тайм-аут вызова, начатого до ответа, паузы не ставит', async () => {
+    clock();
+    const asked: PromiseWithResolvers<Response>[] = [];
+    const net = spyOn(globalThis, 'fetch').mockImplementation((() => {
+      const answer = Promise.withResolvers<Response>();
+      asked.push(answer);
+      return answer.promise;
+    }) as unknown as typeof fetch);
+    spies.push(net);
+    const { send, logs } = client({ pauseMs: PAUSE });
+
+    const late = send();
+    const fresh = send();
+    asked[1]?.resolve(reply());
+    await fresh;
+    asked[0]?.reject(silent());
+    await late;
+    void send();
+
+    expect(net).toHaveBeenCalledTimes(3);
+    expect(metas(logs)[0]).not.toHaveProperty('pauseMs');
+  });
+
   test('пауза общая на модули, service — модуль вызова', async () => {
     clock();
     const net = network(silent());

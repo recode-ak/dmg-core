@@ -32,7 +32,8 @@ export class ServicePause {
   /** Вызов не дождался; true — пауза поставлена, false — метка устарела. */
   expire(mark: number): boolean {
     if (mark !== this.answers) return false;
-    this.until = this.now() + this.pauseMs;
+    // Не укорачивать срок, отданный идущей пробе, когда `pauseMs` меньше `timeoutMs`.
+    this.until = Math.max(this.until ?? 0, this.now() + this.pauseMs);
     return true;
   }
 }

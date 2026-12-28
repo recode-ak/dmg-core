@@ -43,3 +43,9 @@ const build = (name: string, ...defs: unknown[]) => {
 };
 build('ApiApp: только prices с dependsOn', PricesDep);
 build('ApiApp: prices и stock', Stock, PricesDep);
+
+// Чем грозят calls, ER и Job в договоре.
+const Calling = UseCaseDef.define({ name: 'getPrice', label: 'getPrice', description: 'getPrice', type: 'query', aggregate: PriceAr, callers: ['user', 'system'], policy: allowAll, input: v.object({ id: F.string('Id') }), output: v.object({ n: F.int('Число') }), errors: [], calls: [GetStock] } as never) as typeof GetPrice;
+show('calls в договоре, stock без dependsOn', own(mod('prices', { aggregates: [PriceAr], useCases: [Calling] })) as never);
+show('calls в договоре на внутренний Def через dependsOn', own(mod('prices', { aggregates: [PriceAr], useCases: [Calling], dependsOn: [StockInner] })) as never);
+for (const [what, over] of [['Job', { jobs: [{ name: 'j' }] }], ['реакция', { reactions: [{ name: 'r' }] }]] as const) build(`ApiApp: ${what} в договоре`, mod('prices', over));
