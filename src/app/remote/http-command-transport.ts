@@ -34,6 +34,8 @@ export type HttpCommandTransportSpec = {
   readonly pauseMs?: number;
 };
 
+const DEFAULT_TIMEOUT_MS = 3000;
+
 /** Коды ответа, которые значат сбой самого сервиса, а не отказ операции. */
 const BROKEN: readonly string[] = [
   CoreErrors.SERVER_INTERNAL.code,
@@ -63,7 +65,7 @@ export class HttpCommandTransport<U extends Identified = Identified>
     if (spec.app === '') {
       throw new Error('HttpCommandTransport: нет имени приложения');
     }
-    const { pauseMs, timeoutMs = 3000 } = spec;
+    const { pauseMs, timeoutMs = DEFAULT_TIMEOUT_MS } = spec;
     if (pauseMs === undefined) return;
     if (!Number.isInteger(pauseMs) || pauseMs < 1) {
       throw new Error(
@@ -79,7 +81,7 @@ export class HttpCommandTransport<U extends Identified = Identified>
     caller: Caller<U>,
     trace: Trace,
   ): Promise<SerializedResult> {
-    const { app, timeoutMs = 3000, pauseMs } = this.spec;
+    const { app, timeoutMs = DEFAULT_TIMEOUT_MS, pauseMs } = this.spec;
     const headers = {
       'content-type': 'application/json',
       [APP_HEADER]: encodeURIComponent(app),

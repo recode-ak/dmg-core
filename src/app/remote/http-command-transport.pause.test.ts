@@ -137,6 +137,29 @@ describe('HttpCommandTransport: пауза', () => {
     expect(metas(logs)[0]).not.toHaveProperty('pauseMs');
   });
 
+  test('пауза в 1 мс; срок по умолчанию 3000, и пробу без ответа ждут столько же', async () => {
+    const time = clock();
+    const net = network(silent());
+    const limit = spyOn(AbortSignal, 'timeout');
+    spies.push(limit);
+    const { send } = client({ pauseMs: 1 });
+    await send();
+    expect(limit).toHaveBeenCalledWith(3000);
+    time.now += 1;
+    net.mockImplementation(
+      (() => new Promise(() => {})) as unknown as typeof fetch,
+    );
+
+    void send();
+    time.now += 2999;
+    expect(await send()).toEqual(unavailable());
+    expect(net).toHaveBeenCalledTimes(2);
+    time.now += 1;
+    void send();
+
+    expect(net).toHaveBeenCalledTimes(3);
+  });
+
   test('пауза общая на модули, service — модуль вызова', async () => {
     clock();
     const net = network(silent());

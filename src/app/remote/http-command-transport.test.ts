@@ -306,6 +306,15 @@ describe('HttpCommandTransport: сбои', () => {
     expect(requests).toBe(1);
   });
 
+  test('статус 299 с телом-Result — ответ, а не редирект', async () => {
+    const url = serve(() =>
+      Response.json({ ok: true, value: 1 }, { status: 299 }),
+    );
+    const { transport } = client(url);
+
+    expect(await send(transport)).toEqual({ ok: true, value: 1 } as never);
+  });
+
   test.each([300, 302, 399])(
     'статус %i с телом-Result — редирект, не ответ',
     async (status) => {
