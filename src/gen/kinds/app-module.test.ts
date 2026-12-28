@@ -56,6 +56,19 @@ test('index.ts — имена в порядке biome и у модуля ран�
   );
 });
 
+test('index.ts — `customer`: заглавная раньше строчной уже на первом различии', () => {
+  const p = planAppModule(
+    parseArgs(
+      ['module', 'customer'],
+      new GenLayout({ domain: '/d/{m}', backend: '/p/{m}/src' }, '.'),
+    ),
+  );
+  const index = p.files.find((f) => f.path.endsWith('index.ts'))?.content;
+  expect(index).toContain(
+    "export { type CustomerDeps, createCustomerModule } from './customer.module';",
+  );
+});
+
 const MONO = {
   domainImport: '@acme/domain/{m}',
   package: '@acme/{m}',

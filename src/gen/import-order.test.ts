@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { importBefore, sortImports } from './import-order';
+import { importBefore, sortImports, sortNames } from './import-order';
 
 test('порядок biome: встроенные (bun:, node:), пакеты, затем пути', () => {
   expect(
@@ -71,4 +71,21 @@ test('«/» раньше «.» и «-»: каталог агрегата ран�
       "export { E } from './study-group-member.y';",
     ].join('\n'),
   );
+});
+
+// Порядок снят с `biome check --write`: `_`, `$`, цифры, буквы.
+test.each([
+  [['createCustomerModule', 'CustomerDeps'], 'на первом различии заглавная'],
+  [['ab', 'aB', 'Ab', 'AB', 'ABc'].reverse(), 'регистр при общем начале'],
+  [['aa', 'a10', 'a2', 'a$', 'a_', 'a'], 'знаки и числа'],
+  [['CustomerJsonRepo', 'createCustomerModule', 'type CustomerDeps'], '`type`'],
+])('sortNames — порядок biome: %p (%s)', (names) => {
+  const order: Record<string, string> = {
+    'createCustomerModule,CustomerDeps': 'CustomerDeps,createCustomerModule',
+    'ABc,AB,Ab,aB,ab': 'AB,ABc,Ab,aB,ab',
+    'aa,a10,a2,a$,a_,a': 'a,a_,a$,a2,a10,aa',
+    'CustomerJsonRepo,createCustomerModule,type CustomerDeps':
+      'type CustomerDeps,CustomerJsonRepo,createCustomerModule',
+  };
+  expect(sortNames(names).join()).toBe(order[names.join()] ?? '');
 });

@@ -83,6 +83,16 @@ describe('ImportBlock', () => {
     expect(text).toBe(`import { a, b } from 'pkg';\n${MARKER}`);
   });
 
+  it('слитые имена — в порядке biome: заглавная раньше строчной', () => {
+    const { text } = insert(
+      ["import { createCustomerModule } from 'pkg';"],
+      "import { CustomerJsonRepo } from 'pkg';",
+    );
+    expect(text).toBe(
+      `import { CustomerJsonRepo, createCustomerModule } from 'pkg';\n${MARKER}`,
+    );
+  });
+
   it('сливает с многострочным импортом', () => {
     const { result, text } = insert(
       ['import {', '  bbbb,', '  cccc,', "} from 'pkg';"],
