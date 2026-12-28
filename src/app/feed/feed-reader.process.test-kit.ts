@@ -117,7 +117,6 @@ const reader = new FeedReader({
           crash('resync');
           const response = await fetch(`${publisherUrl}/records`, {
             keepalive: false,
-            signal: AbortSignal.timeout(3000),
           });
           const titles = v.parse(Titles, await response.json());
           await cards.write(titles);

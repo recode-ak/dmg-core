@@ -7,6 +7,7 @@ import { useTempDir } from '#core/testing/temp-dir';
 import { testUuid } from '#core/testing/test-uuid';
 import type { FeedBatch } from '../app/feed/feed.types';
 import { HttpFeed } from '../app/feed/http-feed';
+import { SqliteFeed } from '../app/sqlite/sqlite-feed';
 import { FeedCommand } from './feed-command';
 
 /** Лог, по которому ждут запуска. */
@@ -45,7 +46,7 @@ const batch = (n: number, app?: string): FeedBatch => ({
   ],
 });
 
-/** Запрос, не трогающий файл: пока он отвечен, посланные раньше уже приняты. */
+/** Запрос, не трогающий файл: отвечен — соединения, открытые раньше, приняты. */
 const ping = async (url: string) => {
   await (await fetch(`${url}/ping`, { keepalive: false })).text();
 };
@@ -388,12 +389,24 @@ describe('dmg-core feed', () => {
     const bus = launch(...good);
     const url = await bus.url;
     const release = occupy(file());
-    const sent = new HttpFeed({ url }).send('магазин', batch(10));
-    await ping(url);
-    const done = bus.stop();
-    release();
-    expect(await sent).toEqual({ refused: [] });
-    expect((await done).ok).toBe(true);
+    const arrived = Promise.withResolvers<void>();
+    const write = SqliteFeed.prototype.send;
+    const send = spyOn(SqliteFeed.prototype, 'send').mockImplementation(
+      function (this: SqliteFeed, ...args) {
+        arrived.resolve();
+        return write.apply(this, args);
+      },
+    );
+    try {
+      const sent = new HttpFeed({ url }).send('магазин', batch(10));
+      await arrived.promise;
+      const done = bus.stop();
+      release();
+      expect(await sent).toEqual({ refused: [] });
+      expect((await done).ok).toBe(true);
+    } finally {
+      send.mockRestore();
+    }
   });
 
   test('остановка: оборванное тело держит не дольше 3 с', async () => {
