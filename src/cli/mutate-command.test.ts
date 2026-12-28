@@ -14,6 +14,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import type { ModuleLinks } from './mutate/module-links';
 import {
   type GitResult,
   MutateCommand,
@@ -32,6 +33,10 @@ const SOURCE = [
 const ok = (out: string): GitResult => ({ code: 0, out });
 const WIDE = { ms: 300_000, bytes: Number.POSITIVE_INFINITY };
 const MB = 1024 * 1024;
+/** Связи подмены: файл `yes` импортирует `path` */
+const imported = (yes: boolean, path: string): ModuleLinks => ({
+  imports: yes ? [{ path, names: '*' }] : [],
+});
 
 /** Временные каталоги теста — снимаются после него */
 const made: string[] = [];
@@ -80,7 +85,7 @@ function setup(over: Partial<MutateRunner> = {}, now: () => number = () => 0) {
       peak: 0,
     }),
     typecheck: () => true,
-    imports: () => [],
+    links: () => ({ imports: [] }),
     ...over,
   };
   const command = new MutateCommand(root, '0.23.1', runner, {
@@ -277,7 +282,7 @@ describe('MutateCommand', () => {
       },
       baseline: () => ({ run: 'зелёные', peak: 0 }),
       typecheck: () => true,
-      imports: () => [],
+      links: () => ({ imports: [] }),
     };
     const command = new MutateCommand(join(root, 'pkg'), '0.23.1', runner);
     const done = await command.run([
@@ -392,8 +397,8 @@ describe('MutateCommand', () => {
         if (args.includes('--name-only')) return ok('');
         return ok('');
       },
-      imports: (file) =>
-        file === join(root, 'y.test.ts') ? [join(root, 'x.ts')] : [],
+      links: (file) =>
+        imported(file === join(root, 'y.test.ts'), join(root, 'x.ts')),
     });
     const done = await command.run(['--base', 'main']);
     expect(seen).toEqual([
@@ -425,8 +430,7 @@ describe('MutateCommand', () => {
         if (args.includes('--name-only')) return ok(`${probe}\nx.ts\n${own}\n`);
         return ok('@@ -2 +2 @@\n');
       },
-      imports: (file) =>
-        file.endsWith('y.test.ts') ? [join(root, 'x.ts')] : [],
+      links: (file) => imported(file.endsWith('y.test.ts'), join(root, 'x.ts')),
     });
     mkdirSync(dirname(join(root, own)), { recursive: true });
     writeFileSync(join(root, own), SOURCE);
@@ -507,8 +511,8 @@ describe('MutateCommand', () => {
         if (args.includes('--name-only')) return ok('x.ts\n');
         return ok('@@ -2 +2 @@\n');
       },
-      imports: (file) =>
-        file === join(root, 'y.test.ts') ? [join(root, 'x.ts')] : [],
+      links: (file) =>
+        imported(file === join(root, 'y.test.ts'), join(root, 'x.ts')),
       test: (_dir, files) => {
         runs.push([...files]);
         return 'красные';
@@ -544,10 +548,11 @@ describe('MutateCommand', () => {
         return { run: 'зелёные', peak: 0 };
       },
       typecheck: () => true,
-      imports: (file) =>
-        realpathSync(file) === join(real, 'y.test.ts')
-          ? [join(real, 'x.ts')]
-          : [],
+      links: (file) =>
+        imported(
+          realpathSync(file) === join(real, 'y.test.ts'),
+          join(real, 'x.ts'),
+        ),
     };
     writeFileSync(join(real, 'y.test.ts'), '');
     const command = new MutateCommand(link, '0.26.0', runner, {
@@ -570,8 +575,8 @@ describe('MutateCommand', () => {
         if (args.includes('--name-only')) return ok('x.ts\n');
         return ok('@@ -2 +2 @@\n');
       },
-      imports: (file) =>
-        file === join(root, 'y.test.ts') ? [join(root, 'x.ts')] : [],
+      links: (file) =>
+        imported(file === join(root, 'y.test.ts'), join(root, 'x.ts')),
       test: (_dir, files) => {
         const text = readFileSync(join(root, 'x.ts'), 'utf8').split('\n')[1];
         seen.push(`${files.join(',')}:${text?.trim()}`);
@@ -823,8 +828,7 @@ describe('MutateCommand', () => {
 
   test('«Пробелы»: тесты только по графу, красные, по имени тестов нет — назван', async () => {
     const { root, command } = setup({
-      imports: (file) =>
-        file.endsWith('z.test.ts') ? [join(root, 'x.ts')] : [],
+      links: (file) => imported(file.endsWith('z.test.ts'), join(root, 'x.ts')),
       test: () => 'красные',
       git: (args) =>
         ok(
@@ -857,8 +861,7 @@ describe('MutateCommand', () => {
 
   test('«Пробелы»: тесты по графу красные, по имени зелёные — не пропуск', async () => {
     const { root, command } = setup({
-      imports: (file) =>
-        file.endsWith('z.test.ts') ? [join(root, 'x.ts')] : [],
+      links: (file) => imported(file.endsWith('z.test.ts'), join(root, 'x.ts')),
       test: (_dir, files) =>
         files.some((f) => f.endsWith('z.test.ts')) ? 'красные' : 'зелёные',
       git: (args) =>
@@ -1052,8 +1055,7 @@ describe('MutateCommand', () => {
 
   test('таймаут до мутаций только у тестов по графу — файл идёт с тестами по имени', async () => {
     const { root, command } = setup({
-      imports: (file) =>
-        file.endsWith('z.test.ts') ? [join(root, 'x.ts')] : [],
+      links: (file) => imported(file.endsWith('z.test.ts'), join(root, 'x.ts')),
       test: (_dir, files) =>
         files.some((f) => f.endsWith('z.test.ts')) ? 'таймаут' : 'зелёные',
       git: (args) =>
@@ -1175,8 +1177,8 @@ describe('MutateCommand', () => {
                 ? 'x.ts\n'
                 : '@@ -2 +2 @@\n',
         ),
-      imports: (file) =>
-        file.endsWith('y.test.ts') ? [join(stand.root, 'x.ts')] : [],
+      links: (file) =>
+        imported(file.endsWith('y.test.ts'), join(stand.root, 'x.ts')),
       baseline,
     });
     writeFileSync(join(stand.root, 'y.test.ts'), '');
@@ -1664,7 +1666,7 @@ console.log(JSON.stringify({ ...base, run, peak: base.peak ?? 'нет' }));`,
     expect(done).toEqual({ run: 'зелёные', peak: 'нет' });
   }, 30_000);
 
-  test('импорты файла: относительный и `#…` — реальные пути; shebang не мешает; пакет без файла — мимо', () => {
+  test('связи файла: относительный и `#…` — реальные пути; shebang не мешает; пакет без файла — мимо', () => {
     const root = realpathSync(dir());
     writeFileSync(
       join(root, 'package.json'),
@@ -1686,18 +1688,22 @@ console.log(JSON.stringify({ ...base, run, peak: base.peak ?? 'нет' }));`,
       ].join('\n'),
     );
     const runner = new ProcessRunner(root, dir());
-    expect(runner.imports(join(root, 'a.ts'))).toEqual([
-      join(root, 'src/b.ts'),
-      join(root, 'src/c.ts'),
+    expect(runner.links(join(root, 'a.ts')).imports).toEqual([
+      { path: join(root, 'src/b.ts'), names: ['b'] },
+      { path: join(root, 'src/c.ts'), names: ['c'] },
     ]);
-    expect(runner.imports(join(root, 'none.ts'))).toEqual([]);
+    expect(runner.links(join(root, 'none.ts'))).toEqual({ imports: [] });
     // `.ts` — загрузчик `ts`: приведение `<T>x` в `tsx` не разбирается.
     writeFileSync(
       join(root, 'cast.ts'),
       "import { b } from './src/b';\nexport const n = <number>(b as unknown);\n",
     );
-    expect(runner.imports(join(root, 'cast.ts'))).toEqual([
-      join(root, 'src/b.ts'),
+    expect(runner.links(join(root, 'cast.ts')).imports).toEqual([
+      { path: join(root, 'src/b.ts'), names: ['b'] },
+    ]);
+    writeFileSync(join(root, 'src/index.ts'), "export { b } from './b';\n");
+    expect(runner.links(join(root, 'src/index.ts')).entry).toEqual([
+      { path: join(root, 'src/b.ts'), names: new Map([['b', 'b']]) },
     ]);
   });
 

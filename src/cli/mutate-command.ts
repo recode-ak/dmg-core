@@ -20,6 +20,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { DocsResult } from './docs-command.types';
 import { ImportGraph } from './mutate/import-graph';
+import { type ModuleLinks, moduleLinks } from './mutate/module-links';
 import {
   changedLines,
   type Mutant,
@@ -68,8 +69,8 @@ export type MutateRunner = {
   ): TestRun | Promise<TestRun>;
   /** `tsc --noEmit` в каталоге проекта внутри прогона; `undefined` — `tsc` в проекте нет */
   typecheck(dir: string): boolean | undefined | Promise<boolean | undefined>;
-  /** Абсолютные пути импортов абсолютного файла (реальные); не разобран — пусто */
-  imports(file: string): readonly string[];
+  /** Связи абсолютного файла, пути — реальные; не разобран — пусто */
+  links(file: string): ModuleLinks;
   /** Остановить идущий процесс — по сигналу, до выхода */
   stop?(): void;
 };
@@ -240,12 +241,12 @@ export class ProcessRunner implements MutateRunner {
     if (this.current !== undefined) ProcessRunner.killGroup(this.current.pid);
   }
 
-  imports(file: string): readonly string[] {
+  links(file: string): ModuleLinks {
     let text: string;
     try {
       text = readFileSync(file, 'utf8');
     } catch {
-      return [];
+      return { imports: [] };
     }
     // Shebang ломает `scanImports`: строка — не код модуля.
     if (text.startsWith('#!')) text = text.slice(text.indexOf('\n') + 1);
@@ -255,17 +256,20 @@ export class ProcessRunner implements MutateRunner {
         loader: file.endsWith('x') ? 'tsx' : 'ts',
       }).scanImports(text);
     } catch {
-      return [];
+      return { imports: [] };
     }
-    const out: string[] = [];
-    for (const { path } of found) {
-      try {
-        out.push(realpathSync(Bun.resolveSync(path, dirname(file))));
-      } catch {
-        // пакет без файла, встроенный модуль — не узел графа
-      }
-    }
-    return out;
+    return moduleLinks(
+      text,
+      found.map(({ path }) => path),
+      (spec) => {
+        try {
+          return realpathSync(Bun.resolveSync(spec, dirname(file)));
+        } catch {
+          // пакет без файла, встроенный модуль — не узел графа
+          return undefined;
+        }
+      },
+    );
   }
 
   /**
@@ -639,7 +643,7 @@ export class MutateCommand {
     const graph = new ImportGraph(
       realpathSync(root),
       listed.filter((f) => TEST.test(f)),
-      (file) => this.runner.imports(file),
+      (file) => this.runner.links(file),
     );
     // Изменённое веткой: от общего предка, а не от ушедшей вперёд базы.
     const base = args.all
@@ -727,7 +731,7 @@ export class MutateCommand {
         ]);
         let tests = inRun([
           ...relatedTests(file, listed),
-          ...graph.testsOf(file),
+          ...graph.near(file),
           ...args.tests.map(fromRoot),
         ]);
         if (tests.length === 0) {
