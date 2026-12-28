@@ -43,6 +43,7 @@ for (const spec of specs) {
       if (lines && args[0] === 'diff') return { code: 0, out: lines.map((n) => `@@ -${n} +${n} @@`).join('\n') };
       return super.git(args);
     }
+    override baseline(...args: Parameters<ProcessRunner['baseline']>) { return timed('base', super.baseline(...args)); }
     override test(...args: Parameters<ProcessRunner['test']>) { return timed('test', super.test(...args)) as ReturnType<ProcessRunner['test']>; }
     override typecheck(...args: Parameters<ProcessRunner['typecheck']>) { return timed('tsc', super.typecheck(...args)); }
   }
@@ -51,8 +52,10 @@ for (const spec of specs) {
   const done = await (command as unknown as { mutate(root: string, args: unknown): Promise<{ rows: Row[] }> }).mutate(root, args);
   for (const { line, change, outcome } of done.rows) console.log(`${file}:${line}\t${change}\t${outcome}`);
   const base = calls[0]?.ms ?? 0;
+  // прогон дальних без мутаций — в «остальном»: раньше его не было
+  const far = calls.slice(1).filter((c) => c.of === 'base').reduce((a, { ms }) => a + ms, 0);
   const rest = calls.slice(1).reduce((a, { ms }) => a + ms, 0);
   const count = Object.entries(Object.groupBy(done.rows, (r) => r.outcome)).map(([k, v]) => `${k} ${v?.length}`).join(', ');
   const { rows, ...notes } = done as { rows: Row[] } & Record<string, unknown>;
-  console.error(`${spec}: мутантов ${rows.length} (${count}); без мутаций ${(base / 1000).toFixed(1)} с, остальное ${(rest / 1000).toFixed(1)} с, на мутанта ${(rest / 1000 / Math.max(1, rows.length)).toFixed(1)} с; ${JSON.stringify(notes)}`);
+  console.error(`${spec}: мутантов ${rows.length} (${count}); без мутаций ${(base / 1000).toFixed(1)} с, остальное ${(rest / 1000).toFixed(1)} с, на мутанта ${(rest / 1000 / Math.max(1, rows.length)).toFixed(1)} с (из остального дальние без мутаций ${(far / 1000).toFixed(1)} с); ${JSON.stringify(notes)}`);
 }
