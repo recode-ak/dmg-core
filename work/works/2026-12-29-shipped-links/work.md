@@ -41,4 +41,49 @@
 
 ## Хвосты
 
-Пусто.
+- Временные тесты краснеют при чужой нагрузке (load 7–11: соседние `mutate`, `tsc`, тесты): `feed-reader.processes.test.ts:292` «настоящие сроки» (5447 мс при пределе 5000) и `event-stages.test.ts:369` «зависшая реакция» (621 мс при пределе 200) — род DISC-146, там этих двух мест нет.
+- Чужой `mutate` замок `HEAVY_RUN_LOCK` не берёт: гейт соседа идёт рядом с ним.
+
+## Сдача
+
+Комната правок. Статус — готово; свежий читатель и ревью — за координатором.
+
+**Сделано.**
+
+- `491edf18`: `ShippedLinks` (`src/cli/docs/shipped-links.ts`) — часть отчёта `docs --check`; типы `Shipment` и `OwnPackage` в `docs.types.ts`; в `docs-command.ts` `ownName()` стал `ownPackage()`, `bun pm pack` зовётся только при `files`.
+- `f9c9679b`: `rules.md` DOC-04, `docs-format.md` § 12 (внутри строки, `verified`), D-185, «Готовится» журнала, DISC-147 снята. Ссылок на неё вне `work/` нет (`grep -rn DISC-147 docs src llms.txt` — только D-185, «Снимает»).
+- `71997dd6`: два теста по выжившим мутантам, `mutations.md`.
+
+**Отступления:**
+
+- Набросок взят как есть; тип `Shipment` — в `docs.types.ts`, не в файле класса (бриф так и говорит). `tsc` и biome на нём чистые.
+- Сверх списка § 8: тест DOC-13 репо ядра и существующий файл выше корня в тесте 4 — по мутантам.
+
+**Проверки.**
+
+- Базовая линия `bun run check` на `eedf7d65`: код 0, 7056 pass, 0 fail, 75 с.
+- Тесты до кода: `shipped-links.test.ts` — нет модуля, в `main-docs.test.ts` красный «пакет с files» (18 pass, 2 fail, 1 error); «тот же проект без files» — сторож, зелёный и до кода. Без `Bun.stripANSI` случай `FORCE_COLOR=1` красный (проверено поломкой руками).
+- `tsc --noEmit` — без замечаний.
+- `check` на `f9c9679b`: два красных прогона по одному временному тесту под чужой нагрузкой («Хвосты»), третий — код 0, 7074 pass, 0 fail, 73 с.
+- Гейт на `71997dd6`: `bun run check` — код 0, 7075 pass, 0 fail, 79 с.
+- `bun run e2e` на `71997dd6` — зелёный, код 0, 23 с.
+- `bun run docs:covers --strict` — код 0; `bun run docs:impact --check work/works/2026-12-29-shipped-links/work.md --base eedf7d65` — после этой строки, код 0.
+- Пробы на соседях командой ветки `bun <ветка>/src/cli/main.ts docs --check`, только чтение, число изменённых файлов соседа до и после то же: `dmg-ui` `3b185b18` — код 1, 81 ссылка в 13 листах; polis `0b97b678` — код 0; open-users `dff908d` — код 0; open-school `33e6546f3` (без `files`) — код 0, о поставке молчит.
+- «Подъём» на копии `dmg-ui` (`git clone` в scratchpad): `AGENTS.md` — полным адресом, `RELEASING.md` — путём кодом, `checks/guide-tasks.ts` — в `files`; замечаний 78.
+- `ShippedLinks.pack` на четырёх репо: 7–36 мс, первый вызов процесса — до 141 мс (load 5).
+
+**Документы `docs:impact`.**
+
+- `docs/reference/docs-format.md` — обновлён (§ 12), `verified: 491edf18`.
+
+**Места правки по признаку** (после правок): `grep -rniE 'не едет|в поставк|DOC-04|`files`|bun pm pack' docs/reference docs/guides docs/concepts docs/product docs/writing-docs.md llms.txt README.md AGENTS.md RELEASING.md`:
+
+- `rules.md:213`, `docs-format.md:140` — обновлены;
+- `rules.md:219`, `docs-format.md:122`, `extending.md:17,79` — о пути «Основы» (DOC-04 по диску), не о поставке;
+- `works.md:106`, `RELEASING.md:11-12,28,52`, `testing.md:72,79`, `external-service.md:104`, `graph-extension.md:128`, `entry-probes.md:16` — о другом; обратного не говорят.
+
+**Крайние случаи:** список § 8 целиком. Не держится тестом: пустой stderr у `pack` (настоящий bun причину пишет); `package.json`, который не разбирается, — проверка молчит, как прежний `ownName`. **Лишних тестов:** нет.
+
+**Пробелы:** мутации — 43, убито 34, выжило 5 (по делу 2, закрыты тестами `71997dd6`; шум 3), отсеяно типами 3, таймаут 1 (цикл от замены); `mutations.md`.
+
+**Сомнения:** нет.
