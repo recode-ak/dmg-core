@@ -124,7 +124,7 @@ const PEAKS = 3;
 const MEMORY_STEP = 500;
 /** Сколько читать с конца stderr прогона без мутаций, байт */
 const LOG_TAIL = 4 * 1024 * 1024;
-const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'] as const;
 /** Строка отчёта: строка таблицы, первая ячейка — дата (`\\|` в ячейках счёт столбцов сбивает) */
 const REPORT_ROW = /^\| \d{4}-\d{2}-\d{2} \|/;
 /** Строка шапки таблицы отчёта и разделитель под ней */
@@ -459,8 +459,8 @@ export class ProcessRunner implements MutateRunner {
  * `--tests`; красные до мутаций исключают файл (красны только по графу —
  * файл идёт с тестами по имени). Красный `tsc` выключает отсев; новый файл
  * вне git — все строки; пробы работ, помощники тестов и фикстуры из
- * изменённых — строкой вывода, не в прогон; нет мутантов — тесты файла не
- * идут. Прогон без мутаций задаёт пределы мутанта: время — 30 с и три таких
+ * изменённых — строкой вывода, не в прогон; файл без мутантов —
+ * молча: ни тестов, ни строки. Прогон без мутаций задаёт пределы мутанта: время — 30 с и три таких
  * прогона (от 60 до 300 с), память группы — 1 ГБ или три пика. Мутант: не
  * разбирается — «не разобран», тесты не идут; иначе `bun test`: снят по
  * пределу — «таймаут» или «память» (не убит и не выжил), выживший — `tsc
@@ -707,18 +707,14 @@ export class MutateCommand {
             );
       return { text, source, lines };
     };
-    /** Пропуск файла: строкой вывода, а с мутантами — ещё в «Пробелы» */
-    const skip = (file: string, why: string) => {
-      let source: string[] = [];
-      let lines: number[] = [];
-      try {
-        ({ source, lines } = target(file));
-      } catch {
-        // файла нет в копии — мутировать нечего
-      }
-      const mutable = (line: number) =>
-        mutantsOf(source[line - 1] ?? '', file).length > 0;
-      if (lines.some(mutable)) skipped.push({ file, why });
+    /** Файл и мутанты его строк; файла нет в копии — `undefined` */
+    const planOf = (file: string) => {
+      if (!existsSync(join(dir, file))) return undefined;
+      const { text, source, lines } = target(file);
+      const planned = lines.flatMap((line) =>
+        mutantsOf(source[line - 1] ?? '', file).map((m) => ({ ...m, line })),
+      );
+      return { text, source, planned };
     };
     /** Прогон без мутаций: пределы мутанта по нему или чем красен */
     const measure = async (tests: readonly string[]) => {
@@ -730,6 +726,9 @@ export class MutateCommand {
     };
     try {
       for (const file of files) {
+        const found = planOf(file);
+        // Мутировать нечего — и тесты искать незачем: ни прогона, ни строки.
+        if (found?.planned.length === 0) continue;
         const inRun = (list: readonly string[]) =>
           [...new Set(list)].map((t) => relative(at, join(dir, t)));
         const named = inRun([
@@ -749,15 +748,14 @@ export class MutateCommand {
         if (alone) tests = beyond();
         if (tests.length === 0) {
           untested.push(file);
-          skip(file, 'нет тестов');
+          if (found) skipped.push({ file, why: 'нет тестов' });
           continue;
         }
-        const { text, source, lines } = target(file);
-        const planned = lines.flatMap((line) =>
-          mutantsOf(source[line - 1] ?? '', file).map((m) => ({ ...m, line })),
-        );
-        // Мутировать нечего — и тесты гонять незачем.
-        if (planned.length === 0) continue;
+        // Названный файл, которого нет, при тестах — ошибка чтения, как и была.
+        const { text, source, planned } = found ?? {
+          ...target(file),
+          planned: [],
+        };
         let round = await measure(tests);
         if (round.limits === undefined) {
           // Тест по графу бывает красным сам по себе (окружение пакета, e2e):
@@ -769,7 +767,7 @@ export class MutateCommand {
           if (byName?.limits === undefined) {
             const tail = (byName ?? round).tail;
             (named.length === 0 ? graphRed : red).push({ file, tail });
-            skip(file, 'тесты красные до мутаций');
+            skipped.push({ file, why: 'тесты красные до мутаций' });
             continue;
           }
           narrowed.push({ file, tail: round.tail });

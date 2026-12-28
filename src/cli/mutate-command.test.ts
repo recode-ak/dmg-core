@@ -755,7 +755,7 @@ describe('MutateCommand', () => {
     expect(gaps(root)).toBe('пропущено: x.ts — нет тестов');
   });
 
-  test('«Пробелы»: файл без тестов и без мутантов — не назван', async () => {
+  test('файл без тестов и без мутантов — не назван ни строкой, ни в «Пробелах»', async () => {
     const { root, command } = setup({
       git: (args) =>
         ok(
@@ -769,7 +769,7 @@ describe('MutateCommand', () => {
         ),
     });
     const { out } = await command.run(['--report', 'work/m.md']);
-    expect(out).toContain('- x.ts — нет связанных тестов (`--tests`)');
+    expect(out?.join('\n')).not.toContain('x.ts');
     expect(gaps(root)).toBe('');
   });
 
@@ -1975,6 +1975,44 @@ console.log(JSON.stringify({ peak: base.peak, held: kept.length }));`,
       { path: join(root, 'src/b.ts'), names: new Map([['b', 'b']]) },
     ]);
   });
+
+  test('сквозной: изменённый файл-вход — ни строки о тестах, ни прогона', async () => {
+    const root = realpathSync(dir());
+    const git = (...args: string[]) =>
+      Bun.spawnSync(['git', ...args], { cwd: root, stdin: 'ignore' });
+    git('init', '-q');
+    git('config', 'user.email', 't@t');
+    git('config', 'user.name', 't');
+    writeFileSync(join(root, 'deep.ts'), 'export const a = 1;\n');
+    writeFileSync(join(root, 'index.ts'), "export { a } from './deep';\n");
+    writeFileSync(
+      join(root, 'y.test.ts'),
+      "import { expect, test } from 'bun:test';\nimport { a } from './index';\ntest('a', () => expect(a).toBe(1));\n",
+    );
+    git('add', '.');
+    git('commit', '-qm', 'base');
+    writeFileSync(
+      join(root, 'index.ts'),
+      "export * as deep from './deep';\nexport { a } from './deep';\n",
+    );
+    let runs = 0;
+    const runner = new (class extends ProcessRunner {
+      override baseline(at: string, files: readonly string[]) {
+        runs += 1;
+        return super.baseline(at, files);
+      }
+    })(root, dir());
+    const command = new MutateCommand(root, '0.26.0', runner, {
+      now: () => 0,
+      today: () => '2026-12-29',
+    });
+    const done = await command.run(['--base', 'HEAD']);
+    expect(done.out).toContain(
+      'Мутантов — 0: убито 0, выжило 0, отсеяно типами 0; 0.0 с.',
+    );
+    expect(done.out?.join('\n')).not.toContain('index.ts');
+    expect(runs).toBe(0);
+  }, 60_000);
 
   test('сквозной: мутанта убивает тест другого имени, держащий файл через цепочку импортов', async () => {
     const root = realpathSync(dir());
