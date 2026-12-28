@@ -451,6 +451,36 @@ describe('MutateCommand', () => {
     expect(named.out?.join('\n')).not.toContain('проба работы');
   });
 
+  test('помощники тестов и фикстуры из изменённых и вне git — не код: пропуск назван; названный файл — мутирует', async () => {
+    const kit = 'a.test-kit.ts';
+    const fixture = 'b.fixture.tsx';
+    const { root, seen, command } = setup({
+      git: (args) => {
+        if (args[0] === 'rev-parse')
+          return ok(args[1] === '--show-toplevel' ? root : 'abc1234');
+        if (args[0] === 'ls-files')
+          return ok(
+            args.includes('--cached')
+              ? `${kit}\n${fixture}\nx.ts\nx.test.ts\n`
+              : `${fixture}\n`,
+          );
+        if (args.includes('--name-only')) return ok(`${kit}\nx.ts\n`);
+        return ok('@@ -2 +2 @@\n');
+      },
+    });
+    writeFileSync(join(root, kit), SOURCE);
+    const done = await command.run(['--strict', '--report', 'work/m.md']);
+    expect(done.out).toContain(`- ${kit} — помощник тестов: не мутируется`);
+    expect(done.out).toContain(`- ${fixture} — помощник тестов: не мутируется`);
+    expect(seen).toHaveLength(2);
+    expect(readFileSync(join(root, 'work/m.md'), 'utf8')).not.toContain(
+      'пропущено',
+    );
+    const named = await command.run([kit, '--tests', 'x.test.ts']);
+    expect(named.out?.join('\n')).not.toContain('помощник');
+    expect(seen.length).toBeGreaterThan(2);
+  });
+
   test('только проба в изменённых — мутантов 0, пропуск назван, `--strict` — ok', async () => {
     const probe = 'work/works/w/probes/p.ts';
     const { root, command } = setup({

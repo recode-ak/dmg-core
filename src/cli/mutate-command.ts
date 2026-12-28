@@ -102,6 +102,11 @@ const CODE = /(?<!\.test|\.d)\.[cm]?tsx?$/;
 const TEST = /\.test\.[cm]?tsx?$/;
 /** Пробы работы (`work/works/<работа>/probes/`) — не код и не тесты проекта */
 const PROBE = /(^|\/)work\/works\/[^/]+\/probes\//;
+/**
+ * Помощники тестов и фикстуры (тестовый код D-70): из изменённых — не
+ * мутируются, названные — да
+ */
+const HELPER = /\.(?:test-kit|fixture)\.[cm]?tsx?$/;
 /** Предел одного теста, мс: умолчание `bun test` (5 с) под загрузкой роняет медленный */
 const TEST_LIMIT = 30_000;
 /** Дольше этого не ждём никогда, мс; он же предел прогона без мутаций и `tsc` */
@@ -449,8 +454,8 @@ export class ProcessRunner implements MutateRunner {
  * дальше двух шагов, `ImportGraph`, D-151) и `--tests` — и `tsc` без
  * мутаций: красные тесты исключают файл (красны только по графу — файл идёт
  * с тестами по имени), красный `tsc` выключает отсев; новый файл вне git —
- * все строки; пробы работ из изменённых — строкой вывода, не в прогон; нет
- * мутантов — тесты файла не идут; прогон без мутаций задаёт пределы мутанта:
+ * все строки; пробы работ, помощники тестов и фикстуры из изменённых —
+ * строкой вывода, не в прогон; нет мутантов — тесты файла не идут; прогон без мутаций задаёт пределы мутанта:
  * время — 30 с и три таких прогона (от 60 до 300 с), память группы — 1 ГБ
  * или три пика;
  * затем на мутант: не разбирается — «не разобран», тесты не идут; иначе
@@ -538,6 +543,9 @@ export class MutateCommand {
         : []),
       ...(done.unmeasured ? ['Предел памяти не держится: нет `ps`.'] : []),
       ...done.probes.map((file) => `- ${file} — проба работы: не мутируется`),
+      ...done.helpers.map(
+        (file) => `- ${file} — помощник тестов: не мутируется`,
+      ),
       ...done.untested.map(
         (file) => `- ${file} — нет связанных тестов (\`--tests\`)`,
       ),
@@ -651,10 +659,12 @@ export class MutateCommand {
             .filter((f) => CODE.test(f) && !fresh.has(f))
             .concat([...fresh]);
     const probes = changed.filter((f) => PROBE.test(f));
+    const code = changed.filter((f) => !PROBE.test(f));
+    const helpers = code.filter((f) => HELPER.test(f));
     const files =
       args.files.length > 0
         ? args.files.map(fromRoot)
-        : changed.filter((f) => !PROBE.test(f));
+        : code.filter((f) => !HELPER.test(f));
     const rows: Row[] = [];
     const untested: string[] = [];
     const red: Red[] = [];
@@ -695,8 +705,9 @@ export class MutateCommand {
       } catch {
         // файла нет в копии — мутировать нечего
       }
-      if (lines.some((line) => mutantsOf(source[line - 1] ?? '').length > 0))
-        skipped.push({ file, why });
+      const mutable = (line: number) =>
+        mutantsOf(source[line - 1] ?? '', file).length > 0;
+      if (lines.some(mutable)) skipped.push({ file, why });
     };
     /** Прогон без мутаций: пределы мутанта по нему или чем красен */
     const measure = async (tests: readonly string[]) => {
@@ -726,7 +737,7 @@ export class MutateCommand {
         }
         const { text, source, lines } = target(file);
         const planned = lines.flatMap((line) =>
-          mutantsOf(source[line - 1] ?? '').map((m) => ({ ...m, line })),
+          mutantsOf(source[line - 1] ?? '', file).map((m) => ({ ...m, line })),
         );
         // Мутировать нечего — и тесты гонять незачем.
         if (planned.length === 0) continue;
@@ -789,6 +800,7 @@ export class MutateCommand {
     return {
       rows,
       probes,
+      helpers,
       untested,
       red,
       graphRed,

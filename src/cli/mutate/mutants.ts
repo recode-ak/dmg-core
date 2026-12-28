@@ -4,7 +4,7 @@
  * мутант, который не собирается, отсеивает `tsc` у команды (`MutateCommand`).
  */
 import { basename, dirname } from 'node:path';
-import { reviewMutants } from './review-mutants';
+import { codeOf, reviewMutants } from './review-mutants';
 
 /** Мутант строки: новый текст и что заменено */
 export type Mutant = { readonly text: string; readonly change: string };
@@ -72,8 +72,62 @@ const FIELD_VALUE = /(?:^|[{,])\s*[\w$]+\??\s*:$/;
 /** Строка — вся строка кода: элемент таблицы или массива подписей (`'…',`) */
 const DATA_ROW = /^\s*$|^\s*[,+]?\s*$/;
 
-/** Мутанты строки кода: каждая замена — отдельный мутант, по порядку операторов и места */
-export function mutantsOf(line: string): Mutant[] {
+/**
+ * Вызовы, первый аргумент которых — подпись поля: её печатают документы, а
+ * поведения за ней нет (D-184)
+ */
+const CAPTION =
+  /(?<![\w$.])(?:v\.description|F\.(?:uuid|timestamp|day|string|int|boolean|expectedVersion))\(\s*/g;
+/** У `F.picklist` подпись — второй аргумент: варианты мутируют */
+const PICKLIST = /(?<![\w$.])F\.picklist\(/g;
+/** `visible` печатает снимок только у операции, агрегата, модуля и процесса */
+const VISIBLE_FILE = /\.(?:uc|ar|module|process)\.ts$/;
+/** Значение поля `visible` — литерал целиком, а не начало выражения */
+const VISIBLE = /(?<![\w$.])visible:\s*(?=(?:true|false)\s*(?:[,}]|\/[/*]|$))/g;
+/** Слова, после которых шаблон — не аргумент тега */
+const WORDS = new Set(
+  'await case default delete do else extends in instanceof of return throw typeof void yield'.split(
+    ' ',
+  ),
+);
+
+/** Позиции подписей в строке: начала их литералов */
+function captions(line: string): ReadonlySet<number> {
+  const found = new Set(
+    [...line.matchAll(CAPTION)].map((m) => m.index + m[0].length),
+  );
+  const code = codeOf(line);
+  for (const m of line.matchAll(PICKLIST)) {
+    let depth = 0;
+    for (let i = m.index + m[0].length; i < line.length; i++) {
+      if (!code[i]) continue;
+      const c = line[i] ?? '';
+      if ('([{'.includes(c)) depth++;
+      else if (')]}'.includes(c)) depth--;
+      else if (c === ',' && depth === 0) {
+        const rest = line.slice(i + 1);
+        found.add(i + 1 + rest.length - rest.trimStart().length);
+        break;
+      }
+    }
+  }
+  return found;
+}
+
+/** Перед шаблоном — тег: имя, `)` или `]`, а не слово языка */
+function tagged(head: string): boolean {
+  const text = head.trimEnd();
+  if (/[\])]$/.test(text)) return true;
+  const found = /(\.?)([A-Za-z_$][\w$]*)$/.exec(text);
+  return found !== null && (found[1] === '.' || !WORDS.has(found[2] ?? ''));
+}
+
+/**
+ * Мутанты строки кода: каждая замена — отдельный мутант, по порядку
+ * операторов и места. Не мутируют подписи полей и `visible` там, где его
+ * держит снимок (`file` — чей это код, D-184).
+ */
+export function mutantsOf(line: string, file = ''): Mutant[] {
   if (SKIP.test(line)) return [];
   const strings = [...line.matchAll(STRING)].map((m) => ({
     start: m.index,
@@ -84,9 +138,14 @@ export function mutantsOf(line: string): Mutant[] {
   const inString = (at: number) =>
     strings.some(({ start, end }) => at > start && at < end);
   const mutants: Mutant[] = [];
+  const shown = new Set(
+    VISIBLE_FILE.test(file)
+      ? [...line.matchAll(VISIBLE)].map((m) => m.index + m[0].length)
+      : [],
+  );
   for (const { find, to, change } of SWAPS) {
     for (const m of line.matchAll(find)) {
-      if (inString(m.index)) continue;
+      if (inString(m.index) || shown.has(m.index)) continue;
       const text =
         line.slice(0, m.index) + to + line.slice(m.index + m[0].length);
       mutants.push({ text, change });
@@ -110,16 +169,19 @@ export function mutantsOf(line: string): Mutant[] {
   }
   // Подписи и данные — не ветвление: `''` в них тесты ловят разве что
   // сравнением текста, а живой мутант — шум (D-143).
+  const caption = captions(line);
   for (const { start, end, body, quote } of strings) {
-    if (body === '') continue;
+    if (body === '' || caption.has(start)) continue;
     // Аргумент и элемент массива мутируют: `endsWith('')` — логика, а где тип
     // сужен (`'utf8'`), `''` отсеет `tsc`.
     if (FIELD_VALUE.test(line.slice(0, start).trimEnd())) continue;
     if (DATA_ROW.test(line.slice(0, start)) && DATA_ROW.test(line.slice(end)))
       continue;
+    // Тег берёт только шаблон: `String.raw''` не разбирается.
+    const empty = quote === '`' && tagged(line.slice(0, start)) ? '``' : "''";
     mutants.push({
-      text: `${line.slice(0, start)}''${line.slice(end)}`,
-      change: `${quote}${body}${quote} → ''`,
+      text: `${line.slice(0, start)}${empty}${line.slice(end)}`,
+      change: `${quote}${body}${quote} → ${empty}`,
     });
   }
   const call = CALL.exec(line);
