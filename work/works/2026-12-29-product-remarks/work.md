@@ -96,7 +96,7 @@
 - Базовая линия `bun run check` на `8fe71f61`: код 0, 7046 pass, 0 fail, 64 с.
 - Тесты до кода: 4 новых красные (18 pass, 4 fail); после — `bun test src/gen --path-ignore-patterns='**/e2e.test.ts'`: 369 pass, 0 fail. Все красные до кода.
 - Стенд `monorepo` с пакетом ветки: после каждого из трёх `gen module` `biome check` — код 0, `check` стенда — код 0. Код `main`: `biome check` — код 1, `organizeImports` в `backend/course/src/index.ts` и `runners/assembly/src/app.ts`.
-- `bun run docs:covers --strict` на `11a65cb7`: код 0.
+- Гейт на `71ba094c`: `bun run check` — код 0, 7050 pass, 0 fail, 55 с; `bun run e2e` — зелёный, код 0; `bun run docs:covers --strict` — код 0; `bun run docs:impact --check … --base 8fe71f61` — после этой строки, код 0.
 - `common.md` — 150 строк (`wc -l`), число строк `docs-format.md` не изменилось.
 
 **Документы `docs:impact`.**
