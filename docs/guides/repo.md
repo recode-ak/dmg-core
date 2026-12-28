@@ -33,6 +33,15 @@ covers:
 - [task.json-repo.test.ts](../../src/testing/example/backend/todo/infra/task.json-repo.test.ts): один вызов `RepoContract` — версия, занятый uuid, битая запись и сценарии выборок на `TaskJsonRepo` и `TaskRepoFake` (`findActiveByParticipant` — только на настоящем, без дублей) ([repo-contract.md](../reference/repo-contract.md)).
 - [task-release.dcs.ts](../../src/testing/example/platform/domain/todo/task-release.dcs.ts), [task-release.types.ts](../../src/testing/example/platform/domain/todo/task-release.types.ts) и [тест](../../src/testing/example/platform/domain/todo/task-release.dcs.test.ts): DCS над несколькими задачами — свои в архив, назначенные возвращаются владельцам; решает каждый Ar, выборке вызывающего сервис не верит; повтор ничего не меняет.
 
+### Часть записи из другого сервиса (D-180)
+
+- Сервис не ответил — репозиторий бросает `ServiceUnavailable` (`dmg-core/app`): операция отвечает `SERVICE_UNAVAILABLE`, в логе `warn`. Порт остаётся без `Result`.
+- `Err(SERVICE_UNAVAILABLE)` соседа в исключение переводит сам репозиторий: `throw new ServiceUnavailable(res.error.payload.service)`; бросил свой клиент — `new ServiceUnavailable('polis', { cause: error })`.
+- `service` — имя внешнего модуля, как у `HttpCommandTransport`, а не своего продукта. `cause` — только `Error`: `DomainError` — простой объект и в журнале станет `[object Object]`.
+- Бросай само исключение: завёрнутое в другой `Error` остаётся `SERVER_INTERNAL`.
+- Из `save` в чужой сервис не пиши, из `stored` — не читай.
+- Резолвер вызывающего перевод не закрывает: получил `SERVICE_UNAVAILABLE` от UC и бросил обычный `Error` — человек увидит «Внутренняя ошибка» на каждом действии.
+
 ## 4. Чеклист правил
 
 - API-03 — порт принимает и возвращает Ar; реализация — наследник `VersionedRepository`: `save` сверяет версию, чтение-сверка-запись под замком; признак выборки — вопрос Ar или предикат-данные домена (D-87).
