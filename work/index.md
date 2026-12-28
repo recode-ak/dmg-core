@@ -8,7 +8,7 @@
 
 Нет.
 
-**Следом** — agora R-156 в `dmg-ui`: DISC-UI-37, 98, 99, 100 [его очереди](https://github.com/recode-ak/dmg-ui/blob/main/docs/roadmap/discussion.md); с `dmgweb` согласовано 2026-12-28, перед правкой `packages/core/src/form` и `runtime` — предупредить.
+agora R-156 вышла в `dmg-ui` `v0.64.0` 2026-12-28. **Следом** — строка 5, R-139: сначала разбор и вопросы Нурболату, работа — после его ответа.
 
 ## Ждёт выпуска
 
