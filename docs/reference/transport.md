@@ -1,7 +1,7 @@
 ---
 covers:
   - src/app/remote/**
-verified: 4d3e2041
+verified: 2cbc755b
 ---
 
 # Транспорт

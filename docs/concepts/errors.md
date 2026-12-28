@@ -3,7 +3,7 @@ covers:
   - src/kernel/errors/**
   - src/kernel/result/**
   - src/app/use-case/use-case-from-def.ts
-verified: 4d3e2041
+verified: 2cbc755b
 ---
 
 # Отказ, баг и сбой
