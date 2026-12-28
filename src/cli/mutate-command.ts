@@ -12,6 +12,7 @@ import {
   readSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -707,9 +708,10 @@ export class MutateCommand {
             );
       return { text, source, lines };
     };
-    /** Файл и мутанты его строк; файла нет в копии — `undefined` */
+    /** Файл и мутанты его строк; файла нет в копии или это каталог — `undefined` */
     const planOf = (file: string) => {
-      if (!existsSync(join(dir, file))) return undefined;
+      const stat = statSync(join(dir, file), { throwIfNoEntry: false });
+      if (!stat?.isFile()) return undefined;
       const { text, source, lines } = target(file);
       const planned = lines.flatMap((line) =>
         mutantsOf(source[line - 1] ?? '', file).map((m) => ({ ...m, line })),

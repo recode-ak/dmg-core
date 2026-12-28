@@ -780,6 +780,14 @@ describe('MutateCommand', () => {
     );
   });
 
+  test('названный каталог — строкой о тестах, остальные файлы идут', async () => {
+    const { root, seen, command } = setup();
+    mkdirSync(join(root, 'dir'));
+    const { out } = await command.run(['dir', 'x.ts']);
+    expect(out).toContain('- dir — нет связанных тестов (`--tests`)');
+    expect(seen).toContain('x.test.ts:return a > 0;');
+  });
+
   test('«Пробелы»: «|» в имени файла — экранирован', async () => {
     const { root, command } = setup({
       test: () => 'красные',
