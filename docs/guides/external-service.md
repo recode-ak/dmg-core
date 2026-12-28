@@ -1,7 +1,7 @@
 ---
 covers:
   - src/app/remote/**
-verified: 591a8d7
+verified: 4d3e2041
 ---
 
 # Подключить внешний сервис — гайд
@@ -25,11 +25,15 @@ verified: 591a8d7
 - **Фабрика в сборке**, в списке `ApiApp`; дальше код о сети не знает. Пакет сервиса может дать её готовой:
 
 ```ts
+const stock = new HttpCommandTransport({ url, app: 'shop', logger, pauseMs: 10_000 });
+
 { def: ExternalStockModuleDef, create: (deps) => remoteModule(ExternalStockModuleDef,
-    new ModuleApi(ExternalStockModuleDef, new HttpCommandTransport({ url, app: 'shop', logger }), logger), deps) }
+    new ModuleApi(ExternalStockModuleDef, stock, logger), deps) }
 ```
 
 - `remoteModule`, `ModuleApi`, `HttpCommandTransport` — из `dmg-core/app`; `app` — имя приложения, `logger` — тот же, что в `AppContext`. Адрес читает раннер и передаёт сборке, а не модуль (ARC-09).
+- **`pauseMs` — пауза, когда сервис завис.** Вызов не дождался ответа за `timeoutMs` (3 с) — столько мс все вызовы этого транспорта, команды тоже, сразу получают `SERVICE_UNAVAILABLE` и к сервису не идут; потом идёт один, и любой ответ паузу снимает. Не задано — каждый вызов ждёт срок заново. Операция дольше `timeoutMs` закроет на паузу весь сервис: дай срок с запасом.
+- **Модулей у сервиса несколько — транспорт на всех один:** со своим у каждого срок ждёт каждый.
 
 **Чем ловится пропуск** места подключения:
 
@@ -52,7 +56,9 @@ verified: 591a8d7
 - Два Def из общего `parts` (`as const`): `ModuleDef.define(parts)` — для сборки сервиса и `arch:check`; `ModuleDef.define({ ...parts, external: true })` — договор, его отдаёт пакет. Договор в том же файле — с приставкой `External` (`ExternalStockModuleDef`), иначе CODE-01. Готовый Def не разворачивай: теряются типы.
 - Реализацию типизируй по внутреннему Def: договор к нему присваивается, обратно — нет.
 - **Отказ — только если этот вызов ничего не записал или повтор доведёт.** Записал и не закончил — `throw`: это сбой.
-- В договоре нет `calls`, `dependsOn`, ER и Job — иначе у потребителя MAN-06, MAN-15. Пакет договора — схемы, Def и ошибки, без реализаций. `dmg-core` и `valibot` у него — в `peerDependencies` (`dmg-core` — `>=0.30.0`): своя, более старая копия ядра не знает `SERVICE_UNAVAILABLE`, и сбой сервиса придёт как `SERVER_INTERNAL`.
+- В договоре нет `calls`, ER и Job, а `dependsOn` — только на другой **договор** (на внутренний Def — MAN-15 у потребителя). Нужен он, когда операция отдаёт отказ того модуля: без него ARC-04 или MAN-06. Потребитель тогда подключает оба, иначе `ApiApp` не соберётся; не хочешь этого — объяви свой отказ. Пакет договора — схемы, Def и ошибки, без реализаций. `dmg-core` и `valibot` у него — в `peerDependencies` (`dmg-core` — `>=0.30.0`): своя, более старая копия ядра не знает `SERVICE_UNAVAILABLE`, и сбой сервиса придёт как `SERVER_INTERNAL`.
+- **Сервис сам зовёт соседа** — клиенту нужен `timeoutMs` больше, чем сервис ждёт соседа: по умолчанию сроки равны, и вместо ответа без данных соседа придёт `SERVICE_UNAVAILABLE`. Обращения подряд складываются.
+- **Пакет из monorepo:** внутренние пакеты — в корневых `dependencies` как `file:./platform/domain`; `workspace:*` у потребителя не ставится. Перед тегом поставь пакет в пустой проект.
 - Вход: `Bun.serve({ hostname: '127.0.0.1', port, fetch: new CommandEndpoint(api, [ExternalStockModuleDef], logger).handle })`; `ExternalStockModuleDef` здесь — договор, `api` — `ApiApp` сервиса. Открыты только операции перечисленных договоров — но **все**: по сети их зовёт любой, кто дошёл до входа, и система идёт без Policy. Не открывай в договоре то, что не должен звать сосед.
 - Страница в браузере на той же машине дойти может (DNS rebinding) — и до команд, и до чтения событий: нужна защита — раннер оборачивает `handle`.
 - Вызывающий — только `{ uuid }` (субъект сборки сервиса — он же); `uuid` — непроверенная строка: в путь файла не ставить. `ApiApp` с субъектом богаче `{ uuid }` вход не примет (`tsc`): передай обёртку, восстанавливающую вызывающего без ролей, — образец `commandHandle` в [feed-example.context.ts](../../src/testing/example/feed/feed-example.context.ts).
@@ -66,13 +72,14 @@ verified: 591a8d7
 - Обычно соседа зовёт операция. Сосед хранит часть самой записи — зовёт репозиторий и переводит `Err(SERVICE_UNAVAILABLE)` в `throw new ServiceUnavailable(…)` ([repo.md](./repo.md)).
 - На запросе — показать без этих данных или отказать. На команде неизвестно, исполнена ли: операции сервиса — идемпотентные.
 - В реакции на своё событие оно при сбое теряется: нужен повтор — это Job. У события соседа — попытки и сверка ([external-events.md](./external-events.md) §5).
-- Повтор тем же `requestId` сразу после тайм-аута даёт `REQUEST_CONFLICT`: первая ещё идёт.
+- Повтор тем же `requestId` сразу после тайм-аута даёт `REQUEST_CONFLICT`: первая ещё идёт. С `pauseMs` в паузе — `SERVICE_UNAVAILABLE`: повтор не отправлен.
 - Что значит каждый сбой и что в логе — [transport.md](../reference/transport.md) §2.
 
 ## 5. Тесты
 
 - Потребитель — `StubFacade(ExternalStockModuleDef)` ([facade.md](./facade.md)); сбой сервиса — случай потребителя: `answer(Def, () => CoreErrors.SERVICE_UNAVAILABLE.err({ service: 'stock' }))`.
 - Локальная разработка — сервис вторым процессом или его модуль в памяти, если пакет его даёт: такой модуль строится на договоре (`module.def` — тот же объект, что в `dependsOn`).
+- Пауза в тесте — без ожидания: `spyOn(globalThis, 'fetch').mockRejectedValue(new DOMException('срок', 'TimeoutError'))`, часы — `spyOn(performance, 'now')`.
 
 ## 6. Обновление
 
