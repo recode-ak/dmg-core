@@ -19,6 +19,7 @@ import {
   MutateCommand,
   type MutateRunner,
   ProcessRunner,
+  type RunLimits,
 } from './mutate-command';
 
 const SOURCE = [
@@ -29,6 +30,8 @@ const SOURCE = [
 ].join('\n');
 
 const ok = (out: string): GitResult => ({ code: 0, out });
+const WIDE = { ms: 300_000, bytes: Number.POSITIVE_INFINITY };
+const MB = 1024 * 1024;
 
 /** Временные каталоги теста — снимаются после него */
 const made: string[] = [];
@@ -47,7 +50,7 @@ afterEach(() => {
  * проект, git отдаёт дифф строки 2, тест «ловит» мутанта, только если в
  * файле `a > 0`.
  */
-function setup(over: Partial<MutateRunner> = {}) {
+function setup(over: Partial<MutateRunner> = {}, now: () => number = () => 0) {
   const root = temp('dmg-mutate-test-');
   writeFileSync(join(root, 'x.ts'), SOURCE);
   const line = () =>
@@ -71,12 +74,17 @@ function setup(over: Partial<MutateRunner> = {}) {
       seen.push(`${files.join(',')}:${line()}`);
       return line() !== 'return a > 0;' ? 'зелёные' : 'красные';
     },
+    // Прогон без мутаций — тот же `test`: счёт прогонов один.
+    baseline: async (dir, files) => ({
+      run: await runner.test(dir, files, WIDE),
+      peak: 0,
+    }),
     typecheck: () => true,
     imports: () => [],
     ...over,
   };
   const command = new MutateCommand(root, '0.23.1', runner, {
-    now: () => 0,
+    now,
     today: () => '2026-12-15',
   });
   return { root, seen, cleaned, line, command };
@@ -267,6 +275,7 @@ describe('MutateCommand', () => {
         runs.push(`${dir}:${files.join(',')}`);
         return 'зелёные';
       },
+      baseline: () => ({ run: 'зелёные', peak: 0 }),
       typecheck: () => true,
       imports: () => [],
     };
@@ -499,9 +508,10 @@ describe('MutateCommand', () => {
               : ok('@@ -2 +2 @@\n'),
       prepare: () => link,
       cleanup: () => {},
-      test: (_dir, files) => {
+      test: () => 'зелёные',
+      baseline: (_dir, files) => {
         seen.push(files.join(','));
-        return 'зелёные';
+        return { run: 'зелёные', peak: 0 };
       },
       typecheck: () => true,
       imports: (file) =>
@@ -754,7 +764,8 @@ describe('MutateCommand', () => {
     });
     const out = (await command.run(['--report', 'work/m.md'])).out;
     expect(gaps(root)).toBe('');
-    expect(out).toContain('- x.ts — тесты красные до мутаций: файл пропущен');
+    // Мутировать нечего — тесты не идут, и о красных сказать нечего.
+    expect(out?.join('\n')).not.toContain('x.ts');
   });
 
   test('«Пробелы»: два пропущенных — через «; », в порядке файлов', async () => {
@@ -1002,7 +1013,7 @@ describe('MutateCommand', () => {
     const { command } = setup({ test: () => 'таймаут' });
     const done = await command.run([]);
     expect(done.out).toContain(
-      '- x.ts — тесты красные до мутаций: файл пропущен',
+      '- x.ts — тесты красные до мутаций: файл пропущен; прогон снят по пределу 300 с',
     );
     expect(summary(done.out)).toBe(
       'Мутантов — 0: убито 0, выжило 0, отсеяно типами 0; 0.0 с.',
@@ -1046,6 +1057,177 @@ describe('MutateCommand', () => {
       'Строка отчёта — work/m.md',
     );
     expect(count()).toBe(before);
+  });
+
+  /** Мутант — после прогона без мутаций, который длился `seconds` */
+  async function limitsAfter(seconds: number, peak: number | undefined) {
+    let now = 0;
+    const limits: RunLimits[] = [];
+    const { command } = setup(
+      {
+        baseline: () => {
+          now += seconds * 1000;
+          return { run: 'зелёные', peak };
+        },
+        test: (_dir, _files, given) => {
+          limits.push(given);
+          return 'красные';
+        },
+      },
+      () => now,
+    );
+    const { out } = await command.run([]);
+    return { limits, out: out ?? [] };
+  }
+
+  test.each([
+    [0, 60],
+    [11, 63],
+    [40, 150],
+    [100, 300],
+  ])(
+    'прогон без мутаций %d с — предел мутанта %d с',
+    async (seconds, limit) => {
+      const { limits } = await limitsAfter(seconds, 0);
+      expect(limits.map(({ ms }) => ms)).toEqual([limit * 1000]);
+    },
+  );
+
+  test('предел памяти — 1 ГБ или три пика прогона без мутаций', async () => {
+    expect((await limitsAfter(1, 0)).limits[0]?.bytes).toBe(1024 * MB);
+    expect((await limitsAfter(1, 400 * MB)).limits[0]?.bytes).toBe(1200 * MB);
+  });
+
+  test('пика нет (нет `ps`) — памяти нет предела, строка одна на прогон', async () => {
+    const limits: RunLimits[] = [];
+    const { root, command } = setup({
+      git: (args) =>
+        ok(
+          args[0] === 'rev-parse'
+            ? root
+            : args.includes('--cached')
+              ? 'x.ts\nx.test.ts\ny.ts\ny.test.ts\n'
+              : '@@ -2 +2 @@\n',
+        ),
+      baseline: () => ({ run: 'зелёные' }),
+      test: (_dir, _files, given) => {
+        limits.push(given);
+        return 'красные';
+      },
+    });
+    writeFileSync(join(root, 'y.ts'), SOURCE);
+    const { out } = await command.run([join(root, 'x.ts'), join(root, 'y.ts')]);
+    expect(limits.map(({ bytes }) => bytes)).toEqual([
+      Number.POSITIVE_INFINITY,
+      Number.POSITIVE_INFINITY,
+    ]);
+    expect(out?.filter((l) => l.includes('`ps`'))).toEqual([
+      'Предел памяти не держится: нет `ps`.',
+    ]);
+    expect((await limitsAfter(1, 0)).out.join('\n')).not.toContain('`ps`');
+  });
+
+  /** Изменён один `x.ts`, тесты — по имени и по графу (`y.test.ts`) */
+  function twoSets(
+    baseline: MutateRunner['baseline'],
+    tests = 'x.ts\nx.test.ts\ny.test.ts\n',
+  ) {
+    const stand = setup({
+      git: (args) =>
+        ok(
+          args[0] === 'rev-parse'
+            ? args[1] === '--show-toplevel'
+              ? stand.root
+              : 'abc1234'
+            : args.includes('--cached')
+              ? tests
+              : args.includes('--name-only')
+                ? 'x.ts\n'
+                : '@@ -2 +2 @@\n',
+        ),
+      imports: (file) =>
+        file.endsWith('y.test.ts') ? [join(stand.root, 'x.ts')] : [],
+      baseline,
+    });
+    writeFileSync(join(stand.root, 'y.test.ts'), '');
+    return stand;
+  }
+
+  test('красные до мутаций — назван первый красный тест прогона, из-за которого файл пропущен', async () => {
+    const red = (files: readonly string[]) => ({
+      run: 'красные' as const,
+      red: `${files.at(-1)}, «т»`,
+    });
+    const both = twoSets((_dir, files) => red(files));
+    expect((await both.command.run([])).out).toContain(
+      '- x.ts — тесты красные до мутаций: файл пропущен; первый красный — x.test.ts, «т»',
+    );
+    const graphOnly = twoSets((_dir, files) => red(files), 'x.ts\ny.test.ts\n');
+    expect((await graphOnly.command.run([])).out).toContain(
+      '- x.ts — тесты по графу красные до мутаций, по имени тестов нет: файл пропущен; первый красный — y.test.ts, «т»',
+    );
+    const narrowed = twoSets((_dir, files) =>
+      files.includes('y.test.ts') ? red(files) : { run: 'зелёные', peak: 0 },
+    );
+    expect((await narrowed.command.run([])).out).toContain(
+      '- x.ts — тесты по графу красные до мутаций: только по имени и `--tests`; первый красный — y.test.ts, «т»',
+    );
+  });
+
+  test('прогон без мутаций снят по пределу — так и сказано; имени нет — без хвоста', async () => {
+    const slow = twoSets(() => ({ run: 'таймаут' }), 'x.ts\nx.test.ts\n');
+    expect((await slow.command.run([])).out).toContain(
+      '- x.ts — тесты красные до мутаций: файл пропущен; прогон снят по пределу 300 с',
+    );
+    const mute = twoSets(() => ({ run: 'красные' }), 'x.ts\nx.test.ts\n');
+    expect((await mute.command.run([])).out).toContain(
+      '- x.ts — тесты красные до мутаций: файл пропущен',
+    );
+  });
+
+  test('файл без мутантов — тесты не гоняются', async () => {
+    let runs = 0;
+    const { root, command } = setup({
+      baseline: () => {
+        runs += 1;
+        return { run: 'красные' };
+      },
+    });
+    writeFileSync(join(root, 'x.ts'), "export * from './y';\n\n");
+    const { out } = await command.run([]);
+    expect(runs).toBe(0);
+    expect(out?.join('\n')).not.toContain('x.ts');
+  });
+
+  test('снят по памяти — не убит и не выжил: tsc не идёт, строка, «Пробелы»', async () => {
+    let checks = 0;
+    let runs = 0;
+    const lines = [
+      'export function f(a: number, b: number) {',
+      '  const x = a >= 0;',
+      '  const y = a <= b;',
+      '  return b >= a;',
+      '}',
+    ];
+    const { root, command } = project(lines, [2, 3, 4], {
+      test: () =>
+        (['зелёные', 'память', 'таймаут'] as const)[runs++] ?? 'красные',
+      typecheck: () => {
+        checks += 1;
+        return true;
+      },
+    });
+    const done = await command.run(['--strict', '--report', 'work/m.md']);
+    expect(checks).toBe(0);
+    expect(done.ok).toBe(true);
+    expect(done.out).toContain(
+      'Мутантов — 3: убито 1, выжило 0, отсеяно типами 0, таймаут 1, снято по памяти 1; 0.0 с.',
+    );
+    expect(done.out).toContain(
+      '- x.ts:2 — >= → >: снят по памяти — не убит и не выжил',
+    );
+    const row = readFileSync(join(root, 'work/m.md'), 'utf8');
+    expect(row).toContain('| таймаут: x.ts:3; память: x.ts:2 |');
   });
 
   test('неизвестный флаг — справка', async () => {

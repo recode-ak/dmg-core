@@ -58,6 +58,8 @@ export type MutateRunner = {
   prepare(root: string): string;
   /** Снять каталог прогона */
   cleanup(dir: string): void;
+  /** Прогон без мутаций: предел 300 с, памяти нет */
+  baseline(dir: string, files: readonly string[]): Baseline | Promise<Baseline>;
   /** `bun test` по файлам в каталоге прогона; итог — сравнивать с `'зелёные'`: любая строка истинна */
   test(
     dir: string,
@@ -75,13 +77,21 @@ export type MutateRunner = {
 /** Время и дата: подменяются в тестах */
 export type MutateClock = { now(): number; today(): string };
 
-type Outcome = 'убит' | 'выжил' | 'отсеян типами' | 'таймаут' | 'не разобран';
+type Outcome =
+  | 'убит'
+  | 'выжил'
+  | 'отсеян типами'
+  | 'таймаут'
+  | 'память'
+  | 'не разобран';
 type Row = Mutant & {
   readonly file: string;
   readonly line: number;
   readonly outcome: Outcome;
 };
 type Args = ReturnType<typeof MutateCommand.parse>;
+/** Файл в строке о красных тестах; `tail` — что именно красно */
+type Red = { readonly file: string; readonly tail: string };
 
 /** Ошибка состояния репо: сообщение — пользователю, код 1 */
 class MutateError extends Error {}
@@ -96,6 +106,14 @@ const PROBE = /(^|\/)work\/works\/[^/]+\/probes\//;
 const TEST_LIMIT = 30_000;
 /** Дольше этого не ждём никогда, мс; он же предел прогона без мутаций и `tsc` */
 const RUN_CEILING = 300_000;
+/** Запас сверх прогонов без мутаций, мс: зависший асинхронно тест падает сам */
+const SPARE = TEST_LIMIT;
+/** Столько прогонов без мутаций ждём сверх запаса, но не меньше `SPARE` */
+const RUNS = 3;
+/** Предел памяти мутанта — не меньше этого, байт */
+const MEMORY_FLOOR = 1024 ** 3;
+/** Столько пиков прогона без мутаций держит предел памяти */
+const PEAKS = 3;
 /** Как часто меряется память группы процессов, мс */
 const MEMORY_STEP = 500;
 /** Сколько читать с конца stderr прогона без мутаций, байт */
@@ -431,9 +449,13 @@ export class ProcessRunner implements MutateRunner {
  * дальше двух шагов, `ImportGraph`, D-151) и `--tests` — и `tsc` без
  * мутаций: красные тесты исключают файл (красны только по графу — файл идёт
  * с тестами по имени), красный `tsc` выключает отсев; новый файл вне git —
- * все строки; пробы работ из изменённых — строкой вывода, не в прогон;
+ * все строки; пробы работ из изменённых — строкой вывода, не в прогон; нет
+ * мутантов — тесты файла не идут; прогон без мутаций задаёт пределы мутанта:
+ * время — 30 с и три таких прогона (от 60 до 300 с), память группы — 1 ГБ
+ * или три пика;
  * затем на мутант: не разбирается — «не разобран», тесты не идут; иначе
- * `bun test`: снят по пределу — «таймаут» (не убит и не выжил), выживший —
+ * `bun test`: снят по пределу — «таймаут» или «память» (не убит и не выжил),
+ * выживший —
  * `tsc --noEmit`: не собирается — отсеян типами (D-162). Нет базы или не git — отказ, код 1. `--report` — строка в
  * файл отчёта работы от каталога запуска (нет — заводится с шапкой) после
  * последней строки отчёта; пропущенный файл с мутантами — в её «Пробелах».
@@ -499,6 +521,7 @@ export class MutateCommand {
       rows.filter(({ outcome }) => outcome === o).length;
     const survived = rows.filter(({ outcome }) => outcome === 'выжил');
     const timedOut = rows.filter(({ outcome }) => outcome === 'таймаут');
+    const overgrown = rows.filter(({ outcome }) => outcome === 'память');
     const unparsed = count('не разобран');
     const scope = args.all
       ? 'все строки файлов'
@@ -506,32 +529,41 @@ export class MutateCommand {
     const out = [
       `## Мутации: ${scope}`,
       '',
-      `Мутантов — ${rows.length}: убито ${count('убит')}, выжило ${survived.length}, отсеяно типами ${count('отсеян типами')}${timedOut.length > 0 ? `, таймаут ${timedOut.length}` : ''}${unparsed > 0 ? `, не разобрано ${unparsed}` : ''}; ${seconds} с.`,
+      `Мутантов — ${rows.length}: убито ${count('убит')}, выжило ${survived.length}, отсеяно типами ${count('отсеян типами')}${timedOut.length > 0 ? `, таймаут ${timedOut.length}` : ''}${overgrown.length > 0 ? `, снято по памяти ${overgrown.length}` : ''}${unparsed > 0 ? `, не разобрано ${unparsed}` : ''}; ${seconds} с.`,
       ...(done.typed === 'нет tsc'
         ? ['Проверка типов не шла: нет `tsc` в проекте.']
         : []),
       ...(done.typed === 'красный'
         ? ['Проверка типов не шла: `tsc` красный до мутаций.']
         : []),
+      ...(done.unmeasured ? ['Предел памяти не держится: нет `ps`.'] : []),
       ...done.probes.map((file) => `- ${file} — проба работы: не мутируется`),
       ...done.untested.map(
         (file) => `- ${file} — нет связанных тестов (\`--tests\`)`,
       ),
       ...done.red.map(
-        (file) => `- ${file} — тесты красные до мутаций: файл пропущен`,
+        ({ file, tail }) =>
+          `- ${file} — тесты красные до мутаций: файл пропущен${tail}`,
       ),
       ...done.graphRed.map(
-        (file) =>
-          `- ${file} — тесты по графу красные до мутаций, по имени тестов нет: файл пропущен`,
+        ({ file, tail }) =>
+          `- ${file} — тесты по графу красные до мутаций, по имени тестов нет: файл пропущен${tail}`,
       ),
       ...done.narrowed.map(
-        (file) =>
-          `- ${file} — тесты по графу красные до мутаций: только по имени и \`--tests\``,
+        ({ file, tail }) =>
+          `- ${file} — тесты по графу красные до мутаций: только по имени и \`--tests\`${tail}`,
       ),
-      ...timedOut.map(
-        ({ file, line, change }) =>
-          `- ${file}:${line} — ${change}: снят таймаутом — не убит и не выжил`,
-      ),
+      ...rows.flatMap(({ file, line, change, outcome }) => {
+        const why =
+          outcome === 'таймаут'
+            ? 'таймаутом'
+            : outcome === 'память'
+              ? 'по памяти'
+              : undefined;
+        return why === undefined
+          ? []
+          : [`- ${file}:${line} — ${change}: снят ${why} — не убит и не выжил`];
+      }),
     ];
     if (survived.length > 0) {
       out.push(
@@ -552,10 +584,14 @@ export class MutateCommand {
         () => '',
       ).trim();
       const base = args.all ? 'все строки' : args.base;
-      const places = timedOut.map(({ file, line }) => `${file}:${line}`);
+      const places = (label: string, cut: readonly Row[]) =>
+        cut.length > 0
+          ? [`${label}: ${cut.map((r) => `${r.file}:${r.line}`).join(', ')}`]
+          : [];
       const gaps = [
         ...done.skipped.map(({ file, why }) => `пропущено: ${file} — ${why}`),
-        ...(places.length > 0 ? [`таймаут: ${places.join(', ')}`] : []),
+        ...places('таймаут', timedOut),
+        ...places('память', overgrown),
         ...(unparsed > 0 ? [`не разобрано: ${unparsed}`] : []),
       ]
         .join('; ')
@@ -621,9 +657,11 @@ export class MutateCommand {
         : changed.filter((f) => !PROBE.test(f));
     const rows: Row[] = [];
     const untested: string[] = [];
-    const red: string[] = [];
-    const narrowed: string[] = [];
-    const graphRed: string[] = [];
+    const red: Red[] = [];
+    const narrowed: Red[] = [];
+    const graphRed: Red[] = [];
+    /** Нет `ps` — предел памяти не держится */
+    let unmeasured = false;
     /** Пропущенные файлы с мутантами — в «Пробелы» строки отчёта */
     const skipped: { file: string; why: string }[] = [];
     // `tsc` без мутаций — один раз, на первом выжившем.
@@ -649,8 +687,7 @@ export class MutateCommand {
       return { text, source, lines };
     };
     /** Пропуск файла: строкой вывода, а с мутантами — ещё в «Пробелы» */
-    const skip = (file: string, into: string[], why: string) => {
-      into.push(file);
+    const skip = (file: string, why: string) => {
       let source: string[] = [];
       let lines: number[] = [];
       try {
@@ -660,6 +697,14 @@ export class MutateCommand {
       }
       if (lines.some((line) => mutantsOf(source[line - 1] ?? '').length > 0))
         skipped.push({ file, why });
+    };
+    /** Прогон без мутаций: пределы мутанта по нему или чем красен */
+    const measure = async (tests: readonly string[]) => {
+      const before = this.clock.now();
+      const { run, peak, red } = await this.runner.baseline(at, tests);
+      unmeasured ||= peak === undefined;
+      if (run !== 'зелёные') return { tail: MutateCommand.tail(run, red) };
+      return { limits: MutateCommand.limits(this.clock.now() - before, peak) };
     };
     try {
       for (const file of files) {
@@ -675,62 +720,63 @@ export class MutateCommand {
           ...args.tests.map(fromRoot),
         ]);
         if (tests.length === 0) {
-          skip(file, untested, 'нет тестов');
+          untested.push(file);
+          skip(file, 'нет тестов');
           continue;
         }
-        const wide = { ms: RUN_CEILING, bytes: Number.POSITIVE_INFINITY };
-        if ((await this.runner.test(at, tests, wide)) !== 'зелёные') {
+        const { text, source, lines } = target(file);
+        const planned = lines.flatMap((line) =>
+          mutantsOf(source[line - 1] ?? '').map((m) => ({ ...m, line })),
+        );
+        // Мутировать нечего — и тесты гонять незачем.
+        if (planned.length === 0) continue;
+        let round = await measure(tests);
+        if (round.limits === undefined) {
           // Тест по графу бывает красным сам по себе (окружение пакета, e2e):
           // файл не теряется — идёт с тестами по имени, как до графа.
-          const narrow =
-            named.length > 0 &&
-            named.length < tests.length &&
-            (await this.runner.test(at, named, wide)) === 'зелёные';
-          if (!narrow) {
-            skip(
-              file,
-              named.length === 0 ? graphRed : red,
-              'тесты красные до мутаций',
-            );
+          const alone =
+            named.length > 0 && named.length < tests.length
+              ? await measure(named)
+              : undefined;
+          if (alone?.limits === undefined) {
+            const tail = (alone ?? round).tail;
+            (named.length === 0 ? graphRed : red).push({ file, tail });
+            skip(file, 'тесты красные до мутаций');
             continue;
           }
-          narrowed.push(file);
+          narrowed.push({ file, tail: round.tail });
+          round = alone;
           tests = named;
         }
         const path = join(dir, file);
-        const { text, source, lines } = target(file);
         // Исходник, который `scan` не берёт, — проверка выключена: иначе все
         // мутанты молча ушли бы в «не разобран».
         const checked = parses(file, text);
         try {
-          for (const line of lines) {
-            for (const mutant of mutantsOf(source[line - 1] ?? '')) {
-              const mutated = [...source];
-              mutated[line - 1] = mutant.text;
-              const next = mutated.join('\n');
-              let outcome: Outcome = 'не разобран';
-              if (!checked || parses(file, next)) {
-                writeFileSync(path, next);
-                const run = await this.runner.test(at, tests, {
-                  ms: RUN_CEILING,
-                  bytes: Number.POSITIVE_INFINITY,
-                });
-                outcome = run === 'таймаут' ? 'таймаут' : 'убит';
-                if (run === 'зелёные') {
-                  if (typed === undefined) {
-                    writeFileSync(path, text);
-                    const base = await this.runner.typecheck(at);
-                    typed =
-                      base === undefined ? 'нет tsc' : base ? 'да' : 'красный';
-                    writeFileSync(path, next);
-                  }
-                  const builds =
-                    typed === 'да' ? await this.runner.typecheck(at) : true;
-                  outcome = builds === false ? 'отсеян типами' : 'выжил';
+          for (const { line, ...mutant } of planned) {
+            const mutated = [...source];
+            mutated[line - 1] = mutant.text;
+            const next = mutated.join('\n');
+            let outcome: Outcome = 'не разобран';
+            if (!checked || parses(file, next)) {
+              writeFileSync(path, next);
+              const run = await this.runner.test(at, tests, round.limits);
+              outcome = run === 'красные' ? 'убит' : 'выжил';
+              if (run === 'таймаут' || run === 'память') outcome = run;
+              if (run === 'зелёные') {
+                if (typed === undefined) {
+                  writeFileSync(path, text);
+                  const base = await this.runner.typecheck(at);
+                  typed =
+                    base === undefined ? 'нет tsc' : base ? 'да' : 'красный';
+                  writeFileSync(path, next);
                 }
+                const builds =
+                  typed === 'да' ? await this.runner.typecheck(at) : true;
+                if (builds === false) outcome = 'отсеян типами';
               }
-              rows.push({ ...mutant, file, line, outcome });
             }
+            rows.push({ ...mutant, file, line, outcome });
           }
         } finally {
           writeFileSync(path, text);
@@ -740,7 +786,38 @@ export class MutateCommand {
       for (const signal of SIGNALS) process.off(signal, onSignal);
       this.runner.cleanup(dir);
     }
-    return { rows, probes, untested, red, graphRed, narrowed, skipped, typed };
+    return {
+      rows,
+      probes,
+      untested,
+      red,
+      graphRed,
+      narrowed,
+      skipped,
+      typed,
+      unmeasured,
+    };
+  }
+
+  /**
+   * Пределы мутанта по прогону без мутаций в `ms` с пиком памяти `peak`: от
+   * 60 до 300 с; память — не меньше 1 ГБ, без `ps` не держится.
+   */
+  private static limits(ms: number, peak: number | undefined): RunLimits {
+    return {
+      ms: Math.min(RUN_CEILING, SPARE + Math.max(SPARE, RUNS * ms)),
+      bytes:
+        peak === undefined
+          ? Number.POSITIVE_INFINITY
+          : Math.max(MEMORY_FLOOR, PEAKS * peak),
+    };
+  }
+
+  /** Хвост строки о красных до мутаций: первый красный тест или предел */
+  private static tail(run: TestRun, red: string | undefined): string {
+    if (run === 'таймаут')
+      return `; прогон снят по пределу ${RUN_CEILING / 1000} с`;
+    return red === undefined ? '' : `; первый красный — ${red}`;
   }
 
   /** stdout `git`; код не 0 — `fail` */
