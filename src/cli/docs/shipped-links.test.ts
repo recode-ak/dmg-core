@@ -28,6 +28,7 @@ const DISK = new Set([
   'node_modules/x/',
   'node_modules/x/a.md',
   'package.json',
+  '../up.md',
 ]);
 
 /** Путь есть; с `/` на конце — только каталог (как `DocsTreeRead.exists`) */
@@ -89,6 +90,7 @@ describe('ссылки поставляемого листа', () => {
 
   test('пути нет или он выше корня — молчит: это DOC-04 о ссылке', () => {
     expect(
+      // `../up.md` выше корня на диске есть
       check({ 'docs/a.md': md('[t](./нет.md) [u](../../up.md)') }),
     ).toEqual([]);
   });

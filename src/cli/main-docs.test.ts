@@ -130,6 +130,20 @@ describe('dmg-core docs --check: вход проекта (DOC-13)', () => {
   });
 });
 
+describe('dmg-core docs --check: вход проекта в репо ядра (DOC-13)', () => {
+  test('name пакета dmg-core — лист входа свой, не в node_modules', async () => {
+    await put(temp().path, {
+      ...CLEAN,
+      'package.json': JSON.stringify({ name: 'dmg-core' }),
+      'docs/product/entry.md': '# Вход\n\n**Назначение:** проба.\n',
+      'AGENTS.md': '# Ядро\n\n- **Вход** — `docs/product/entry.md`\n',
+    });
+    const result = run('--check');
+    expect(result.stderr).toBe('');
+    expect(result.code).toBe(0);
+  });
+});
+
 describe('dmg-core docs --check: шапка листа (DOC-14)', () => {
   test('лист без строки «Назначение» — код 1, DOC-14; со строкой — код 0', async () => {
     await put(temp().path, { ...CLEAN, 'docs/a.md': '# А\n\nТекст.\n' });
