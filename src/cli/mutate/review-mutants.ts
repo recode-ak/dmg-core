@@ -70,7 +70,7 @@ export function reviewMutants(line: string): Mutant[] {
  * Маска кода: `false` — символ внутри строкового литерала или хвостового
  * комментария `//`.
  */
-function codeOf(line: string): boolean[] {
+export function codeOf(line: string): boolean[] {
   const code = new Array<boolean>(line.length).fill(true);
   let quote: string | undefined;
   for (let i = 0; i < line.length; i++) {

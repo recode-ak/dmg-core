@@ -1,0 +1,4 @@
+src/app/feed/stage-lock.ts:57: мутантов 1 (таймаут 1); без мутаций 11.0 с, остальное 300.1 с, на мутанта 300.1 с; {"probes":[],"untested":[],"red":[],"graphRed":[],"narrowed":[],"skipped":[]}
+src/app/feed/event-stages.ts:173: мутантов 1 (убит 1); без мутаций 24.2 с, остальное 0.1 с, на мутанта 0.1 с; {"probes":[],"untested":[],"red":[],"graphRed":[],"narrowed":[],"skipped":[]}
+src/testing/test-envelope.ts: мутантов 3 (убит 2, отсеян типами 1); без мутаций 71.3 с, остальное 80.4 с, на мутанта 26.8 с; {"probes":[],"untested":[],"red":[],"graphRed":[],"narrowed":[],"skipped":[],"typed":"да"}
+src/cli/docs/nearest-base.ts: мутантов 59 (убит 42, отсеян типами 9, выжил 8); без мутаций 0.3 с, остальное 52.9 с, на мутанта 0.9 с; {"probes":[],"untested":[],"red":[],"graphRed":[],"narrowed":[],"skipped":[],"typed":"да"}

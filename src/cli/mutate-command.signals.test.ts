@@ -33,7 +33,7 @@ const TEST = [
 ].join('\n');
 
 describe('dmg-core mutate: сигнал', () => {
-  test.concurrent.each(['SIGINT', 'SIGTERM', 'SIGHUP'] as const)(
+  test.concurrent.each(['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'] as const)(
     '%s посреди прогона — код 128 + номер, исходник цел, тест и копия сняты',
     async (signal) => {
       const dir = join(temp().path, signal);
