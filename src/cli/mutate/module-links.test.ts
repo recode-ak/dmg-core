@@ -67,6 +67,15 @@ describe('moduleLinks: имена импортов', () => {
     );
   });
 
+  test('`* as` сильнее имён следующей строки; пустые скобки — `*`', () => {
+    expect(
+      names("import * as n from './m';", "import { a } from './m';", USE),
+    ).toBe('*');
+    expect(
+      moduleLinks("import {} from './m';", ['./m'], resolve).imports,
+    ).toEqual([{ path: '/r/m.ts', names: '*' }]);
+  });
+
   test('только типы и пакет без файла — не связь', () => {
     expect(
       links(
@@ -115,6 +124,10 @@ describe('moduleLinks: файл-вход', () => {
     const line = "export * from './m';";
     expect(links(line, 'export const x = 1;').entry).toBeUndefined();
     expect(links("import './o';", line).entry).toBeUndefined();
+    expect(
+      links("import { a } from './o';", line, 'a();').entry,
+    ).toBeUndefined();
+    expect(links("import { a } from './o';", line).entry).toBeUndefined();
     expect(links('').entry).toBeUndefined();
   });
 });

@@ -755,6 +755,24 @@ describe('MutateCommand', () => {
     expect(gaps(root)).toBe('пропущено: x.ts — нет тестов');
   });
 
+  test('«Пробелы»: файл без тестов и без мутантов — не назван', async () => {
+    const { root, command } = setup({
+      git: (args) =>
+        ok(
+          args[0] === 'rev-parse'
+            ? args[1] === '--show-toplevel'
+              ? root
+              : 'abc1234'
+            : args.includes('--cached') || args.includes('--name-only')
+              ? 'x.ts\n'
+              : '@@ -3 +3 @@\n+}\n',
+        ),
+    });
+    const { out } = await command.run(['--report', 'work/m.md']);
+    expect(out).toContain('- x.ts — нет связанных тестов (`--tests`)');
+    expect(gaps(root)).toBe('');
+  });
+
   test('«Пробелы»: «|» в имени файла — экранирован', async () => {
     const { root, command } = setup({
       test: () => 'красные',
@@ -1439,6 +1457,44 @@ describe('MutateCommand', () => {
     expect(new Set(stand.seen)).toEqual(new Set(['x.test.ts,far.test.ts']));
   });
 
+  test('запуск из подкаталога: дальние тесты — от него', async () => {
+    const root = temp('dmg-mutate-test-');
+    mkdirSync(join(root, 'pkg'));
+    writeFileSync(join(root, 'pkg/x.ts'), SOURCE);
+    const chain: Record<string, string> = {
+      'far.test.ts': 'a.ts',
+      'a.ts': 'b.ts',
+      'b.ts': 'x.ts',
+    };
+    const runs: string[] = [];
+    const command = new MutateCommand(join(root, 'pkg'), '0.23.1', {
+      git: (args) =>
+        ok(
+          args[0] === 'rev-parse'
+            ? root
+            : args.includes('--cached')
+              ? 'pkg/x.ts\npkg/far.test.ts\n'
+              : args.includes('--name-only')
+                ? 'pkg/x.ts\n'
+                : '@@ -2 +2 @@\n',
+        ),
+      prepare: () => root,
+      cleanup: () => {},
+      baseline: (_dir, files) => {
+        runs.push(files.join(','));
+        return { run: 'зелёные', peak: 0 };
+      },
+      test: () => 'красные',
+      typecheck: () => true,
+      links: (file) => {
+        const to = chain[basename(file)];
+        return imported(to !== undefined, join(root, 'pkg', to ?? ''));
+      },
+    });
+    await command.run([]);
+    expect(runs).toEqual(['far.test.ts']);
+  });
+
   test('неизвестный флаг — справка', async () => {
     expect(await setup().command.run(['--bad'])).toMatchObject({
       ok: false,
@@ -1841,6 +1897,42 @@ const run = await runner.test(process.cwd(), ['ok.test.ts'], { ms: 60_000, bytes
 console.log(JSON.stringify({ ...base, run, peak: base.peak ?? 'нет' }));`,
     );
     expect(done).toEqual({ run: 'зелёные', peak: 'нет' });
+  }, 30_000);
+
+  test('`ps` есть, но отказал, — предел памяти не держится', () => {
+    const root = dir();
+    writeFileSync(
+      join(root, 'ok.test.ts'),
+      "import { test } from 'bun:test';\ntest('t', () => {});\n",
+    );
+    const bin = dir();
+    symlinkSync(process.execPath, join(bin, 'bun'));
+    writeFileSync(join(bin, 'ps'), '#!/bin/sh\nexit 1\n');
+    chmodSync(join(bin, 'ps'), 0o755);
+    const done = apart(
+      root,
+      { PATH: bin },
+      `const base = await runner.baseline(process.cwd(), ['ok.test.ts']);
+console.log(JSON.stringify({ run: base.run, peak: base.peak ?? 'нет' }));`,
+    );
+    expect(done).toEqual({ run: 'зелёные', peak: 'нет' });
+  }, 30_000);
+
+  test('пик — только своей группы, а не всех процессов', () => {
+    const root = dir();
+    writeFileSync(
+      join(root, 'ok.test.ts'),
+      "import { test } from 'bun:test';\ntest('t', () => Bun.sleep(700));\n",
+    );
+    // Сам запускающий держит 400 МБ: в пик прогона они не входят.
+    const done = apart(
+      root,
+      { PATH: `${dirname(process.execPath)}:/usr/bin:/bin` },
+      `const kept = Buffer.alloc(400 * 1024 * 1024, 1);
+const base = await runner.baseline(process.cwd(), ['ok.test.ts']);
+console.log(JSON.stringify({ peak: base.peak, held: kept.length }));`,
+    );
+    expect(done.peak).toBeLessThan(300 * MB);
   }, 30_000);
 
   test('связи файла: относительный и `#…` — реальные пути; shebang не мешает; пакет без файла — мимо', () => {

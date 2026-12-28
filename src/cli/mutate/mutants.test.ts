@@ -681,6 +681,13 @@ describe('пути реэкспортов и импортов (D-184)', () => {
     expect(mutantsOf(line)).toEqual([]);
   });
 
+  test("пустую строку не на что менять; не шаблон после имени — `''`", () => {
+    expect(mutantsOf("f('', x)").map((m) => m.change)).not.toContain("'' → ''");
+    expect(mutantsOf("const t = v as 'y';").map((m) => m.change)).toEqual([
+      "'y' → ''",
+    ]);
+  });
+
   test('строка с `from` в коде — мутирует', () => {
     expect(mutantsOf("  return rows.from('a');")).not.toEqual([]);
     expect(mutantsOf("  } finally { from('a'); }")).not.toEqual([]);

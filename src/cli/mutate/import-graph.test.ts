@@ -260,6 +260,17 @@ describe('ImportGraph', () => {
       expect(chain(reversed).far('src/dir/x.ts')).toEqual(order);
     });
 
+    test('ближе по пути — каталогами, а не длиной имён', () => {
+      const g = chain({
+        'src/a/b/c.test.ts': 3,
+        'src/verylongdirectoryname/d.test.ts': 3,
+      });
+      expect(g.far('src/dir/x.ts')).toEqual([
+        'src/verylongdirectoryname/d.test.ts',
+        'src/a/b/c.test.ts',
+      ]);
+    });
+
     test('не больше десяти', () => {
       const g = chain(
         Object.fromEntries(
