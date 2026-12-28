@@ -6,7 +6,7 @@
  */
 import { join } from 'node:path';
 import type { GenArgs } from '../cli';
-import { namedExport, sortImports } from '../import-order';
+import { namedExport, sortImports, sortNames } from '../import-order';
 import { toCamel, toPascal } from '../naming';
 import type { GenPlan } from '../plan';
 import { fit, list } from '../wrap';
@@ -22,7 +22,7 @@ export function planAppModule(args: GenArgs): GenPlan {
 
   const typeArgs = [`typeof ${P}ModuleDef`, `${P}Deps`, 'Identified'];
   const ctorArgs = [`${P}ModuleDef`, `${c}Map`, 'deps'];
-  const factory = [`create${P}Module`, `type ${P}Deps`];
+  const factory = sortNames([`create${P}Module`, `type ${P}Deps`]);
 
   const moduleSrc = `${sortImports([
     `import { ${P}ModuleDef } from '${domain}';`,
