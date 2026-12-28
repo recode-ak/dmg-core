@@ -15,6 +15,7 @@ import { ReadNoteUcDef } from './notebook.test-kit';
 /** Метки, которых не должно быть в логе: вход команды и тело ответа. */
 const INPUT = 'метка-входа';
 const BODY = 'метка-ответа';
+const PASSWORD = 'метка-пароля';
 const command = ReadNoteUcDef.command({ text: INPUT });
 const trace = Trace.fromRequest({ requestId: 'r-1' });
 const guest = new GuestCaller();
@@ -247,6 +248,7 @@ function expectUnavailable(
     message: `Сервис недоступен: ${reason}`,
     meta,
   });
+  expect(logs[0]?.meta).not.toHaveProperty('stack');
   const written = JSON.stringify(logs);
   expect(written).not.toContain(INPUT);
   expect(written).not.toContain(BODY);
@@ -275,15 +277,16 @@ describe('HttpCommandTransport: сбои', () => {
       port: 0,
       fetch: () => new Response(),
     });
-    const url = `http://127.0.0.1:${server.port}`;
+    const url = `http://user:${PASSWORD}@127.0.0.1:${server.port}`;
     server.stop(true);
     const { transport, logs } = client(url);
 
     const res = await send(transport);
 
     expectUnavailable(res, logs, 'нет ответа', {
-      message: expect.any(String),
+      message: expect.stringContaining('ECONNREFUSED'),
     });
+    expect(JSON.stringify(logs)).not.toContain(PASSWORD);
   });
 
   test('307 — отказ, по адресу не идём', async () => {
@@ -400,6 +403,23 @@ describe('HttpCommandTransport: конструктор', () => {
   ])('бросает: %s, приложение «%s»', (url, app, message) => {
     expect(() => client(url, undefined, app)).toThrow(message);
   });
+
+  test.each([0, -1, 1.5, Number.NaN, Infinity, '10', null])(
+    'бросает: pauseMs %p',
+    (pauseMs) => {
+      const build = () =>
+        new HttpCommandTransport({
+          url: 'http://127.0.0.1',
+          app: 'школа',
+          logger: testAppContext().app.logger,
+          pauseMs: pauseMs as number,
+        });
+
+      expect(build).toThrow(
+        `HttpCommandTransport: pauseMs — нужно целое от 1 (мс), получено ${pauseMs}; пауза не нужна — не задавай`,
+      );
+    },
+  );
 
   test('https принимается', () => {
     expect(() => client('https://host/base/')).not.toThrow();

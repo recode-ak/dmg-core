@@ -8,7 +8,7 @@ import { remoteModule } from '#core/app/remote/remote-module';
 import { GuestCaller, UserCaller } from '#core/kernel/caller/caller';
 import { Trace } from '#core/kernel/trace/trace';
 import { testAppContext } from '#core/testing/app-context';
-import { ProtoTransport } from './pause-prototype';
+import { HttpCommandTransport } from '#core/app/remote/http-command-transport';
 let bad = 0;
 const is = (name: string, got: unknown, want: unknown) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) bad += 1; console.log(ok ? 'ok  ' : 'НЕТ ', name, ok ? '' : `получено ${JSON.stringify(got)}, ждали ${JSON.stringify(want)}`); };
 const PAUSE = 10_000, HUNG = 5000;
@@ -24,7 +24,7 @@ function setup(over: object = {}) {
   const asked: { ok(r: Response): void; no(e: unknown): void }[] = [];
   const f = spyOn(globalThis, 'fetch').mockImplementation((() => new Promise((ok, no) => asked.push({ ok, no } as never))) as never);
   const { app, logs } = testAppContext();
-  const t = new ProtoTransport({ url: 'http://h', app: 'shop', logger: app.logger, timeoutMs: HUNG, pauseMs: PAUSE, ...over });
+  const t = new HttpCommandTransport({ url: 'http://h', app: 'shop', logger: app.logger, timeoutMs: HUNG, pauseMs: PAUSE, ...over });
   const send = (m = 'notebook') => t.send(m, command, new GuestCaller(), trace);
   const hang = async () => { const r = send(); now += HUNG; asked.at(-1)!.no(silent()); return r; };
   return { t, send, hang, asked, logs, app, f };
