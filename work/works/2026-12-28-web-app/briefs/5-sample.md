@@ -125,7 +125,7 @@ CodeLoader.screen(TaskListScreenDef, async () => new TaskListCode()),
 Почти весь вес входа — описания, а не коды; их убавит деление описания по модулям. Середина, если вес станет важен, — один кусок на UI-модуль.
 
 - Реестры примера `frontend/*/logic/*-codes.ts` и `runners/web-app/modules/*/codes.ts` — на статический импорт. Модули видов остаются ленивыми: `web-app-entries.ts` не трогать.
-- `loadAppCodes` и `load` у `startWebApp` уходят вместе с тестами на них. `startWebApp` без `load` — это `connect`, затем `ready` или `failed`; если обёртка ничего не добавляет, убрать и её.
+- `loadAppCodes` уходит. `startWebApp` остаётся: его `load` — один `import('../web-app-codes')` рядом с `connect`. **Уточнено координатором, 2026-12-29:** реестр прямо во входе лишил бы человека слов отказа — сломанный модуль кода валит весь вход, `failed()` звать некому, и страница навсегда остаётся на «Загружаем». Цена — один-два запроса.
 - Генератор: `UiNodeSources.loader` в `packages/gen/src/ui-node-sources.ts` пишет `async () => new XCode(),`; `codeEdits` в `ui-node-plan.ts` добавляет третью правку `// gen:imports` — импорт класса из `sources.codeModule(folder)`. Имена и ширину строки считают прежние `importOf` и `fits`. Снимки в `screen-kind`, `plug-kind`, `notification-kind`, `story-kind` меняются.
 - Прежние реестры с `import()` продолжают работать: это не слом. В решении назвать: коды загружаются при старте, старт чуть дольше, зато сломанный модуль виден сразу.
 
