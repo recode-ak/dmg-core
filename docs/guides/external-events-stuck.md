@@ -5,7 +5,7 @@ covers:
   - src/app/feed/stored-outbox.ts
   - src/app/feed/feed-sender.ts
   - src/app/feed/bookmark.ts
-verified: 017c6cb3
+verified: e7a6820c
 ---
 
 # Событие не дошло: где застряло

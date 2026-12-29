@@ -2,6 +2,7 @@
 covers:
   - src/cli/call-command.ts
   - src/cli/call-command.types.ts
+verified: e7a6820c
 ---
 
 # Вызов UC по имени — гайд

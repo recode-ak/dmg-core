@@ -9,6 +9,7 @@ covers:
   - src/app/feed/feed.types.ts
   - src/testing/example/feed/feed-example.assembly.ts
   - src/testing/example/feed/feed-example.service.ts
+verified: e7a6820c
 ---
 
 # Отдать своё событие другому приложению

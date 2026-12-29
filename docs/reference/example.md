@@ -7,7 +7,7 @@ covers:
   - src/testing/example/agent/**
   - src/testing/example/feed/**
   - src/testing/example-provider/dmg-core.ts
-verified: 017c6cb3
+verified: e7a6820c
 ---
 # Учебный модуль
 

@@ -4,7 +4,7 @@ covers:
   - src/app/uow/**
   - src/app/events/**
   - src/app/reaction/reaction-from-def.ts
-verified: 92d5cc6
+verified: e7a6820c
 ---
 
 # Жизненный цикл агрегата и событий
