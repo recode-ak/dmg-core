@@ -223,7 +223,15 @@ export class ScheduledJobRunner {
       clearTimeout(longRun);
     }
     // Уже стоит ещё один прогон (`runDue`) — таймер взведёт он.
-    if (this.live(epoch) && !this.queued) this.arm(this.next(), epoch);
+    if (this.live(epoch) && !this.queued) {
+      const missed = this.dueAt;
+      this.arm(this.next(), epoch);
+      // Часы сдвинули во время прогона, а `runDue()` ещё не звали: окно
+      // остаётся сроком — его прогонит `runDue()`. Таймер взведён по новым.
+      if (missed !== undefined && missed <= this.deps.clock()) {
+        this.dueAt = missed;
+      }
+    }
     return failure;
   }
 

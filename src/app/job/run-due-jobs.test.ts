@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, jest, spyOn, test } from 'bun:test';
 import type { JobSchedule } from '#core/domain/contracts/job-def';
 import { CoreErrors } from '#core/kernel/errors/core-errors';
 import { ok } from '#core/kernel/result/result';
@@ -24,7 +24,27 @@ const DONE: RunResult = ok({ processed: 1, failed: 0 });
 const active: InProcJobScheduler[] = [];
 afterEach(async () => {
   await Promise.all(active.splice(0).map((s) => s.stop()));
+  jest.restoreAllMocks();
 });
+
+/** Взведённые таймеры заданий: задержка от часа — не предупреждение и не `sleep`. */
+function jobTimers() {
+  const live = new Set<unknown>();
+  const { setTimeout: arm, clearTimeout: disarm } = globalThis;
+  spyOn(globalThis, 'setTimeout').mockImplementation(((
+    fn: () => void,
+    ms: number,
+  ) => {
+    const id = arm(fn, ms);
+    if (ms >= HOUR) live.add(id);
+    return id;
+  }) as typeof setTimeout);
+  spyOn(globalThis, 'clearTimeout').mockImplementation(((id: Timer) => {
+    live.delete(id);
+    disarm(id);
+  }) as typeof clearTimeout);
+  return live;
+}
 
 /** Планировщик на часах теста; `on` — исход прогона по имени задания. */
 function setup(
@@ -121,6 +141,8 @@ describe('InProcJobScheduler.runDueJobs', () => {
   test('не наступившее ждёт срока по новым часам, а не прежней задержки', async () => {
     const t = setup({ early: daily3 });
     t.scheduler.start();
+    // Таймер уже взведён по прежним часам: перевзвести должен второй вызов.
+    await t.scheduler.runDueJobs();
     t.shift(15 * HOUR - 30);
     await t.scheduler.runDueJobs();
     expect(t.ran).toEqual([]);
@@ -140,6 +162,17 @@ describe('InProcJobScheduler.runDueJobs', () => {
     t.shift(2 * DAY);
     await t.scheduler.runDueJobs();
     expect(t.ran).toEqual(['early', 'early']);
+  });
+
+  test('сдвиг назад: прежний таймер не срабатывает', async () => {
+    const t = setup({ early: daily3 });
+    t.shift(15 * HOUR - 30);
+    t.scheduler.start();
+    await t.scheduler.runDueJobs();
+    t.shift(-HOUR);
+    await t.scheduler.runDueJobs();
+    await sleep(80);
+    expect(t.ran).toEqual([]);
   });
 
   test('два вызова сразу — один прогон, оба дождались', async () => {
@@ -190,6 +223,133 @@ describe('InProcJobScheduler.runDueJobs', () => {
     expect(t.ran).toEqual(['early', 'early']);
     await t.scheduler.runDueJobs();
     expect(t.ran).toHaveLength(2);
+  });
+
+  test('сдвиг во время прогона, вызов после его конца: окно не теряется', async () => {
+    const gate = Promise.withResolvers<void>();
+    let first = true;
+    const t = setup({ early: daily3 }, async () => {
+      if (first) {
+        first = false;
+        await gate.promise;
+      }
+      return DONE;
+    });
+    t.scheduler.start();
+    t.shift(DAY);
+    const one = t.scheduler.runDueJobs();
+    while (t.ran.length === 0) await sleep(1);
+    t.shift(DAY);
+    gate.resolve();
+    await one;
+    await t.scheduler.runDueJobs();
+    expect(t.ran).toEqual(['early', 'early']);
+    await t.scheduler.runDueJobs();
+    expect(t.ran).toHaveLength(2);
+  });
+
+  test.each([0, 1, 2, 3, 4, 5, 6, 8, 10])(
+    'вызов на конце прогона (микрозадач после записи истории: %d): окно не теряется',
+    async (ticks) => {
+      const store = new MemoryJobRunRepo();
+      let second: Promise<void> | undefined;
+      const hooked: JobRunRepo = {
+        getLastRunAt: (name) => store.getLastRunAt(name),
+        setLastRunAt: (name, at) => {
+          if (second === undefined) {
+            t.shift(DAY);
+            second = (async () => {
+              for (let i = 0; i < ticks; i++) await null;
+              await t.scheduler.runDueJobs();
+            })();
+          }
+          return store.setLastRunAt(name, at);
+        },
+      };
+      const t = setup({ early: daily3 }, undefined, hooked);
+      t.scheduler.start();
+      t.shift(DAY);
+      await t.scheduler.runDueJobs();
+      await second;
+      expect(t.ran).toEqual(['early', 'early']);
+    },
+  );
+
+  test('вызов при стоящем повторном прогоне ждёт его, а не прошлый', async () => {
+    const gates = [
+      Promise.withResolvers<void>(),
+      Promise.withResolvers<void>(),
+    ];
+    let n = 0;
+    const t = setup({ early: daily3 }, async () => {
+      await gates[n++]?.promise;
+      return DONE;
+    });
+    t.scheduler.start();
+    t.shift(DAY);
+    const one = t.scheduler.runDueJobs();
+    while (t.ran.length < 1) await sleep(1);
+    t.shift(DAY);
+    const two = t.scheduler.runDueJobs();
+    await sleep(1);
+    gates[0]?.resolve();
+    while (t.ran.length < 2) await sleep(1);
+    let settled = false;
+    const three = t.scheduler.runDueJobs().then(() => {
+      settled = true;
+    });
+    await sleep(10);
+    expect(settled).toBe(false);
+    gates[1]?.resolve();
+    await Promise.all([one, two, three]);
+  });
+
+  test('у задания не больше одного таймера, а во время прогона — ни одного', async () => {
+    const live = jobTimers();
+    const gates = [
+      Promise.withResolvers<void>(),
+      Promise.withResolvers<void>(),
+    ];
+    let n = 0;
+    const t = setup({ early: daily3 }, async () => {
+      await gates[n++]?.promise;
+      return DONE;
+    });
+    t.scheduler.start();
+    await t.scheduler.runDueJobs();
+    t.shift(MIN);
+    await t.scheduler.runDueJobs();
+    expect(live.size).toBe(1);
+
+    t.shift(DAY);
+    const one = t.scheduler.runDueJobs();
+    while (t.ran.length < 1) await sleep(1);
+    expect(live.size).toBe(0);
+    const same = t.scheduler.runDueJobs();
+    await sleep(1);
+    expect(live.size).toBe(0);
+
+    t.shift(DAY);
+    const two = t.scheduler.runDueJobs();
+    await sleep(1);
+    gates[0]?.resolve();
+    while (t.ran.length < 2) await sleep(1);
+    // Первый кончился, второй идёт: таймер взведёт он.
+    expect(live.size).toBe(0);
+    gates[1]?.resolve();
+    await Promise.all([one, same, two]);
+    expect(live.size).toBe(1);
+    await t.scheduler.stop();
+    expect(live.size).toBe(0);
+  });
+
+  test('одно задание с одной незаписанной — тоже исключение', async () => {
+    const t = setup({ a: daily3 }, () => ok({ processed: 1, failed: 1 }));
+    t.scheduler.start();
+    t.shift(DAY);
+    await expect(t.scheduler.runDueJobs()).rejects.toThrow(
+      "'a': не записано 1",
+    );
   });
 
   test('отказ не мешает остальным; в конце — одно исключение со всеми', async () => {
