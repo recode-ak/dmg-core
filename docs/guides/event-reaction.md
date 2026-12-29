@@ -6,7 +6,7 @@ covers:
   - src/app/events/in-proc-event-bus.ts
   - src/app/events/outbox.ts
   - src/app/system/**
-verified: e7a6820c
+verified: 4ae5fe74
 ---
 
 # Event reaction — гайд
