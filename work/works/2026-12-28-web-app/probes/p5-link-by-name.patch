@@ -1,0 +1,422 @@
+diff --git a/packages/core/src/index.ts b/packages/core/src/index.ts
+index ee77e903..b9bad7fe 100644
+--- a/packages/core/src/index.ts
++++ b/packages/core/src/index.ts
+@@ -1,5 +1,6 @@
+ // Публичный вход ядра dmg-ui: манифесты UI, адрес, проверка адреса снаружи, логика и исполнитель экрана.
+ 
++export { DefLink, linkTo } from './manifest/def-link';
+ export { Address } from './address/address';
+ export {
+   AddressCodec,
+diff --git a/packages/core/src/manifest/def-link.ts b/packages/core/src/manifest/def-link.ts
+new file mode 100644
+index 00000000..ba1090ad
+--- /dev/null
++++ b/packages/core/src/manifest/def-link.ts
+@@ -0,0 +1,43 @@
++import type * as v from 'valibot';
++import type { Address } from '../address/address';
++import type { AnyScreenDef } from './screen-def.types';
++import type { AnyStoryDef } from './story-def.types';
++
++type Linked = AnyScreenDef | AnyStoryDef;
++type At<D> = D extends AnyScreenDef
++  ? (params: v.InferInput<D['params']>) => Address<D>
++  : never;
++
++/** Ссылка на экран или сторис чужого модуля именем. Связывает `UiSetDef`. */
++export class DefLink<D extends Linked = Linked> {
++  private def: D | undefined;
++  constructor(readonly id: string) {}
++
++  bind(def: D): void {
++    if (this.def !== undefined && this.def !== def) {
++      throw new Error(`Ссылка ${this.id}: связана с другим Def`);
++    }
++    this.def = def;
++  }
++
++  get target(): D {
++    if (this.def === undefined) {
++      throw new Error(`Ссылка ${this.id} не связана: её связывает UiSetDef`);
++    }
++    return this.def;
++  }
++
++  get at(): At<D> {
++    const def = this.target as unknown as { at: At<D> };
++    return ((params: never) =>
++      (def as { at(p: never): unknown }).at(params)) as unknown as At<D>;
++  }
++
++  static screenOf<D extends Linked>(one: D | DefLink<D>): D {
++    return one instanceof DefLink ? one.target : one;
++  }
++}
++
++export const linkTo = <D extends Linked = never>(
++  id: `${string}/${D['name']}`,
++): DefLink<D> => new DefLink<D>(id);
+diff --git a/packages/core/src/manifest/notification-def.ts b/packages/core/src/manifest/notification-def.ts
+index df01e0d7..e82daf9a 100644
+--- a/packages/core/src/manifest/notification-def.ts
++++ b/packages/core/src/manifest/notification-def.ts
+@@ -81,7 +81,7 @@ export class NotificationDef<
+     this.reads = spec.reads;
+     this.data = spec.data;
+     this.examples = spec.examples ?? {};
+-    this.linkSpecs = spec.links ?? (() => []);
++    this.linkSpecs = (spec.links as typeof this.linkSpecs) ?? (() => []);
+     this.links = () => this.linkSpecs().map(NotificationDef.screenOf);
+     // Ключи и типы групп задаёт поле класса: сборка через
+     // `Object.fromEntries` в mapped type не выражается без утверждения.
+diff --git a/packages/core/src/manifest/notification-def.types.ts b/packages/core/src/manifest/notification-def.types.ts
+index a5ca55f2..3894d352 100644
+--- a/packages/core/src/manifest/notification-def.types.ts
++++ b/packages/core/src/manifest/notification-def.types.ts
+@@ -1,3 +1,4 @@
++import type { DefLink } from './def-link';
+ import type {
+   AnyErrorDef,
+   AnyEventDef,
+@@ -138,7 +139,7 @@ export type NotificationSpec = DefSpec & {
+    * ссылки; thunk — как `to` действия: взаимные ссылки иначе падают при
+    * импорте.
+    */
+-  readonly links?: () => readonly (AnyScreenDef | NotificationScreenLinkSpec)[];
++  readonly links?: () => readonly (AnyScreenDef | DefLink<AnyScreenDef> | NotificationScreenLinkSpec)[];
+   /** Действия уведомления: имя → действие с UC или действие-ссылка (D-UI-168). */
+   readonly actions?: Readonly<
+     Record<string, NotificationActionSpec | NotificationLinkSpec>
+diff --git a/packages/core/src/manifest/plug-def.types.ts b/packages/core/src/manifest/plug-def.types.ts
+index 0b2e9046..6f8875a0 100644
+--- a/packages/core/src/manifest/plug-def.types.ts
++++ b/packages/core/src/manifest/plug-def.types.ts
+@@ -1,3 +1,4 @@
++import type { DefLink } from './def-link';
+ import type { AnyErrorDef, AnyUseCaseDef, DefSpec, DefTexts } from 'dmg-core';
+ import type * as v from 'valibot';
+ import type { ActionFieldsSpec, ActionInputOf } from './action-fields.types';
+@@ -62,7 +63,7 @@ export type GoVariantSpec = ItemTexts &
+   HintText &
+   NoPressKeys & {
+     readonly effect: string;
+-    readonly to: () => readonly AnyScreenDef[];
++    readonly to: () => readonly (AnyScreenDef | DefLink<AnyScreenDef>)[];
+     readonly input?: InputSchema;
+     readonly confirm?: ItemTexts;
+     readonly link?: never;
+@@ -95,9 +96,13 @@ export type VariantKindOf<V> = V extends { readonly to: unknown }
+ 
+ /** Экраны `to` варианта-перехода по его спеке; у прочих — `never`. */
+ export type GoTargetOf<V> = V extends {
+-  readonly to: () => readonly (infer T extends AnyScreenDef)[];
++  readonly to: () => readonly (infer T)[];
+ }
+-  ? T
++  ? T extends DefLink<infer L extends AnyScreenDef>
++    ? L
++    : T extends AnyScreenDef
++      ? T
++      : never
+   : never;
+ 
+ /**
+diff --git a/packages/core/src/manifest/screen-action.ts b/packages/core/src/manifest/screen-action.ts
+index c6295047..c6693406 100644
+--- a/packages/core/src/manifest/screen-action.ts
++++ b/packages/core/src/manifest/screen-action.ts
+@@ -1,3 +1,4 @@
++import { DefLink } from './def-link';
+ import { type AnyUseCaseDef, toJsonSchema } from 'dmg-core';
+ import { ActionFields } from './action-fields';
+ import { DataPath } from './data-path';
+@@ -49,7 +50,7 @@ export class ScreenAction<
+   readonly link: L;
+   /** Действие вместо возврата по пути (UI-48); у прочих — `undefined`. */
+   readonly back: true | undefined;
+-  private readonly to: (() => readonly AnyScreenDef[]) | undefined;
++  private readonly to: ActionSpec['to'];
+ 
+   /**
+    * `screen` — имя хозяина для текста ошибки спеки `fields` и ссылки:
+@@ -110,7 +111,11 @@ export class ScreenAction<
+ 
+   /** Экраны, куда ведёт действие, кроме своего: переход на свой экран разрешён неявно; раскрывает thunk `to`. */
+   targets(): readonly AnyScreenDef[] {
+-    return this.to?.() ?? [];
++    return (this.to?.() ?? []).map((one) => DefLink.screenOf(one));
++  }
++
++  links(): readonly DefLink<AnyScreenDef>[] {
++    return (this.to?.() ?? []).filter((one) => one instanceof DefLink);
+   }
+ 
+   normalize(): NormalizedAction {
+diff --git a/packages/core/src/manifest/screen-def.types.ts b/packages/core/src/manifest/screen-def.types.ts
+index c9229b6a..ae16e88a 100644
+--- a/packages/core/src/manifest/screen-def.types.ts
++++ b/packages/core/src/manifest/screen-def.types.ts
+@@ -1,3 +1,4 @@
++import type { DefLink } from './def-link';
+ import type {
+   AnyErrorDef,
+   AnyEventDef,
+@@ -92,7 +93,7 @@ export type ActionSpec = ItemTexts &
+      * `ActionFields` при определении экрана; требует `uc`.
+      */
+     readonly fields?: ActionFieldsSpec;
+-    readonly to?: () => readonly AnyScreenDef[];
++    readonly to?: () => readonly (AnyScreenDef | DefLink<AnyScreenDef>)[];
+     /** Подтверждение; тексты статичны, данные рисует представление. */
+     readonly confirm?: ItemTexts;
+     /**
+diff --git a/packages/core/src/manifest/story-def.ts b/packages/core/src/manifest/story-def.ts
+index 3605d06a..20f3ac86 100644
+--- a/packages/core/src/manifest/story-def.ts
++++ b/packages/core/src/manifest/story-def.ts
+@@ -1,3 +1,4 @@
++import { DefLink } from './def-link';
+ import {
+   type AnyDomainRule,
+   type AnyRule,
+@@ -39,6 +40,7 @@ export class StoryDef<N extends string = string> extends Def<N> {
+   readonly outcomes: Readonly<Record<string, OutcomeSpec>>;
+   /** Сторис из связей; раскрывает thunk спеки, без связей — пусто. */
+   readonly leads: () => readonly AnyStoryDef[];
++  readonly leadLinks: () => readonly DefLink<AnyStoryDef>[];
+   readonly access: AnyRule | undefined;
+   readonly rules: readonly AnyDomainRule[];
+ 
+@@ -50,7 +52,8 @@ export class StoryDef<N extends string = string> extends Def<N> {
+     this.start = spec.start;
+     this.screens = spec.screens;
+     this.outcomes = spec.outcomes;
+-    this.leads = spec.leads ?? (() => []);
++    this.leads = () => (spec.leads?.() ?? []).map((one) => DefLink.screenOf(one));
++    this.leadLinks = () => (spec.leads?.() ?? []).filter((one) => one instanceof DefLink);
+     this.access = spec.access;
+     this.rules = spec.rules ?? [];
+   }
+diff --git a/packages/core/src/manifest/story-def.types.ts b/packages/core/src/manifest/story-def.types.ts
+index ac070a02..d2424a6f 100644
+--- a/packages/core/src/manifest/story-def.types.ts
++++ b/packages/core/src/manifest/story-def.types.ts
+@@ -1,3 +1,4 @@
++import type { DefLink } from './def-link';
+ import type {
+   AnyDomainRule,
+   AnyRule,
+@@ -44,7 +45,7 @@ export type StorySpec<N extends string = string> = DefSpec<N> &
+      * Thunk с аннотацией возврата, как `to` действия: взаимные связи сторис
+      * без отложенного вызова падают при импорте.
+      */
+-    readonly leads?: () => readonly AnyStoryDef[];
++    readonly leads?: () => readonly (AnyStoryDef | DefLink<AnyStoryDef>)[];
+     /**
+      * Право субъекта на сторис — правило Policy домена (тот же объект, что
+      * исполняет UC), не копия. Вычисляется по субъекту, здесь только объявлено.
+diff --git a/packages/core/src/manifest/ui-set-def.ts b/packages/core/src/manifest/ui-set-def.ts
+index 45862905..34e41026 100644
+--- a/packages/core/src/manifest/ui-set-def.ts
++++ b/packages/core/src/manifest/ui-set-def.ts
+@@ -1,3 +1,4 @@
++import type { AnyStoryDef } from './story-def.types';
+ import { type AnyAppDef, Def } from 'dmg-core';
+ import { PlugBindings, type PlugHost } from './plug-bindings';
+ import type { AnyPlugDef } from './plug-def.types';
+@@ -29,6 +30,7 @@ export class UiSetDef<N extends string = string> extends Def<N> {
+     super(spec);
+     this.app = spec.app;
+     this.modules = spec.modules;
++    UiSetDef.link(spec.name, spec.modules);
+     this.bindings = new PlugBindings(spec.name, spec.modules);
+   }
+ 
+@@ -49,6 +51,27 @@ export class UiSetDef<N extends string = string> extends Def<N> {
+     return new UiSetDef<N>(spec);
+   }
+ 
++  private static link(set: string, modules: readonly AnyUiModuleDef[]): void {
++    const screens = new Map<string, AnyScreenDef>(modules.flatMap((m) => m.screens.map((d) => [`${m.name}/${d.name}`, d] as const)));
++    const stories = new Map<string, AnyStoryDef>(modules.flatMap((m) => m.stories.map((d) => [`${m.name}/${d.name}`, d] as const)));
++    for (const m of modules) {
++      const actions = [
++        ...m.screens.flatMap((d) => Object.values(d.actions)),
++        ...m.plugs.flatMap((d) => Object.values<ScreenAction>(d.variants)),
++      ];
++      for (const link of actions.flatMap((a) => a.links())) {
++        const def = screens.get(link.id);
++        if (def === undefined) throw new Error(`Набор ${set}, модуль ${m.name}: экрана ${link.id} нет`);
++        link.bind(def);
++      }
++      for (const link of m.stories.flatMap((s) => s.leadLinks())) {
++        const def = stories.get(link.id);
++        if (def === undefined) throw new Error(`Набор ${set}, модуль ${m.name}: сторис ${link.id} нет`);
++        link.bind(def);
++      }
++    }
++  }
++
+   normalize(): NormalizedUiSet {
+     return {
+       dmg: this.dmg,
+diff --git a/packages/example/src/frontend/todo/logic/follow-assigned/assigned-tasks.scode.ts b/packages/example/src/frontend/todo/logic/follow-assigned/assigned-tasks.scode.ts
+index fd18bd1f..8eb100ad 100644
+--- a/packages/example/src/frontend/todo/logic/follow-assigned/assigned-tasks.scode.ts
++++ b/packages/example/src/frontend/todo/logic/follow-assigned/assigned-tasks.scode.ts
+@@ -1,3 +1,4 @@
++import { UserCardLink } from '../../../../platform/ui/todo/shared/links';
+ import { type DomainError, ok, type Result } from 'dmg-core';
+ import {
+   type ExampleUser,
+@@ -16,7 +17,6 @@ import {
+ } from 'dmg-ui';
+ import {
+   AssignedTasksScreenDef,
+-  UserCardScreenDef,
+ } from '../../../../platform/ui';
+ import {
+   TaskRows,
+@@ -61,7 +61,7 @@ export class AssignedTasksScreenCode extends ScreenCode<Assigned, ExampleUser> {
+         if (context.subject === undefined) {
+           throw new Error('openAssignee без субъекта');
+         }
+-        return UserCardScreenDef.at({ userId: context.subject.uuid });
++        return UserCardLink.at({ userId: context.subject.uuid });
+       },
+     },
+     close: { done: () => AssignedTasksScreenDef.exits.closed.with() },
+diff --git a/packages/example/src/frontend/todo/logic/start-work/main-menu.scode.ts b/packages/example/src/frontend/todo/logic/start-work/main-menu.scode.ts
+index 265ed82f..8a000a85 100644
+--- a/packages/example/src/frontend/todo/logic/start-work/main-menu.scode.ts
++++ b/packages/example/src/frontend/todo/logic/start-work/main-menu.scode.ts
+@@ -1,3 +1,4 @@
++import { ProfileSummaryLink } from '../../../../platform/ui/todo/shared/links';
+ import { type DomainError, ok, type Result } from 'dmg-core';
+ import type { ExampleUser } from 'dmg-core/testing/example';
+ import {
+@@ -10,7 +11,6 @@ import {
+ import {
+   AssignedTasksScreenDef,
+   MainMenuScreenDef,
+-  ProfileSummaryScreenDef,
+   TaskListScreenDef,
+ } from '../../../../platform/ui';
+ 
+@@ -24,7 +24,7 @@ export class MainMenuScreenCode extends ScreenCode<Menu, ExampleUser> {
+   override readonly actions: Partial<ActionSteps<Menu, ExampleUser>> = {
+     tasks: { done: () => TaskListScreenDef.at({ page: 0 }) },
+     assigned: { done: () => AssignedTasksScreenDef.at({}) },
+-    profile: { done: () => ProfileSummaryScreenDef.at({}) },
++    profile: { done: () => ProfileSummaryLink.at({}) },
+     close: { done: () => MainMenuScreenDef.exits.closed.with() },
+   };
+ 
+diff --git a/packages/example/src/platform/ui/todo/follow-assigned/assigned-tasks.screen.ts b/packages/example/src/platform/ui/todo/follow-assigned/assigned-tasks.screen.ts
+index b6a01a9c..7670f774 100644
+--- a/packages/example/src/platform/ui/todo/follow-assigned/assigned-tasks.screen.ts
++++ b/packages/example/src/platform/ui/todo/follow-assigned/assigned-tasks.screen.ts
+@@ -4,9 +4,9 @@ import {
+   ListAssignedTasksUcDef,
+   TaskEvents,
+ } from 'dmg-core/testing/example';
+-import { type AnyScreenDef, ScreenDef } from 'dmg-ui';
++import { ScreenDef } from 'dmg-ui';
+ import * as v from 'valibot';
+-import { UserCardScreenDef } from '../../users/view-user/user-card.screen';
++import { UserCardLink } from '../shared/links';
+ import {
+   ASSIGNER,
+   exampleTask,
+@@ -51,7 +51,7 @@ export const AssignedTasksScreenDef = ScreenDef.define({
+     openAssignee: {
+       label: 'Карточка исполнителя',
+       description: 'Открыть карточку пользователя, которому поручены задачи.',
+-      to: (): readonly AnyScreenDef[] => [UserCardScreenDef],
++      to: () => [UserCardLink],
+     },
+     close: {
+       label: 'Закрыть',
+diff --git a/packages/example/src/platform/ui/todo/follow-assigned/follow-assigned.story.ts b/packages/example/src/platform/ui/todo/follow-assigned/follow-assigned.story.ts
+index d135ac20..84548a08 100644
+--- a/packages/example/src/platform/ui/todo/follow-assigned/follow-assigned.story.ts
++++ b/packages/example/src/platform/ui/todo/follow-assigned/follow-assigned.story.ts
+@@ -1,5 +1,5 @@
+-import { type AnyStoryDef, StoryDef } from 'dmg-ui';
+-import { ViewUserStoryDef } from '../../users/view-user/view-user.story';
++import { StoryDef } from 'dmg-ui';
++import { ViewUserLink } from '../shared/links';
+ import { AssignedTasksScreenDef } from './assigned-tasks.screen';
+ 
+ /** Сторис «Поручения»: исполнитель смотрит назначенные ему задачи и свою карточку. */
+@@ -19,5 +19,5 @@ export const FollowAssignedStoryDef = StoryDef.define({
+       exits: [AssignedTasksScreenDef.exits.closed],
+     },
+   },
+-  leads: (): readonly AnyStoryDef[] => [ViewUserStoryDef],
++  leads: () => [ViewUserLink],
+ });
+diff --git a/packages/example/src/platform/ui/todo/shared/links.ts b/packages/example/src/platform/ui/todo/shared/links.ts
+new file mode 100644
+index 00000000..7667f911
+--- /dev/null
++++ b/packages/example/src/platform/ui/todo/shared/links.ts
+@@ -0,0 +1,10 @@
++import { linkTo } from 'dmg-ui';
++import type { CheckProfileStoryDef } from '../../profile/check-profile/check-profile.story';
++import type { ProfileSummaryScreenDef } from '../../profile/check-profile/profile-summary.screen';
++import type { UserCardScreenDef } from '../../users/view-user/user-card.screen';
++import type { ViewUserStoryDef } from '../../users/view-user/view-user.story';
++
++export const UserCardLink = linkTo<typeof UserCardScreenDef>('users/userCard');
++export const ProfileSummaryLink = linkTo<typeof ProfileSummaryScreenDef>('profile/profileSummary');
++export const ViewUserLink = linkTo<typeof ViewUserStoryDef>('users/viewUser');
++export const CheckProfileLink = linkTo<typeof CheckProfileStoryDef>('profile/checkProfile');
+diff --git a/packages/example/src/platform/ui/todo/start-work/main-menu.screen.ts b/packages/example/src/platform/ui/todo/start-work/main-menu.screen.ts
+index 8c4f694f..2d9edb78 100644
+--- a/packages/example/src/platform/ui/todo/start-work/main-menu.screen.ts
++++ b/packages/example/src/platform/ui/todo/start-work/main-menu.screen.ts
+@@ -1,6 +1,6 @@
+ import { type AnyScreenDef, ScreenDef } from 'dmg-ui';
+ import * as v from 'valibot';
+-import { ProfileSummaryScreenDef } from '../../profile/check-profile/profile-summary.screen';
++import { ProfileSummaryLink } from '../shared/links';
+ import { AssignedTasksScreenDef } from '../follow-assigned/assigned-tasks.screen';
+ import { TaskListScreenDef } from '../shared/task-list.screen';
+ 
+@@ -29,7 +29,7 @@ export const MainMenuScreenDef = ScreenDef.define({
+     profile: {
+       label: 'Мой профиль',
+       description: 'Сводка своей учётной записи.',
+-      to: (): readonly AnyScreenDef[] => [ProfileSummaryScreenDef],
++      to: () => [ProfileSummaryLink],
+     },
+     close: {
+       label: 'Закрыть',
+diff --git a/packages/example/src/platform/ui/todo/start-work/start-work.story.ts b/packages/example/src/platform/ui/todo/start-work/start-work.story.ts
+index e2a05e49..b04574e8 100644
+--- a/packages/example/src/platform/ui/todo/start-work/start-work.story.ts
++++ b/packages/example/src/platform/ui/todo/start-work/start-work.story.ts
+@@ -1,5 +1,5 @@
+-import { type AnyStoryDef, StoryDef } from 'dmg-ui';
+-import { CheckProfileStoryDef } from '../../profile/check-profile/check-profile.story';
++import { StoryDef } from 'dmg-ui';
++import { CheckProfileLink } from '../shared/links';
+ import { FinishTasksStoryDef } from '../finish-tasks/finish-tasks.story';
+ import { FollowAssignedStoryDef } from '../follow-assigned/follow-assigned.story';
+ import { PlanTasksStoryDef } from '../plan-tasks/plan-tasks.story';
+@@ -23,10 +23,10 @@ export const StartWorkStoryDef = StoryDef.define({
+       after: 'home',
+     },
+   },
+-  leads: (): readonly AnyStoryDef[] => [
++  leads: () => [
+     PlanTasksStoryDef,
+     FinishTasksStoryDef,
+     FollowAssignedStoryDef,
+-    CheckProfileStoryDef,
++    CheckProfileLink,
+   ],
+ });
