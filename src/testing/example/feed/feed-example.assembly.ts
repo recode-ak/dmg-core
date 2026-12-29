@@ -114,7 +114,7 @@ export class FeedExampleApp {
    * Подписывает реакции на события своих модулей; возвращает отписку. Соседа
    * не слушает: это `listen()`.
    */
-  start(): () => void {
+  start(): () => Promise<void> {
     return this.api.subscribe();
   }
 

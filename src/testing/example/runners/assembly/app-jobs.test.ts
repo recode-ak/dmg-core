@@ -55,7 +55,7 @@ async function world() {
       jobs.start();
       return async () => {
         await jobs.stop();
-        unsubscribe();
+        await unsubscribe();
       };
     },
   });

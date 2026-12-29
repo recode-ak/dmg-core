@@ -87,7 +87,7 @@ export class UsersServiceApp {
   }
 
   /** Подписывает реакции всех модулей; возвращает остановку. */
-  start(): () => void {
+  start(): () => Promise<void> {
     return this.api.subscribe();
   }
 }
