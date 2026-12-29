@@ -114,6 +114,32 @@ export class InProcJobScheduler implements JobScheduler {
     return stopping;
   }
 
+  /**
+   * После сдвига часов приложения прогоняет наступившие задания — по одному, в
+   * порядке Def; пропущенных окон несколько — прогон один. Ждёт прогонов и
+   * записи истории; сорванные — одним исключением. Реакций на события не ждёт.
+   * Не запущен — исключение. Из самого задания не звать — зависнет.
+   * @see docs/guides/job.md
+   */
+  async runDueJobs(): Promise<void> {
+    if (!this.started) {
+      throw new Error(
+        'Планировщик не запущен: runDueJobs() — после start() и до stop()',
+      );
+    }
+    const { runners } = this;
+    await Promise.all(runners.map((r) => r.planned()));
+    const outcomes = await Promise.all(
+      runners.map(async (r) => ({ name: r.name, failure: await r.runDue() })),
+    );
+    const failed = outcomes.filter((o) => o.failure !== undefined);
+    if (failed.length > 0) {
+      throw new Error(
+        `Задания после сдвига часов: ${failed.map((o) => `'${o.name}': ${o.failure}`).join('; ')}`,
+      );
+    }
+  }
+
   /** Пары «модуль — задание»; повтор имени задания — ошибка конфигурации. */
   private tasks(): { module: AnyModuleDef; job: AnyJobDef }[] {
     const owners = new Map<string, string>();
