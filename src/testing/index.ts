@@ -54,6 +54,11 @@ export {
   ScriptedAgentModel,
   type ScriptedReply,
 } from './scripted-agent-model';
+export {
+  type ServiceBreak,
+  type ServiceCall,
+  ServiceGate,
+} from './service-gate';
 export { SettlingBus } from './settling-bus';
 export { type StubCall, StubFacade } from './stub-facade';
 export { TempDir, useTempDir } from './temp-dir';
