@@ -6,17 +6,18 @@ import { caught } from './caught';
 /**
  * Прогон системной операции (ER, Job): отказ и исключение пишутся в лог —
  * вызвать её некому, иначе сбой пропал бы молча. Исключение — через
- * `caught`: `SERVICE_UNAVAILABLE` или `SERVER_INTERNAL`. `repeat` — повтор
- * после отказа, уже записанного в лог: всё идёт `info`, об исходе скажет
- * вызывающий.
+ * `caught`: `SERVICE_UNAVAILABLE` или `SERVER_INTERNAL`. `causes` — причины,
+ * уже попавшие в лог прежними попытками: та же идёт `info`, новая — `error`,
+ * первая — как обычно.
  */
 export async function runLogged<T>(
   app: AppContext,
   source: string,
   operation: () => Promise<Result<T, DomainError>>,
-  repeat = false,
+  causes?: Set<string>,
 ): Promise<Result<T, DomainError>> {
-  const logger = repeat ? asInfo(app.logger) : app.logger;
+  const logger =
+    causes === undefined ? app.logger : unrepeated(app.logger, causes);
   try {
     const res = await operation();
     if (!res.ok) {
@@ -30,14 +31,24 @@ export async function runLogged<T>(
   }
 }
 
-/** Тот же лог, где `warn` и `error` — `info`. */
-function asInfo(logger: Logger): Logger {
-  const info: Logger['info'] = (source, message, meta) =>
-    logger.info(source, message, meta);
+/** Тот же лог, где отказы разложены по причинам; `causes` пополняется. */
+function unrepeated(logger: Logger, causes: Set<string>): Logger {
+  const refusal =
+    (first: 'warn' | 'error'): Logger['warn'] =>
+    (source, message, meta) => {
+      // Стек меняется от места вызова, причина — та же.
+      const cause = JSON.stringify([message, meta], (key, value) =>
+        key === 'stack' ? undefined : value,
+      );
+      const again = causes.size > 0 ? 'error' : first;
+      const level = causes.has(cause) ? 'info' : again;
+      causes.add(cause);
+      logger[level](source, message, meta);
+    };
   return {
     debug: (source, message, meta) => logger.debug(source, message, meta),
-    info,
-    warn: info,
-    error: info,
+    info: (source, message, meta) => logger.info(source, message, meta),
+    warn: refusal('warn'),
+    error: refusal('error'),
   };
 }

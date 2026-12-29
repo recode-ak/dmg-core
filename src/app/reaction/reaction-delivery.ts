@@ -3,6 +3,7 @@ import type { DomainError } from '#core/kernel/errors/error';
 import type { Result } from '#core/kernel/result/result';
 import type { AppContext } from '../context';
 import type { EventEnvelope } from '../events/event-envelope';
+import { quietly } from '../feed/quietly';
 import { LONG_RUN_WARN_MS } from '../job/scheduled-job-runner';
 import { pause } from '../system/pause';
 import { isTemporary } from './temporary';
@@ -12,11 +13,8 @@ const REACTION_RETRY_MS: readonly number[] = [1000, 5000, 30_000, 120_000];
 
 /** Доставка одного события одной реакции. */
 export type ReactionRun = {
-  /**
-   * Одна попытка от загрузки до записи; не бросает. `repeat` — не первая:
-   * её отказ в лог идёт `info`.
-   */
-  attempt(repeat: boolean): Promise<Result<void, DomainError>>;
+  /** Одна попытка от загрузки до записи; не бросает. */
+  attempt(): Promise<Result<void, DomainError>>;
   /** Попыток больше не будет, а реакция не исполнена; не бросает. */
   abandon(): Promise<void>;
 };
@@ -76,10 +74,13 @@ export class ReactionDelivery {
     delivery: ReactionRun,
   ): Promise<void> {
     const long = setTimeout(() => {
-      this.app.logger.warn(
-        reaction.name,
-        `${subject(reaction, event)} идёт дольше ${LONG_RUN_WARN_MS / 60_000} мин: следующие события этого агрегата ждут`,
-        meta(event),
+      // Из таймера бросок логгера уронил бы процесс.
+      quietly(() =>
+        this.app.logger.warn(
+          reaction.name,
+          `${subject(reaction, event)} идёт дольше ${LONG_RUN_WARN_MS / 60_000} мин: следующие события этого агрегата ждут`,
+          meta(event),
+        ),
       );
     }, LONG_RUN_WARN_MS);
     try {
@@ -98,11 +99,10 @@ export class ReactionDelivery {
     let contested: string | undefined;
     let last = false;
     for (let attempts = 1, pauses = 0; ; attempts++) {
-      const attempt = () => delivery.attempt(attempts > 1);
       const res =
         contested === undefined
-          ? await attempt()
-          : await this.inTurn(contested, attempt);
+          ? await delivery.attempt()
+          : await this.inTurn(contested, () => delivery.attempt());
       if (res.ok) {
         if (attempts > 1) this.done(reaction, event, attempts);
         return;
@@ -114,13 +114,18 @@ export class ReactionDelivery {
         const delay = REACTION_RETRY_MS[pauses++];
         if (!last && delay !== undefined) {
           if (this.app.mode !== 'test') await pause(delay, signal);
-          last = signal.aborted;
+          // Конфликт версии при остановке — не повод бросить: хранилище здорово.
+          last = signal.aborted && contested === undefined;
           continue;
         }
       }
       // Отказ первой попытки без повторов уже в логе — вторая строка не нужна.
-      if (attempts > 1) this.lost(reaction, event, res.error.code);
-      return delivery.abandon();
+      try {
+        if (attempts > 1) this.lost(reaction, event, res.error.code);
+      } finally {
+        await delivery.abandon();
+      }
+      return;
     }
   }
 

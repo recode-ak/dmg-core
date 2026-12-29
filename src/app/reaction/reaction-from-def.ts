@@ -25,6 +25,8 @@ type Claim = {
   held: boolean;
   /** `claim` бросал: заняла ли доставку эта же подписка, неизвестно. */
   doubtful: boolean;
+  /** Причины отказов, уже попавшие в лог. */
+  readonly causes: Set<string>;
 };
 
 /**
@@ -38,6 +40,12 @@ export abstract class ReactionFromDef<
   D extends AnyEventReactionDef,
   R extends ModuleDeps,
 > extends OperationFromDef<D, R> {
+  /**
+   * Причины в логе для идущей попытки — по событию, а не аргументом:
+   * переопределённый `handleUnclaimed` потерял бы его.
+   */
+  private readonly causes = new WeakMap<object, Set<string>>();
+
   /**
    * `module` — Def модуля-владельца (передаёт `ModuleFromDef`); ER не из
    * его `reactions` — исключение.
@@ -64,7 +72,7 @@ export abstract class ReactionFromDef<
     event: ReactionEnvelopeOf<D>,
   ): Promise<Result<void, DomainError>> {
     const claim = this.claimOf(event);
-    const res = await this.attempt(event, claim, false);
+    const res = await this.attempt(event, claim);
     if (!res.ok) await this.release(claim);
     return res;
   }
@@ -73,7 +81,6 @@ export abstract class ReactionFromDef<
   private async attempt(
     event: ReactionEnvelopeOf<D>,
     claim: Claim,
-    repeat: boolean,
   ): Promise<Result<void, DomainError>> {
     const { app } = this.resolve;
     if (!claim.held) {
@@ -82,10 +89,7 @@ export abstract class ReactionFromDef<
         fresh = await app.inbox.claim(claim.delivery);
       } catch (error) {
         claim.doubtful = true;
-        const thrown = async () => {
-          throw error;
-        };
-        return this.execute(event, thrown, repeat);
+        return this.failed(event, error, claim);
       }
       // Прежний `claim` бросил, но занять мог: это не повтор доставки.
       if (!fresh && !claim.doubtful) {
@@ -97,11 +101,27 @@ export abstract class ReactionFromDef<
       }
       claim.held = true;
     }
-    return this.execute(
-      event,
-      (uow, caller, trace) => this.react(event, uow, caller, trace),
-      repeat,
-    );
+    // Через `handleUnclaimed`: наследник оборачивает в нём реакцию замком.
+    this.causes.set(event, claim.causes);
+    try {
+      return await this.handleUnclaimed(event);
+    } catch (error) {
+      return await this.failed(event, error, claim);
+    } finally {
+      this.causes.delete(event);
+    }
+  }
+
+  /** Отказ попытки, бросившей мимо `react`: лог и запись — как у реакции. */
+  private failed(
+    event: ReactionEnvelopeOf<D>,
+    error: unknown,
+    { causes }: Claim,
+  ): Promise<Result<void, DomainError>> {
+    const thrown = async () => {
+      throw error;
+    };
+    return this.execute(event, thrown, causes);
   }
 
   private claimOf({ eventId }: ReactionEnvelopeOf<D>): Claim {
@@ -109,12 +129,15 @@ export abstract class ReactionFromDef<
       delivery: { reaction: this.ref, eventId },
       held: false,
       doubtful: false,
+      causes: new Set(),
     };
   }
 
   /**
    * То же, что `handle`, но без `Inbox`: повтор того же `eventId` исполняется
    * снова. Для того, кто сам помнит пройденное (читатель шины, `ApiApp.react`).
+   * Через него идёт и `handle`, и каждая попытка подписки: переопределение
+   * оборачивает реакцию целиком.
    */
   handleUnclaimed(
     event: ReactionEnvelopeOf<D>,
@@ -132,7 +155,7 @@ export abstract class ReactionFromDef<
       caller: SystemCaller,
       trace: Trace,
     ) => Promise<Result<void, DomainError>>,
-    repeat = false,
+    causes = this.causes.get(event),
   ): Promise<Result<void, DomainError>> {
     const { app } = this.resolve;
     const caller = new SystemCaller(this.ref);
@@ -148,7 +171,7 @@ export abstract class ReactionFromDef<
           const committed = await uow.commit();
           return committed.ok ? ok() : committed;
         },
-        repeat,
+        causes,
       ),
     );
   }
@@ -190,7 +213,7 @@ export abstract class ReactionFromDef<
         (event) => {
           const claim = this.claimOf(event);
           return delivery.run(this.ref, event, {
-            attempt: (repeat) => this.attempt(event, claim, repeat),
+            attempt: () => this.attempt(event, claim),
             abandon: () => this.release(claim),
           });
         },

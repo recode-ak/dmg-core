@@ -11,11 +11,15 @@ import {
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CoreErrors } from '#core/kernel/errors/core-errors';
 import { ok } from '#core/kernel/result/result';
+import { MemoryLogger } from '#core/testing/memory-logger';
 import { testUuid } from '#core/testing/test-uuid';
 import type { AppMode } from '../context';
+import type { EventEnvelope } from '../events/event-envelope';
 import { LONG_RUN_WARN_MS } from '../job/scheduled-job-runner';
 import { ServiceUnavailable } from '../uow/repository';
+import { ReactionDelivery, type ReactionRun } from './reaction-delivery';
 import {
   type BoardAr,
   BoardErrors,
@@ -443,7 +447,7 @@ describe('доставка реакций — лог', () => {
     );
     expect(await run(step)).toEqual([
       'error Непредвиденный сбой',
-      'info Отказ: BOARD_CLOSED',
+      'error Отказ: BOARD_CLOSED',
       `error ${LOST}: BOARD_CLOSED`,
     ]);
   });
@@ -500,5 +504,295 @@ describe('доставка реакций — inbox', () => {
     expect(club.calls.r).toBeUndefined();
     expect(inbox.releases).toBe(0);
     expect(club.errors.at(-1)).toBe(`${LOST}: SERVER_INTERNAL`);
+  });
+});
+
+describe('доставка реакций — остановка и конфликт', () => {
+  /** Конфликтует, пока человек пишет на доску: первые `times` вызовов. */
+  const contested =
+    (times: number): Step =>
+    async ({ uow, boards, call }) => {
+      const board = await load(boards, 1);
+      if (call <= times) await board_(call);
+      board.note('r');
+      uow.register(board, boards);
+      return ok();
+    };
+  let board_: (call: number) => Promise<unknown>;
+
+  const clubOf = async (times: number) => {
+    const club = new Club(boardsOf('memory', dir), {
+      r: { on, step: contested(times) },
+    });
+    await club.seed(1);
+    board_ = (call) => club.note(1, `человек ${call}`);
+    return club;
+  };
+
+  test('конфликты на последних попытках не обрывают повторы', async () => {
+    const club = await clubOf(3);
+    await club.open(1);
+    await club.off();
+    expect(await club.notes(1)).toContain('r');
+    expect(club.calls.r).toBe(4);
+  });
+
+  test('вечный конфликт при остановке кончается', async () => {
+    const club = await clubOf(Number.POSITIVE_INFINITY);
+    await club.open(1);
+    await club.off();
+    expect(club.calls.r).toBe(6);
+    expect(club.errors.at(-1)).toBe(`${LOST}: VERSION_CONFLICT`);
+  });
+});
+
+describe('доставка реакций — причины в логе', () => {
+  const levels = async (step: Step) => {
+    const club = new Club(boardsOf('memory', dir), { r: { on, step } });
+    await club.seed(1);
+    await club.open(1);
+    await club.bus.delivered();
+    return club.logger.records
+      .filter(({ level }) => level !== 'debug')
+      .map(({ level, message, meta }) => {
+        const cause = (meta as { message?: string } | undefined)?.message;
+        return `${level} ${message}${cause ? `: ${cause}` : ''}`;
+      });
+  };
+  const thrown =
+    (...errors: readonly Error[]): Step =>
+    async (at) => {
+      const error = errors[at.call - 1] ?? errors.at(-1);
+      throw error;
+    };
+
+  test('новое исключение с тем же кодом — error, повтор его — info', async () => {
+    const [disk, full] = [new Error('диск'), new Error('ENOSPC')];
+    expect(await levels(thrown(disk, full, disk, full))).toEqual([
+      'error Непредвиденный сбой: диск',
+      'error Непредвиденный сбой: ENOSPC',
+      'info Непредвиденный сбой: диск',
+      'info Непредвиденный сбой: ENOSPC',
+      'info Непредвиденный сбой: ENOSPC',
+      `error ${LOST}: SERVER_INTERNAL`,
+    ]);
+  });
+
+  test('сервис после другой причины — тоже error', async () => {
+    const down = new ServiceUnavailable('polis');
+    const log = await levels(
+      failing(1, new Error('диск'), failing(3, down, noting('r', 1))),
+    );
+    expect(log.slice(0, 3)).toEqual([
+      'error Непредвиденный сбой: диск',
+      `error ${down.message}: ${down.message}`,
+      `info ${down.message}: ${down.message}`,
+    ]);
+  });
+});
+
+describe('ReactionDelivery — очереди', () => {
+  const delivery = (mode: AppMode = 'test', logger = new MemoryLogger()) =>
+    new ReactionDelivery({ logger, mode });
+  const event = (aggregateId: string) =>
+    ({
+      name: 'club.board.opened',
+      eventId: `e-${aggregateId}`,
+      aggregateId,
+    }) as EventEnvelope;
+  const ref = (name: string, module = 'club') =>
+    ({ kind: 'eventReaction', module, name }) as const;
+  const attempting = (attempt: ReactionRun['attempt']): ReactionRun => ({
+    attempt,
+    abandon: async () => {},
+  });
+  const conflict = (uuid: string) =>
+    CoreErrors.VERSION_CONFLICT.err({ aggregate: 'board', uuid });
+  const down = () => CoreErrors.SERVER_INTERNAL.err();
+
+  /** Отказывает `errors` по разу, затем ждёт `gate` и доводит. */
+  const script = (
+    errors: readonly ReturnType<typeof down | typeof conflict>[],
+    gate: Promise<void> = Promise.resolve(),
+  ) => {
+    const state = { calls: 0, done: false };
+    const run = attempting(async () => {
+      const error = errors[state.calls++];
+      if (error !== undefined) return error;
+      await gate;
+      state.done = true;
+      return ok();
+    });
+    return { state, run };
+  };
+
+  test('третье событие агрегата ждёт второе и после конца первого', async () => {
+    const queue = delivery();
+    const [first, second] = [
+      Promise.withResolvers<void>(),
+      Promise.withResolvers<void>(),
+    ];
+    const one = queue.run(ref('r'), event('a'), script([], first.promise).run);
+    queue.run(ref('r'), event('a'), script([], second.promise).run);
+    first.resolve();
+    await one;
+    const third = script([]);
+    queue.run(ref('r'), event('a'), third.run);
+    await Bun.sleep(5);
+    expect(third.state.calls).toBe(0);
+    second.resolve();
+    await queue.settle();
+    expect(third.state.done).toBe(true);
+  });
+
+  test('одноимённые реакции разных модулей друг друга не ждут', async () => {
+    const queue = delivery();
+    const gate = Promise.withResolvers<void>();
+    queue.run(ref('r', 'one'), event('a'), script([], gate.promise).run);
+    const other = script([]);
+    queue.run(ref('r', 'two'), event('a'), other.run);
+    await Bun.sleep(5);
+    expect(other.state.done).toBe(true);
+    gate.resolve();
+    await queue.settle();
+  });
+
+  test('конфликты на разных агрегатах друг друга не ждут', async () => {
+    const queue = delivery();
+    const gate = Promise.withResolvers<void>();
+    queue.run(ref('r'), event('a'), script([conflict('1')], gate.promise).run);
+    const other = script([conflict('2')]);
+    queue.run(ref('s'), event('b'), other.run);
+    await Bun.sleep(5);
+    expect(other.state.done).toBe(true);
+    gate.resolve();
+    await queue.settle();
+  });
+
+  test('повтор встаёт в очередь агрегата последнего конфликта', async () => {
+    const queue = delivery();
+    const gate = Promise.withResolvers<void>();
+    queue.run(
+      ref('holder'),
+      event('h'),
+      script([conflict('2')], gate.promise).run,
+    );
+    await Bun.sleep(5);
+    const moved = script([conflict('1'), conflict('2')]);
+    queue.run(ref('r'), event('a'), moved.run);
+    await Bun.sleep(5);
+    expect(moved.state.calls).toBe(2);
+    gate.resolve();
+    await queue.settle();
+    expect(moved.state.done).toBe(true);
+  });
+
+  test('сбой после конфликта: при остановке — одна последняя попытка', async () => {
+    const queue = delivery('production');
+    const failed = script([conflict('1'), down(), down(), down(), down()]);
+    queue.run(ref('r'), event('a'), failed.run);
+    await Bun.sleep(5);
+    await queue.settle();
+    expect(failed.state.calls).toBe(3);
+  });
+
+  test('остановка ждёт и начатое во время остановки', async () => {
+    const queue = delivery();
+    const [first, late] = [
+      Promise.withResolvers<void>(),
+      Promise.withResolvers<void>(),
+    ];
+    queue.run(ref('r'), event('a'), script([], first.promise).run);
+    let settled = false;
+    const stop = queue.settle().then(() => {
+      settled = true;
+    });
+    queue.run(ref('s'), event('b'), script([], late.promise).run);
+    first.resolve();
+    await Bun.sleep(5);
+    expect(settled).toBe(false);
+    late.resolve();
+    await stop;
+  });
+
+  test('отработавшие очереди не копятся', async () => {
+    const queue = delivery();
+    queue.run(ref('r'), event('a'), script([conflict('1')]).run);
+    queue.run(ref('r'), event('a'), script([]).run);
+    await queue.settle();
+    await Bun.sleep(0);
+    expect(
+      (queue as unknown as { turns: Map<string, unknown> }).turns.size,
+    ).toBe(0);
+  });
+
+  test.each([
+    [0, []],
+    [1, ['Реакция club/r на событие club.board.opened доведена с 2-й попытки']],
+  ])('отказов %i — строки «доведена»: %p', async (failures, lines) => {
+    const logger = new MemoryLogger();
+    const queue = delivery('test', logger);
+    await queue.run(
+      ref('r'),
+      event('a'),
+      script(Array.from({ length: failures }, down)).run,
+    );
+    expect(logger.records.map(({ message }) => message)).toEqual(lines);
+  });
+
+  test('логгер бросил на «не доведена» — доставка всё равно снята', async () => {
+    const logger = new MemoryLogger();
+    logger.error = () => {
+      throw new Error('лог');
+    };
+    let abandoned = 0;
+    const run = delivery('test', logger).run(ref('r'), event('a'), {
+      attempt: async () => down(),
+      abandon: async () => {
+        abandoned++;
+      },
+    });
+    await run.catch(() => {});
+    expect(abandoned).toBe(1);
+  });
+
+  test('логгер бросил в таймере долгой реакции — процесс жив', async () => {
+    jest.useFakeTimers();
+    try {
+      const logger = new MemoryLogger();
+      logger.warn = () => {
+        throw new Error('лог');
+      };
+      const gate = Promise.withResolvers<void>();
+      const run = delivery('test', logger).run(
+        ref('r'),
+        event('a'),
+        script([], gate.promise).run,
+      );
+      await flush();
+      expect(() => jest.advanceTimersByTime(LONG_RUN_WARN_MS)).not.toThrow();
+      gate.resolve();
+      await run;
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
+describe('доставка реакций — причина при сбое claim', () => {
+  test('claim бросает всегда — error один раз, повторы info', async () => {
+    const club = new Club(
+      boardsOf('memory', dir),
+      { r: { on, step: noting('r', 1) } },
+      'test',
+      new ProbeInbox({ claim: Number.POSITIVE_INFINITY }),
+    );
+    await club.seed(1);
+    await club.open(1);
+    await club.bus.delivered();
+    expect(club.errors).toEqual([
+      'Непредвиденный сбой',
+      `${LOST}: SERVER_INTERNAL`,
+    ]);
   });
 });

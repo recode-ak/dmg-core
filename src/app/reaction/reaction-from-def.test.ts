@@ -28,11 +28,13 @@ import {
   expectErr,
   expectOk,
   MemoryBus,
+  SettlingBus,
   testAppContext,
 } from '#core/testing/index';
 import { MemoryTasks, OWNER, T0, TASK, TASK_2, taskRow } from '../app.fixture';
 import type { ModuleDeps } from '../context';
 import type { EnvelopeOf } from '../events/event-envelope';
+import { InProcEventBus } from '../events/in-proc-event-bus';
 import type { Inbox } from '../events/inbox';
 import { ModuleFacades } from '../facade/module-facades';
 import { ServiceUnavailable } from '../uow/repository';
@@ -525,5 +527,65 @@ describe('ReactionFromDef: вход читателя', () => {
 
     expectOk(await er.handle(removed()));
     expect(runs).toBe(3);
+  });
+});
+
+describe('переопределённый handleUnclaimed', () => {
+  /** Наследник оборачивает реакцию — замком или счётчиком. */
+  class Wrapped extends ReleaseRemovedUserTasks {
+    wrapped = 0;
+    broken = 0;
+    override async handleUnclaimed(
+      event: EnvelopeOf<typeof UserEvents.removed>,
+    ) {
+      this.wrapped += 1;
+      if (this.wrapped <= this.broken) throw new Error('замок');
+      return super.handleUnclaimed(event);
+    }
+  }
+  let wrapped: Wrapped;
+  beforeEach(() => {
+    wrapped = new Wrapped({ app: ctx.app, facades, tasks });
+  });
+  const deliver = async () => {
+    const bus = new SettlingBus(new InProcEventBus(ctx.app.logger));
+    wrapped.subscribe(bus);
+    bus.publish(removed());
+    await bus.delivered();
+  };
+  const errors = () => ctx.logs.filter(({ level }) => level === 'error');
+  const down = (times: number) => {
+    let calls = 0;
+    wrapped.step = async () => {
+      if (++calls <= times) throw new Error('диск');
+      return ok();
+    };
+  };
+
+  test('handle зовёт переопределение', async () => {
+    expectOk(await wrapped.handle(removed()));
+    expect(wrapped.wrapped).toBe(1);
+  });
+
+  test('подписка зовёт его на каждой попытке, повторы — info', async () => {
+    down(2);
+    await deliver();
+    expect(wrapped.wrapped).toBe(3);
+    expect(errors()).toHaveLength(1);
+  });
+
+  test('переопределение бросило — отказ, который повторяется', async () => {
+    wrapped.broken = 2;
+    down(0);
+    await deliver();
+    expect(wrapped.wrapped).toBe(3);
+    expect(errors()).toHaveLength(1);
+  });
+
+  test('переопределение бросило в handle — отказ, доставка снята', async () => {
+    wrapped.broken = 1;
+    expectErr(await wrapped.handle(removed()), 'SERVER_INTERNAL');
+    expectOk(await wrapped.handle(removed()));
+    expect(wrapped.wrapped).toBe(2);
   });
 });
