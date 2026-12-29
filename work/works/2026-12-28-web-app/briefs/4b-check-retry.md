@@ -2,7 +2,7 @@
 
 Пункты П2, П3 и Р12 [брифа 4](./4-look.md#правки-после-ревью). Форму проверила прототипом комната на Opus high; `dmg` согласен (2026-12-29), с двумя поправками: кнопка остаётся и после удачной проверки; «чтение не ответило» — свой предикат. Где бриф расходится с прототипом, прав бриф — список в разделе «Отличия от прототипа».
 
-Прототип — `../probes/p4-check-retry/proto.patch`, от `c1861503` (после Р6 хода 5); черновики решений и DISC-UI-109 — там же. После приёмки хода папку удалить. Код пакета, каркаса и тесты в нём готовы; набора деталей, `Shell.svelte`, браузерных тестов и документов нет. Строки ниже — на `adf950fe`. Сокращения: `PC` — `packages/web-ui/src/client/page-client.ts`, `PR` — `…/client/page-regions.ts`, `WA/` — `packages/example/src/runners/web-app/client/`, `KIT/` — `packages/example/src/frontend/web-app-kit/`.
+Прототип и черновики решений влиты в код и `docs/` dmg-ui (`3a1d14dd`), папка пробы удалена. Код пакета, каркаса и тесты в нём готовы; набора деталей, `Shell.svelte`, браузерных тестов и документов нет. Строки ниже — на `adf950fe`. Сокращения: `PC` — `packages/web-ui/src/client/page-client.ts`, `PR` — `…/client/page-regions.ts`, `WA/` — `packages/example/src/runners/web-app/client/`, `KIT/` — `packages/example/src/frontend/web-app-kit/`.
 
 Порядок: сначала П3 (П2 берёт из него признак и чистый `retry`), затем П2, каждый своим коммитом.
 
@@ -128,7 +128,7 @@ Svelte-разметку рисуй на сервере (`svelte/server`), есл
 ## Документы
 
 - `docs/guides/web-channel-client.md`, раздел 5: «Обрыв посреди записи» — рядом абзац о неизвестном исходе при связи; «Место области, где показывать нечего» — `failed` и `retry` вместо `openLink`. Раздел 9 (исход в форму) и список методов: `check`.
-- D-UI-248 и 249 — из черновиков `../probes/p4-check-retry/decisions.txt`, DISC-UI-109 — из `disc.txt` рядом.
+- D-UI-248, 249 и DISC-UI-109 — внесены.
 - `docs/guides/web-channel-contract.md` — `check` и `failed` в состоянии области; `docs/guides/channel-package.md`, § 4 — `input` и отказы с неизвестным исходом.
 - `docs/decisions.md`: D-UI-248, D-UI-249; пометки «Уточнено» у D-UI-241, 244 и 245 (фраза «страничный канал её не добавляет»). `docs/roadmap/discussion.md`: DISC-UI-109 и счётчик.
 - `bun run docs:covers` по путям правки.
