@@ -144,11 +144,13 @@ readonly open?: {
 
 **5. «Объявления», закрытый экран, набранное гостя.**
 
-*Домен* — в `packages/example/src/runners/web-app/announcements/` или рядом по правилам слоёв: агрегат, `listAnnouncements` (query, `callers: ['guest', 'user']`), `publishAnnouncement` (command, `callers: ['user']`), обе — `policy: allowAll`; хранилище в памяти на `VersionedRepository`, два начальных объявления. Перезапуск забывает опубликованное — написать в `description`. Рядом с `ExampleAppDef` — новый `AppDef` с модулями `todo`, `users`, `announcements`; `ExampleWebAppUiSetDef.app` — он. Диспетчер: модуль `announcements` → свой `ApiApp`, прочее → прежний. Проба: гость читает, гостю на запись `UNAUTHORIZED`, вошедший пишет и видит запись.
+*Раскладка* — всё в раннере: домен, описания и код экранов — `runners/web-app/announcements/`, web-модуль — `runners/web-app/modules/announcements/`, `ApiApp` и хранилище — `runners/web-app/server/`, туда же в раннер — `ExampleWebAppUiSetDef`. В `platform/` и `frontend/` не проходит `arch:check`: своего домена у учебного проекта нет (D-UI-121).
+
+*Домен:* агрегат, `listAnnouncements` (query, `callers: ['guest', 'user']`), `publishAnnouncement` (command, `callers: ['user']`), обе — `policy: allowAll`; хранилище в памяти на `VersionedRepository`, два начальных объявления. Перезапуск забывает опубликованное — написать в `description`. Рядом с `ExampleAppDef` — новый `AppDef` с модулями `todo`, `users`, `announcements`; `ExampleWebAppUiSetDef.app` — он. Диспетчер: модуль `announcements` → свой `ApiApp`, прочее → прежний. Проба: гость читает, гостю на запись `UNAUTHORIZED`, вошедший пишет и видит запись.
 
 *Экраны* — два, по UI-01: список (маршрут `/announcements`, вход, пункт меню) и «Новое объявление» с действием публикации. Второй объявляет операцию серверу: UC вне описания `UcRoutes` отклоняет. Маршрута у него нет.
 
-*Модуль* — без фреймворка, `frontend/announcements/web-app/`: список и своё поле под ним. Поле помнит себя через `host.keep`. Гостю (`given.app.own?.subject` нет) — «Чтобы опубликовать, войди». Публикация — `client.call`:
+*Модуль* — без фреймворка: список и своё поле под ним. Поле помнит себя через `host.keep`. Гостю (`given.app.own?.subject` нет) — «Чтобы опубликовать, войди». Публикация — `client.call`:
 
 | Исход | Что делает модуль |
 |---|---|
