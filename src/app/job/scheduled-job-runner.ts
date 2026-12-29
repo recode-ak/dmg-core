@@ -165,9 +165,17 @@ export class ScheduledJobRunner {
     if (next <= startedAt) {
       this.dueAt = startedAt + this.startDelayMs;
       this.wait(this.startDelayMs, epoch);
-    } else {
-      this.arm(next, epoch);
+      return;
     }
+    // Задержка — от одного чтения часов. Интервал без истории отсчитан от
+    // `startedAt`: ровно период, чтение истории его не укорачивает, и таймеры
+    // с одним сроком взведены вровень. Остальным сроки заданы часами.
+    const from =
+      lastRun === undefined && this.job.schedule.kind === 'interval'
+        ? startedAt
+        : this.deps.clock();
+    this.dueAt = next;
+    this.wait(Math.max(0, next - from), epoch);
   }
 
   /** Срок `dueAt` и таймер до него. */

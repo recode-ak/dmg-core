@@ -6,11 +6,13 @@ import { MemoryLogger } from '#core/testing/memory-logger';
 import { InProcJobScheduler } from './in-proc-job-scheduler';
 import { type JobRunRepo, MemoryJobRunRepo } from './job-run-repo';
 import type { JobRunApi } from './job-scheduler';
-import { jobDefOf, moduleOf, sleep } from './job-scheduler.fixture';
+import { jobDefOf, moduleOf, sleep, waitFor } from './job-scheduler.fixture';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
+/** Запас до срока по часам машины: заминка процесса его не съедает. */
+const MARGIN = 500;
 /** Четверг, 12:00 UTC. */
 const NOON = Date.UTC(2026, 9, 1, 12);
 
@@ -143,12 +145,11 @@ describe('InProcJobScheduler.runDueJobs', () => {
     t.scheduler.start();
     // Таймер уже взведён по прежним часам: перевзвести должен второй вызов.
     await t.scheduler.runDueJobs();
-    t.shift(15 * HOUR - 30);
+    t.shift(15 * HOUR - MARGIN);
     await t.scheduler.runDueJobs();
     expect(t.ran).toEqual([]);
     // Часы теста стоят, таймер — по часам машины.
-    await sleep(80);
-    expect(t.ran).toContain('early');
+    await waitFor(() => t.ran.includes('early'));
   });
 
   test('сдвиг назад — ни одного прогона, задание ждёт своего срока', async () => {
@@ -166,12 +167,12 @@ describe('InProcJobScheduler.runDueJobs', () => {
 
   test('сдвиг назад: прежний таймер не срабатывает', async () => {
     const t = setup({ early: daily3 });
-    t.shift(15 * HOUR - 30);
+    t.shift(15 * HOUR - MARGIN);
     t.scheduler.start();
     await t.scheduler.runDueJobs();
     t.shift(-HOUR);
     await t.scheduler.runDueJobs();
-    await sleep(80);
+    await sleep(MARGIN + 200);
     expect(t.ran).toEqual([]);
   });
 
@@ -248,16 +249,20 @@ describe('InProcJobScheduler.runDueJobs', () => {
     expect(t.ran).toHaveLength(2);
   });
 
-  test.each([0, 1, 2, 3, 4, 5, 6, 8, 10])(
-    'вызов на конце прогона (микрозадач после записи истории: %d): окно не теряется',
-    async (ticks) => {
+  // Второй сдвиг — на сутки вперёд или ровно на взятый прогоном срок.
+  test.each([
+    ...[0, 1, 2, 3, 4, 5, 6, 8, 10].map((ticks) => [ticks, DAY] as const),
+    ...[1, 2, 3].map((ticks) => [ticks, 15 * HOUR] as const),
+  ])(
+    'вызов на конце прогона (микрозадач после записи истории: %d, сдвиг %d): окно не теряется',
+    async (ticks, jump) => {
       const store = new MemoryJobRunRepo();
       let second: Promise<void> | undefined;
       const hooked: JobRunRepo = {
         getLastRunAt: (name) => store.getLastRunAt(name),
         setLastRunAt: (name, at) => {
           if (second === undefined) {
-            t.shift(DAY);
+            t.shift(jump);
             second = (async () => {
               for (let i = 0; i < ticks; i++) await null;
               await t.scheduler.runDueJobs();
