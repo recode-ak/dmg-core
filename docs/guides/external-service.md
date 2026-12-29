@@ -80,6 +80,24 @@ const stock = new HttpCommandTransport({ url, app: 'shop', logger, pauseMs: 5_00
 - Потребитель — `StubFacade(ExternalStockModuleDef)` ([facade.md](./facade.md)); сбой сервиса — случай потребителя: `answer(Def, () => CoreErrors.SERVICE_UNAVAILABLE.err({ service: 'stock' }))`.
 - Локальная разработка — сервис вторым процессом или его модуль в памяти, если пакет его даёт: такой модуль строится на договоре (`module.def` — тот же объект, что в `dependsOn`).
 - Пауза в тесте — без ожидания: `spyOn(globalThis, 'fetch').mockRejectedValue(new DOMException('срок', 'TimeoutError'))`, часы — `spyOn(performance, 'now')`: сдвинь на `pauseMs` — пройдёт один вызов. Сервис ожил — `mockRestore()` у `fetch` или `mockImplementation` с ответом.
+- **Обрыв связи — `ServiceGate`** из `dmg-core/testing`: дверь перед входом сервиса, порт слушает тест.
+
+```ts
+const gate = new ServiceGate(new CommandEndpoint(api, [ExternalStockModuleDef], logger).handle);
+const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: gate.handle });
+const stock = new HttpCommandTransport({ url: `http://127.0.0.1:${server.port}`, app: 'shop', logger, timeoutMs: 100 });
+
+const restore = gate.break('reserve', 'lost'); // `reserve` — имя из Def операции
+// действие потребителя получает SERVICE_UNAVAILABLE, а бронь в сервисе есть
+restore();
+await server.stop(true);
+```
+
+- **Виды сбоя.** `'refused'` — до сервиса не дошло; `'lost'` — сервис исполнил, ответ потерян; `'silent'` — не дошло и ответа нет, пока клиент не уйдёт по `timeoutMs` (по часам машины, `setNow` его не двигает — ставь малый). У клиента все три — `SERVICE_UNAVAILABLE`; паузу `pauseMs` ставит только `'silent'`.
+- **Что ломать** — имя операции (команды и чтения по проводу не различаются) или условие `(call) => boolean` по `module`, `uc`, `input`, `caller`: весь сервис — `() => true`. Подошло несколько сбоев — действует заданный последним; каждый `break()` снимается своей функцией.
+- **Остальное — функцией** `(pass) => Promise<Response>`: свой ответ вместо сервиса или действие между `await pass()` и ответом.
+- `gate.received` — пришедшие вызовы, сломанные тоже; исполнено ли — проверяй по состоянию сервиса. Не команда (шина, `GET`) идёт как есть.
+- Сервис — отдельный процесс: `new ServiceGate((r) => fetch(new URL(new URL(r.url).pathname, target), r))`.
 
 ## 6. Обновление
 

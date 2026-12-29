@@ -3,7 +3,7 @@ covers:
   - src/domain/contracts/job-def*.ts
   - src/app/job/**
   - src/app/system/**
-verified: 7f9b41e
+verified: 55d617e0
 ---
 
 # Job — гайд
@@ -78,4 +78,30 @@ verified: 7f9b41e
 - **Остановка процесса** (выкатка): по `SIGTERM` и `SIGINT` (его шлёт pm2) — `await scheduler.stop()`, затем выход; тогда задание не обрывается посреди записи. Реакции на события прогона идут шиной и `stop()` их не ждёт (DISC-81).
 - **Остановка в тесте.** Уборка теста сборки: `await app.stop()` (или `await world.stop()`), затем ожидание шины (`SettlingBus.delivered()` над боевой шиной, `settled()` мира), затем удаление каталога данных — иначе реакция на событие прогона пишет в удалённый каталог.
 - **Сбой прогона.** `Err` из `runJob` и исключение — `logger.warn` источника `job-runner`; `lastRunAt` пишется всё равно, чтобы рестарт не зацикливал догон.
-- Реализация — `src/app/job/`, тесты рядом: `job-schedule-planner.test.ts`, `scheduled-job-runner.test.ts`, `in-proc-job-scheduler.test.ts`.
+- **Сдвиг часов.** Таймер о нём не знает: после `setNow` в тесте или сдвига часов в dev-режиме (боевой код, не только тест) зови `runDueJobs()` у запущенного планировщика. Наступившие задания идут по одному в порядке `modules` и `jobs`, за несколько пропущенных окон — один прогон, а сдвиг во время прогона даёт ещё один после него; вызов ждёт прогонов и записи истории, сорванные (отказ или `failed > 0`) — одним исключением в конце. Реакций на события прогона не ждёт — следом `await world.settled()`. Из самого задания не звать — зависнет; не запущен — исключение; `stop()` посреди вызова не начинает остальные (их догонит следующий старт — «Догон упущенного»). Догон и `runAtStart` после `start()` наступают через `startDelayMs` по тем же часам: до того `runDueJobs()` их не прогонит. Мир тестов планировщик запускает сам — в `start`:
+
+  ```ts
+  const w = await TestWorld.create({
+    app: (ports) => {
+      const app = new App(env, ports);
+      const { clock, logger } = ports;
+      const jobs = new InProcJobScheduler({ api: app.api, modules, clock, logger });
+      return { app, jobs };
+    },
+    at,
+    start: ({ app, jobs }) => {
+      const unsubscribe = app.start();
+      jobs.start();
+      return async () => {
+        await jobs.stop();
+        unsubscribe();
+      };
+    },
+  });
+  w.setNow(w.time('T+1d'));
+  await w.app.jobs.runDueJobs();
+  await w.settled();
+  ```
+
+  Образец целиком — [app-jobs.test.ts](../../src/testing/example/runners/assembly/app-jobs.test.ts).
+- Реализация — `src/app/job/`, тесты рядом: `job-schedule-planner.test.ts`, `scheduled-job-runner.test.ts`, `in-proc-job-scheduler.test.ts`, `run-due-jobs.test.ts`.
