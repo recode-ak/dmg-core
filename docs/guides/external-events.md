@@ -53,6 +53,7 @@ const off = api.subscribe(); // реакции на свои события
 feeds.start();
 // остановка: ждёт начатый этап, сверку не ждёт
 await feeds.stop();
+// есть планировщик — здесь же await scheduler.stop()
 await off(); // ждёт начатые реакции на свои события
 ```
 
