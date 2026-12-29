@@ -41,6 +41,8 @@
 
 - Тесты до кода (только `*.test.ts` прототипа): 87 pass, 21 fail — модуля двери нет, метода нет, прежний текст ARC-12, тире не принято.
 - bun run e2e: не запущено: отложен, прогонит координатор перед выпуском.
+- `bun run check` на `0a6dcbc2`: код 0, 7103 pass, 0 fail; `bun run docs:covers --strict`: код 0.
+- Пример `external-service.md` прогнан скриптом на учебном сервисе: `SERVICE_UNAVAILABLE`, один пришедший вызов.
 - Мутации после упрощения заново не гонялись.
 
 **Документы `docs:impact`** (искал по именам `InProcJobScheduler`, `DISC-98`, `ARC-12`, `:N-M`, `StubFacade`, `dmg-core/testing`).
