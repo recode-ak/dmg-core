@@ -6,6 +6,7 @@ import { TEST_NOW } from '#core/testing/app-context';
 import { MemoryLogger } from '#core/testing/memory-logger';
 import { useTempDir } from '#core/testing/temp-dir';
 import { testEnvelope } from '#core/testing/test-envelope';
+import { until } from '#core/testing/until';
 import type { EventEnvelope } from '../events/event-envelope';
 import { Bookmark } from './bookmark';
 import { EventStages } from './event-stages';
@@ -28,7 +29,6 @@ import {
   PersonEvents,
   publisher,
   spied,
-  until,
   watched,
   world,
 } from './feed-reader.test-kit';

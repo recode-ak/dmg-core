@@ -5,12 +5,12 @@ import { describe, expect, test } from 'bun:test';
 import { MemoryLogger } from '#core/testing/memory-logger';
 import { TempDir } from '#core/testing/temp-dir';
 import { testUuid } from '#core/testing/test-uuid';
+import { until } from '#core/testing/until';
 import type { EventEnvelope } from '../events/event-envelope';
 import { envelope, ShopModuleDef } from '../sqlite/sqlite-store.test-kit';
 import type { FeedCursor, FeedPage } from './feed.types';
-import { until } from './feed-reader.test-kit';
 import { FeedSender } from './feed-sender';
-import { openBase, openFeed } from './feed-sender.process.test-kit';
+import { openBase, openFeed, patiently } from './feed-sender.process.test-kit';
 
 const KIT = `${import.meta.dir}/feed-sender.process.test-kit.ts`;
 
@@ -31,20 +31,20 @@ class Bench {
   }
 
   /** `eventId` со статусом `status` в базе. */
-  ids(name: 'a.db' | 'b.db', status: string): string[] {
-    const db = new Database(`${this.dir}/${name}`);
-    try {
-      // Отправители пишут в те же секунды, а диск порой стоит: ждём терпеливо.
-      db.run('PRAGMA busy_timeout = 10000');
-      return db
-        .query<{ id: string }, [string]>(
-          'SELECT event_id AS id FROM dmg_event WHERE status = ? ORDER BY seq',
-        )
-        .all(status)
-        .map((r) => r.id);
-    } finally {
-      db.close();
-    }
+  ids(name: 'a.db' | 'b.db', status: string): Promise<string[]> {
+    return patiently(() => {
+      const db = new Database(`${this.dir}/${name}`);
+      try {
+        return db
+          .query<{ id: string }, [string]>(
+            'SELECT event_id AS id FROM dmg_event WHERE status = ? ORDER BY seq',
+          )
+          .all(status)
+          .map((r) => r.id);
+      } finally {
+        db.close();
+      }
+    });
   }
 
   /** `eventId` всего журнала шины. */
@@ -53,7 +53,9 @@ class Bench {
     const found: string[] = [];
     let after: FeedCursor | null = null;
     for (;;) {
-      const page: FeedPage = await source.read('school', after);
+      const page: FeedPage = await patiently(() =>
+        source.read('school', after),
+      );
       if (page.kind !== 'page' || page.events.length === 0) return found;
       found.push(
         ...page.events.map((e) => (e.envelope as EventEnvelope).eventId),
@@ -96,13 +98,13 @@ describe('FeedSender процессами', () => {
     await child.exited;
 
     expect(child.signalCode).toBe('SIGKILL');
-    expect(at.ids('a.db', 'new')).toEqual([testUuid(1)]);
+    expect(await at.ids('a.db', 'new')).toEqual([testUuid(1)]);
     expect(await at.journal()).toEqual([testUuid(1)]);
 
     const sender = own(at);
     await sender.flush();
 
-    expect(at.ids('a.db', 'sent')).toEqual([testUuid(1)]);
+    expect(await at.ids('a.db', 'sent')).toEqual([testUuid(1)]);
     expect(await at.journal()).toEqual([testUuid(1)]);
   }, 60_000);
 
@@ -112,10 +114,10 @@ describe('FeedSender процессами', () => {
     const sender = own(at);
     sender.start();
     try {
-      await until(() => at.ids('b.db', 'sent').length === 1);
+      await until(async () => (await at.ids('b.db', 'sent')).length === 1);
 
       expect(await at.spawn('write').exited).toBe(0);
-      await until(() => at.ids('a.db', 'sent').length === 1);
+      await until(async () => (await at.ids('a.db', 'sent')).length === 1);
 
       expect(await at.journal()).toEqual([testUuid(2), testUuid(1)]);
     } finally {
@@ -131,12 +133,12 @@ describe('FeedSender процессами', () => {
     const both = [at.spawn('send'), at.spawn('send')];
     await Promise.all(both.map(ready));
 
-    await openBase(at.dir, 'a.db').commit([], a);
-    await openBase(at.dir, 'b.db').commit([], b);
+    await patiently(() => openBase(at.dir, 'a.db').commit([], a));
+    await patiently(() => openBase(at.dir, 'b.db').commit([], b));
     await until(
-      () =>
-        at.ids('a.db', 'sent').length === 150 &&
-        at.ids('b.db', 'sent').length === 150,
+      async () =>
+        (await at.ids('a.db', 'sent')).length === 150 &&
+        (await at.ids('b.db', 'sent')).length === 150,
     );
 
     const found = await at.journal();

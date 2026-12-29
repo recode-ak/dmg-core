@@ -9,6 +9,7 @@ import { ok } from '#core/kernel/result/result';
 import { MemoryBus } from '#core/testing/memory-bus';
 import { useTempDir } from '#core/testing/temp-dir';
 import { testEnvelope } from '#core/testing/test-envelope';
+import { until } from '#core/testing/until';
 import { InProcOutbox } from '../events/outbox';
 import { SqliteStore } from '../sqlite/sqlite-store';
 import { moduleOf } from '../sqlite/sqlite-store.test-kit';
@@ -26,11 +27,11 @@ import {
   PersonEvents,
   publisher,
   spied,
-  until,
   watched,
   world,
 } from './feed-reader.test-kit';
-import { FeedSender } from './feed-sender';
+import { FeedSender, SENDER_TIMES } from './feed-sender';
+import { FEED_DOWN_MS, FEED_POLL_MS } from './limits';
 import { route } from './route';
 import { StoredOutbox } from './stored-outbox';
 
@@ -67,6 +68,22 @@ function failing(s: ReturnType<typeof setup>) {
 }
 
 describe('FeedReader: от шины до реакций', () => {
+  test('новостей нет — опрос через FEED_POLL_MS, а не пауза пропавшего', async () => {
+    const s = setup();
+    await s.progress.file.write({ cursor: null });
+    using set = spyOn(globalThis, 'setTimeout');
+    const asked = () => set.mock.calls.map(([, delay]) => delay);
+    const reader = s.reader();
+
+    reader.start();
+    await until(() => asked().includes(FEED_POLL_MS));
+    await reader.stop();
+
+    expect(asked()).not.toContain(FEED_DOWN_MS);
+    // Вместе с опросом отправителя — номинал меньше 5 с.
+    expect(SENDER_TIMES.pollMs + FEED_POLL_MS).toBeLessThan(5000);
+  });
+
   test('первое подключение: старое не доходит, место записано, сверка прошла', async () => {
     const s = setup();
     const old = added('старое');
@@ -821,7 +838,7 @@ describe('FeedReader: несколько издателей и вызовов', 
     const joined = { ...added('два'), name: PersonEvents.joined.name };
     s.people.source.control.answer = async (after) => {
       // Сосед получает событие, когда этап уже идёт в одиночку.
-      await until(() => s.calls.length === 1);
+      await until(() => s.calls.length >= 1);
       const next = { seq: 1, eventId: joined.eventId };
       const events = after ? [] : [{ seq: 1, envelope: joined }];
       return { kind: 'page', events, next };

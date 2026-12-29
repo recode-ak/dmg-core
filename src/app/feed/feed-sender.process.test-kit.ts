@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { MemoryLogger } from '#core/testing/memory-logger';
 import { testUuid } from '#core/testing/test-uuid';
 import { SqliteFeed } from '../sqlite/sqlite-feed';
+import { isBusy } from '../sqlite/sqlite-file';
 import { SqliteStore } from '../sqlite/sqlite-store';
 import {
   ContractEvents,
@@ -41,6 +42,21 @@ export const openFeed = (dir: string) =>
     logger: new MemoryLogger(),
   });
 
+/**
+ * Файл держат отправители: обращение теста повторяется, пока он занят, —
+ * отказ значит, что ничего не прочитано и не записано.
+ */
+export async function patiently<T>(work: () => T | Promise<T>): Promise<T> {
+  for (;;) {
+    try {
+      return await work();
+    } catch (error) {
+      if (!isBusy(error)) throw error;
+    }
+    await Bun.sleep(2);
+  }
+}
+
 /** Убит после ответа шины, до отметки. */
 const dying = (store: Outgoing): Outgoing => ({
   modules: store.modules,
@@ -55,7 +71,9 @@ const dying = (store: Outgoing): Outgoing => ({
 
 async function main(dir: string, mode: string) {
   if (mode === 'write') {
-    await openBase(dir, 'a.db').commit([], [envelope(testUuid(1))]);
+    await patiently(() =>
+      openBase(dir, 'a.db').commit([], [envelope(testUuid(1))]),
+    );
     return;
   }
   const stores = [openBase(dir, 'a.db'), openBase(dir, 'b.db')];

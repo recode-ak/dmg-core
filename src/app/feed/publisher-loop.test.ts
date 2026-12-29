@@ -4,6 +4,7 @@ import { EventDef } from '#core/domain/events/event-def';
 import { ok } from '#core/kernel/result/result';
 import { TEST_NOW } from '#core/testing/app-context';
 import { useTempDir } from '#core/testing/temp-dir';
+import { until } from '#core/testing/until';
 import { EventStages } from './event-stages';
 import type { FeedPage, Publisher } from './feed.types';
 import { FeedError } from './feed-error';
@@ -14,7 +15,6 @@ import {
   gate,
   publisher,
   spied,
-  until,
   watched,
   world,
 } from './feed-reader.test-kit';
@@ -559,15 +559,16 @@ describe('PublisherLoop: сверка', () => {
   test('срок считается от начала сверки, а не от события', async () => {
     const s = setup({ resync: () => new Promise(() => {}) });
     await s.place();
-    const loop = s.loop({ resyncWaitMs: 2000 });
+    const loop = s.loop({ resyncWaitMs: 50 });
     const drain = () => loop.drain(new AbortController().signal);
     await drain();
     await s.send(added('раз'));
-    const started = Date.now();
+    using set = spyOn(globalThis, 'setTimeout');
 
     await drain();
 
-    expect(Date.now() - started).toBeLessThan(1800);
+    // Новый срок не заведён.
+    expect(set.mock.calls.map(([, ms]) => ms)).not.toContain(50);
     expect(s.calls).toHaveLength(3);
   });
 

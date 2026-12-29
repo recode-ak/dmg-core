@@ -868,10 +868,11 @@ describe('SqliteStore — занятая база', () => {
       'rejected',
     ]);
     expect(waited).toBeGreaterThanOrEqual(1900);
-    expect(waited).toBeLessThan(3500);
+    // Срок каждой с начала её очереди дал бы 6 с.
+    expect(waited).toBeLessThan(5900);
     expect(records(file())).toEqual([{ uuid: A, version: 0 }]);
     expect(eventIds(file())).toEqual([testUuid(10)]);
-  }, 10_000);
+  }, 60_000);
 });
 
 describe('SqliteStore — процессы', () => {

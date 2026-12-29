@@ -4,6 +4,7 @@ import { EventDef } from '#core/domain/events/event-def';
 import { MemoryLogger } from '#core/testing/memory-logger';
 import { useTempDir } from '#core/testing/temp-dir';
 import { testUuid } from '#core/testing/test-uuid';
+import { until } from '#core/testing/until';
 import type { EventEnvelope } from '../events/event-envelope';
 import { FeedEndpoint } from '../remote/feed-endpoint';
 import { SqliteFeed } from '../sqlite/sqlite-feed';
@@ -29,10 +30,11 @@ import type {
   Outgoing,
 } from './feed.types';
 import { FeedError } from './feed-error';
-import { gate, until } from './feed-reader.test-kit';
+import { gate } from './feed-reader.test-kit';
 import { FeedSender, SENDER_TIMES } from './feed-sender';
 import { HttpFeed } from './http-feed';
 import { FEED_EVENT_BYTES, FEED_SILENT_MS } from './limits';
+import { listen } from './listen.test-kit';
 import { MemoryFeed } from './memory-feed';
 import { route } from './route';
 
@@ -136,6 +138,8 @@ function senderOf(
 
 /** Отметки — только первая: прочие тест заказывает сам. */
 const TIMES = { pollMs: 5, markMs: 60_000, downMs: 20 };
+/** Пауза, которой тест не дождётся. */
+const NEVER = 3_600_000;
 
 const logged = (logger: MemoryLogger) =>
   logger.records.map((r) => [r.level, r.source, r.message, r.meta] as const);
@@ -642,17 +646,16 @@ describe('FeedSender: start() и stop()', () => {
   test('в паузе — сразу; повторный — тот же, прощание одно', async () => {
     const { feed, batches } = bus();
     const sender = senderOf(feed, [base('a.db')], {
-      times: { pollMs: 60_000, markMs: 60_000, downMs: 60_000 },
+      times: { pollMs: NEVER, markMs: NEVER, downMs: NEVER },
     });
     sender.start();
     await until(() => batches.length === 1);
 
-    const from = performance.now();
+    // Ждала бы паузу — тест не кончился бы.
     const stopping = sender.stop();
     expect(sender.stop()).toBe(stopping);
     await stopping;
 
-    expect(performance.now() - from).toBeLessThan(1000);
     expect(batches.map((b) => b.bye)).toEqual([undefined, true]);
   });
 
@@ -1254,9 +1257,7 @@ describe('FeedSender: встроенная шина и провод', () => {
     const logger = new MemoryLogger();
     const memory = new MemoryFeed({ clock: () => AT });
     const { handle } = new FeedEndpoint({ feed: memory, logger });
-    const listen = (port: number) =>
-      Bun.serve({ hostname: '127.0.0.1', port, fetch: handle });
-    const first = listen(0);
+    const first = await listen(0, handle);
     const { port = 0 } = first;
     await first.stop(true);
     const events = Array.from({ length: 120 }, (_, i) => changed(i + 1));
@@ -1264,14 +1265,14 @@ describe('FeedSender: встроенная шина и провод', () => {
       new HttpFeed({ url: `http://127.0.0.1:${port}` }, 25_000),
       [base('a.db')],
     );
-    let server: ReturnType<typeof listen> | undefined;
+    let server: Awaited<ReturnType<typeof listen>> | undefined;
     try {
       await running(sender, async () => {
         await write(base('a.db'), ...events);
         await until(() => sender.logger.records.length === 1);
         expect(new Set(states())).toEqual(new Set(['new']));
 
-        server = listen(port);
+        server = await listen(port, handle);
         await until(() => states().every((x) => x === 'sent'));
         expect(await readAll(memory)).toEqual(events.map((e) => e.eventId));
       });
