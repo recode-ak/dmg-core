@@ -109,7 +109,7 @@ describe('установленный пакет', () => {
     const violations = check({
       'docs/x.md': md(
         '`node_modules/dmg-x/docs/b.md:60-67`, `node_modules/dmg-x/docs/b.md:9,27-33`',
-        '`node_modules/dmg-x/docs/b.md:9,27-33,40`',
+        '`node_modules/dmg-x/docs/b.md:9,27-33,40`, `node_modules/dmg-x/docs/b.md:43–68`',
         '`node_modules/dmg-x/docs/нет.md:9,27-33`',
         '`node_modules/dmg-x/docs/b.md:9,`, `node_modules/dmg-x/docs/b.md:9-`',
       ),
