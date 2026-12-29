@@ -572,7 +572,8 @@ describe('PublisherLoop: сверка', () => {
     // Новый срок не заведён: таймеры — только сроки этапов, пауз нет.
     const delays = set.mock.calls.map(([, ms]) => ms);
     expect(delays.filter((ms) => ms !== FEED_STAGE_MS)).toEqual([]);
-    expect(slept).not.toHaveBeenCalled();
+    // `sleep(0)` — уступка хода у издателя заготовки.
+    expect(slept.mock.calls.filter(([ms]) => ms !== 0)).toEqual([]);
     expect(s.calls).toHaveLength(3);
   });
 
