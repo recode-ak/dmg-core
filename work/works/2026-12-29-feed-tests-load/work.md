@@ -87,15 +87,16 @@
 
 - `bun run check` — код 0, 57 с (база 62–75 с), 7077 тестов, 0 упавших (+1: «новостей нет»).
 - Серия § 6 дважды (`series.sh 2`) — четыре прогона по 674 из 674, 24–39 с, load 12–26.
+- `bun run e2e` на `d6f585db` — `e2e: ok`, код 0, 22 с; `bun run docs:covers --strict` — код 0.
 
-**`docs:impact`** — каждому сверка и `verified: 017c6cb3`; содержание менялось только у `testing.md`, остальных правка тестов не затронула:
+**`docs:impact`** — каждый лист сверен, `verified: 017c6cb3`:
 
-- `docs/guides/external-events-stuck.md`
-- `docs/guides/external-events.md`
-- `docs/guides/layer-code.md`
-- `docs/guides/layer-review.md`
-- `docs/reference/example.md`
-- `docs/reference/testing.md` — § 1, «Сторож и проверяемый срок — разные числа»
+- `docs/guides/external-events-stuck.md` — не затронут, потому что команды «где застряло» и код не менялись: в тесте примера только общий `until`.
+- `docs/guides/external-events.md` — не затронут, потому что поведение ленты не менялось: правка только тестов и заготовок.
+- `docs/guides/layer-code.md` — не затронут, потому что пример в `src/testing/example` менялся только тестами.
+- `docs/guides/layer-review.md` — не затронут, потому что пример в `src/testing/example` менялся только тестами.
+- `docs/reference/example.md` — не затронут, потому что состав и имена тестов-образцов прежние.
+- `docs/reference/testing.md` — обновлён: § 1, «Сторож и проверяемый срок — разные числа».
 
 **Не проверено**
 
