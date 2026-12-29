@@ -22,7 +22,8 @@ import { USERS_APP } from './feed-example.users';
  * Сервис `users` — издатель без своей базы: пользователи — в `users.json`,
  * события — в файл исходящих `outgoing.db`, откуда их относит `sender`;
  * команды — по HTTP. Раннер слушает `handle` (`hostname: '127.0.0.1'`), затем
- * `sender.start()`, при остановке — `sender.stop()`.
+ * `sender.start()`; при остановке — сервер, отписка от `start()`,
+ * `sender.stop()`.
  * @see src/testing/example/feed/feed-example.service.test.ts
  */
 export class UsersServiceApp {
