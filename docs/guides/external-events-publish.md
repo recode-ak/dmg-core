@@ -101,7 +101,7 @@ import { MemoryFeed } from 'dmg-core/app';
 const embedded = new MemoryFeed({ clock, logger });
 const service = new UsersServiceApp({ mode, dataDir, users, feed: embedded }, { logger }); // сборка из пакета сервиса
 embedded.attach('users', service.sender); // `start()` отправителя не зовут
-const unsubscribe = service.start(); // реакции сервиса — на его шине процесса
+const unsubscribe = service.start(); // реакции сервиса — на его шине процесса; при остановке — await unsubscribe()
 const publisher = { ...usersEvents, feed: embedded, progress, resync }; // в `publishers` читателя
 ```
 
