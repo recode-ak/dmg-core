@@ -23,6 +23,10 @@ for (let i = 0; i < Number(count); i++) {
     correlationId: name,
   } as EventEnvelope;
   await written(envelope);
+  // Дальше без `fsync`: предмет — замки, а не диск; машину здесь не роняют.
+  // Соединение открыто первой записью: сама она ждёт занятый файл, `open` — нет.
+  // biome-ignore lint/complexity/useLiteralKeys: поле приватное, а соединение — его
+  if (i === 0) feed['file']['open']().run('PRAGMA synchronous = OFF');
   // Пауза перемешивает писателей: без неё кончивший запись тут же берёт
   // замок снова, и остальные ждут его до отказа.
   await Bun.sleep(Math.random() * 4);
