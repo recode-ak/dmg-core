@@ -435,11 +435,15 @@ describe('dmg-core feed', () => {
       'POST /events HTTP/1.1\r\nhost: x\r\ndmg-app: x\r\ncontent-length: 100\r\n\r\n{"r',
     );
     await ping(url);
+    using set = spyOn(globalThis, 'setTimeout');
     const started = performance.now();
     expect((await bus.stop()).ok).toBe(true);
     const took = performance.now() - started;
-    // Тело не придёт никогда: без срока остановка не кончилась бы вовсе.
+    // Срок остановки заведён; по этому числу его растягивают соседние тесты.
+    expect(set.mock.calls.map(([, ms]) => ms)).toContain(3000);
     expect(took).toBeGreaterThan(2900);
+    // Без срока сервер рвёт соединение сам, секунд через 12.
+    expect(took).toBeLessThan(9000);
     await closed.promise;
   }, 60_000);
 

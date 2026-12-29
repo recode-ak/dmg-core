@@ -8,6 +8,7 @@ import { until } from '#core/testing/until';
 import { EventStages } from './event-stages';
 import type { FeedPage, Publisher } from './feed.types';
 import { FeedError } from './feed-error';
+import { FEED_STAGE_MS } from './limits';
 import { FeedReader } from './feed-reader';
 import {
   added,
@@ -564,11 +565,14 @@ describe('PublisherLoop: сверка', () => {
     await drain();
     await s.send(added('раз'));
     using set = spyOn(globalThis, 'setTimeout');
+    using slept = spyOn(Bun, 'sleep');
 
     await drain();
 
-    // Новый срок не заведён.
-    expect(set.mock.calls.map(([, ms]) => ms)).not.toContain(50);
+    // Новый срок не заведён: таймеры — только сроки этапов, пауз нет.
+    const delays = set.mock.calls.map(([, ms]) => ms);
+    expect(delays.filter((ms) => ms !== FEED_STAGE_MS)).toEqual([]);
+    expect(slept).not.toHaveBeenCalled();
     expect(s.calls).toHaveLength(3);
   });
 

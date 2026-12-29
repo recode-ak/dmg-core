@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { EventDef } from '#core/domain/events/event-def';
 import { MemoryLogger } from '#core/testing/memory-logger';
 import { useTempDir } from '#core/testing/temp-dir';
@@ -527,8 +527,16 @@ describe('FeedSender: перерыв', () => {
         const waiting = states();
         const said = logged(sender.logger);
         down = false;
-        await until(() => sender.logger.records.length === 2);
-        if (!empty) await until(() => states().every((x) => x === 'sent'));
+        await until(
+          () => sender.logger.records.length === 2,
+          () => 'запись о восстановлении',
+        );
+        if (!empty) {
+          await until(
+            () => states().every((x) => x === 'sent'),
+            () => 'отправка накопленного',
+          );
+        }
 
         expect(waiting).toEqual(empty ? [] : ['new', 'new', 'new']);
         expect(said).toEqual([
@@ -651,10 +659,14 @@ describe('FeedSender: start() и stop()', () => {
     sender.start();
     await until(() => batches.length === 1);
 
-    // Ждала бы паузу — тест не кончился бы.
+    // Ждала бы паузу — тест не кончился бы; новых пауз остановка не заводит.
+    using set = spyOn(globalThis, 'setTimeout');
+    using slept = spyOn(Bun, 'sleep');
     const stopping = sender.stop();
     expect(sender.stop()).toBe(stopping);
     await stopping;
+    expect(set).not.toHaveBeenCalled();
+    expect(slept).not.toHaveBeenCalled();
 
     expect(batches.map((b) => b.bye)).toEqual([undefined, true]);
   });
@@ -1112,9 +1124,15 @@ describe('FeedSender: неожиданное в шаге', () => {
     });
 
     await running(sender, async () => {
-      await until(() => at.length >= 3);
+      await until(
+        () => at.length >= 3,
+        () => 'три обращения',
+      );
       bad = false;
-      await until(() => batches.length > 0);
+      await until(
+        () => batches.length > 0,
+        () => 'партия после сбоев',
+      );
     });
 
     const [first = 0, second = 0] = at;

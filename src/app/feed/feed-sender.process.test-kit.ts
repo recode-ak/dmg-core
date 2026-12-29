@@ -42,16 +42,21 @@ export const openFeed = (dir: string) =>
     logger: new MemoryLogger(),
   });
 
+/** Сторож повтора — как у `until`: замок, не отпущенный никогда, — отказ. */
+const GUARD_MS = 30_000;
+
 /**
  * Файл держат отправители: обращение теста повторяется, пока он занят, —
- * отказ значит, что ничего не прочитано и не записано.
+ * отказ значит, что ничего не прочитано и не записано. Занят дольше сторожа —
+ * наружу последний отказ.
  */
 export async function patiently<T>(work: () => T | Promise<T>): Promise<T> {
+  const deadline = performance.now() + GUARD_MS;
   for (;;) {
     try {
       return await work();
     } catch (error) {
-      if (!isBusy(error)) throw error;
+      if (!isBusy(error) || performance.now() > deadline) throw error;
     }
     await Bun.sleep(2);
   }

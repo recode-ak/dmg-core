@@ -157,7 +157,8 @@ describe('dmg-core feed процессом', () => {
     await ping(url);
     proc.kill('SIGTERM');
     await deaf(url);
-    // Первый сигнал ждёт запрос без срока: процесс кончает только второй.
+    // Первый сигнал ждёт запрос, срок растянут. Проглоти шина второй — вышла бы
+    // не по сигналу, когда сервер сам оборвёт соединение, секунд через 12.
     proc.kill('SIGTERM');
     await proc.exited;
     expect(proc.signalCode).toBe('SIGTERM');

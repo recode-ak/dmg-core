@@ -247,11 +247,20 @@ describe('FeedReader: издатели на одной шине', () => {
 
     s.shared.silence('board');
     await s.shared.put('people', joined('Ада'));
-    await until(() => s.calls.includes('hello:Ада'));
+    await until(
+      () => s.calls.includes('hello:Ада'),
+      () => 'событие соседа',
+    );
     const asked = board.asked.asked.length;
-    await until(() => board.asked.asked.length > asked + 3);
+    await until(
+      () => board.asked.asked.length > asked + 3,
+      () => 'ещё опросы издателя',
+    );
     await s.shared.put('board', added('раз'));
-    await until(() => s.calls.includes('wide:раз'));
+    await until(
+      () => s.calls.includes('wide:раз'),
+      () => 'событие вернувшегося издателя',
+    );
     await run.stop();
 
     expect(s.logged()).toEqual([
@@ -519,9 +528,15 @@ describe('FeedReader: пропуск реакции', () => {
       return temporary();
     });
     const run = await s.begin();
-    await until(() => s.count('first') === 15);
+    await until(
+      () => s.count('first') === 15,
+      () => '15 попыток',
+    );
     const asked = s.asks();
-    await until(() => s.asks() >= asked + 2);
+    await until(
+      () => s.asks() >= asked + 2,
+      () => 'ещё два опроса',
+    );
 
     await run.stop();
 

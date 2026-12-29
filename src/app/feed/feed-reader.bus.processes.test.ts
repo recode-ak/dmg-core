@@ -113,14 +113,20 @@ class Bench {
 
   async freshMark(): Promise<void> {
     const was = await this.mark();
-    await until(async () => (await this.mark()) !== was);
+    await until(
+      async () => (await this.mark()) !== was,
+      () => 'свежая отметка издателя',
+    );
   }
 
   /** Издатель на связи, читатель подключён к концу журнала. */
   async connect(): Promise<void> {
     await this.listen();
     await this.up();
-    await until(async () => (await this.mark()) !== undefined);
+    await until(
+      async () => (await this.mark()) !== undefined,
+      () => 'первая отметка издателя',
+    );
     const loop = new PublisherLoop({
       app: 'school',
       publisher: this.board,
@@ -142,7 +148,10 @@ class Bench {
       },
     });
     this.reading = loop.run(this.halt.signal);
-    await until(() => this.progress.writes.length > 0);
+    await until(
+      () => this.progress.writes.length > 0,
+      () => 'место читателя в журнале',
+    );
   }
 
   async publish(...titles: string[]): Promise<void> {
@@ -250,16 +259,28 @@ describe('FeedReader на шине процессами', () => {
     await using at = new Bench();
     at.feed = at.sqlite();
     await at.connect();
-    await until(() => at.board.resyncs.count === 1);
+    await until(
+      () => at.board.resyncs.count === 1,
+      () => 'первая сверка',
+    );
 
     await at.unplug();
     await at.publish('X');
-    await until(() => at.messages().length === 1);
+    await until(
+      () => at.messages().length === 1,
+      () => 'запись о пропаже шины',
+    );
     await at.listen(at.sqlite());
-    await until(() => at.w.calls.includes('wide:X'));
+    await until(
+      () => at.w.calls.includes('wide:X'),
+      () => 'реакция на X',
+    );
     // Ещё несколько опросов: второй пары и второй сверки нет.
     const reads = at.reads;
-    await until(() => at.reads >= reads + 5);
+    await until(
+      () => at.reads >= reads + 5,
+      () => 'ещё пять чтений',
+    );
 
     expect(at.messages()).toEqual([
       expect.stringContaining('События издателя board не приходят: нет ответа'),

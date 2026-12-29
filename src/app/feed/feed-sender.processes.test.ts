@@ -114,10 +114,16 @@ describe('FeedSender процессами', () => {
     const sender = own(at);
     sender.start();
     try {
-      await until(async () => (await at.ids('b.db', 'sent')).length === 1);
+      await until(
+        async () => (await at.ids('b.db', 'sent')).length === 1,
+        () => 'отправка из b.db',
+      );
 
       expect(await at.spawn('write').exited).toBe(0);
-      await until(async () => (await at.ids('a.db', 'sent')).length === 1);
+      await until(
+        async () => (await at.ids('a.db', 'sent')).length === 1,
+        () => 'отправка записанного другим процессом',
+      );
 
       expect(await at.journal()).toEqual([testUuid(2), testUuid(1)]);
     } finally {

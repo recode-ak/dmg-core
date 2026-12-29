@@ -151,10 +151,12 @@ describe('SqliteFeed — файл', () => {
       logger: new MemoryLogger(),
     });
     using slept = spyOn(Bun, 'sleep');
+    using napped = spyOn(Bun, 'sleepSync');
     await expect(feed.send(PUB, batch())).rejects.toThrow();
     await expect(read(feed)).rejects.toThrow();
     // Занятый файл ждут паузами: ни одной — отказ сразу.
     expect(slept).not.toHaveBeenCalled();
+    expect(napped).not.toHaveBeenCalled();
     rmSync(path);
     await feed.send(PUB, batch([envelope(10)]));
     expect(ids(await read(feed))).toEqual([testUuid(10)]);
@@ -230,10 +232,16 @@ describe('SqliteFeed — файл', () => {
       other.run(begin);
       if (select) other.query(select).all();
       using slept = spyOn(Bun, 'sleep');
+      using napped = spyOn(Bun, 'sleepSync');
       expect(ids(await read(feed))).toEqual([testUuid(10)]);
       // И готовый файл открывается без замка на запись.
       expect(ids(await read(reopen(logger)))).toEqual([testUuid(10)]);
       expect(slept).not.toHaveBeenCalled();
+      expect(napped).not.toHaveBeenCalled();
+      // И внутри SQLite не ждут: такое ожидание держит весь процесс.
+      // biome-ignore lint/complexity/useLiteralKeys: поле приватное, а соединение — его
+      const db = feed['file']['open']();
+      expect(db.query('PRAGMA busy_timeout').get()).toEqual({ timeout: 0 });
       other.run('COMMIT');
       other.close();
       const toReader = { to: { app: 'школа' } };
@@ -515,18 +523,28 @@ describe('SqliteFeed — процессы', () => {
       writing = false;
       return codes;
     });
+    /** Сторож чтения после конца писателей: отказам больше неоткуда. */
+    let deadline: number | undefined;
     // Шина, что отдаёт одно и то же, не должна крутить тест вечно.
     while (seen.length <= count * 3) {
       // Писали ли ещё до этого чтения: пустая страница после конца — всё.
       const more = writing;
       // Не дождался замка — как читатель приложения, спросит снова.
+      let refusal: unknown;
       const page: FeedPage | undefined = await reader
         .from(PUB)
         .read('бот', cursor)
-        .catch(busy);
+        .catch((error: unknown) => {
+          refusal = error;
+          return busy(error);
+        });
       if (page === undefined) {
         // Писатель упал — издателя можно ждать вечно.
-        if (!more) expect(await finished).toEqual([0, 0, 0]);
+        if (!more) {
+          expect(await finished).toEqual([0, 0, 0]);
+          deadline ??= performance.now() + 30_000;
+          if (performance.now() > deadline) throw refusal;
+        }
         await Bun.sleep(2);
         continue;
       }
