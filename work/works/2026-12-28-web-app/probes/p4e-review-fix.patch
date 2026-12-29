@@ -1,0 +1,81 @@
+diff --git a/packages/web-ui/src/client/page-client.ts b/packages/web-ui/src/client/page-client.ts
+index 477035d9..0472ab71 100644
+--- a/packages/web-ui/src/client/page-client.ts
++++ b/packages/web-ui/src/client/page-client.ts
+@@ -579,7 +579,9 @@ export class PageClient {
+    */
+   async check(region: PageRegionName): Promise<void> {
+     const instance = this.regions.instance(region);
+-    if (instance === undefined) return;
++    if (instance === undefined) {
++      return this.regions.doubted(region) ? this.retry(region) : undefined;
++    }
+     const running = this.checks.get(instance);
+     if (running !== undefined) return running;
+     // Идущее перечитывание не отбирать: по новым правам прочитанное важнее.
+diff --git a/packages/web-ui/src/client/page-client.ts b/packages/web-ui/src/client/page-client.ts
+index 477035d9..48462572 100644
+--- a/packages/web-ui/src/client/page-client.ts
++++ b/packages/web-ui/src/client/page-client.ts
+@@ -992,9 +992,17 @@ export class PageClient {
+     }
+     // Вопрос о действии закрыт до открытия: код цели может не загрузиться.
+     this.regions.settled(region, { ...act.gesture, done: true });
+-    await this.openJson(target, address, this.done(act, note));
+-    if (target === region || this.overtaken(region, act)) return;
+-    if (PAGE_TRANSIENT_REGIONS.includes(region)) this.clear(region);
++    try {
++      await this.openJson(target, address, this.done(act, note));
++    } finally {
++      if (
++        target !== region &&
++        PAGE_TRANSIENT_REGIONS.includes(region) &&
++        !this.overtaken(region, act)
++      ) {
++        this.clear(region);
++      }
++    }
+   }
+ 
+   /**
+@@ -1050,8 +1058,11 @@ export class PageClient {
+       } else if (this.overtaken(PAGE_ROOT_REGION, act)) {
+         this.clear(region, this.arrived(act, note));
+       } else {
+-        await this.open(PAGE_ROOT_REGION, address, said);
+-        if (!this.overtaken(region, act)) this.clear(region);
++        try {
++          await this.open(PAGE_ROOT_REGION, address, said);
++        } finally {
++          if (!this.overtaken(region, act)) this.clear(region);
++        }
+       }
+       return;
+     }
+diff --git a/packages/web-ui/src/client/page-client.ts b/packages/web-ui/src/client/page-client.ts
+index 477035d9..81bf9c01 100644
+--- a/packages/web-ui/src/client/page-client.ts
++++ b/packages/web-ui/src/client/page-client.ts
+@@ -1057,7 +1057,8 @@ export class PageClient {
+     }
+     // Движение назад вернуло бы и слои: сменённые после нажатия оно бы стёрло.
+     const layered = PAGE_REGIONS.some(
+-      (name) => this.regions.visit(name) > act.gesture.at,
++      (name) =>
++        this.regions.occupied(name, act.gesture.at, act.instance),
+     );
+     if (
+       target.kind === 'back' &&
+diff --git a/packages/web-ui/src/client/page-regions.ts b/packages/web-ui/src/client/page-regions.ts
+index 67096e00..a6042ea1 100644
+--- a/packages/web-ui/src/client/page-regions.ts
++++ b/packages/web-ui/src/client/page-regions.ts
+@@ -138,7 +138,7 @@ export class PageRegions {
+     const slot = this.slot(name);
+     this.release(slot);
+     slot.ticket = this.ticket();
+-    slot.visit = slot.ticket;
++    if (!(said instanceof PageWords)) slot.visit = slot.ticket;
+     slot.loading = address;
+     slot.last = address;
+     slot.behind = !this.online;
