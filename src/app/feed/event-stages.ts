@@ -2,8 +2,8 @@ import type { OperationRef } from '#core/kernel/caller/caller';
 import type { Logger } from '../context';
 import type { EventBus } from '../events/event-bus';
 import type { EventEnvelope } from '../events/event-envelope';
+import { pause } from '../system/pause';
 import type { FeedApi } from './feed.types';
-import { pause } from './halt';
 import { FEED_RETRY_MS, FEED_STAGE_LAUNCHES, FEED_STAGE_MS } from './limits';
 import { StageLock } from './stage-lock';
 
