@@ -140,6 +140,63 @@ describe('InProcJobScheduler.runDueJobs', () => {
     expect(t.ran).toEqual(['early']);
   });
 
+  test('окно открылось, пока читалась история: таймер догоняет через стартовую задержку, runDueJobs — сразу', async () => {
+    const delays: number[] = [];
+    const real = globalThis.setTimeout;
+    spyOn(globalThis, 'setTimeout').mockImplementation(((
+      fn: () => void,
+      ms: number,
+    ) => {
+      delays.push(ms);
+      return real(fn, ms);
+    }) as typeof setTimeout);
+    const store = new MemoryJobRunRepo();
+    // До окна интервала — 5 с, чтение идёт 10 с по часам.
+    await store.setLastRunAt('hourly', NOON - HOUR + 5_000);
+    const t = setup({ hourly }, undefined, {
+      getLastRunAt: async (name) => {
+        await null;
+        t.shift(10_000);
+        return store.getLastRunAt(name);
+      },
+      setLastRunAt: (name, at) => store.setLastRunAt(name, at),
+    });
+    t.scheduler.start();
+    await sleep(10);
+    expect(t.ran).toEqual([]);
+    expect(delays).toContain(3 * MIN);
+    await t.scheduler.runDueJobs();
+    expect(t.ran).toEqual(['hourly']);
+  });
+
+  test('без истории окно, открывшееся за чтение, таймер не догоняет — ждёт следующего; runDueJobs берёт', async () => {
+    const delays: number[] = [];
+    const real = globalThis.setTimeout;
+    spyOn(globalThis, 'setTimeout').mockImplementation(((
+      fn: () => void,
+      ms: number,
+    ) => {
+      delays.push(ms);
+      return real(fn, ms);
+    }) as typeof setTimeout);
+    const store = new MemoryJobRunRepo();
+    const t = setup({ early: daily3 }, undefined, {
+      getLastRunAt: async (name) => {
+        await null;
+        // 12:00 → 03:00:05 следующих суток.
+        t.shift(15 * HOUR + 5_000);
+        return store.getLastRunAt(name);
+      },
+      setLastRunAt: (name, at) => store.setLastRunAt(name, at),
+    });
+    t.scheduler.start();
+    await sleep(10);
+    expect(delays).toContain(DAY - 5_000);
+    expect(delays).not.toContain(3 * MIN);
+    await t.scheduler.runDueJobs();
+    expect(t.ran).toEqual(['early']);
+  });
+
   test('не наступившее ждёт срока по новым часам, а не прежней задержки', async () => {
     const t = setup({ early: daily3 });
     t.scheduler.start();

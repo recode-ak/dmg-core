@@ -143,7 +143,7 @@ export class ScheduledJobRunner {
 
   /** Первый взвод по истории; история не читается — план «без истории». */
   private async plan(epoch: number): Promise<void> {
-    // До чтения истории: сдвиг часов во время чтения окна не съедает.
+    // До чтения истории: от этого момента считает окно `runDue()`.
     const startedAt = this.deps.clock();
     let lastRun: Timestamp | undefined;
     try {
@@ -152,30 +152,29 @@ export class ScheduledJobRunner {
       this.warn('История прогонов не читается', String(err));
     }
     if (!this.live(epoch)) return;
+    // Срок и задержка — от одного чтения часов: таймеры заданий с общим
+    // сроком взведены вровень, а не вразнобой.
+    const current = this.deps.clock();
     // runAtStart без истории и упущенный запуск (misfire, один догоняющий
-    // прогон) — через стартовую задержку. Она одна на все задания, а не
-    // остаток по часам: иначе таймеры с одним сроком сработают вразнобой.
+    // прогон) — через стартовую задержку, одну на все задания.
     const next =
       lastRun === undefined && this.isRunAtStart()
-        ? startedAt
-        : this.deps.planner.nextRunAfter(
-            this.job.schedule,
-            lastRun ?? startedAt,
-          );
-    if (next <= startedAt) {
+        ? current
+        : this.deps.planner.nextRunAfter(this.job.schedule, lastRun ?? current);
+    if (next <= current) {
       this.dueAt = startedAt + this.startDelayMs;
       this.wait(this.startDelayMs, epoch);
-      return;
+    } else {
+      this.dueAt = next;
+      this.wait(next - current, epoch);
     }
-    // Задержка — от одного чтения часов. Интервал без истории отсчитан от
-    // `startedAt`: ровно период, чтение истории его не укорачивает, и таймеры
-    // с одним сроком взведены вровень. Остальным сроки заданы часами.
-    const from =
-      lastRun === undefined && this.job.schedule.kind === 'interval'
-        ? startedAt
-        : this.deps.clock();
-    this.dueAt = next;
-    this.wait(Math.max(0, next - from), epoch);
+    // Для `runDue()` окно считается от момента `start()`: сдвиг часов во время
+    // чтения истории его не отодвигает и не съедает. Таймера это не касается.
+    const opened = this.deps.planner.nextRunAfter(
+      this.job.schedule,
+      lastRun ?? startedAt,
+    );
+    if (opened > startedAt && opened < this.dueAt) this.dueAt = opened;
   }
 
   /** Срок `dueAt` и таймер до него. */
