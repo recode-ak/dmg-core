@@ -157,10 +157,10 @@ export class ScheduledJobRunner {
     const current = this.deps.clock();
     // runAtStart без истории и упущенный запуск (misfire, один догоняющий
     // прогон) — через стартовую задержку, одну на все задания.
-    const next =
-      lastRun === undefined && this.isRunAtStart()
-        ? current
-        : this.deps.planner.nextRunAfter(this.job.schedule, lastRun ?? current);
+    const first = lastRun === undefined && this.isRunAtStart();
+    const next = first
+      ? current
+      : this.deps.planner.nextRunAfter(this.job.schedule, lastRun ?? current);
     if (next <= current) {
       this.dueAt = startedAt + this.startDelayMs;
       this.wait(this.startDelayMs, epoch);
@@ -170,11 +170,14 @@ export class ScheduledJobRunner {
     }
     // Для `runDue()` окно считается от момента `start()`: сдвиг часов во время
     // чтения истории его не отодвигает и не съедает. Таймера это не касается.
+    // Первый прогон `runAtStart` окна не ждёт — только стартовую задержку.
     const opened = this.deps.planner.nextRunAfter(
       this.job.schedule,
       lastRun ?? startedAt,
     );
-    if (opened > startedAt && opened < this.dueAt) this.dueAt = opened;
+    if (!first && opened > startedAt && opened < this.dueAt) {
+      this.dueAt = opened;
+    }
   }
 
   /** Срок `dueAt` и таймер до него. */
