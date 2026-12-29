@@ -2,7 +2,7 @@
 covers:
   - src/app/feed/**
   - src/app/sqlite/**
-verified: 017c6cb3
+verified: a525e584
 ---
 
 # Слушать события другого приложения
