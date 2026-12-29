@@ -54,8 +54,15 @@ export class ScheduledJobRunner {
   private started = false;
   /** Чтение истории и первый взвод текущего запуска. */
   private planning: Promise<void> | undefined;
-  /** Последний прогон с записью истории (в очереди, идущий или завершённый). */
-  private running: Promise<void> | undefined;
+  /** Прогон в очереди или идущий, с записью истории; исход — чем сорван. */
+  private running: Promise<string | undefined> | undefined;
+  /** `running` ещё стоит в очереди: второй прогон не нужен. */
+  private queued = false;
+  /**
+   * Срок следующего прогона по часам приложения; у идущего — следующее окно
+   * после его начала. До первого взвода — нет.
+   */
+  private dueAt: Timestamp | undefined;
 
   constructor(deps: ScheduledJobRunnerDeps) {
     this.deps = deps;
@@ -70,7 +77,34 @@ export class ScheduledJobRunner {
     if (this.started) return;
     this.started = true;
     this.epoch++;
-    this.planning = this.plan(this.epoch).catch(this.failed);
+    this.queued = false;
+    this.planning = this.plan(this.epoch).catch((err) => {
+      this.failed(err);
+    });
+  }
+
+  /** Разрешается, когда история прочитана и срок задания известен. */
+  async planned(): Promise<void> {
+    await this.planning;
+  }
+
+  /**
+   * Часы приложения сдвинуты (`InProcJobScheduler.runDueJobs`): срок наступил —
+   * прогон сразу, тем же путём, что по таймеру; нет — таймер заново на остаток.
+   * Разрешается после прогона, стоящего или идущего; исход — чем он сорван.
+   */
+  async runDue(): Promise<string | undefined> {
+    const { dueAt } = this;
+    if (this.started && !this.queued && dueAt !== undefined) {
+      if (dueAt <= this.deps.clock()) {
+        this.clearTimer();
+        this.fire(this.epoch);
+      } else if (this.timer !== undefined) {
+        this.clearTimer();
+        this.arm(dueAt, this.epoch);
+      }
+    }
+    return this.running;
   }
 
   /**
@@ -80,12 +114,18 @@ export class ScheduledJobRunner {
    */
   async stop(): Promise<void> {
     this.started = false;
-    if (this.timer !== undefined) {
-      clearTimeout(this.timer);
-      this.timer = undefined;
-    }
+    this.clearTimer();
     await this.planning;
     await this.running;
+  }
+
+  private clearTimer(): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+
+  get name(): string {
+    return this.job.name;
   }
 
   private get job(): AnyJobDef {
@@ -103,6 +143,8 @@ export class ScheduledJobRunner {
 
   /** Первый взвод по истории; история не читается — план «без истории». */
   private async plan(epoch: number): Promise<void> {
+    // До чтения истории: от этого момента считает окно `runDue()`.
+    const startedAt = this.deps.clock();
     let lastRun: Timestamp | undefined;
     try {
       lastRun = await this.deps.store.getLastRunAt(this.job.name);
@@ -110,67 +152,102 @@ export class ScheduledJobRunner {
       this.warn('История прогонов не читается', String(err));
     }
     if (!this.live(epoch)) return;
+    // Срок и задержка — от одного чтения часов: таймеры заданий с общим
+    // сроком взведены вровень, а не вразнобой.
     const current = this.deps.clock();
-
-    // runAtStart без истории: первый прогон через стартовую задержку
-    if (lastRun === undefined && this.isRunAtStart()) {
-      this.arm(this.startDelayMs, epoch);
-      return;
-    }
-
-    const next = this.deps.planner.nextRunAfter(
-      this.job.schedule,
-      lastRun ?? current,
-    );
-
+    // runAtStart без истории и упущенный запуск (misfire, один догоняющий
+    // прогон) — через стартовую задержку, одну на все задания.
+    const first = lastRun === undefined && this.isRunAtStart();
+    const next = first
+      ? current
+      : this.deps.planner.nextRunAfter(this.job.schedule, lastRun ?? current);
     if (next <= current) {
-      // Misfire: упущенный запуск — один догоняющий прогон
-      this.arm(this.startDelayMs, epoch);
+      this.dueAt = startedAt + this.startDelayMs;
+      this.wait(this.startDelayMs, epoch);
     } else {
-      this.arm(next - current, epoch);
+      this.dueAt = next;
+      this.wait(next - current, epoch);
+    }
+    // Для `runDue()` окно считается от момента `start()`: сдвиг часов во время
+    // чтения истории его не отодвигает и не съедает. Таймера это не касается.
+    // Первый прогон `runAtStart` окна не ждёт — только стартовую задержку.
+    const opened = this.deps.planner.nextRunAfter(
+      this.job.schedule,
+      lastRun ?? startedAt,
+    );
+    if (!first && opened > startedAt && opened < this.dueAt) {
+      this.dueAt = opened;
     }
   }
 
-  private arm(delayMs: number, epoch: number): void {
+  /** Срок `dueAt` и таймер до него. */
+  private arm(dueAt: Timestamp, epoch: number): void {
+    this.dueAt = dueAt;
+    this.wait(Math.max(0, dueAt - this.deps.clock()), epoch);
+  }
+
+  private wait(delayMs: number, epoch: number): void {
     // Таймер дольше 2^31−1 мс (≈ 24,8 суток) срабатывает сразу: длинная
     // задержка — перевзводом по частям, а не прогоном.
     if (delayMs > MAX_TIMER_MS) {
       this.timer = setTimeout(
-        () => this.arm(delayMs - MAX_TIMER_MS, epoch),
+        () => this.wait(delayMs - MAX_TIMER_MS, epoch),
         MAX_TIMER_MS,
       );
       return;
     }
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      // Таймер снимает `stop()`, взвод — только после прогона: у задания в
-      // очереди не больше одного места; завершённый остаётся разрешённым
-      // обещанием — `stop()` не ждёт.
-      this.running = this.deps.queue
-        .run(() => this.runOnce(epoch))
-        .catch(this.failed);
+      this.fire(epoch);
     }, delayMs);
   }
 
+  /**
+   * Ставит прогон в очередь. Место у задания одно: таймер взводится только
+   * после прогона, `runDue()` стоящему второго не добавляет.
+   */
+  private fire(epoch: number): void {
+    this.queued = true;
+    const run = this.deps.queue
+      .run(() => this.runOnce(epoch))
+      .catch(this.failed)
+      .finally(() => {
+        if (this.running === run) this.running = undefined;
+      });
+    this.running = run;
+  }
+
   /** Прогон, дождавшийся очереди: после `stop()` не начинается. */
-  private async runOnce(epoch: number): Promise<void> {
+  private async runOnce(epoch: number): Promise<string | undefined> {
     if (!this.live(epoch)) {
       this.log('info', `Прогон job '${this.job.name}' не начат: остановка`);
-      return;
+      return undefined;
     }
+    this.queued = false;
+    this.dueAt = this.next();
     const longRun = setTimeout(this.onLongRun, LONG_RUN_WARN_MS);
+    let failure: string | undefined;
     try {
-      await this.runAndRecord();
+      failure = await this.runAndRecord();
     } finally {
       clearTimeout(longRun);
     }
-    if (this.live(epoch)) {
-      const next = this.deps.planner.nextRunAfter(
-        this.job.schedule,
-        this.deps.clock(),
-      );
-      this.arm(Math.max(0, next - this.deps.clock()), epoch);
+    // Уже стоит ещё один прогон (`runDue`) — таймер взведёт он.
+    if (this.live(epoch) && !this.queued) {
+      const missed = this.dueAt;
+      this.arm(this.next(), epoch);
+      // Часы сдвинули во время прогона, а `runDue()` ещё не звали: окно
+      // остаётся сроком — его прогонит `runDue()`. Таймер взведён по новым.
+      if (missed !== undefined && missed <= this.deps.clock()) {
+        this.dueAt = missed;
+      }
     }
+    return failure;
+  }
+
+  /** Ближайший запуск расписания после текущего момента. */
+  private next(): Timestamp {
+    return this.deps.planner.nextRunAfter(this.job.schedule, this.deps.clock());
   }
 
   /**
@@ -184,16 +261,24 @@ export class ScheduledJobRunner {
     );
   };
 
-  private async runAndRecord(): Promise<void> {
+  /** Прогон и запись истории; возвращает, чем прогон сорван. */
+  private async runAndRecord(): Promise<string | undefined> {
+    let failure: string | undefined;
     try {
       const res = await this.deps.api.runJob(
         this.deps.module,
         this.job,
         Trace.forJob(this.job),
       );
-      if (!res.ok) this.warn('Ошибка прогона', res.error.code);
+      if (!res.ok) {
+        failure = res.error.code;
+        this.warn('Ошибка прогона', failure);
+      } else if (res.value.failed > 0) {
+        failure = `не записано ${res.value.failed}`;
+      }
     } catch (err) {
-      this.warn('Ошибка прогона', String(err));
+      failure = String(err);
+      this.warn('Ошибка прогона', failure);
     }
     // lastRunAt фиксируем и при ошибке: рестарт не должен зацикливать догон
     try {
@@ -201,14 +286,16 @@ export class ScheduledJobRunner {
     } catch (err) {
       this.warn('История прогонов не пишется', String(err));
     }
+    return failure;
   }
 
   /**
    * Сбой часов или расписания при взводе: задание до `start()` не взведено,
    * но `stop()` не отказывает (D-149) — отказ ловится у источника.
    */
-  private readonly failed = (err: unknown): void => {
+  private readonly failed = (err: unknown): string => {
     this.warn('Сбой планирования', String(err));
+    return String(err);
   };
 
   private warn(what: string, detail: string): void {

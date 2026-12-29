@@ -180,7 +180,9 @@ export class DebtChecker {
       const m = sign.exec(f.text);
       if (m) {
         const line = f.text.slice(0, m.index).split('\n').length;
-        out.push(`${e.id}: долг без записи — ${f.path}:${line}`);
+        out.push(
+          `${e.id}: долг без записи — ${f.path}:${line} — убери новый случай из кода, впиши путь в «Место» (пути в бэктиках подряд, пояснение — после них) или сузь «Признак» либо «Корень»`,
+        );
       }
     }
     return out;

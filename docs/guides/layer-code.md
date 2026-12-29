@@ -2,7 +2,7 @@
 covers:
   - src/testing/example/**
   - src/gen/kinds/**
-verified: 017c6cb3
+verified: 55d617e0
 ---
 
 # Код и тесты слоя — навык слоя
