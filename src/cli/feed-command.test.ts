@@ -293,7 +293,7 @@ describe('dmg-core feed', () => {
         meta: { url, file: file() },
       },
     ]);
-    const feed = new HttpFeed({ url });
+    const feed = new HttpFeed({ url }, PATIENT_MS);
     expect(await feed.send('магазин', batch(10))).toEqual({ refused: [] });
     const page = await feed.from('магазин').read('школа', null);
     expect(page).toMatchObject({
@@ -357,7 +357,7 @@ describe('dmg-core feed', () => {
     mkdirSync(data());
     const bus = launch(...good);
     const url = await bus.url;
-    const feed = new HttpFeed({ url });
+    const feed = new HttpFeed({ url }, PATIENT_MS);
     await feed.send('магазин', batch(10));
     await feed.send('склад', { run: 'run-2', events: [], bye: true });
     await feed.from('магазин').read('школа', null);
@@ -461,7 +461,7 @@ describe('dmg-core feed', () => {
     try {
       const bus = launch(...good, '--apps', `http://127.0.0.1:${service.port}`);
       const url = await bus.url;
-      const feed = new HttpFeed({ url });
+      const feed = new HttpFeed({ url }, PATIENT_MS);
       await feed.send('магазин', batch(10, 'школа'));
       await feed.send('магазин', batch(11, 'бот'));
       expect(

@@ -4,8 +4,10 @@
 import { JsonFile } from '../../../../src/app/storage/json-file';
 
 const ms = Number(process.env.SLOW_MS ?? 60);
+// Своя ссылка: иначе паузу пробы видит шпион теста на Bun.sleep.
+const sleep = Bun.sleep;
 const write = JsonFile.prototype.write;
 JsonFile.prototype.write = async function (value) {
-  await Bun.sleep(ms);
+  await sleep(ms);
   return write.call(this, value);
 };
