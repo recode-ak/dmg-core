@@ -81,12 +81,14 @@ const stock = new HttpCommandTransport({ url, app: 'shop', logger, pauseMs: 5_00
 - Локальная разработка — сервис вторым процессом или его модуль в памяти, если пакет его даёт: такой модуль строится на договоре (`module.def` — тот же объект, что в `dependsOn`).
 - Пауза в тесте — без ожидания: `spyOn(globalThis, 'fetch').mockRejectedValue(new DOMException('срок', 'TimeoutError'))`, часы — `spyOn(performance, 'now')`: сдвинь на `pauseMs` — пройдёт один вызов. Сервис ожил — `mockRestore()` у `fetch` или `mockImplementation` с ответом.
 - **Обрыв связи — `ServiceGate`** из `dmg-core/testing`: дверь перед входом сервиса, порт слушает тест. Что поставить за дверь:
-  - пакет даёт модуль сервиса в памяти — `api` ниже это `ApiApp` с ним;
-  - есть живой процесс — прокси: `new ServiceGate((r) => fetch(new URL(new URL(r.url).pathname, target), r))`;
+  - пакет даёт модуль сервиса в памяти — как в примере, `createStockModule` там его фабрика;
+  - есть живой процесс — прокси: `new ServiceGate((r) => { const u = new URL(r.url); return fetch(new URL(u.pathname + u.search, target), r); })`;
   - нет ни того, ни другого — заглушка, отвечающая по проводу: `new ServiceGate(async () => Response.json({ ok: true, value }))`.
 
 ```ts
 const { app } = testAppContext();
+// У сервиса свой контекст: повторы различает журнал по `requestId`, на общем он ответит `REQUEST_CONFLICT`, не исполнив.
+const api = new ApiApp(testAppContext().app, [{ def: ExternalStockModuleDef, create: createStockModule }]);
 const gate = new ServiceGate(new CommandEndpoint(api, [ExternalStockModuleDef], app.logger).handle);
 const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: gate.handle });
 try {
