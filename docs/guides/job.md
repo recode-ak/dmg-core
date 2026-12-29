@@ -3,7 +3,7 @@ covers:
   - src/domain/contracts/job-def*.ts
   - src/app/job/**
   - src/app/system/**
-verified: 55d617e0
+verified: d00c684a
 ---
 
 # Job — гайд
