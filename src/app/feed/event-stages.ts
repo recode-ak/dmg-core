@@ -2,6 +2,7 @@ import type { OperationRef } from '#core/kernel/caller/caller';
 import type { Logger } from '../context';
 import type { EventBus } from '../events/event-bus';
 import type { EventEnvelope } from '../events/event-envelope';
+import { isTemporary } from '../reaction/temporary';
 import { pause } from '../system/pause';
 import type { FeedApi } from './feed.types';
 import { FEED_RETRY_MS, FEED_STAGE_LAUNCHES, FEED_STAGE_MS } from './limits';
@@ -103,9 +104,8 @@ export class EventStages {
         try {
           const result = await this.spec.api.react(reaction, envelope);
           if (result.ok) return undefined;
-          const { code, kind } = result.error;
-          const temporary = kind === 'internal' || code === 'VERSION_CONFLICT';
-          return { error: code, temporary };
+          const { error } = result;
+          return { error: error.code, temporary: isTemporary(error) };
         } catch (thrown) {
           return { error: nameOf(thrown), temporary: false };
         }

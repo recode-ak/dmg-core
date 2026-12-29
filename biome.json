@@ -288,6 +288,7 @@
         "!**/*.json-repo.ts",
         "!**/*.memory-repo.ts",
         "!src/app/app.fixture.ts",
+        "!src/app/reaction/reaction-delivery.test-kit.ts",
         "!src/testing/repo-contract.ts",
         "!src/testing/repo-contract.layouts.ts",
         "!src/app/sqlite/sqlite-repository.ts",
