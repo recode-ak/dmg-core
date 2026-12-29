@@ -20,8 +20,8 @@ export type ServiceCall = {
 /**
  * Что случилось с вызовом: `refused` — до сервиса не дошло; `lost` — сервис
  * исполнил, ответ потерян; `silent` — не дошло и ответа нет, пока клиент не
- * ушёл по своему сроку (часы машины). Функция — остальное: `pass()` исполняет
- * вызов, вернуть можно любой ответ.
+ * ушёл по своему сроку (часы машины), без сигнала отмены — до снятия.
+ * Функция — остальное: `pass()` исполняет вызов, вернуть можно любой ответ.
  */
 export type ServiceBreak =
   | 'refused'
@@ -85,8 +85,13 @@ export class ServiceGate {
   }
 
   readonly handle = async (request: Request): Promise<Response> => {
-    const pass = () => this.service(request);
-    const call = await read(request);
+    const module = commandModule(request);
+    if (module === undefined) return this.service(request);
+    // Тело читается целиком и отдаётся каждому `pass()` заново. Копия запроса
+    // не годится: вход, бросивший читать на пределе, ждал бы вторую ветку.
+    const body = await request.arrayBuffer();
+    const pass = () => this.service(new Request(request, { body }));
+    const call = await read(module, request.headers, body);
     if (call === undefined) return pass();
     this.calls.push(call);
     const rule = this.rules.find(({ matches }) => matches(call));
@@ -109,17 +114,25 @@ function aborted(signal: AbortSignal): Promise<void> {
   return promise;
 }
 
-/** Вызов по проводу; не команда — `undefined`. Тело запроса остаётся сервису. */
-async function read(request: Request): Promise<ServiceCall | undefined> {
-  const module = COMMAND_PATH.exec(targetOf(request).pathname)?.[1];
-  if (module === undefined || request.method !== 'POST') return undefined;
-  const body = await readJson(new Response(request.clone().body));
+/** Модуль из пути команды; не `POST /api/<module>` — `undefined`. */
+function commandModule(request: Request): string | undefined {
+  if (request.method !== 'POST') return undefined;
+  return COMMAND_PATH.exec(targetOf(request).pathname)?.[1];
+}
+
+/** Вызов по проводу; не команда — `undefined`. */
+async function read(
+  module: string,
+  headers: Headers,
+  bytes: ArrayBuffer,
+): Promise<ServiceCall | undefined> {
+  const body = await readJson(new Response(bytes));
   const command = v.safeParse(WireCommand, 'json' in body ? body.json : null);
   if (!command.success) return undefined;
   const { uc, input } = command.output;
   try {
     const caller = Caller.fromJSON(
-      decodeHeader(request.headers.get(CALLER_HEADER)),
+      decodeHeader(headers.get(CALLER_HEADER)),
       bare,
     );
     return { module, uc, input, caller };

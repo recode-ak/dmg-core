@@ -188,6 +188,52 @@ describe('ServiceGate', () => {
     expect(done).toEqual(['writeNote:a', 'readNote:b', 'writeNote:c']);
   });
 
+  test('имя операции — целиком: начало имени не подходит', async () => {
+    const { gate, write } = world();
+    gate.break('write', 'refused');
+    expect(await write('a')).toBe('ok');
+  });
+
+  test('функция: pass() дважды — команда пришла в сервис дважды', async () => {
+    const { gate, write, done } = world();
+    gate.break('writeNote', async (pass) => {
+      await (await pass()).arrayBuffer();
+      return pass();
+    });
+    expect(await write('a')).toBe('ok');
+    expect(done).toEqual(['writeNote:a', 'writeNote:a']);
+    expect(gate.received).toHaveLength(1);
+  });
+
+  test('тело больше предела — вход сервиса отказывает, дверь не виснет', async () => {
+    const { gate, url } = world();
+    const response = await fetch(`${url}/api/notebook`, {
+      method: 'POST',
+      headers: { 'dmg-app': 'school' },
+      body: JSON.stringify({
+        uc: 'writeNote',
+        input: { text: 'x'.repeat(8 * 1024 * 1024) },
+      }),
+      signal: AbortSignal.timeout(3000),
+    });
+    expect(response.status).toBe(400);
+    expect(gate.received).toEqual([]);
+  });
+
+  test('негодный dmg-caller — не команда: идёт как есть', async () => {
+    const gate = new ServiceGate(
+      async () => new Response('как есть', { status: 418 }),
+    );
+    gate.break(() => true, 'refused');
+    const request = new Request('http://service/api/notebook', {
+      method: 'POST',
+      headers: { 'dmg-caller': '%7Bnot-json' },
+      body: JSON.stringify({ uc: 'writeNote', input: {} }),
+    });
+    expect((await gate.handle(request)).status).toBe(418);
+    expect(gate.received).toEqual([]);
+  });
+
   test('функция: готовый ответ и удержание до знака теста', async () => {
     const { gate, read, write, done } = world();
     gate.break('readNote', async () =>
