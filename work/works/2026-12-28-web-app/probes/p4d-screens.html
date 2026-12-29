@@ -471,7 +471,7 @@
   }
 }
 
-/* 4. Свёрнутое: строка во всю ширину, стрелка у края. Без черты под словом — черта значит «перейти». */
+/* 4. Свёрнутое: строка во всю ширину, стрелка у края. Черта под словом — нажать: перейти или сделать; стрелка — раскрыть. */
 .dmg-fold {
   border-block-end: 1px solid var(--dmg-line);
 }
@@ -482,6 +482,7 @@
   gap: 1rem;
   min-block-size: 3.5rem;
   font-weight: 500;
+  overflow-wrap: anywhere;
   list-style: none;
   cursor: pointer;
 }
