@@ -8,7 +8,6 @@ import { until } from '#core/testing/until';
 import { EventStages } from './event-stages';
 import type { FeedPage, Publisher } from './feed.types';
 import { FeedError } from './feed-error';
-import { FEED_STAGE_MS } from './limits';
 import { FeedReader } from './feed-reader';
 import {
   added,
@@ -19,6 +18,7 @@ import {
   watched,
   world,
 } from './feed-reader.test-kit';
+import { FEED_STAGE_MS } from './limits';
 import { type FeedTimes, PublisherLoop } from './publisher-loop';
 import { Resync, type ResyncReason } from './resync';
 
