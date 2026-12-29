@@ -1,5 +1,7 @@
 # Фаза 4, ход 8. Экраны «от дела»
 
+**Правки Э1–Э8 внесены и приняты, 2026-12-29** — dmg-ui `17c38bbd`.
+
 Образец — [эскиз](../probes/p4d-screens.html): открывается с диска, адрес `#<экран>`, `#<экран>-dark`, `-system` — без Onest. Стили в нём разложены по файлам: `parts.css` без правок, «Правка parts.css», «web-app.css» целиком. Концепция — А из [concepts.md](../concepts.md), вид — [П2](../probes/p2-look.html). Сверка с кодом — на `3da7e990` ветки `web-app` в dmg-ui, код — от `dcaa389d`. Дополняет [бриф 4](4-look.md); что из него отменено — в конце. Ход 7 ([4c](4c-doubt-kept.md)) уже в ветке. Слова об исходе действия проектируются отдельно (`4e-region-words.md`) и этого хода не держат: здесь ни `page-client.ts`, ни `page-regions.ts`, ни `retryToHeading` не трогаем.
 
 Сокращения: `EX` — `packages/example/src`, `KIT` — `EX/frontend/web-app-kit`, `WA` — `EX/runners/web-app`.
