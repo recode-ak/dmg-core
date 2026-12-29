@@ -197,6 +197,60 @@ describe('InProcJobScheduler.runDueJobs', () => {
     expect(t.ran).toEqual(['early']);
   });
 
+  // `runAtStart` без истории ждёт стартовую задержку, что бы ни говорило
+  // расписание: окно, открывающееся раньше неё, `runDueJobs()` не берёт.
+  const everyMinute = {
+    kind: 'interval',
+    intervalMs: MIN,
+    runAtStart: true,
+  } as const;
+
+  /** Задержки взведённых таймеров. */
+  function armed() {
+    const delays: number[] = [];
+    const real = globalThis.setTimeout;
+    spyOn(globalThis, 'setTimeout').mockImplementation(((
+      fn: () => void,
+      ms: number,
+    ) => {
+      delays.push(ms);
+      return real(fn, ms);
+    }) as typeof setTimeout);
+    return delays;
+  }
+
+  test('runAtStart без истории: вызов сразу после start не укорачивает стартовую задержку', async () => {
+    const delays = armed();
+    const t = setup({ every: everyMinute });
+    t.scheduler.start();
+    await t.scheduler.runDueJobs();
+    expect(delays).toEqual([3 * MIN, 3 * MIN]);
+    expect(t.ran).toEqual([]);
+  });
+
+  test('runAtStart без истории на сетке UTC: близкий узел задержку не укорачивает', async () => {
+    const delays = armed();
+    const t = setup({
+      grid: { ...everyMinute, intervalMs: HOUR, alignUtc: true },
+    });
+    t.shift(-MIN);
+    t.scheduler.start();
+    await t.scheduler.runDueJobs();
+    expect(delays).toEqual([3 * MIN, 3 * MIN]);
+    expect(t.ran).toEqual([]);
+  });
+
+  test('runAtStart без истории: сдвиг меньше стартовой задержки прогона не даёт', async () => {
+    const t = setup({ every: everyMinute });
+    t.scheduler.start();
+    t.shift(90_000);
+    await t.scheduler.runDueJobs();
+    expect(t.ran).toEqual([]);
+    t.shift(90_000);
+    await t.scheduler.runDueJobs();
+    expect(t.ran).toEqual(['every']);
+  });
+
   test('не наступившее ждёт срока по новым часам, а не прежней задержки', async () => {
     const t = setup({ early: daily3 });
     t.scheduler.start();
