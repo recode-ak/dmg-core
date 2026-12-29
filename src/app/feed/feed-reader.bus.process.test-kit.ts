@@ -1,8 +1,8 @@
 /**
  * Издатель отдельным процессом: `bun feed-reader.bus.process.test-kit.ts
- * <каталог> <адрес шины> <порт>`. Настоящий `FeedSender` над `HttpFeed`
+ * <каталог> <адрес шины>`. Настоящий `FeedSender` над `HttpFeed`
  * отдаёт события из `events.json` каталога, а порт отвечает 200, пока процесс
- * жив, — его переспрашивает реакция читателя. Первая строка вывода — готов.
+ * жив, — его переспрашивает реакция читателя. Первая строка вывода — порт.
  * `SIGTERM` — прощание с шиной и код 0. Stdin закрыт — запустивший умер:
  * выход сразу, иначе процесс отмечался бы на чужом порту и дальше.
  */
@@ -42,7 +42,7 @@ function outgoing(path: string): Outgoing {
   };
 }
 
-async function main(dir: string, bus: string, port: number) {
+async function main(dir: string, bus: string) {
   const sender = new FeedSender(
     {
       app: 'board',
@@ -54,17 +54,21 @@ async function main(dir: string, bus: string, port: number) {
     },
     TIMES,
   );
-  Bun.serve({ hostname: '127.0.0.1', port, fetch: () => new Response() });
+  const { port } = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: () => new Response(),
+  });
   process.on('SIGTERM', () => {
     void sender.stop().then(() => process.exit(0));
   });
   sender.start();
-  process.stdout.write('ready\n');
+  process.stdout.write(`${port}\n`);
   for await (const _ of Bun.stdin.stream());
   process.exit(1);
 }
 
 if (import.meta.main) {
-  const [dir = '', bus = '', port = ''] = process.argv.slice(2);
-  await main(dir, bus, Number(port));
+  const [dir = '', bus = ''] = process.argv.slice(2);
+  await main(dir, bus);
 }
