@@ -1,0 +1,1666 @@
+diff --git a/packages/core/src/runtime/screen-instance.refresh.test.ts b/packages/core/src/runtime/screen-instance.refresh.test.ts
+index 75409126..e0b5a684 100644
+--- a/packages/core/src/runtime/screen-instance.refresh.test.ts
++++ b/packages/core/src/runtime/screen-instance.refresh.test.ts
+@@ -163,6 +163,30 @@ describe('ScreenInstance — подписка и загрузка', () => {
+     expect(kit.refresh.watching()).toEqual([]);
+   });
+ 
++  // DISC-UI-109, проба: молчание сервиса — тот же конец, что и «нет доступа».
++  test('сервис промолчал на перечитывании: вид в отказе, следующий сигнал не взят', async () => {
++    const kit = new RuntimeKit();
++    const list = await kit.openList();
++    const answering = kit.ucs.hold(ListTasksUcDef);
++    const changed = nextChange(list);
++    kit.refresh.emit(createdN(1));
++    await Bun.sleep(0);
++    answering(
++      err(
++        ErrorDef.serialize(
++          CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
++        ),
++      ),
++    );
++    await changed;
++
++    expect(list.view().status).toBe('refused');
++    expect(kit.refresh.watching()).toEqual([]);
++    await list.refresh(createdN(2));
++    expect(list.view()).toMatchObject({ status: 'refused', revision: 2 });
++    expect(kit.ucs.names()).toEqual(['listTasks', 'listTasks']);
++  });
++
+   test('сигналы во время действия — одно перечитывание со следом последнего', async () => {
+     const kit = new RuntimeKit();
+     const release = kit.ucs.hold(CompleteTaskUcDef);
+diff --git a/packages/example/src/runners/web-app/client/region-place.test.ts b/packages/example/src/runners/web-app/client/region-place.test.ts
+index 5b924c60..9fca6e2e 100644
+--- a/packages/example/src/runners/web-app/client/region-place.test.ts
++++ b/packages/example/src/runners/web-app/client/region-place.test.ts
+@@ -29,7 +29,6 @@ type About = Parameters<typeof regionPlace>[2];
+ const about = (over: Partial<About> = {}): About => ({
+   link: 'online',
+   guest: false,
+-  known: false,
+   left: false,
+   ...over,
+ });
+@@ -81,14 +80,14 @@ const ROWS: readonly [
+     { kind: 'signIn' },
+   ],
+   [
+-    'пусто с заметкой, адрес был',
++    'экран не открылся',
+     'main',
+-    noted,
+-    about({ known: true }),
++    { ...noted, failed: true },
++    about(),
+     { kind: 'failed' },
+   ],
+   [
+-    'пусто с заметкой, адреса не было',
++    'пусто с заметкой: такой страницы нет',
+     'main',
+     noted,
+     about(),
+@@ -147,7 +146,7 @@ const ROWS: readonly [
+     'соседний экран ушёл с заметкой — это не сбой',
+     'side',
+     noted,
+-    about({ known: true, left: true }),
++    about({ left: true }),
+     { kind: 'closed' },
+   ],
+   ['side пуста без заметки', 'side', state(), about(), { kind: 'closed' }],
+diff --git a/packages/example/src/runners/web-app/client/region-place.ts b/packages/example/src/runners/web-app/client/region-place.ts
+index b7191cea..064cb82d 100644
+--- a/packages/example/src/runners/web-app/client/region-place.ts
++++ b/packages/example/src/runners/web-app/client/region-place.ts
+@@ -22,14 +22,10 @@ export type RegionPlace =
+ export const regionPlace = (
+   region: PageRegionName,
+   state: PageViewState,
+-  /**
+-   * `known` — у области уже был адрес; `left` — показанный экран ушёл с
+-   * заметкой: это не сбой.
+-   */
++  /** `left` — показанный экран ушёл с заметкой: это не сбой. */
+   about: {
+     readonly link: AppGiven['link'];
+     readonly guest: boolean;
+-    readonly known: boolean;
+     readonly left: boolean;
+   },
+ ): RegionPlace => {
+@@ -47,8 +43,9 @@ export const regionPlace = (
+     }
+     return { kind: 'refused', text: note ?? refusal?.text ?? '' };
+   }
++  if (state.failed) return { kind: 'failed' };
+   if (status === 'empty' && note !== undefined && !about.left) {
+-    return { kind: about.known ? 'failed' : 'absent' };
++    return { kind: 'absent' };
+   }
+   // `main` пуста без заметки — только до первого адреса.
+   if (status === 'empty' && region !== 'main') return { kind: 'closed' };
+diff --git a/packages/example/src/runners/web-app/client/web-app-shell.test.ts b/packages/example/src/runners/web-app/client/web-app-shell.test.ts
+index dd3b8a52..3cd224e0 100644
+--- a/packages/example/src/runners/web-app/client/web-app-shell.test.ts
++++ b/packages/example/src/runners/web-app/client/web-app-shell.test.ts
+@@ -75,6 +75,9 @@ const shell = (subject?: unknown) => {
+       openLink: async (address: AddressJson) => {
+         calls.push(['openLink', address]);
+       },
++      retry: async (region) => {
++        calls.push(['retry', region]);
++      },
+       close: (region) => calls.push(['close', region]),
+       session: () => link.source,
+       source: (region) => ({
+@@ -109,10 +112,8 @@ const shell = (subject?: unknown) => {
+ describe('WebAppShell — каркас страницы', () => {
+   it('«Повторить» без связи не открывает: ждёт связи', async () => {
+     const { made, calls, link, change } = shell();
+-    const address = json.encode(TaskListScreenDef.at({ page: 0 }));
+     made.watch(() => {});
+-    change('main', { ...EMPTY, status: 'loading', address });
+-    change('main', { ...EMPTY, note: 'Не вышло' });
++    change('main', { ...EMPTY, note: 'Не вышло', failed: true });
+ 
+     link.set({ link: 'offline' });
+     await made.retry('main');
+@@ -120,7 +121,7 @@ describe('WebAppShell — каркас страницы', () => {
+ 
+     link.set({ link: 'online' });
+     await made.retry('main');
+-    expect(calls).toEqual([['openLink', address]]);
++    expect(calls).toEqual([['retry', 'main']]);
+   });
+ 
+   it('переход по адресу раздела без размещения — шаг страницы', async () => {
+@@ -235,12 +236,10 @@ describe('WebAppShell — каркас страницы', () => {
+     stop();
+   });
+ 
+-  it('был адрес — отказ открытия «не открылось», а не «нет такой»', () => {
++  it('экран не открылся — «не открылось», а не «нет такой»', () => {
+     const { made, change } = shell();
+-    const address = json.encode(TaskListScreenDef.at({ page: 1 }));
+ 
+-    change('side', { ...EMPTY, status: 'loading', address });
+-    change('side', { ...EMPTY, note: 'Экран недоступен' });
++    change('side', { ...EMPTY, note: 'Экран недоступен', failed: true });
+ 
+     expect(made.bars()[1]?.place).toEqual({ kind: 'failed' });
+   });
+@@ -420,7 +419,7 @@ describe('WebAppShell — соседняя область со словом вм
+     const { made, change } = withMain();
+ 
+     change('side', { ...EMPTY, status: 'loading', address: list });
+-    change('side', noted);
++    change('side', { ...noted, failed: true });
+ 
+     expect(side(made)).toEqual(['failed', true, true]);
+   });
+@@ -478,7 +477,7 @@ describe('WebAppShell — соседний экран завершился с з
+       address: list,
+       refreshing: true,
+     });
+-    change('side', done);
++    change('side', { ...done, failed: true });
+ 
+     expect(side(made)).toEqual(['failed', true, true]);
+   });
+@@ -488,19 +487,19 @@ describe('WebAppShell — соседний экран завершился с з
+     change('side', done);
+ 
+     change('side', loading);
+-    change('side', done);
++    change('side', { ...done, failed: true });
+ 
+     expect(side(made)).toEqual(['failed', true, true]);
+   });
+ 
+-  it('после «Закрыть» неразборчивый адрес — «нет такой» или «не открылось», а не пусто', () => {
++  it('после «Закрыть» неразборчивый адрес — «нет такой», а не пусто', () => {
+     const { made, change } = shownSide();
+     change('side', done);
+     change('side', EMPTY);
+ 
+     change('side', done);
+ 
+-    expect(side(made)).toEqual(['failed', true, true]);
++    expect(side(made)).toEqual(['absent', true, true]);
+   });
+ });
+ 
+diff --git a/packages/example/src/runners/web-app/client/web-app-shell.ts b/packages/example/src/runners/web-app/client/web-app-shell.ts
+index 4904a3a8..165b757d 100644
+--- a/packages/example/src/runners/web-app/client/web-app-shell.ts
++++ b/packages/example/src/runners/web-app/client/web-app-shell.ts
+@@ -51,7 +51,7 @@ export const faultLine = (module?: string): string =>
+ export type WebAppShellSpec = {
+   readonly client: Pick<
+     PageClient,
+-    'route' | 'openLink' | 'close' | 'source' | 'session'
++    'route' | 'openLink' | 'retry' | 'close' | 'source' | 'session'
+   >;
+   readonly entries: readonly ModuleEntry<HTMLElement>[];
+   /** Часы страницы, мс. */
+@@ -102,8 +102,6 @@ export class WebAppShell {
+   private front: PageRegionName = 'main';
+   /** Когда пропала связь — «19:05»; есть связь — пусто. */
+   private since: string | undefined;
+-  /** У области уже был адрес: отказ открытия — «не открылось», не «нет такой». */
+-  private readonly addresses = new Map<PageRegionName, AddressJson>();
+   private shown = false;
+   /** Соседние области, экран в которых был показан и ушёл с заметкой. */
+   private readonly left = new Set<PageRegionName>();
+@@ -160,9 +158,6 @@ export class WebAppShell {
+   private track(region: PageRegionName): void {
+     let before: PageViewState | undefined;
+     this.spec.client.source(region).subscribe((state) => {
+-      if (state.address !== undefined) {
+-        this.addresses.set(region, state.address);
+-      }
+       if (region === 'main' && state.status === 'ready') this.shown = true;
+       this.trackLeft(region, before, state);
+       if (region === 'modal') {
+@@ -184,9 +179,8 @@ export class WebAppShell {
+   }
+ 
+   /**
+-   * Пусто с заметкой сразу после показанного экрана — он завершился; после
+-   * загрузки или перечитывания (`refreshing`) — не открылся. Показанный —
+-   * и отказ, но не прерванное обрывом чтение.
++   * Пусто с заметкой сразу после показанного экрана — он завершился, если
++   * область не говорит, что экран не открылся (`failed`). Показанный — и отказ.
+    */
+   private trackLeft(
+     region: PageRegionName,
+@@ -199,9 +193,7 @@ export class WebAppShell {
+       return;
+     }
+     const shown = before?.status === 'ready' || before?.status === 'refused';
+-    if (shown && !before.refreshing && before.stale !== 'offline') {
+-      this.left.add(region);
+-    }
++    if (shown && !state.failed) this.left.add(region);
+   }
+ 
+   /**
+@@ -306,15 +298,11 @@ export class WebAppShell {
+     }
+   };
+ 
+-  /**
+-   * «Повторить»: последний адрес области открывается заново. `client.retry`
+-   * берёт адрес у живого экрана, а у отказавшей области его нет.
+-   */
++  /** «Повторить»: последний адрес области открывается заново в ней же. */
+   readonly retry = async (region: PageRegionName): Promise<void> => {
+-    const address = this.addresses.get(region);
+-    if (address === undefined || this.app.get().link === 'offline') return;
++    if (this.app.get().link === 'offline') return;
+     try {
+-      await this.spec.client.openLink(address);
++      await this.spec.client.retry(region);
+     } catch {
+       this.spec.fault();
+     }
+@@ -380,7 +368,6 @@ export class WebAppShell {
+     const place = regionPlace(region, state, {
+       link: app.link,
+       guest: app.own?.subject === undefined,
+-      known: this.addresses.has(region),
+       left: this.left.has(region),
+     });
+     return {
+diff --git a/packages/web-ui/src/client/page-client.const.ts b/packages/web-ui/src/client/page-client.const.ts
+index b1fda51b..8edf03de 100644
+--- a/packages/web-ui/src/client/page-client.const.ts
++++ b/packages/web-ui/src/client/page-client.const.ts
+@@ -27,7 +27,11 @@ export const PAGE_NOTES = {
+   unconfirmed:
+     'Прошлая отправка могла записаться. Проверь, прежде чем отправлять ещё раз',
+   unconfirmedOffline:
+-    'Прошлая отправка могла записаться. Проверь, когда вернётся связь, и только потом отправляй ещё раз',
++    'Эта отправка не записана, а прошлая могла записаться. Проверь, когда вернётся связь, и только потом отправляй ещё раз.',
++  /** Начало заметки, когда «Проверить» не прочитало экран; дальше — почему. */
++  unchecked: 'Проверить не удалось',
++  /** Действие удалось, а перечитанный экран — отказ. */
++  unread: 'Действие выполнено, но показать обновлённое не удалось',
+   conflictOffline:
+     'Не записано: данные изменились. Свежие покажем, когда вернётся связь',
+   pending: 'Результат действия будет виден позже',
+diff --git a/packages/web-ui/src/client/page-client.test.ts b/packages/web-ui/src/client/page-client.test.ts
+index 3010ffbf..9b091170 100644
+--- a/packages/web-ui/src/client/page-client.test.ts
++++ b/packages/web-ui/src/client/page-client.test.ts
+@@ -1350,6 +1350,7 @@ describe('PageClient — состояния области: отказ откр
+     refreshing: false,
+     note: PAGE_NOTES.failed,
+     issues: [],
++    failed: true,
+   };
+ 
+   test('код экрана не загрузился: loading → empty с заметкой, route отказал; следующий route открывает экран', async () => {
+@@ -1697,6 +1698,7 @@ describe('PageClient — обрыв и переподключение', () => {
+     refreshing: false,
+     note: PAGE_NOTES.failed,
+     issues: [],
++    failed: true,
+   };
+ 
+   test('обрыв: у готовой main — stale offline, вид прежний; у пустой side пометки нет', async () => {
+@@ -2130,7 +2132,7 @@ describe('PageClient — обрыв и переподключение', () => {
+         reason: 'input',
+       }),
+       offlineNote: PAGE_NOTES.unconfirmedOffline,
+-      fresh: PAGE_NOTES.unconfirmed,
++      fresh: FORM_TEXTS.superseded,
+     },
+     {
+       name: 'SERVER_INTERNAL от сервера о записи не говорит — ветка обрыва',
+@@ -2450,7 +2452,7 @@ describe('PageClient — обрыв и переподключение', () => {
+     expectKept(client, view);
+     expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmedOffline);
+     await expectReread(client);
+-    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmed);
++    expect(client.region('main').note).toBe(FORM_TEXTS.superseded);
+   });
+ 
+   test('нажатие без связи не отменяет заметку после перечитывания', async () => {
+@@ -2484,7 +2486,7 @@ describe('PageClient — обрыв и переподключение', () => {
+       cause: 'input',
+       error: taken,
+       offlineNote: PAGE_NOTES.unconfirmedOffline,
+-      fresh: PAGE_NOTES.unconfirmed,
++      fresh: FORM_TEXTS.superseded,
+     },
+   ];
+ 
+@@ -3404,7 +3406,10 @@ const RewriteScreenDef = ScreenDef.define({
+   description: 'Поле названия и подтверждение.',
+   reads: [],
+   data: v.object({}),
+-  catches: [{ error: TaskErrors.TOO_MANY_OPEN, field: 'title' }],
++  catches: [
++    { error: TaskErrors.TOO_MANY_OPEN, field: 'title' },
++    { error: CoreErrors.SERVICE_UNAVAILABLE, field: 'title' },
++  ],
+   actions: {
+     rename: {
+       label: 'Переименовать',
+@@ -3439,6 +3444,8 @@ class RewriteCode extends ScreenCode<typeof RewriteScreenDef> {
+   readonly written: string[] = [];
+   /** Версии правки, дошедшие до шага `done`: `undefined` — сверки не просили. */
+   readonly versions: (number | undefined)[] = [];
++  /** Переименование падает: дефект экрана у действия без операции. */
++  broken = false;
+ 
+   override readonly actions: Partial<ActionSteps<typeof RewriteScreenDef>> = {
+     rewrite: {
+@@ -3450,6 +3457,7 @@ class RewriteCode extends ScreenCode<typeof RewriteScreenDef> {
+     },
+     rename: {
+       done: ({ input, expectedVersion }) => {
++        if (this.broken) throw new Error('дефект экрана');
+         this.written.push(input.title);
+         this.versions.push(expectedVersion);
+         return RewriteScreenDef.at({});
+@@ -4065,7 +4073,8 @@ describe('PageClient — отказы формы: поле и конфликт 
+     });
+     expect(end.names().filter((name) => name === 'listTasks')).toHaveLength(2);
+     expect(refreshPeriods(log)).toBe(1);
+-    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmed);
++    expect(client.region('main').note).toBe(FORM_TEXTS.superseded);
++    expect(client.region('main').check).toBeUndefined();
+     expect(client.region('main').view?.status).toBe('ready');
+   });
+ 
+@@ -5583,6 +5592,7 @@ describe('PageClient — переход по записи вытеснен де
+     expect(t.client.region('main')).toEqual({
+       ...EMPTY_REGION,
+       note: PAGE_NOTES.failed,
++      failed: true,
+     });
+     expect(t.faults).toEqual([]);
+   });
+@@ -7009,3 +7019,558 @@ describe('PageClient.call (D-UI-238)', () => {
+     expect(t.end.sent).toEqual([]);
+   });
+ });
++
++// D-UI-249: «Повторить» открывает последний адрес области в ней же — и когда
++// экран так и не показан. Шагом истории повтор не бывает.
++describe('PageClient.retry — экран так и не показан', () => {
++  /** Поручения в `main` по URL: ссылкой они открываются в `side`. */
++  const unopened = async () => {
++    const { codes, broken } = breakable();
++    const history = new MemoryPageHistory('/assigned');
++    const t = tab(answered(), codes, undefined, history);
++    broken.add('assignedTasks');
++    await expect(t.client.boot()).rejects.toThrow('не загрузился');
++    return { ...t, broken, history };
++  };
++
++  test('код не приехал: признак failed; повтор — в той же области, не по размещению', async () => {
++    const { client, broken, history } = await unopened();
++    expect(client.region('main')).toMatchObject({
++      status: 'empty',
++      failed: true,
++    });
++    broken.clear();
++
++    await client.retry('main');
++
++    expect(client.region('main')).toMatchObject({
++      status: 'ready',
++      address: ASSIGNED,
++    });
++    expect(client.region('main').failed).toBeUndefined();
++    expect(client.region('side')).toEqual(EMPTY_REGION);
++    expect(urlsOf(history)).toEqual(['/assigned']);
++    expect(history.pushes).toBe(0);
++  });
++
++  test('код не приехал и второй раз: промис отклонён, повторить можно снова', async () => {
++    const { client, broken } = await unopened();
++
++    await expect(client.retry('main')).rejects.toThrow('не загрузился');
++    expect(client.region('main').failed).toBe(true);
++    broken.clear();
++    await client.retry('main');
++
++    expect(client.region('main').status).toBe('ready');
++  });
++
++  test('чтение без ответа: повтор читает заново, поздний ответ прежнего не показан и подписка снята', async () => {
++    const end = answered().hold('listTasks');
++    const history = new MemoryPageHistory('/');
++    const { client } = tab(end, undefined, undefined, history);
++    const booting = client.boot();
++    await end.flush();
++    const [first] = end.watches();
++
++    const retrying = client.retry('main');
++    await end.flush();
++    expect(client.region('main').status).toBe('loading');
++    expect(end.names()).toEqual(['listTasks', 'listTasks']);
++    end.release('listTasks');
++    await Promise.all([booting, retrying]);
++
++    expect(client.region('main').status).toBe('ready');
++    expect(end.unwatches()).toEqual([first as string]);
++    expect(history.pushes).toBe(0);
++  });
++
++  test('прежняя загрузка отказала позже повтора — готовый экран на месте', async () => {
++    const codes = exampleCodes({}, ExamplePagesUiAppDef);
++    const screen = codes.screen.bind(codes);
++    const gate = Promise.withResolvers<never>();
++    let loads = 0;
++    codes.screen = (def) => {
++      loads += 1;
++      return loads === 1 ? gate.promise : screen(def);
++    };
++    const { client } = tab(answered(), codes);
++    const routing = client.route('/');
++
++    await client.retry('main');
++    gate.reject(new Error('поздно'));
++    await expect(routing).rejects.toThrow('поздно');
++
++    expect(client.region('main').status).toBe('ready');
++    expect(client.region('main').note).toBeUndefined();
++  });
++
++  test('повтор после зависшей первой загрузки: следующий переход даёт запись истории', async () => {
++    const end = answered().hold('listTasks');
++    const history = new MemoryPageHistory('/');
++    const { client } = tab(end, undefined, undefined, history);
++    void client.boot();
++    await end.flush();
++    end.release('listTasks');
++    end.answer('listTasks', ok(TASKS));
++    await client.retry('main');
++
++    await client.route('/assigned');
++
++    expect(urlsOf(history)).toEqual(['/', '/assigned']);
++    expect(regionsAt(history, 0)).toEqual(['main']);
++  });
++
++  test('панель не открылась: повтор в ней, запись истории та же', async () => {
++    const { codes, broken } = breakable();
++    const history = new MemoryPageHistory('/');
++    const { client } = tab(answered(), codes, undefined, history);
++    await client.boot();
++    broken.add('assignedTasks');
++    await expect(client.openLink(ASSIGNED)).rejects.toThrow();
++    const pushes = history.pushes;
++    broken.clear();
++
++    await client.retry('side');
++
++    expect(client.region('side').address).toEqual(ASSIGNED);
++    expect(history.pushes).toBe(pushes);
++    expect(urlsOf(history)).toEqual(['/', sideUrl('/assigned')]);
++  });
++
++  test('закрытая область и испорченная ссылка: повторять нечего, признака нет', async () => {
++    const { client, end } = await listed(answered());
++    await client.openLink(ASSIGNED);
++    client.close('side');
++    const calls = end.calls().length;
++
++    await client.retry('side');
++    expect(client.region('side')).toEqual(EMPTY_REGION);
++
++    await client.openLink(ASSIGNED);
++    await client.openLink({ screen: 'нет/такого', params: {} });
++    await client.retry('side');
++
++    expect(client.region('side')).toEqual({
++      ...EMPTY_REGION,
++      note: PAGE_NOTES.notFound,
++    });
++    expect(end.calls().length).toBe(calls + 1);
++  });
++
++  test('без связи повтор ждёт соединения', async () => {
++    const { client, end, broken } = await unopened();
++    broken.clear();
++    end.drop();
++
++    const retrying = client.retry('main');
++    expect(client.region('main')).toMatchObject({
++      status: 'loading',
++      stale: 'offline',
++    });
++    await client.attach(nextEnd());
++    await retrying;
++
++    expect(client.region('main').status).toBe('ready');
++  });
++});
++
++// D-UI-248: отказ, после которого действие могло записаться. Область говорит
++// об этом и даёт проверить — мягким чтением по нажатию.
++describe('PageClient.check — действие могло записаться', () => {
++  const silent = CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' });
++  const silence = err(ErrorDef.serialize(silent));
++  const UNSURE = `${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`;
++  const SAID = `${ErrorText.of(silent).summary}. ${UNSURE}`;
++  const FAILED = `${PAGE_NOTES.unchecked}: ${ErrorText.of(silent).summary}. ${UNSURE}`;
++  const conflict = (reason: 'input' | 'executed' | 'in_progress') =>
++    CoreErrors.REQUEST_CONFLICT.make({ requestId: 'draft-5', reason });
++
++  /** Задача создавалась, ответ — `error`; дальше список читается с `next`. */
++  const doubtful = async (error: DomainError = silent) => {
++    const end = answered().answer('createTask', err(ErrorDef.serialize(error)));
++    const t = await listed(end);
++    await t.client.submit('main', 'create', { title: 'Яйца' });
++    return t;
++  };
++  const NEXT = [...TASKS, stateOf(testUuid(4), 'Яйца', 'open')];
++  const reads = (end: StubEnd) =>
++    end.names().filter((name) => name === 'listTasks').length;
++
++  test.each([
++    { name: 'сервис не ответил', error: silent, note: SAID },
++    {
++      name: 'сбой на сервере',
++      error: CoreErrors.SERVER_INTERNAL.make(),
++      note: `${ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).summary}. ${UNSURE}`,
++    },
++    {
++      name: 'прошлая ещё идёт',
++      error: conflict('in_progress'),
++      note: `${FORM_TEXTS.stillRunning} ${FORM_TEXTS.check}`,
++    },
++  ])('$name: слова и признак, область сама не читается', async (row) => {
++    const { client, end } = await doubtful(row.error);
++
++    expect(client.region('main')).toMatchObject({
++      status: 'ready',
++      note: row.note,
++      check: true,
++    });
++    expect(reads(end)).toBe(1);
++  });
++
++  test.each([denied, conflict('executed')])(
++    'исход известен — текст отказа, проверять нечего',
++    async (error) => {
++      const { client, end } = await doubtful(error);
++
++      expect(client.region('main').note).toBe(ErrorText.of(error).summary);
++      expect(client.region('main').check).toBeUndefined();
++      await client.check('main');
++      expect(reads(end)).toBe(1);
++    },
++  );
++
++  test('прочиталось: свежий экран, ни заметки, ни признака', async () => {
++    const { client, end } = await doubtful();
++    end.answer('listTasks', ok(NEXT));
++
++    await client.check('main');
++
++    const state = client.region('main');
++    expect(state).toMatchObject({ status: 'ready', refreshing: false });
++    expect(JSON.stringify(state.view?.data)).toContain('Яйца');
++    expect([state.note, state.check]).toEqual([undefined, undefined]);
++    expect(end.watches()).toHaveLength(2);
++    expect(end.unwatches()).toHaveLength(1);
++  });
++
++  test('сервис молчит и при чтении: прежний экран, причина в заметке, проверить можно снова', async () => {
++    const { client, end } = await doubtful();
++    const { view } = client.region('main');
++    end.answer('listTasks', silence);
++    const log = journal(client, 'main');
++
++    await client.check('main');
++    await client.check('main');
++
++    const state = client.region('main');
++    expect(state.view).toEqual(view);
++    expect(state).toMatchObject({ note: FAILED, check: true });
++    expect(statuses(log)).toEqual(log.map(() => 'ready'));
++    // Прежний экземпляр жив: сигнал его перечитывает.
++    end.answer('listTasks', ok(NEXT));
++    await end.deliver(signalOf(watchOf(end, LIST_ID), 'e-1'));
++    expect(JSON.stringify(client.region('main').view?.data)).toContain('Яйца');
++    expect(client.region('main')).toMatchObject({ note: FAILED, check: true });
++  });
++
++  test('код экрана не приехал — прежний экран, «Экран недоступен»', async () => {
++    const { codes, broken } = breakable();
++    const end = answered().answer('createTask', silence);
++    const { client } = tab(end, codes);
++    await client.route('/');
++    await client.submit('main', 'create', { title: 'Яйца' });
++    broken.add('taskList');
++
++    await client.check('main');
++
++    expect(client.region('main')).toMatchObject({
++      status: 'ready',
++      check: true,
++      note: `${PAGE_NOTES.unchecked}: ${PAGE_NOTES.failed}. ${UNSURE}`,
++    });
++  });
++
++  test('определённый отказ чтения — ответ: он вместо экрана, заметки нет', async () => {
++    const { client, end } = await doubtful();
++    end.answer('listTasks', err(ErrorDef.serialize(denied)));
++
++    await client.check('main');
++
++    const state = client.region('main');
++    expect(state.status).toBe('refused');
++    expect([state.note, state.check]).toEqual([undefined, undefined]);
++  });
++
++  test('второе нажатие, пока читается, — то же чтение', async () => {
++    const { client, end } = await doubtful();
++    end.hold('listTasks');
++
++    const both = [client.check('main'), client.check('main')];
++    await end.flush();
++    expect(client.region('main')).toMatchObject({
++      refreshing: true,
++      note: SAID,
++      check: true,
++    });
++    end.release('listTasks');
++    await Promise.all(both);
++
++    expect(reads(end)).toBe(2);
++  });
++
++  test('действие, начатое во время чтения, главнее: его исход виден, прочитанное отброшено', async () => {
++    const { client, end } = await doubtful();
++    end.answer('createTask', err(ErrorDef.serialize(denied)));
++    end.hold('listTasks').hold('createTask');
++    const checking = client.check('main');
++    const again = client.submit('main', 'create', { title: 'Соль' });
++    await end.flush();
++    end.release('listTasks');
++    await checking;
++    expect(client.region('main').refreshing).toBe(false);
++
++    end.release('createTask');
++    await again;
++
++    expect(client.region('main').note).toBe(ErrorText.of(denied).summary);
++    expect(client.region('main').check).toBeUndefined();
++  });
++
++  test('выбор во время чтения цел: экран прочитан ещё раз', async () => {
++    const { client, end } = await doubtful();
++    end.hold('listTasks');
++    const checking = client.check('main');
++    await end.flush();
++    await client.local('main', 'toggle', { taskId: TASK_A });
++    end.answer('listTasks', ok(NEXT));
++    end.release('listTasks');
++    await checking;
++
++    const { view } = client.region('main');
++    expect(view?.state).toEqual({ selected: [TASK_A] });
++    expect(JSON.stringify(view?.data)).toContain('Яйца');
++  });
++
++  test('выбор снял заметку, а чтение не ответило — заметка не возвращается', async () => {
++    const { client, end } = await doubtful();
++    end.answer('listTasks', silence).hold('listTasks');
++    const checking = client.check('main');
++    await end.flush();
++    await client.local('main', 'toggle', { taskId: TASK_A });
++    end.release('listTasks');
++    await checking;
++
++    const state = client.region('main');
++    expect(state).toMatchObject({ status: 'ready', refreshing: false });
++    expect(state.view?.state).toEqual({ selected: [TASK_A] });
++    expect([state.note, state.check]).toEqual([undefined, undefined]);
++  });
++
++  test('текст отказа у поля формы: в заметке — только сомнение, и есть что проверить', async () => {
++    const { client, end } = await rewriting();
++    end.answer('createTask', silence);
++
++    const outcome = await client.submit(
++      'main',
++      'register',
++      { title: 'Хлеб' },
++      undefined,
++      { requestId: 'draft-1' },
++    );
++
++    expect(outcome).toMatchObject({ refusal: { field: 'title' } });
++    expect(client.region('main')).toMatchObject({ note: UNSURE, check: true });
++  });
++
++  test('действие без операции упало: записывать было нечего — его текст, без признака', async () => {
++    const { client, code } = await rewriting();
++    code.broken = true;
++
++    const outcome = await client.submit('main', 'rename', { title: 'Хлеб' });
++
++    if (outcome.kind !== 'refused') throw new Error(outcome.kind);
++    expect(outcome.refusal.code).toBe(CoreErrors.SERVER_INTERNAL.code);
++    expect(client.region('main').note).toBe(outcome.refusal.text);
++    expect(client.region('main').check).toBeUndefined();
++  });
++
++  test('уход во время чтения: поздний ответ не показан, закрыт', async () => {
++    const { client, end } = await doubtful();
++    end.hold('listTasks');
++    const checking = client.check('main');
++    await end.flush();
++
++    await client.route('/assigned');
++    end.release('listTasks');
++    await checking;
++
++    expect(client.region('main').address).toEqual(ASSIGNED);
++    expect(client.region('main').note).toBeUndefined();
++    expect(end.unwatches()).toHaveLength(2);
++  });
++
++  test('следующее действие, вопрос и выбор снимают признак вместе с заметкой', async () => {
++    const { client } = await doubtful();
++    await client.local('main', 'toggle', { taskId: TASK_A });
++    expect(client.region('main').check).toBeUndefined();
++
++    await client.submit('main', 'create', { title: 'Яйца' });
++    expect(client.region('main').check).toBe(true);
++    const asked = await client.submit('main', 'completeSelected', {});
++
++    expect(asked.kind).toBe('confirm');
++    expect(client.region('main').check).toBeUndefined();
++    expect(client.region('main').note).toBeUndefined();
++  });
++
++  test('сигнал перечитывания заметку и признак не трогает', async () => {
++    const { client, end } = await doubtful();
++
++    await end.deliver(signalOf(watchOf(end, LIST_ID), 'e-1'));
++
++    expect(client.region('main').view?.revision).toBe(2);
++    expect(client.region('main')).toMatchObject({ note: SAID, check: true });
++  });
++
++  test('смена прав: область перечитана, заметка с признаком на месте', async () => {
++    const { client, end } = await doubtful();
++
++    await end.deliver({
++      kind: 'context',
++      context: { ...CONTEXT, subject: { uuid: SUBJECT_ID, roles: ['admin'] } },
++    });
++
++    expect(reads(end)).toBe(2);
++    expect(client.region('main')).toMatchObject({ note: SAID, check: true });
++  });
++
++  test('обрыв: без связи проверять нечем, после неё — «могла записаться» на свежих данных', async () => {
++    const { client, end } = await doubtful();
++
++    end.drop();
++    expect(client.region('main')).toMatchObject({
++      note: SAID,
++      stale: 'offline',
++    });
++    expect(client.region('main').check).toBeUndefined();
++    await client.check('main');
++    expect(reads(end)).toBe(1);
++    await client.attach(nextEnd());
++
++    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmed);
++    expect(client.region('main').check).toBeUndefined();
++  });
++
++  test('обрыв посреди проверки — то же: прежний экран, затем перечитан', async () => {
++    const { client, end } = await doubtful();
++    end.hold('listTasks');
++    const checking = client.check('main');
++    await end.flush();
++
++    end.drop();
++    await checking;
++    expect(client.region('main')).toMatchObject({
++      status: 'ready',
++      stale: 'offline',
++      refreshing: false,
++      note: SAID,
++    });
++    await client.attach(nextEnd());
++
++    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmed);
++  });
++
++  test('отказ пришёл перед самым обрывом: его слова, затем «могла записаться»', async () => {
++    const end = answered().answer('createTask', silence).hold('createTask');
++    const { client } = await listed(end);
++    const sending = client.submit('main', 'create', { title: 'Яйца' });
++    await end.flush();
++    end.release('createTask');
++    end.drop();
++    await sending;
++    expect(client.region('main').note).toBe(SAID);
++
++    await client.attach(nextEnd());
++
++    expect(client.region('main').note).toBe(PAGE_NOTES.unconfirmed);
++  });
++
++  test('ключ занят другим входом, а сервис молчит: прежний экран и «Проверить»', async () => {
++    const end = answered().answer(
++      'createTask',
++      err(ErrorDef.serialize(conflict('input'))),
++    );
++    const { client } = await listed(end);
++    end.answer('listTasks', silence);
++
++    await client.submit('main', 'create', { title: 'Яйца' });
++
++    expect(client.region('main')).toMatchObject({
++      status: 'ready',
++      check: true,
++      note: `${PAGE_NOTES.unchecked}: ${ErrorText.of(silent).summary}. ${FORM_TEXTS.superseded}`,
++    });
++    end.answer('listTasks', ok(TASKS));
++    await client.check('main');
++    expect(client.region('main').note).toBeUndefined();
++  });
++
++  test('действие удалось, а перечитать экран не вышло: отказ чтения и слова, что выполнено', async () => {
++    const { client, end } = await listed(answered());
++    await client.submit('main', 'open', { taskId: TASK_B });
++    end.answer('listTasks', silence);
++
++    const outcome = await client.submit('side', 'assign', {
++      assigneeId: testUuid(2),
++    });
++
++    expect(outcome.kind).toBe('stayed');
++    expect(client.region('side')).toMatchObject({
++      status: 'refused',
++      note: PAGE_NOTES.unread,
++    });
++    expect(client.region('side').check).toBeUndefined();
++  });
++
++  test('ожидаемый итог снят, экран прежний, признак есть', async () => {
++    const { client, end } = await listed(answered());
++    const { view } = client.region('main');
++    end.answer('completeTask', silence);
++
++    const outcome = await client.submitInput(
++      'main',
++      'complete',
++      { taskId: TASK_A },
++      view?.revision ?? 0,
++      (shown) => shown.data,
++    );
++
++    expect(outcome.kind).toBe('refused');
++    expect(client.region('main').expected).toBeUndefined();
++    expect(client.region('main').view).toEqual(view);
++    expect(client.region('main').check).toBe(true);
++  });
++});
++
++// DISC-UI-109, проба: фоновое перечитывание по сигналу, на которое сервис не
++// ответил, снимает живой экран, и сигналы его больше не возвращают.
++describe('PageClient — сигнал, а сервис молчит (DISC-UI-109)', () => {
++  test('живой экран снят, следующий сигнал не берётся; возвращает «Повторить»', async () => {
++    const { client, end } = await listed(answered());
++    const watchId = watchOf(end, LIST_ID);
++    end.answer(
++      'listTasks',
++      err(
++        ErrorDef.serialize(
++          CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
++        ),
++      ),
++    );
++
++    await end.deliver(signalOf(watchId, 'e-1'));
++
++    expect(client.region('main').status).toBe('refused');
++    expect(client.region('main').view?.data).toBeUndefined();
++    expect(end.unwatches()).toEqual([watchId]);
++
++    end.answer('listTasks', ok(TASKS));
++    await end.deliver(signalOf(watchId, 'e-2'));
++    expect(client.region('main').status).toBe('refused');
++    expect(end.names()).toEqual(['listTasks', 'listTasks']);
++
++    await client.retry('main');
++    expect(client.region('main').status).toBe('ready');
++  });
++});
+diff --git a/packages/web-ui/src/client/page-client.ts b/packages/web-ui/src/client/page-client.ts
+index 9edbaa86..c94f5d7c 100644
+--- a/packages/web-ui/src/client/page-client.ts
++++ b/packages/web-ui/src/client/page-client.ts
+@@ -19,6 +19,7 @@ import {
+   type InstanceView,
+   type LocalOutcome,
+   type OpenOptions,
++  type Refusal,
+   RefusalText,
+   type RenderContext,
+   type ScreenInstance,
+@@ -63,6 +64,7 @@ import type {
+   SubmitMeta,
+ } from './page-client.types';
+ import type { PageClock } from './page-clock.types';
++import { doubted, unchecked } from './page-doubt';
+ import { PageHistory } from './page-history';
+ import type { PageHistoryEntry } from './page-history.types';
+ import { PageHistoryRecord } from './page-history-record';
+@@ -160,6 +162,8 @@ export class PageClient {
+     ScreenInstance,
+     Map<string, Promise<ActionOutcome>>
+   >();
++  /** Идущие проверки «Проверить» по экземпляру (D-UI-248). */
++  private readonly checks = new WeakMap<ScreenInstance, Promise<void>>();
+   private readonly notes: PageInbox;
+   /** Адрес входа `start` — куда вкладка возвращается. */
+   private readonly start: Address;
+@@ -521,12 +525,36 @@ export class PageClient {
+     );
+   }
+ 
+-  /** «Повторить»: тот же адрес области открывается заново. */
++  /**
++   * «Повторить»: последний адрес области открывается заново в ней же, даже
++   * если экран так и не показан (D-UI-249). Не шаг истории. Закрытой области
++   * повторять нечего.
++   */
+   async retry(region: PageRegionName): Promise<void> {
+-    const address = this.regions.instance(region)?.view().address;
++    const address = this.regions.last(region);
+     if (address !== undefined) await this.openJson(region, address);
+   }
+ 
++  /**
++   * «Проверить» (D-UI-248): область с признаком `check` читается заново.
++   * Прочиталась — свежий экран без заметки; нет — прежний экран и набранное
++   * на месте, в заметке — почему. Второе нажатие, пока идёт чтение, — то же
++   * чтение; без признака и без связи — ничего.
++   */
++  async check(region: PageRegionName): Promise<void> {
++    const instance = this.regions.instance(region);
++    const { check } = this.regions.marks(region);
++    if (instance === undefined) return;
++    const running = this.checks.get(instance);
++    if (running !== undefined) return running;
++    if (check === undefined || this.regions.behind(region)) return;
++    const done = this.probe(region, check).finally(() =>
++      this.checks.delete(instance),
++    );
++    this.checks.set(instance, done);
++    return done;
++  }
++
+   /**
+    * Источник состояния области — один объект на всё время жизни вкладки:
+    * что видит человек, с ожидаемыми итогами поверх (D-UI-84).
+@@ -692,10 +720,7 @@ export class PageClient {
+         return;
+       case 'stayed':
+         // Заметка экрана (D-UI-175) — готовый текст ядра заметкой области.
+-        this.regions.mark(
+-          region,
+-          outcome.note === undefined ? {} : { note: outcome.note },
+-        );
++        this.stayed(region, act, outcome.note);
+         return;
+       case 'exited':
+         await this.step(() =>
+@@ -744,11 +769,23 @@ export class PageClient {
+           RefusalText.spent(outcome.refusal) &&
+           outcome.refusal.reason === 'input'
+         ) {
+-          await this.reconcile(
++          this.regions.owe(
+             region,
+             PAGE_NOTES.unconfirmedOffline,
+-            PAGE_NOTES.unconfirmed,
++            FORM_TEXTS.superseded,
+           );
++          if (this.regions.connected) {
++            this.regions.mark(region, {
++              note: FORM_TEXTS.superseded,
++              check: FORM_TEXTS.superseded,
++            });
++            // Своё действие ещё числится начатым: его исход и разбирается.
++            await this.probe(
++              region,
++              FORM_TEXTS.superseded,
++              this.busy(act.instance),
++            );
++          }
+           return;
+         }
+         // Отказ привязан к полю, и вызов из формы: его текст покажет форма у поля.
+@@ -757,10 +794,10 @@ export class PageClient {
+           outcome.refusal.field !== undefined &&
+           act.meta?.requestId !== undefined
+         ) {
+-          this.regions.mark(region, {});
++          this.refused(region, act, outcome.refusal, true);
+           return;
+         }
+-        this.refused(region, outcome.refusal.text);
++        this.refused(region, act, outcome.refusal, false);
+         return;
+       case 'stale':
+         // Вид уже на перечитанных данных — форма заново по нему.
+@@ -784,25 +821,59 @@ export class PageClient {
+    * что команда есть: лишнее предупреждение безопаснее молчания.
+    */
+   private interrupted(region: PageRegionName, act: Act): void {
++    if (!this.commands(act)) {
++      this.regions.mark(region, { note: PAGE_NOTES.interrupted });
++      return;
++    }
++    this.regions.owe(region, PAGE_NOTES.interrupted, PAGE_NOTES.unconfirmed);
++  }
++
++  /** У действия есть операция: ему есть что записать. */
++  private commands(act: Act): boolean {
+     const def = this.ids.findScreen(act.instance.view().screen);
+     const entry =
+       def === undefined
+         ? undefined
+         : this.spec.app.set.actionsOf(def)[act.action];
+-    if (entry !== undefined && entry.uc === undefined) {
+-      this.regions.mark(region, { note: PAGE_NOTES.interrupted });
+-      return;
+-    }
+-    this.regions.owe(region, PAGE_NOTES.interrupted, PAGE_NOTES.unconfirmed);
++    return entry === undefined || entry.uc !== undefined;
+   }
+ 
+   /**
+-   * Текст отказа заметкой области. Связь уже пропала — заметка переживает
+-   * перечитывание: сервер успел ответить.
++   * Действие удалось. Ядро перечитало экран само, и отказ этого чтения — не
++   * отказ действия: заметка говорит, что оно выполнено (D-UI-248).
+    */
+-  private refused(region: PageRegionName, text: string): void {
+-    if (this.regions.behind(region)) this.regions.owe(region, text, text);
+-    else this.regions.mark(region, { note: text });
++  private stayed(
++    region: PageRegionName,
++    act: Act,
++    said: string | undefined,
++  ): void {
++    const unread =
++      act.instance.view().status === 'refused' &&
++      !this.regions.behind(region) &&
++      this.commands(act);
++    const note = said ?? (unread ? PAGE_NOTES.unread : undefined);
++    this.regions.mark(region, note === undefined ? {} : { note });
++  }
++
++  /**
++   * Отказ заметкой области; `atField` — его текст показала форма у поля.
++   * Действие могло записаться — заметка говорит об этом, и есть что проверить
++   * (D-UI-248). Связь уже пропала — заметка переживает перечитывание: сервер
++   * успел ответить.
++   */
++  private refused(
++    region: PageRegionName,
++    act: Act,
++    refusal: Refusal,
++    atField: boolean,
++  ): void {
++    const doubt = this.commands(act) ? doubted(refusal, atField) : undefined;
++    const note = doubt?.note ?? (atField ? undefined : refusal.text);
++    if (note === undefined) this.regions.mark(region, {});
++    else if (this.regions.behind(region)) {
++      const fresh = doubt === undefined ? note : PAGE_NOTES.unconfirmed;
++      this.regions.owe(region, note, fresh);
++    } else this.regions.mark(region, doubt ?? { note });
+   }
+ 
+   /**
+@@ -1129,12 +1200,75 @@ export class PageClient {
+     }
+   }
+ 
++  /**
++   * Мягкое чтение (D-UI-248): как `resync`, но без ответа — сбой, молчание
++   * сервиса — прежний экран на месте. Определённый отказ («не найдено», «нет
++   * доступа») — ответ, он встаёт вместо экрана. Начатое за это время действие
++   * или заданный вопрос главнее: прочитанное не показывается. Экран за это
++   * время изменился — чтение заново.
++   * `settled` — действия, чей исход уже известен.
++   */
++  private probe(
++    region: PageRegionName,
++    doubt: string,
++    settled: readonly Promise<ActionOutcome>[] = [],
++  ): Promise<void> {
++    return this.waited(async (wait) => {
++      const marks = this.regions.marks(region);
++      for (;;) {
++        const instance = this.regions.instance(region);
++        if (instance === undefined) return;
++        const end = this.end;
++        const snapshot = instance.snapshot();
++        const ticket = this.regions.resyncing(region);
++        const restored = await this.restoreSafely(snapshot);
++        if (
++          this.lost(end) ||
++          this.busy(instance).some((act) => !settled.includes(act)) ||
++          this.regions.pending(region) !== undefined
++        ) {
++          this.abandon(region, ticket, restored);
++          return;
++        }
++        const same = this.regions.marks(region) === marks;
++        const refusal = restored?.view().refusal;
++        if (
++          restored === undefined ||
++          (refusal !== undefined && RefusalText.mayHaveRun(refusal))
++        ) {
++          restored?.close();
++          const why = refusal?.text;
++          this.regions.resyncAborted(
++            region,
++            ticket,
++            same ? unchecked(doubt, why) : undefined,
++          );
++          return;
++        }
++        const moved =
++          JSON.stringify(instance.snapshot()) !== JSON.stringify(snapshot);
++        if (moved && !wait.over) {
++          restored.close();
++          if (this.regions.instance(region) !== instance) return;
++          continue;
++        }
++        this.regions.replace(
++          region,
++          ticket,
++          restored,
++          same ? {} : this.regions.remarks(region),
++        );
++        return;
++      }
++    });
++  }
++
+   /** Связь, по которой начато чтение, пропала или сменилась. */
+   private lost(end: ClientEnd): boolean {
+     return end !== this.end || !this.regions.connected;
+   }
+ 
+-  /** Прочитанное по пропавшей связи — не ответ сервера: не показывается. */
++  /** Прочитанное не показывается: связь пропала или его опередило действие. */
+   private abandon(
+     region: PageRegionName,
+     ticket: number,
+diff --git a/packages/web-ui/src/client/page-client.types.ts b/packages/web-ui/src/client/page-client.types.ts
+index 6ced2554..2c7e5af1 100644
+--- a/packages/web-ui/src/client/page-client.types.ts
++++ b/packages/web-ui/src/client/page-client.types.ts
+@@ -150,6 +150,11 @@ export type PendingConfirm = PageConfirm & {
+ 
+ /** Отметки области после сигнала: заметка, замечания, подтверждение, устаревание. */
+ export type RegionMarks = {
++  /**
++   * Действие могло записаться, и это не проверено (D-UI-248): слова, которые
++   * останутся в заметке, если проверить не удалось.
++   */
++  readonly check?: string;
+   readonly note?: string;
+   readonly issues?: readonly FieldIssue[];
+   readonly confirm?: PendingConfirm;
+@@ -170,6 +175,11 @@ export type RegionSlot = {
+   owed: { readonly offline: string; readonly fresh: string } | undefined;
+   /** Адрес открытия, ждущего экземпляра; есть — область в `loading`. */
+   loading: AddressJson | undefined;
++  /**
++   * Адрес последнего открытия: его открывает «Повторить», пока область не
++   * закрыта (D-UI-249).
++   */
++  last: AddressJson | undefined;
+   /** Жетон последнего начатого открытия или очистки. */
+   ticket: number;
+   /** Жетон идущего перечитывания по сигналу. */
+diff --git a/packages/web-ui/src/client/page-doubt.test.ts b/packages/web-ui/src/client/page-doubt.test.ts
+new file mode 100644
+index 00000000..d602e3ac
+--- /dev/null
++++ b/packages/web-ui/src/client/page-doubt.test.ts
+@@ -0,0 +1,54 @@
++import { describe, expect, test } from 'bun:test';
++import { CoreErrors, type DomainError } from 'dmg-core';
++import { FORM_TEXTS, RefusalText } from 'dmg-ui';
++import { doubted, unchecked } from './page-doubt';
++
++const { unsure, check, stillRunning, superseded } = FORM_TEXTS;
++const texts = new RefusalText([]);
++const refusal = (error: DomainError) => texts.of(error);
++const conflict = (reason: 'input' | 'executed' | 'in_progress') =>
++  refusal(CoreErrors.REQUEST_CONFLICT.make({ requestId: 'r-1', reason }));
++const silent = refusal(CoreErrors.SERVICE_UNAVAILABLE.make({ service: 's' }));
++
++describe('doubted — слова, когда действие могло записаться', () => {
++  test('сервис не ответил: текст отказа, сомнение и где проверить', () => {
++    const words = `${unsure} ${check}`;
++    expect(doubted(silent, false)).toEqual({
++      note: `${silent.text}. ${words}`,
++      check: words,
++    });
++  });
++
++  test('текст уже у поля — в заметке только сомнение', () => {
++    expect(doubted(silent, true)?.note).toBe(`${unsure} ${check}`);
++  });
++
++  test('прошлая отправка ещё идёт и ключ занят другим входом — свои слова', () => {
++    expect(doubted(conflict('in_progress'), false)?.note).toBe(
++      `${stillRunning} ${check}`,
++    );
++    expect(doubted(conflict('input'), false)?.note).toBe(superseded);
++  });
++
++  test('исход известен — сомнения нет', () => {
++    expect(doubted(conflict('executed'), false)).toBeUndefined();
++    const guest = CoreErrors.UNAUTHORIZED.make({ callerKind: 'person' });
++    expect(doubted(refusal(guest), false)).toBeUndefined();
++  });
++});
++
++describe('unchecked — проверить не удалось', () => {
++  test('причина и те же слова; повтор текст не копит', () => {
++    const once = unchecked(superseded, 'Сервис молчит.');
++    expect(once.note).toBe(
++      `Проверить не удалось: Сервис молчит. ${superseded}`,
++    );
++    expect(unchecked(once.check, 'Сервис молчит')).toEqual(once);
++  });
++
++  test('причины нет — «Экран недоступен»', () => {
++    expect(unchecked(superseded).note).toBe(
++      `Проверить не удалось: Экран недоступен. ${superseded}`,
++    );
++  });
++});
+diff --git a/packages/web-ui/src/client/page-doubt.ts b/packages/web-ui/src/client/page-doubt.ts
+new file mode 100644
+index 00000000..56507cc0
+--- /dev/null
++++ b/packages/web-ui/src/client/page-doubt.ts
+@@ -0,0 +1,41 @@
++import { FORM_TEXTS, type Refusal, RefusalText } from 'dmg-ui';
++import { PAGE_NOTES } from './page-client.const';
++import type { RegionMarks } from './page-client.types';
++
++type Doubt = Required<Pick<RegionMarks, 'note' | 'check'>>;
++
++const said = (check: string): Doubt => ({ note: check, check });
++
++/**
++ * Отметки области, когда действие могло записаться, хотя пришёл отказ
++ * (D-UI-248); исход известен — `undefined`. Правило — `RefusalText.mayHaveRun`,
++ * слова — `FORM_TEXTS`, те же, что у беседы (D-UI-245). `atField` — текст
++ * отказа уже стоит у поля формы, в заметке его нет.
++ * @see ./page-doubt.test.ts
++ */
++export const doubted = (
++  refusal: Refusal,
++  atField: boolean,
++): Doubt | undefined => {
++  if (!RefusalText.mayHaveRun(refusal)) return undefined;
++  switch (refusal.reason) {
++    case 'executed':
++      return undefined;
++    case 'input':
++      return said(FORM_TEXTS.superseded);
++    case 'in_progress':
++      return said(`${FORM_TEXTS.stillRunning} ${FORM_TEXTS.check}`);
++    default: {
++      const check = `${FORM_TEXTS.unsure} ${FORM_TEXTS.check}`;
++      return atField
++        ? said(check)
++        : { note: `${refusal.text}. ${check}`, check };
++    }
++  }
++};
++
++/** Отметки, когда проверить не удалось: `why` — отказ чтения, если он был. */
++export const unchecked = (check: string, why?: string): Doubt => {
++  const reason = (why ?? PAGE_NOTES.failed).replace(/[.!?…]$/, '');
++  return { note: `${PAGE_NOTES.unchecked}: ${reason}. ${check}`, check };
++};
+diff --git a/packages/web-ui/src/client/page-regions.ts b/packages/web-ui/src/client/page-regions.ts
+index aebc8a41..48d9aeac 100644
+--- a/packages/web-ui/src/client/page-regions.ts
++++ b/packages/web-ui/src/client/page-regions.ts
+@@ -4,7 +4,7 @@ import { PageFormSent } from '../view/page-form-sent';
+ import type { PageConfirm, PageViewState } from '../view/page-view-state.types';
+ import { ViewCell } from '../view/view-cell';
+ import type { ViewSource } from '../view/view-source.types';
+-import { PAGE_REGIONS } from './page-client.const';
++import { PAGE_NOTES, PAGE_REGIONS } from './page-client.const';
+ import type {
+   PageRegionName,
+   PageSlotJson,
+@@ -62,6 +62,16 @@ export class PageRegions {
+     return this.slot(name).behind;
+   }
+ 
++  /** Адрес последнего открытия области; закрыта или не открывалась — нет. */
++  last(name: PageRegionName): AddressJson | undefined {
++    return this.slot(name).last;
++  }
++
++  /** Отметки области; каждая новая — другой объект. */
++  marks(name: PageRegionName): RegionMarks {
++    return this.slot(name).marks;
++  }
++
+   /** Ожидающее подтверждение области. */
+   pending(name: PageRegionName): PendingConfirm | undefined {
+     return this.slot(name).marks.confirm;
+@@ -87,6 +97,7 @@ export class PageRegions {
+     this.release(slot);
+     slot.marks = marks;
+     slot.loading = address;
++    slot.last = address;
+     slot.ticket = this.ticket();
+     slot.behind = !this.online;
+     this.publish(slot);
+@@ -186,23 +197,33 @@ export class PageRegions {
+     if (slot.behind) this.mark(name, { note: offline });
+   }
+ 
+-  /** Заметка и замечания области — то, что переживает смену прав. */
++  /** Заметка с признаком проверки и замечания — то, что переживает смену прав. */
+   remarks(name: PageRegionName): RegionMarks {
+-    const { note, issues } = this.slot(name).marks;
++    const { note, check, issues } = this.slot(name).marks;
+     return {
+       ...(note === undefined ? {} : { note }),
++      ...(check === undefined ? {} : { check }),
+       ...(issues === undefined ? {} : { issues }),
+     };
+   }
+ 
+   /**
+-   * Связь пропала посреди восстановления с жетоном: прежний экземпляр на
+-   * месте, перечитает его следующее соединение.
++   * Прочитанное восстановлением с жетоном не показывается: прежний экземпляр
++   * на месте. Без `marks` — связь пропала, перечитает следующее соединение;
++   * с ними — чтение отказало (D-UI-248), обещанная заметка уже в них.
+    */
+-  resyncAborted(name: PageRegionName, ticket: number): void {
++  resyncAborted(
++    name: PageRegionName,
++    ticket: number,
++    marks?: RegionMarks,
++  ): void {
+     const slot = this.slot(name);
+     if (slot.ticket !== ticket) return;
+     slot.resync = undefined;
++    if (marks !== undefined) {
++      slot.marks = marks;
++      slot.owed = undefined;
++    }
+     this.publish(slot);
+   }
+ 
+@@ -222,6 +243,12 @@ export class PageRegions {
+       const slot = this.slot(name);
+       if (slot.instance === undefined && slot.loading === undefined) continue;
+       slot.behind = true;
++      // Непроверенное действие переживает обрыв: область перечитает `attach`,
++      // и проверять останется глазами (D-UI-248).
++      const { check, note } = slot.marks;
++      if (check !== undefined && note !== undefined) {
++        slot.owed ??= { offline: note, fresh: PAGE_NOTES.unconfirmed };
++      }
+       if (slot.owed !== undefined) slot.marks = { note: slot.owed.offline };
+       this.publish(slot);
+     }
+@@ -236,6 +263,7 @@ export class PageRegions {
+   clear(name: PageRegionName, marks: RegionMarks = {}): void {
+     const slot = this.slot(name);
+     this.release(slot);
++    slot.last = undefined;
+     slot.marks = marks;
+     slot.ticket = this.ticket();
+     this.publish(slot);
+@@ -362,13 +390,14 @@ export class PageRegions {
+     slot: RegionSlot,
+     view: InstanceView | undefined,
+   ): PageViewState {
+-    const { note, issues = [], confirm } = slot.marks;
++    const { note, check, issues = [], confirm } = slot.marks;
+     const empty = slot.instance === undefined && slot.loading === undefined;
+     const stale = slot.behind && !empty ? 'offline' : slot.marks.stale;
+     const marks = {
+       refreshing: slot.refresh !== undefined || slot.resync !== undefined,
+       ...(stale === undefined ? {} : { stale }),
+       ...(note === undefined ? {} : { note }),
++      ...(check === undefined ? {} : { check: true as const }),
+       issues,
+       ...(confirm === undefined
+         ? {}
+@@ -386,7 +415,11 @@ export class PageRegions {
+     if (slot.loading !== undefined) {
+       return { status: 'loading', address: slot.loading, ...marks };
+     }
+-    return { status: 'empty', ...marks };
++    return {
++      status: 'empty',
++      ...marks,
++      ...(slot.last === undefined ? {} : { failed: true as const }),
++    };
+   }
+ 
+   private static empty(
+@@ -403,6 +436,7 @@ export class PageRegions {
+       marks: {},
+       owed: undefined,
+       loading: undefined,
++      last: undefined,
+       ticket: 0,
+       refresh: undefined,
+       resync: undefined,
+diff --git a/packages/web-ui/src/module/module-pages.test.ts b/packages/web-ui/src/module/module-pages.test.ts
+index ae082853..01d51669 100644
+--- a/packages/web-ui/src/module/module-pages.test.ts
++++ b/packages/web-ui/src/module/module-pages.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, test } from 'bun:test';
+-import { ok, type SerializedResult } from 'dmg-core';
++import { CoreErrors, ErrorDef, err, ok, type SerializedResult } from 'dmg-core';
+ import { testUuid } from 'dmg-core/testing';
+ import type { ActionOutcome, InputForm } from 'dmg-ui';
+ import {
+@@ -63,7 +63,9 @@ class StubEnd implements ClientEnd {
+   };
+   readonly calls: string[] = [];
+   private readonly handlers: ((message: ServerMessage) => void)[] = [];
+-  private readonly answers: Readonly<Record<string, SerializedResult>> = {
++  /** Ключ повтора отправок создания. */
++  readonly keys: unknown[] = [];
++  readonly answers: Record<string, SerializedResult> = {
+     listTasks: ok(TASKS),
+     listAssignedTasks: ok([]),
+     createTask: ok({ taskId: TASK_A }),
+@@ -83,6 +85,9 @@ class StubEnd implements ClientEnd {
+   send(message: ClientMessage): void {
+     if (message.kind !== 'call') return;
+     this.calls.push(message.call.uc);
++    if (message.call.uc === 'createTask' && 'requestId' in message.call) {
++      this.keys.push(message.call.requestId);
++    }
+     const result = this.answers[message.call.uc];
+     if (result === undefined) {
+       throw new Error(`StubEnd: нет ответа на ${message.call.uc}`);
+@@ -667,3 +672,55 @@ describe('ModulePage — шаговая форма', () => {
+     expect(seen.slice(before)).toEqual(['title']);
+   });
+ });
++
++describe('ModulePage.check — действие могло записаться (D-UI-248)', () => {
++  const SILENCE = err(
++    ErrorDef.serialize(
++      CoreErrors.SERVICE_UNAVAILABLE.make({ service: 'tasks' }),
++    ),
++  );
++
++  /** Название набрано и отправлено, сервис не ответил. */
++  const doubtful = async () => {
++    const t = await setup();
++    t.end.answers.createTask = SILENCE;
++    formOf(t.page.source.get(), 'create').form?.enter('title', 'Яйца');
++    await t.page.send(formOf(t.page.source.get(), 'create'));
++    return t;
++  };
++
++  test('экран свежий, набранное цело, вторая отправка — с тем же ключом', async () => {
++    const { page, end } = await doubtful();
++    expect(page.source.get().state.check).toBe(true);
++
++    await page.check();
++
++    expect(page.source.get().state.check).toBeUndefined();
++    expect(page.source.get().state.note).toBeUndefined();
++    expect(titleOf(page.source.get())?.value).toBe('Яйца');
++    await page.send(formOf(page.source.get(), 'create'));
++    expect(end.keys).toHaveLength(2);
++    expect(end.keys[1]).toBe(end.keys[0]);
++  });
++
++  test('чтение не ответило — набранное цело', async () => {
++    const { page, end } = await doubtful();
++    end.answers.listTasks = SILENCE;
++
++    await page.check();
++
++    expect(page.source.get().state.status).toBe('ready');
++    expect(page.source.get().state.check).toBe(true);
++    expect(titleOf(page.source.get())?.value).toBe('Яйца');
++  });
++
++  test('в области чужой экран — не читает', async () => {
++    const { page, end, client } = await setup('users');
++    const calls = end.calls.length;
++
++    await page.check();
++
++    expect(client.region('main').status).toBe('ready');
++    expect(end.calls).toHaveLength(calls);
++  });
++});
+diff --git a/packages/web-ui/src/module/module-pages.ts b/packages/web-ui/src/module/module-pages.ts
+index 9089fd7f..8cb9d562 100644
+--- a/packages/web-ui/src/module/module-pages.ts
++++ b/packages/web-ui/src/module/module-pages.ts
+@@ -74,6 +74,7 @@ class RegionPage {
+     send: (form) => this.send(form),
+     press: (button) => this.press(button),
+     confirm: () => this.confirm(),
++    check: () => this.check(),
+     open: (address) => this.client.openLink(address),
+     close: () => {
+       if (this.region === 'main') return;
+@@ -204,6 +205,12 @@ class RegionPage {
+     return outcome;
+   }
+ 
++  /** «Проверить»: область своего модуля; чужую не читает. */
++  private async check(): Promise<void> {
++    if (this.revision() === undefined) return;
++    await this.guard(() => this.client.check(this.region));
++  }
++
+   /** Ревизия показанного вида своего модуля; чужая или пустая область — `undefined`. */
+   private revision(): number | undefined {
+     const { state } = this.cell.get();
+diff --git a/packages/web-ui/src/module/module.types.ts b/packages/web-ui/src/module/module.types.ts
+index eafb9648..ca060a8b 100644
+--- a/packages/web-ui/src/module/module.types.ts
++++ b/packages/web-ui/src/module/module.types.ts
+@@ -148,6 +148,11 @@ export type ModulePage = {
+   send(form: PageForm): Promise<ModuleSendOutcome | undefined>;
+   press(button: PageRowButton): Promise<ActionOutcome | undefined>;
+   confirm(): Promise<ActionOutcome | undefined>;
++  /**
++   * «Проверить» — кнопка рядом с заметкой, пока у состояния области есть
++   * `check` (D-UI-248).
++   */
++  check(): Promise<void>;
+   open(address: AddressJson): Promise<void>;
+   /**
+    * Закрыть свою область; `main` и область, занятая другим модулем, не
+diff --git a/packages/web-ui/src/view/page-view-state.types.ts b/packages/web-ui/src/view/page-view-state.types.ts
+index e0a13dc6..96c87fa2 100644
+--- a/packages/web-ui/src/view/page-view-state.types.ts
++++ b/packages/web-ui/src/view/page-view-state.types.ts
+@@ -17,6 +17,9 @@ export type PageConfirm = {
+  * Состояние области — только данные JSON (D-UI-70). `address` нет только у
+  * `empty`; `view` есть ровно у `ready` и `refused`, и `view.status` равен
+  * `status`. `refreshing` — идёт перечитывание по сигналу, вид прежний.
++ * `check` — действие могло записаться: рядом с `note` нужна кнопка, её нажатие —
++ * `PageClient.check` (D-UI-248). `failed` — только у `empty`: экран не открылся,
++ * `PageClient.retry` откроет тот же адрес (D-UI-249).
+  * `expected` — данные вида — ожидаемый итог действия, ответа ещё нет (D-UI-84).
+  */
+ export type PageViewState = {
+@@ -28,6 +31,8 @@ export type PageViewState = {
+   readonly note?: string;
+   readonly issues: readonly FieldIssue[];
+   readonly confirm?: PageConfirm;
++  readonly check?: true;
++  readonly failed?: true;
+   readonly expected?: true;
+ };
+ 
+diff --git a/packages/web-ui/testing/page-refusals-story.test.ts b/packages/web-ui/testing/page-refusals-story.test.ts
+index 739c680f..42d032ca 100644
+--- a/packages/web-ui/testing/page-refusals-story.test.ts
++++ b/packages/web-ui/testing/page-refusals-story.test.ts
+@@ -7,6 +7,7 @@ import {
+   useTempDir,
+ } from 'dmg-core/testing';
+ import { CompleteTaskUcDef, ExampleApp } from 'dmg-core/testing/example';
++import { FORM_TEXTS } from 'dmg-ui';
+ import {
+   CARD_ID,
+   ExamplePagesUiAppDef,
+@@ -21,7 +22,6 @@ import { MemoryUiObserver } from 'dmg-ui/testing';
+ import { T0 } from 'dmg-ui/testing/fixtures';
+ import * as v from 'valibot';
+ import { PageClient } from '../src/client/page-client';
+-import { PAGE_NOTES } from '../src/client/page-client.const';
+ import { PageText } from '../src/client/page-text';
+ import { PageHost } from '../src/server/page-host';
+ import { PageWire } from '../src/wire/page-wire';
+@@ -256,7 +256,7 @@ describe('PageClient — отказ input, затем конфликт верс
+         kind: 'refused',
+         refusal: { code: CoreErrors.REQUEST_CONFLICT.code, reason: 'input' },
+       });
+-      expect(side().note).toBe(PAGE_NOTES.unconfirmed);
++      expect(side().note).toBe(FORM_TEXTS.superseded);
+     };
+     return { side, assign, press, conflicted };
+   };
