@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { CoreErrors } from '#core/kernel/errors/core-errors';
 import { useTempDir } from '#core/testing/temp-dir';
+import { until } from '#core/testing/until';
 import type { EventEnvelope } from '../events/event-envelope';
 import { EventStages, type StageTimes } from './event-stages';
 import {
@@ -9,7 +10,6 @@ import {
   gate,
   journal,
   publisher,
-  until,
   watched,
   world,
 } from './feed-reader.test-kit';
@@ -34,11 +34,13 @@ const titleOf = (e: EventEnvelope) => (e.payload as { title: string }).title;
 /** Читатели одного приложения: этапы общие, шина и закладка — свои. */
 async function setup(times: Partial<StageTimes> = {}, pollMs = NEVER) {
   const w = world();
+  /** Сроки идущих этапов: тест меняет их по ходу. */
+  const live = { stageMs: NEVER, retryMs: [0, 0], ...times };
   const stages = new EventStages({
     api: w.api,
     bus: w.bus,
     logger: w.app.logger,
-    times: { stageMs: NEVER, retryMs: [0, 0], ...times },
+    times: live,
   });
   const reader = async (name: string) => {
     const feed = journal(w.app.clock, name);
@@ -117,7 +119,7 @@ async function setup(times: Partial<StageTimes> = {}, pollMs = NEVER) {
       const { reaction, error } = meta as Record<string, string>;
       return [[reaction, error]];
     });
-  return { ...w, ...board, reader, called, errors };
+  return { ...w, ...board, live, reader, called, errors };
 }
 
 const answer = (result: unknown) => () => Promise.resolve(result);
@@ -363,10 +365,10 @@ describe('EventStages: срок этапа', () => {
     await s.drain();
     expect(performance.now() - before).toBeGreaterThanOrEqual(DEADLINE - 2);
     await s.send('два', 'три');
-    const next = performance.now();
+    // Дождаться зависшего теперь нельзя: ждёт — тест не кончится.
+    s.live.stageMs = NEVER;
     await s.drain();
 
-    expect(performance.now() - next).toBeLessThan(DEADLINE);
     expect(s.called('раз')).toEqual(['first', 'second', 'wide']);
     expect(s.called('два')).toEqual(['second', 'wide']);
     expect(s.called('три')).toEqual(['second', 'wide']);
@@ -593,21 +595,11 @@ describe('EventStages: этап идёт один', () => {
   });
 });
 
-/**
- * Пауза началась, когда отказ записан: счёт запусков вернулся к прежнему.
- * Не вернулся за секунду — расхождение покажет `expect` теста.
- */
-async function paused(
-  s: { stored(): Promise<unknown> },
-  launches: number,
-): Promise<void> {
-  const expected = { 'base/first': started(launches) };
-  const deadline = Date.now() + 1000;
-  while (!Bun.deepEquals(await s.stored(), expected)) {
-    if (Date.now() > deadline) return;
-    await Bun.sleep(1);
-  }
-}
+/** Пауза началась, когда отказ записан: счёт запусков вернулся к прежнему. */
+const paused = (s: { stored(): Promise<unknown> }, launches: number) =>
+  until(async () =>
+    Bun.deepEquals(await s.stored(), { 'base/first': started(launches) }),
+  );
 
 describe('EventStages: пауза и падение соседа', () => {
   test.each([0, 1])(
@@ -694,13 +686,13 @@ describe('EventStages: остановка', () => {
     const s = await setup({ stageMs: DEADLINE });
     s.behaviour.set('first', () => new Promise(() => {}));
     await s.send('раз');
+    const before = performance.now();
     const run = s.start();
     await until(() => s.calls.length === 1);
-    const before = performance.now();
 
     await run.stop();
 
-    expect(performance.now() - before).toBeGreaterThanOrEqual(DEADLINE - 20);
+    expect(performance.now() - before).toBeGreaterThanOrEqual(DEADLINE - 2);
     expect(s.calls).toEqual(['first:раз']);
     expect(await s.stored()).toEqual({ 'base/first': passed(1) });
   });

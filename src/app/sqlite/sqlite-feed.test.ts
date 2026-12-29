@@ -1,5 +1,5 @@
 import { Database, SQLiteError } from 'bun:sqlite';
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import {
   chmodSync,
   existsSync,
@@ -150,10 +150,13 @@ describe('SqliteFeed — файл', () => {
       clock: () => NOW,
       logger: new MemoryLogger(),
     });
-    const started = performance.now();
+    using slept = spyOn(Bun, 'sleep');
+    using napped = spyOn(Bun, 'sleepSync');
     await expect(feed.send(PUB, batch())).rejects.toThrow();
     await expect(read(feed)).rejects.toThrow();
-    expect(performance.now() - started).toBeLessThan(1000);
+    // Занятый файл ждут паузами: ни одной — отказ сразу.
+    expect(slept).not.toHaveBeenCalled();
+    expect(napped).not.toHaveBeenCalled();
     rmSync(path);
     await feed.send(PUB, batch([envelope(10)]));
     expect(ids(await read(feed))).toEqual([testUuid(10)]);
@@ -228,11 +231,17 @@ describe('SqliteFeed — файл', () => {
       const [begin = '', select] = lock.split('; ');
       other.run(begin);
       if (select) other.query(select).all();
-      const started = performance.now();
+      using slept = spyOn(Bun, 'sleep');
+      using napped = spyOn(Bun, 'sleepSync');
       expect(ids(await read(feed))).toEqual([testUuid(10)]);
       // И готовый файл открывается без замка на запись.
       expect(ids(await read(reopen(logger)))).toEqual([testUuid(10)]);
-      expect(performance.now() - started).toBeLessThan(1000);
+      expect(slept).not.toHaveBeenCalled();
+      expect(napped).not.toHaveBeenCalled();
+      // И внутри SQLite не ждут: такое ожидание держит весь процесс.
+      // biome-ignore lint/complexity/useLiteralKeys: поле приватное, а соединение — его
+      const db = feed['file']['open']();
+      expect(db.query('PRAGMA busy_timeout').get()).toEqual({ timeout: 0 });
       other.run('COMMIT');
       other.close();
       const toReader = { to: { app: 'школа' } };
@@ -445,7 +454,6 @@ describe('SqliteFeed — файл', () => {
 
     const writer = Bun.spawn([process.execPath, KILLED, file()], {
       stderr: 'inherit',
-      timeout: 20_000,
     });
     await writer.exited;
     expect(writer.signalCode).toBe('SIGKILL');
@@ -515,17 +523,28 @@ describe('SqliteFeed — процессы', () => {
       writing = false;
       return codes;
     });
-    // Предел: шина, что отдаёт одно и то же, не должна крутить тест вечно.
-    const deadline = performance.now() + 45_000;
-    while (performance.now() < deadline && seen.length <= count * 3) {
+    /** Сторож чтения после конца писателей: отказам больше неоткуда. */
+    let deadline: number | undefined;
+    // Шина, что отдаёт одно и то же, не должна крутить тест вечно.
+    while (seen.length <= count * 3) {
       // Писали ли ещё до этого чтения: пустая страница после конца — всё.
       const more = writing;
       // Не дождался замка — как читатель приложения, спросит снова.
+      let refusal: unknown;
       const page: FeedPage | undefined = await reader
         .from(PUB)
         .read('бот', cursor)
-        .catch(busy);
+        .catch((error: unknown) => {
+          refusal = error;
+          return busy(error);
+        });
       if (page === undefined) {
+        // Писатель упал — издателя можно ждать вечно.
+        if (!more) {
+          expect(await finished).toEqual([0, 0, 0]);
+          deadline ??= performance.now() + 30_000;
+          if (performance.now() > deadline) throw refusal;
+        }
         await Bun.sleep(2);
         continue;
       }

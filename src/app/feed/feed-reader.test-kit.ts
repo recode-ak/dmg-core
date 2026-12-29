@@ -274,15 +274,6 @@ export function spied(feed: FeedSource) {
   };
 }
 
-/** Ждёт условие; не дождалось за 4 с — исключение. */
-export async function until(condition: () => boolean): Promise<void> {
-  const deadline = Date.now() + 4000;
-  while (!condition()) {
-    if (Date.now() > deadline) throw new Error('условие не наступило');
-    await Bun.sleep(1);
-  }
-}
-
 export function gate() {
   let open = () => {};
   const opened = new Promise<void>((resolve) => {

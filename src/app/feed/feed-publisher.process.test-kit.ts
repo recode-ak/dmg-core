@@ -21,6 +21,7 @@ import { Lock } from '../uow/lock';
 import { BoardModuleDef, CardEvents } from './feed-reader.test-kit';
 import { FeedSender, SENDER_TIMES } from './feed-sender';
 import { HttpFeed } from './http-feed';
+import { listen } from './listen.test-kit';
 import { route } from './route';
 import { StoredOutbox } from './stored-outbox';
 
@@ -118,24 +119,7 @@ async function fetchRequest(request: Request): Promise<Response> {
   return Response.json({ eventId });
 }
 
-/** Прежний порт освобождается не сразу — повторяем вслух. */
-async function serve() {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return Bun.serve({
-        hostname: '127.0.0.1',
-        port: Number(port),
-        fetch: fetchRequest,
-      });
-    } catch (error) {
-      if (attempt === 30) throw error;
-      console.error(`порт ${port} занят, попытка ${attempt}`);
-      await Bun.sleep(100);
-    }
-  }
-}
-
-const served = await serve();
+const served = await listen(Number(port), fetchRequest);
 sender.start();
 console.log(served.port);
 for await (const _ of Bun.stdin.stream());

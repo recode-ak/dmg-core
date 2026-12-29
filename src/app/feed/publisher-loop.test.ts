@@ -4,6 +4,7 @@ import { EventDef } from '#core/domain/events/event-def';
 import { ok } from '#core/kernel/result/result';
 import { TEST_NOW } from '#core/testing/app-context';
 import { useTempDir } from '#core/testing/temp-dir';
+import { until } from '#core/testing/until';
 import { EventStages } from './event-stages';
 import type { FeedPage, Publisher } from './feed.types';
 import { FeedError } from './feed-error';
@@ -14,10 +15,10 @@ import {
   gate,
   publisher,
   spied,
-  until,
   watched,
   world,
 } from './feed-reader.test-kit';
+import { FEED_STAGE_MS } from './limits';
 import { type FeedTimes, PublisherLoop } from './publisher-loop';
 import { Resync, type ResyncReason } from './resync';
 
@@ -559,15 +560,20 @@ describe('PublisherLoop: сверка', () => {
   test('срок считается от начала сверки, а не от события', async () => {
     const s = setup({ resync: () => new Promise(() => {}) });
     await s.place();
-    const loop = s.loop({ resyncWaitMs: 2000 });
+    const loop = s.loop({ resyncWaitMs: 50 });
     const drain = () => loop.drain(new AbortController().signal);
     await drain();
     await s.send(added('раз'));
-    const started = Date.now();
+    using set = spyOn(globalThis, 'setTimeout');
+    using slept = spyOn(Bun, 'sleep');
 
     await drain();
 
-    expect(Date.now() - started).toBeLessThan(1800);
+    // Новый срок не заведён: таймеры — только сроки этапов, пауз нет.
+    const delays = set.mock.calls.map(([, ms]) => ms);
+    expect(delays.filter((ms) => ms !== FEED_STAGE_MS)).toEqual([]);
+    // `sleep(0)` — уступка хода у издателя заготовки.
+    expect(slept.mock.calls.filter(([ms]) => ms !== 0)).toEqual([]);
     expect(s.calls).toHaveLength(3);
   });
 

@@ -11,6 +11,7 @@ import { expectOk } from '#core/testing/expect-result';
 import { MemoryLogger } from '#core/testing/memory-logger';
 import { useTempDir } from '#core/testing/temp-dir';
 import { testUuid } from '#core/testing/test-uuid';
+import { until } from '#core/testing/until';
 import {
   AssignTaskUcDef,
   CreateTaskUcDef,
@@ -220,8 +221,7 @@ describe('учебный пример шины: три приложения бе
     await at.bot.feeds.catchUp();
     const { taskId } = await assigned(at);
     at.bot.listen();
-    const deadline = Date.now() + 5000;
-    while (at.sent.length === 0 && Date.now() < deadline) await Bun.sleep(5);
+    await until(() => at.sent.length > 0);
     await at.bot.stop();
     expect(at.sent).toEqual([['chat-boris', expect.stringContaining(taskId)]]);
   });
