@@ -436,7 +436,12 @@
     hyphens: auto;
   }
 }
-.dmg-sub {
+/* Крупнее — только пояснение у заголовка; подсказка поля и причина у кнопки прежние.
+   Два правила, а не список: браузер без :has() выбросил бы список целиком. */
+.dmg-say + .dmg-sub {
+  font-size: clamp(1.125rem, 1rem + 0.6cqi, 1.375rem);
+}
+.dmg-sub:has(+ .dmg-say) {
   font-size: clamp(1.125rem, 1rem + 0.6cqi, 1.375rem);
 }
 
@@ -449,40 +454,78 @@
   letter-spacing: -0.01em;
 }
 
-/* 3. Дело и то, что рядом с ним. Узкая область — друг под другом в том же порядке. */
-.dmg-beside {
+/* 3. Действия дела: на узком столбиком во всю ширину, иначе в ряд. */
+.dmg-acts {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem 1.75rem;
+}
+.dmg-acts > .dmg-alt {
+  align-self: center;
+}
+@container (width >= 30rem) {
+  .dmg-acts {
+    flex-flow: row wrap;
+    align-items: center;
+  }
+}
+
+/* 4. Свёрнутое: строка во всю ширину, стрелка у края. Без черты под словом — черта значит «перейти». */
+.dmg-fold {
+  border-block-end: 1px solid var(--dmg-line);
+}
+.dmg-fold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-block-size: 3.5rem;
+  font-weight: 500;
+  list-style: none;
+  cursor: pointer;
+}
+.dmg-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.dmg-fold > summary::after {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  margin: -0.25rem 0.25rem 0 0;
+  border: solid var(--dmg-muted);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+.dmg-fold[open] > summary::after {
+  margin-block-start: 0.25rem;
+  rotate: 225deg;
+}
+.dmg-fold > summary:focus-visible {
+  outline: 3px solid var(--dmg-ink);
+  outline-offset: 3px;
+}
+</style>
+<style>
+/* ===== web-app.css примера: расстановка целиком. Правила ожидания (.app-place, [data-first], .dmg-wait),
+   которых эскиз не показывает, остаются как есть. ===== */
+
+/* Дело и то, что рядом с ним: расстановка — дело продукта (D-UI-242), в пакет не идёт. Узкая область — друг под другом в том же порядке. */
+.app-beside {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 2.5rem;
   align-items: start;
 }
 @container (width >= 52rem) {
-  .dmg-beside {
+  .app-beside {
     grid-template-columns: minmax(0, 1fr) 21rem;
     column-gap: clamp(3rem, 7cqi, 5.5rem);
   }
 }
 
-/* 4. Действия дела: на узком столбиком во всю ширину, иначе в ряд. */
-.dmg-do {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.75rem 1.75rem;
-}
-.dmg-do > .dmg-alt {
-  align-self: center;
-}
-@container (width >= 30rem) {
-  .dmg-do {
-    flex-flow: row wrap;
-    align-items: center;
-  }
-}
-</style>
-<style>
-/* ===== web-app.css примера: расстановка целиком. Правила ожидания (.app-place, [data-first], .dmg-wait),
-   которых эскиз не показывает, остаются как есть. ===== */
 :root {
   --dmg-tone-c: 0.022;
   --dmg-tone-h: 165;
@@ -751,16 +794,16 @@ body {
 .app-screen > p {
   margin: 0;
 }
-.app-screen .dmg-do {
+.app-screen .dmg-acts {
   margin-block-start: 1rem;
 }
-.dmg-beside form,
+.app-beside form,
 .app-screen form {
   display: grid;
   gap: 1rem;
   margin: 0;
 }
-.dmg-beside form > :is(.dmg-go, .dmg-even),
+.app-beside form > :is(.dmg-go, .dmg-even),
 .app-screen form > :is(.dmg-go, .dmg-even) {
   justify-self: start;
 }
@@ -796,36 +839,43 @@ body {
 .app-aside > section:has(> form) {
   gap: 1rem;
 }
-/* Что ещё можно: свёрнутые формы и действия строками, у каждой своя высота нажатия. */
-.app-more {
-  display: grid;
-  justify-items: start;
+/* Свёрнутая форма: внутри строки ей нужны свои поля. */
+.dmg-fold > form {
+  padding-block: 0.5rem 1.25rem;
 }
-.app-more details {
-  inline-size: 100%;
+.dmg-fold > .dmg-rows > li:last-child {
+  border: 0;
 }
-.app-more details > form {
-  padding-block: 0.75rem 1.25rem;
+.app-screen > .dmg-fold {
+  max-inline-size: 46rem;
 }
-/* Свёрнутое отличается от перехода стрелкой: она смотрит вниз, у раскрытого — вверх. */
-.dmg-beside summary.dmg-alt,
-.app-screen summary.dmg-alt {
-  gap: 0.5rem;
+/* Раздел и тихое действие над всем его списком. */
+.app-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+  margin-block-start: -0.5rem;
+}
+.app-head > .dmg-alt {
+  color: var(--dmg-muted);
+  font-size: 1rem;
+}
+/* «Новая задача»: свёрнута — кнопка контуром, раскрыта — обычная строка .dmg-fold над своей формой. */
+.app-new:not([open]) {
+  border: 0;
+}
+.app-new:not([open]) > summary {
   inline-size: fit-content;
 }
-:is(.dmg-beside, .app-screen) summary.dmg-alt::after {
-  content: "";
-  flex: none;
-  inline-size: 0.4375rem;
-  block-size: 0.4375rem;
-  margin-block-start: -0.25rem;
-  border: solid var(--dmg-muted);
-  border-width: 0 2px 2px 0;
-  rotate: 45deg;
+.app-new:not([open]) > summary::after {
+  content: none;
 }
-:is(.dmg-beside, .app-screen) details[open] > summary.dmg-alt::after {
-  margin-block-start: 0.25rem;
-  rotate: 225deg;
+.app-new[open] > summary {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
 }
 .app-pick {
   display: flex;
@@ -848,17 +898,21 @@ body {
     min-block-size: min(calc(100svh - 14rem), 30rem);
     grid-template-rows: auto auto auto 1fr;
   }
-  .app-deal > .dmg-do {
+  .app-deal > .dmg-acts {
     align-self: end;
   }
 }
 @media (width < 40rem) {
-  :is(.dmg-beside, .app-screen) form > .dmg-go {
+  :is(.app-beside, .app-screen) form > .dmg-go {
     justify-self: stretch;
+  }
+  .app-new:not([open]) > summary {
+    justify-content: center;
+    inline-size: auto;
   }
 }
 /* Рамка фокуса у своих нажимаемых мест каркаса. */
-:is(.app-menu a, .app-me summary, .app-faults summary, summary.dmg-alt):focus-visible {
+:is(.app-menu a, .app-me summary, .app-faults summary):focus-visible {
   outline: 3px solid var(--dmg-ink);
   outline-offset: 3px;
 }
@@ -906,7 +960,6 @@ body {
 const TICK = 'M6 12.5l4 4 8-9';
 const MENU = [
   ['tasks', 'Задачи', 'm3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8'],
-  ['user', 'Человек', 'M17 8a5 5 0 1 1-10 0 5 5 0 0 1 10 0zM20 21a8 8 0 0 0-16 0'],
   ['profile', 'Профиль', 'M16 10h2M16 14h2M6.2 15a3 3 0 0 1 5.6 0M11 11a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z'],
   ['news', 'Объявления', 'm3 11 18-5v12L3 14v-3zM11.6 16.8a3 3 0 1 1-5.8-1.6'],
 ];
@@ -924,39 +977,43 @@ const row = (title, small, acts = '', to = '') => `<li><div><p>${to ? alt(title,
 const pickRow = (title, small, on, acts = '') => `<li><div class="app-pick"><label class="dmg-pick"><input type="checkbox" ${on ? 'checked' : ''} aria-label="${title}"></label><div><p>${title}</p><small>${small}</small></div></div>${acts ? `<div class="app-acts">${acts}</div>` : ''}</li>`;
 const rows = (list) => `<ul class="dmg-rows">${list.join('')}</ul>`;
 const facts = (list) => `<dl class="dmg-facts">${list.map(([t, v]) => `<div><dt>${t}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
-const fold = (label, inner, open = false) => `<details ${open ? 'open' : ''}><summary class="dmg-alt">${label}</summary>${inner}</details>`;
+const fold = (label, inner, open = false) => `<details class="dmg-fold" ${open ? 'open' : ''}><summary>${label}</summary>${inner}</details>`;
 const sub = (t) => `<p class="dmg-sub">${t}</p>`;
 const say = (t) => `<h1 class="dmg-say" tabindex="-1">${t}</h1>`;
 const deal = (inner) => `<div class="app-screen app-deal">${inner}</div>`;
 const screen = (inner) => `<div class="app-screen">${inner}</div>`;
-const beside = (left, right) => `<div class="dmg-beside">${left}<div class="app-aside">${right}</div></div>`;
+const beside = (left, right) => `<div class="app-beside">${left}<div class="app-aside">${right}</div></div>`;
 
 const DONE = [['Оплатить интернет', 'Сделана 27 декабря'], ['Купить подарок маме', 'Сделана 24 декабря'], ['Продлить страховку', 'Сделана 20 декабря'], ['Отвезти куртку в химчистку', 'Сделана 18 декабря']];
-const done = `<div class="app-more">${fold(`Сделано: ${DONE.length}`, rows(DONE.map(([t, s]) => row(t, s, '', 'card'))))}</div>`;
-const CREATE = fold('Новая задача', `<form>${field('Название задачи', text())}${even('Создать задачу')}</form>`);
-const later = (list, more) => `<section><h2 class="dmg-part">Потом</h2>${rows(list)}</section><div class="app-more">${more}${fold(`Сделано: ${DONE.length}`, rows(DONE.map(([t, s]) => row(t, s, '', 'card'))))}</div>`;
+const done = fold(`Сделано: ${DONE.length}`, rows(DONE.map(([t, s]) => row(t, s, '', 'card'))));
+// «Запланировать» — та же новая задача, только с полями: стоит рядом с «Создать задачу», и здесь, и на пустом экране.
+const create = (open = false) => `<details class="dmg-fold app-new" ${open ? 'open' : ''}><summary class="dmg-even">Новая задача</summary><form>${field('Название задачи', text())}<div class="dmg-acts">${even('Создать задачу')}${alt('Запланировать', 'plan')}</div></form></details>`;
+const later = (list, more) => `<section><div class="app-head"><h2 class="dmg-part">Потом</h2>${alt('Выполнить несколько', 'several')}</div>${rows(list)}</section>${more}${done}`;
 const parcel = row(PARCEL, 'Поручена: Борис', '', 'card');
-const now = (more = '') => deal(`${sub('Сейчас')}${say(DOCTOR)}${sub('Ждёт с 22 декабря')}<div class="dmg-do">${go('Выполнить')}${alt('Открыть', 'card')}</div>${more}`);
-const usual = later([parcel], CREATE + alt('Запланировать', 'plan') + alt('Выполнить несколько', 'several'));
+const now = (more = '') => deal(`${sub('Сейчас')}${say(DOCTOR)}${sub('Ждёт с 22 декабря')}<div class="dmg-acts">${go('Выполнить')}${alt('Открыть', 'card')}</div>${more}`);
+const usual = later([parcel], create());
 const news = rows(['Открытых задач может быть не больше трёх: закончи одну и заводи следующую', 'Выполненная задача в работу не возвращается', 'Объявления можно читать и без входа'].map((t) => `<li><div>${t}</div></li>`));
+
+const PROFILE = screen(`${say('Анна')}${sub('Учётная запись активна')}${rows([row('Мои задачи', 'Открытых задач: 2', alt('Добавить задачу') + alt('Выполнить все')), row('Учётная запись', '', '', 'user')])}${fold('Номер для поддержки', '<p class="app-number">00000000-0000-4000-8000-000000000001</p>')}`);
 
 /** Экран: вид, пункт меню и что вокруг. */
 const SCREENS = {
   tasks: { name: 'Задачи: одно дело и что потом', menu: 0, main: beside(now(), usual) },
-  limit: { name: 'Задачи: открытых уже три', menu: 0, main: beside(now(), later([row(PLUMBER, 'Ждёт с 25 декабря', '', 'card'), parcel], '<div class="app-why"><b>Новая задача</b><small>Слишком много открытых задач</small></div>' + alt('Выполнить несколько', 'several'))) },
-  empty: { name: 'Задачи: открытых нет', menu: 0, main: beside(screen(`${sub('Открытых задач нет')}${say('Что нужно сделать?')}<form>${field('Название задачи', text())}<div class="dmg-do">${go('Создать задачу', 'tasks')}${alt('Запланировать', 'plan')}</div></form>`), `<section><h2 class="dmg-part">Сделано</h2>${rows(DONE.map(([t, s]) => row(t, s, '', 'card')))}</section>`) },
-  card: { name: 'Карточка задачи рядом', menu: 0, main: beside(now(), usual), side: screen(`${say(PARCEL)}${facts([['Состояние', 'Открыта'], ['Добавлена', '26 декабря'], ['Поручена', 'Борис']])}<div class="dmg-do">${go('Выполнить', 'tasks')}</div><div class="app-more">${fold('Править', '')}${fold('Напомнить', '')}</div>`) },
-  plan: { name: 'Планирование', menu: 0, main: beside(screen(`${say('Запланировать задачу')}${sub('Пример сохранит только название')}<form>${field('Название задачи', text('Поменять зимнюю резину'))}${options('Приоритет', 'radio', ['Низкий', 'Обычный', 'Высокий'], 'Обычный')}${options('Метки', 'checkbox', ['Дом', 'Работа', 'Учёба', 'Спорт'], 'Дом', 'Отметь не больше двух')}${field('Срок', '<input type="date" value="2027-01-09">')}${options('Трудоёмкость', 'radio', ['1', '2', '3', '4', '5'], '', 'Сколько сил уйдёт: от 1 до 5')}<label class="dmg-pick"><input type="checkbox">Напомнить</label><div class="dmg-do">${go('Запланировать', 'tasks')}${alt('Отмена', 'tasks')}</div></form>`), `<section><h2 class="dmg-part">Уже открыты</h2>${rows([row(DOCTOR, 'Ждёт с 22 декабря', '', 'card'), parcel])}</section>`) },
-  several: { name: 'Выполнить несколько', menu: 0, main: screen(`${say('Что уже сделано?')}${rows([pickRow(DOCTOR, 'Ждёт с 22 декабря', true), pickRow(PLUMBER, 'Ждёт с 25 декабря', true), pickRow(PARCEL, 'Поручена: Борис', false)])}<div class="dmg-do">${go('Выполнить 2 задачи', 'confirm')}${alt('Отмена', 'tasks')}</div>`) },
-  confirm: { name: 'Вопрос перед действием', menu: 0, main: screen(`${say('Выполнить 2&nbsp;задачи?')}${sub('Вернуть их в работу не получится')}${rows([row(DOCTOR), row(PLUMBER)])}<div class="dmg-do">${go('Выполнить 2 задачи', 'tasks')}${alt('Отмена', 'several')}</div>`) },
-  guest: { name: 'Гость на закрытом экране', menu: 0, guest: true, main: screen(`${sub('Задачи')}${say('Войди, чтобы открыть')}${sub('Вход учебный, без пароля')}<div class="dmg-do">${even('Я Анна', 'tasks')}${even('Я Борис', 'limit')}</div>`) },
-  news: { name: 'Объявления', menu: 3, main: beside(screen(`${say('Объявления')}${news}`), `<section><h2 class="dmg-part">Записать себе</h2><form>${field('Что не забыть', '<textarea rows="3"></textarea>')}${go('Записать в задачи')}</form></section>`) },
-  newsguest: { name: 'Объявления гостю', menu: 3, guest: true, main: screen(`${say('Объявления')}${news}`) },
-  profile: { name: 'Профиль', menu: 2, main: screen(`${say('Анна')}${sub('Учётная запись активна')}${rows([row('Мои задачи', 'Открытых задач: 2', alt('Добавить задачу') + alt('Выполнить все')), row('Учётная запись', '', alt('Карточка', 'user') + alt('Страница'))])}<div class="app-more">${fold('Номер для поддержки', '<p class="app-number">00000000-0000-4000-8000-000000000001</p>')}</div>`) },
-  user: { name: 'Человек', menu: 1, main: screen(`${say('Анна')}${sub('Учётная запись активна')}<div class="app-acts">${alt('К моим задачам', 'tasks')}${alt('Страница пользователя')}</div>`) },
-  common: { name: 'Общий вид: экран без своего рисунка', menu: 0, main: beside(screen(`${say('Мои задачи')}${sub('Отметь задачи и выполни их разом или открой одну')}<form>${field('Название задачи', text(), 'Коротко: что нужно сделать')}${go('Создать задачу')}</form>${rows([pickRow(DOCTOR, 'Открыта', true, alt('Выполнить')), pickRow(PARCEL, 'Открыта', false, alt('Выполнить'))])}`), `<div class="app-more">${alt('Выполнить выбранные')}${alt('Дальше')}${fold('Запланировать', '')}</div>`) },
+  limit: { name: 'Задачи: открытых уже три', menu: 0, main: beside(now(), later([row(PLUMBER, 'Ждёт с 25 декабря', '', 'card'), parcel], '<div class="app-why"><b>Новая задача</b><small>Слишком много открытых задач</small></div>')) },
+  create: { name: 'Новая задача раскрыта', menu: 0, main: beside(now(), later([parcel], create(true))) },
+  empty: { name: 'Задачи: открытых нет', menu: 0, main: beside(screen(`${sub('Открытых задач нет')}${say('Что нужно сделать?')}<form>${field('Название задачи', text())}<div class="dmg-acts">${go('Создать задачу', 'tasks')}${alt('Запланировать', 'plan')}</div></form>`), `<section><h2 class="dmg-part">Сделано</h2>${rows(DONE.map(([t, s]) => row(t, s, '', 'card')))}</section>`) },
+  card: { name: 'Карточка задачи рядом', menu: 0, main: beside(now(), usual), side: screen(`${say(PARCEL)}${facts([['Состояние', 'Открыта'], ['Добавлена', '26 декабря'], ['Поручена', 'Борис']])}<div class="dmg-acts">${go('Выполнить', 'tasks')}</div><div>${fold('Править', '')}${fold('Напомнить', '')}</div>`) },
+  plan: { name: 'Планирование', menu: 0, main: beside(screen(`${say('Запланировать задачу')}${sub('Пример сохранит только название')}<form>${field('Название задачи', text('Поменять зимнюю резину'))}${options('Приоритет', 'radio', ['Низкий', 'Обычный', 'Высокий'], 'Обычный')}${options('Метки', 'checkbox', ['Дом', 'Работа', 'Учёба', 'Спорт'], 'Дом', 'Отметь не больше двух')}${field('Срок', '<input type="date" value="2027-01-09">')}${options('Трудоёмкость', 'radio', ['1', '2', '3', '4', '5'], '', 'Сколько сил уйдёт: от 1 до 5')}<label class="dmg-pick"><input type="checkbox">Напомнить</label><div class="dmg-acts">${go('Запланировать', 'tasks')}${alt('Отмена', 'tasks')}</div></form>`), `<section><h2 class="dmg-part">Уже открыты</h2>${rows([row(DOCTOR, 'Ждёт с 22 декабря', '', 'card'), parcel])}</section>`) },
+  several: { name: 'Выполнить несколько', menu: 0, main: screen(`${say('Что уже сделано?')}${rows([pickRow(DOCTOR, 'Ждёт с 22 декабря', true), pickRow(PLUMBER, 'Ждёт с 25 декабря', true), pickRow(PARCEL, 'Поручена: Борис', false)])}<div class="dmg-acts">${go('Выполнить 2 задачи', 'confirm')}${alt('Отмена', 'tasks')}</div>`) },
+  confirm: { name: 'Вопрос перед действием', menu: 0, main: screen(`${say('Выполнить 2&nbsp;задачи?')}${sub('Вернуть их в работу не получится')}${rows([row(DOCTOR), row(PLUMBER)])}<div class="dmg-acts">${go('Выполнить 2 задачи', 'tasks')}${alt('Отмена', 'several')}</div>`) },
+  guest: { name: 'Гость на закрытом экране', menu: 0, guest: true, main: screen(`${sub('Задачи')}${say('Войди, чтобы открыть')}${sub('Вход учебный, без пароля')}<div class="dmg-acts">${even('Я Анна', 'tasks')}${even('Я Борис', 'limit')}</div>`) },
+  news: { name: 'Объявления', menu: 2, main: beside(screen(`${say('Объявления')}${news}`), `<section><h2 class="dmg-part">Записать себе</h2><form>${field('Что не забыть', '<textarea rows="3"></textarea>')}${go('Записать в задачи')}</form></section>`) },
+  newsguest: { name: 'Объявления гостю', menu: 2, guest: true, main: screen(`${say('Объявления')}${news}`) },
+  profile: { name: 'Профиль', menu: 1, main: PROFILE },
+  user: { name: 'Учётная запись рядом с профилем', menu: 1, close: 'profile', main: PROFILE, side: screen(`${sub('Учётная запись')}${say('Анна')}${sub('Активна')}<div class="app-acts">${alt('К моим задачам', 'tasks')}${alt('Страница пользователя')}</div>`) },
+  common: { name: 'Общий вид: экран без своего рисунка', menu: 0, main: beside(screen(`${say('Мои задачи')}${sub('Отметь задачи и выполни их разом или открой одну')}<form>${field('Название задачи', text(), 'Коротко: что нужно сделать')}${go('Создать задачу')}</form>${rows([pickRow(DOCTOR, 'Открыта', true, alt('Выполнить')), pickRow(PARCEL, 'Открыта', false, alt('Выполнить'))])}<div class="dmg-acts">${even('Выполнить выбранные')}${alt('Дальше')}</div>`), `<div>${fold('Запланировать', '')}</div>`) },
   offline: { name: 'Нет связи', menu: 0, strip: '<p class="dmg-strip">Нет связи. Данные на 19:05</p>', main: beside(now(), usual), idle: true },
-  refused: { name: 'Отказ: чужая карточка', menu: 1, main: screen(`${say('Карточку видит только сам человек')}<div class="dmg-do">${go('К задачам', 'tasks')}</div>`) },
+  refused: { name: 'Отказ: чужая карточка', menu: -1, main: screen(`${say('Карточку видит только сам человек')}<div class="dmg-acts">${go('К задачам', 'tasks')}</div>`) },
   me: { name: 'Кто вошёл: раскрыто', menu: 0, main: beside(now(), usual), me: true },
 };
 
@@ -972,12 +1029,12 @@ const people = (s) => s.guest
 
 const page = (s) => `<div class="app">
   <header class="app-top"><span class="app-brand"><svg class="app-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="${TICK}"/></svg><span>Задачник</span></span>
-    <nav class="app-menu" aria-label="Разделы">${MENU.map(([id, label, icon], i) => (s.guest && id === 'user' ? '' : `<a href="#${s.guest ? { tasks: 'guest', news: 'newsguest', profile: 'guest' }[id] : id}${tail}" ${i === s.menu ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icon}"/></svg>${label}</a>`)).join('')}</nav>
+    <nav class="app-menu" aria-label="Разделы">${MENU.map(([id, label, icon], i) => `<a href="#${s.guest ? { tasks: 'guest', news: 'newsguest', profile: 'guest' }[id] : id}${tail}" ${i === s.menu ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icon}"/></svg>${label}</a>`).join('')}</nav>
     ${people(s)}</header>
   <div class="app-strips">${s.strip ?? ''}</div>
   <main class="app-body" ${s.side ? 'data-beside data-front="side"' : 'data-front="main"'}>
     <div data-region="main">${s.main}</div>
-    ${s.side ? `<div data-region="side"><button type="button" class="dmg-alt" data-close data-to="tasks">Закрыть</button>${s.side}</div>` : ''}
+    ${s.side ? `<div data-region="side"><button type="button" class="dmg-alt" data-close data-to="${s.close ?? 'tasks'}">Закрыть</button>${s.side}</div>` : ''}
     <details class="app-faults"><summary>Учебные сбои</summary><div>${['Сбой при показе', 'Сбой после показа', 'Без куска'].map((t) => alt(t)).join('')}</div></details>
   </main></div>`;
 
