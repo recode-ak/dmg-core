@@ -24,15 +24,25 @@
 ```ts
 class PageFormModel {
   constructor(set: AnyUiSetDef, spec?: PageFormSpec);
-  source(region: ViewSource<PageViewState>): ViewSource<{ state: PageViewState; forms: PageFormSet }>;
+  source(region: ViewSource<PageViewState>): ViewSource<ModuleRegion>;   // { state, forms }; оповещает и о вводе
   settle(page: PageForm, outcome: ActionOutcome | LocalOutcome): void;   // после него источник оповещает сам
   forget(): void;
 }
+type PageForm = { …прежнее; readonly key: string };   // меняется вместе с черновиком
 ```
+
+Источник оповещает и о том, чего клиент не знает: ввод в живую форму, неготовая отправка с замечаниями у полей, `settle`. Каждый раз — новый объект `{ state, forms }`, одно оповещение на одну смену. `key` — `requestId` живой формы, у действия без полей — вид и имя действия: по нему разметка понимает, что форма новая.
 
 Нынешний класс переименовать в `PageFormSets` (внутренний, в `index.ts` его нет), его тесты перенести без смены смысла. `ModulePage` берёт `PageFormModel.source`. Старый раннер (`runners/web/view/region-frame.ts`) и `acceptance/support/page-tab.ts` перевести на источник; их тесты — без правок смысла.
 
-Это слом `dmg-ui/web-ui`: черновик решения с «Что сломано» и «Подъём» — в сдачу, номер даст координатор. Исправить `docs/guides/web-channel-client.md` и другие листы, где назван `of`: `grep -rn PageFormModel docs README.md`.
+Это слом `dmg-ui/web-ui` (`ModulePages.at` не выпускался, его в «Что сломано» не писать): черновик решения с «Что сломано» и «Подъём» — в сдачу, номер даст координатор. Исправить `docs/guides/web-channel-client.md` и другие листы, где назван `of`: `grep -rn PageFormModel docs README.md`.
+
+**1а. Модулю — без обвязки.** По ревью фазы 1 каждый вид заводил свой стор, пересчитывал формы при вводе и сам сужал `given`. Чтобы продукт это не повторял:
+
+- `ModulePages.of(given): ModulePage` вместо `at(region)`; данное с `kind: 'place'` — бросок программисту.
+- `ModulePage.send` различает случаи: `{ kind: 'incomplete' }` — форма не готова, замечания у полей, туда можно поставить фокус; `undefined` — область занята не этим модулем. Отказ промиса клиента уходит в `faults`, наружу — `undefined`; так же у `press` и `confirm`.
+- `dmg-ui/web-svelte` — `sourceState(source): { readonly current: T }` на `createSubscriber` из `svelte/reactivity`: значение читается при отрисовке, поэтому бросок вида ловит рамка. React хватает `useSyncExternalStore`, это строка гайда.
+- `web-app-kit` худеет: `RegionStore.changed`, `draftOf` и `storeOf` уходят; остаются модель строк, разметка, адаптер React и `plainModule`.
 
 **2. Черновики.**
 
@@ -58,6 +68,10 @@ type PageFormSpec = { …прежнее; drafts?: PageDrafts };                 
 
 1. Подписка даёт состояние и формы сразу; одно событие — одно оповещение; `get()` дважды — тот же объект.
 2. Обновление данных: та же `InputForm`, введённое цело. После `settle` с исходом `stayed` — новая чистая форма и оповещение.
+
+2а. Ввод в поле — одно оповещение, новый объект, та же `InputForm`; `rebase` при обновлении данных — тоже одно. `key` меняется после `settle` и не меняется от ввода.
+2б. `send` неготовой формы — `incomplete` и оповещение с замечаниями; чужая область — `undefined`; отказ промиса — запись в `faults`, необработанного отказа нет.
+2в. `sourceState`: значение свежее, подписка одна на все чтения и снята после ухода вида — браузерным тестом, если в памяти не проверить.
 
 Черновики (юнит, хранилище в памяти):
 
@@ -85,6 +99,8 @@ type PageFormSpec = { …прежнее; drafts?: PageDrafts };                 
 
 ## Ловушки
 
+- **`InputForm.subscribe` и `ViewCell.subscribe` зовут слушателя сразу,** ещё внутри подписки, а `InputForm` — и во время `rebase`. Первый вызов пропустить, при пересчёте оповещать один раз, после него; иначе `createSubscriber` перерисует вид лишний раз.
+- **Ввод не должен пересоздавать поля.** Источник теперь оповещает на каждую букву: разметка держит узлы по `key` и имени поля.
 - **`InputForm.toJSON()` вырезает только `secret`.** Значение `sensitive` он отдаёт открытым — и в `values`, и в `fields[].initial`. Метку искать по схеме входа: `new SchemaMark('sensitive').contains(schema)` из `dmg-core`, один экземпляр на модуль.
 - **Подписка на форму** снимается, когда форму забыли: иначе поздняя запись вернёт стёртый черновик.
 - **Порядок при отправке.** Обновление области приходит раньше, чем `settle`: стирать запись нужно в `settle`, а не по событию области.
