@@ -71,6 +71,10 @@ const CODE = [
   file('domain/src/user/entity.ts', ISO),
   file('domain/src/course/lesson/entity.ts', ISO),
 ];
+/** Выход в строке «долг без записи»: что сделать с находкой. */
+const UNRECORDED =
+  ' — впиши путь в «Место» (пути в бэктиках подряд, пояснение — после них) или сузь «Признак» либо «Корень»';
+
 const run = (code: readonly SourceFile[], codeMd = md(DEBT_1, DEBT_5)) =>
   checker().report(input(code, { code: codeMd }));
 
@@ -195,7 +199,19 @@ describe('DebtChecker: Корень', () => {
   test('признак в Корне вне Места — долг без записи (файл и строка)', () => {
     const code = [...CODE, file('domain/src/stream/a.ts', `// x\n${CORE}`)];
     expect(run(code)).toEqual([
-      'ARC-12: C-DEBT-1: долг без записи — domain/src/stream/a.ts:2',
+      `ARC-12: C-DEBT-1: долг без записи — domain/src/stream/a.ts:2${UNRECORDED}`,
+    ]);
+  });
+
+  test('путь в Месте после пояснения не читается — сообщение говорит, где ему быть', () => {
+    const codeMd = md(
+      DEBT_5.replace(
+        /- \*\*Место:.*/,
+        '- **Место:** `domain/src/user/entity.ts` (`createdAt`), `domain/src/course/*/entity.ts`',
+      ),
+    );
+    expect(run(CODE.slice(2), codeMd)).toEqual([
+      `ARC-12: C-DEBT-5: долг без записи — domain/src/course/lesson/entity.ts:2${UNRECORDED}`,
     ]);
   });
 
@@ -229,15 +245,15 @@ describe('DebtChecker: Корень', () => {
       file('runners/bot/src/e.uc.test.ts', 'mkdtemp'),
     ];
     expect(run(code, codeMd)).toEqual([
-      'ARC-12: C-DEBT-40: долг без записи — modules/peer-review/src/b.er.test.ts:1',
-      'ARC-12: C-DEBT-40: долг без записи — platform/core/src/c.job.test.ts:1',
+      `ARC-12: C-DEBT-40: долг без записи — modules/peer-review/src/b.er.test.ts:1${UNRECORDED}`,
+      `ARC-12: C-DEBT-40: долг без записи — platform/core/src/c.job.test.ts:1${UNRECORDED}`,
     ]);
   });
 
   test('без Корня — ищется по всем файлам проверки', () => {
     const code = [...CODE, file('modules/user/src/b.ts', ISO)];
     expect(run(code)).toEqual([
-      'ARC-12: C-DEBT-5: долг без записи — modules/user/src/b.ts:2',
+      `ARC-12: C-DEBT-5: долг без записи — modules/user/src/b.ts:2${UNRECORDED}`,
     ]);
   });
 
@@ -256,7 +272,7 @@ describe('DebtChecker: Корень', () => {
       file('domain/src/course/module.ts', CORE),
     ];
     expect(run(code, codeMd)).toEqual([
-      'ARC-12: C-DEBT-2: долг без записи — domain/src/course/module.ts:1',
+      `ARC-12: C-DEBT-2: долг без записи — domain/src/course/module.ts:1${UNRECORDED}`,
     ]);
   });
 });
@@ -798,7 +814,7 @@ describe('DebtChecker.read: код и реестры с диска', () => {
     const layout: DebtLayout = { ...LAYOUT, registries: { code: CODE_MD } };
     const lines = checker().report(await DebtChecker.read(tmp().path, layout));
     expect([...lines].sort()).toEqual([
-      'ARC-12: C-DEBT-1: долг без записи — domain/src/course/b.ts:1',
+      `ARC-12: C-DEBT-1: долг без записи — domain/src/course/b.ts:1${UNRECORDED}`,
       `ARC-12: domain/src/course/c.ts:1: C-DEBT-9 — нет записи в ${CODE_MD}`,
       'ARC-12: domain/src/user/a.ts:2: C-DEBT-1 вне biome-ignore',
     ]);
