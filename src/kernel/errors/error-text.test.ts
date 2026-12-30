@@ -157,22 +157,22 @@ describe('ErrorText', () => {
     expect(delegation).toBe('Делегирование не принято');
     expect(delegation).not.toContain('expired');
     expect(ErrorText.of(CoreErrors.SERVER_INTERNAL.make()).toString()).toBe(
-      'Внутренняя ошибка',
+      'Произошёл сбой',
     );
   });
 
-  it('пустой label: Внутренняя ошибка', () => {
+  it('пустой label: текст SERVER_INTERNAL', () => {
     expect(ErrorText.of(ToyErrors.NO_LABEL.make()).summary).toBe(
-      'Внутренняя ошибка',
+      'Произошёл сбой',
     );
   });
 
-  it('вид вне ERROR_KINDS: Внутренняя ошибка', () => {
+  it('вид вне ERROR_KINDS: текст SERVER_INTERNAL', () => {
     const unknown = {
       ...CoreErrors.SERVER_INTERNAL.make(),
       kind: 'weird',
       label: 'Странная',
     } as unknown as DomainError;
-    expect(ErrorText.of(unknown).summary).toBe('Внутренняя ошибка');
+    expect(ErrorText.of(unknown).summary).toBe('Произошёл сбой');
   });
 });
