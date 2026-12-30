@@ -398,43 +398,28 @@ test('MAN-06: без UC создания в каталоге — подсказ�
   expect(plan('job', 'inactivity-sweep').notes).toEqual([]);
 });
 
-test('MAN-06: UC создания уже есть — подсказки нет', () => {
-  const root = mkdtempSync(join(tmpdir(), 'gen-op-'));
-  try {
-    mkdirSync(join(root, 'stream/student/uc'), { recursive: true });
-    writeFileSync(join(root, 'stream/student/uc/create-student.uc.ts'), '');
-    const withCreate = new GenLayout(
-      { domain: `${root}/{m}`, backend: '/p/{m}/src' },
-      '.',
-    );
-    const notes = planOperation(
-      parseArgs(['uc', 'stream.student', 'complete-student'], withCreate),
-    ).notes;
-    expect(notes).not.toContainEqual(NOTE);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('MAN-06: издатель created под другим именем (--as create) гасит подсказку', () => {
-  const root = mkdtempSync(join(tmpdir(), 'gen-op-'));
-  try {
-    mkdirSync(join(root, 'stream/student/uc'), { recursive: true });
-    writeFileSync(
-      join(root, 'stream/student/uc/enroll.uc.ts'),
-      'emits: [StudentEvents.created],',
-    );
-    const enrolled = new GenLayout(
-      { domain: `${root}/{m}`, backend: '/p/{m}/src' },
-      '.',
-    );
-    const notes = planOperation(
-      parseArgs(['uc', 'stream.student', 'complete-student'], enrolled),
-    ).notes;
-    expect(notes).not.toContainEqual(NOTE);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+test('MAN-06: подсказку гасит только файл с событием created, имя не в счёт', () => {
+  const reminded = (file: string, text: string) => {
+    const root = mkdtempSync(join(tmpdir(), 'gen-op-'));
+    try {
+      mkdirSync(join(root, 'stream/student/uc'), { recursive: true });
+      writeFileSync(join(root, `stream/student/uc/${file}.uc.ts`), text);
+      const written = new GenLayout(
+        { domain: `${root}/{m}`, backend: '/p/{m}/src' },
+        '.',
+      );
+      return planOperation(
+        parseArgs(['uc', 'stream.student', 'complete-student'], written),
+      ).notes.includes(NOTE);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  };
+  expect(reminded('enroll', 'emits: [StudentEvents.created],')).toBe(false);
+  // `create-*` с другой заготовкой (`--as get`) событие не издаёт.
+  expect(reminded('create-report', 'emits: [],')).toBe(true);
+  // Другое событие с тем же началом.
+  expect(reminded('enroll', 'emits: [StudentEvents.createdBatch],')).toBe(true);
 });
 
 const read = (name: string) => {

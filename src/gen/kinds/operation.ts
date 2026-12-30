@@ -821,9 +821,9 @@ const TEMPLATES: Record<OpKind, new (c: Ctx) => OperationTemplate> = {
 };
 
 /**
- * Подсказка MAN-06: операция без UC создания в каталоге агрегата оставляет
- * `created` без издателя — arch-check красный, пока его нет. Наличие — по
- * файлу `create.uc.ts`, `create-*.uc.ts` или событию в Def (`--as create`).
+ * Подсказка MAN-06: пока ни один UC агрегата не издаёт `created`, arch-check
+ * красный. Издателя видно по событию в Def; имя файла не говорит о нём —
+ * `create-report --as get` ничего не создаёт.
  */
 function createNotes(args: GenArgs, kind: OpKind): string[] {
   const { module: m, aggregate: a = '', as } = args;
@@ -835,9 +835,8 @@ function createNotes(args: GenArgs, kind: OpKind): string[] {
   const created = new RegExp(`\\b${toPascal(a)}Events\\.created\\b`);
   const hasCreate = files.some(
     (f) =>
-      /^create(-.+)?\.uc\.ts$/.test(f) ||
-      (f.endsWith('.uc.ts') &&
-        created.test(readFileSync(join(dir, f), 'utf8'))),
+      f.endsWith('.uc.ts') &&
+      created.test(readFileSync(join(dir, f), 'utf8')),
   );
   return hasCreate ? [] : [createdNote(m, a)];
 }

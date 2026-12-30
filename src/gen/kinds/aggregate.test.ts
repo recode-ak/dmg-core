@@ -133,7 +133,9 @@ test('подсказки: created публикует UC создания (MAN-06
 
 test('errors: комментарий — ошибка отказа перехода без payload', () => {
   // NOT_FOUND с payload берут за образец отказа, а tsc причину не называет.
-  expect(file('student.errors.ts')).toMatch(/\/\/ .*rejects.* без payload/);
+  expect(file('student.errors.ts')).toMatch(
+    /\/\/ .*rejects.* без payload \(MAN-12\)/,
+  );
 });
 
 test('policy: check — в строку, с переносом после => или параметрами в столбик, как у biome', () => {

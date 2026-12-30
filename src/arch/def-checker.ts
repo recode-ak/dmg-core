@@ -27,7 +27,7 @@ type DescribedDef = {
 /** Чем заменить непереводимое действие: по тексту конвертера, не по схеме. */
 function replacement(reason: string): string {
   return reason.includes('"trim"')
-    ? " Вместо v.trim() — v.pipe(F.string('…'), v.transform((s) => s.trim()), v.nonEmpty()): описание — до transform."
+    ? " Вместо v.trim() — v.pipe(F.string('…'), v.transform((s) => s.trim()), v.nonEmpty()): описание и пределы — до transform."
     : '';
 }
 
