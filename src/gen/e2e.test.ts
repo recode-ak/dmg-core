@@ -20,6 +20,8 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { type ArchApp, ArchChecker } from '../arch';
+import { AppSources } from '../cli/scaffold/app-sources';
+import { ScaffoldLayout } from '../cli/scaffold/scaffold-layout';
 import { AppDef } from '../domain/contracts/app-def';
 import { GenLayout } from './layout';
 import { runGen } from './main';
@@ -61,6 +63,7 @@ beforeAll(() => {
   );
   // Вход графа `probeApp` проверяется и без единиц: файл должен быть.
   writeFileSync(join(project, `${MODULE}.graph.ts`), '');
+  seedAssembly();
   const layout = new GenLayout(GenLayout.defaults, project);
   const steps = [
     ['module', MODULE],
@@ -70,6 +73,10 @@ beforeAll(() => {
     ['uc', `${MODULE}.student`, 'get-student'],
     ['uc', `${MODULE}.student`, 'list-students'],
     ['uc', `${MODULE}.student`, 'active-students', '--as', 'list'],
+    // Второй агрегат модуля: в `Deps` два репозитория.
+    ['aggregate', `${MODULE}.enrollment`],
+    ['uc', `${MODULE}.enrollment`, 'create-enrollment'],
+    ['uc', `${MODULE}.enrollment`, 'close-enrollment'],
     ['er', `${MODULE}.student`, 'react-student'],
     ['job', `${MODULE}.student`, 'sweep-students'],
     ['dcs', MODULE, 'progress'],
@@ -111,6 +118,22 @@ beforeAll(() => {
   }
   calledByOtherModule(layout);
 });
+
+/**
+ * Корень сборки каркаса: `gen` вписывает в `app.ts` модули и репозитории, а
+ * biome и tsc проверяют вставленное.
+ */
+function seedAssembly(): void {
+  const files = new AppSources(ScaffoldLayout.of('single', MODULE)).files();
+  for (const { path, content } of files) {
+    if (!/(assembly\/app(\.types|-caller-resolver)?|app-user)\.ts$/.test(path)) {
+      continue;
+    }
+    const target = join(project, path);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, content);
+  }
+}
 
 /**
  * Шаги, которые `gen er --calls` подсказывает автору чужого модуля (решение

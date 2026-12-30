@@ -151,18 +151,30 @@ ${findById('  async ', ' {')}
 }
 `;
 
-  const contract = list(
-    '',
-    'new RepoContract<',
-    [`${P}Ar`, `StateOf<typeof ${P}ArDef>`, `${P}Repo`],
-    '>({',
-    { comma: false },
-  );
   const create = `${P}Ar.create({ ...createInput, uuid }, T0)`;
-  const sample = fit(
-    `  sample: (uuid) => expectOk(${create}),`,
-    `  sample: (uuid) =>\n    expectOk(${create}),`,
-    `  sample: (uuid) =>\n    expectOk(\n      ${create},\n    ),`,
+  /** Поля объекта `RepoContract` с отступом `pad`. */
+  const fields = (pad: string) =>
+    [
+      `name: '${P}JsonRepo',`,
+      `real: (path) => new ${P}JsonRepo(path),`,
+      `fake: () => new ${P}RepoFake(),`,
+      fit(
+        `${pad}sample: (uuid) => expectOk(${create}),`,
+        `${pad}sample: (uuid) =>\n${pad}  expectOk(${create}),`,
+        `${pad}sample: (uuid) =>\n${pad}  expectOk(\n${pad}    ${create},\n${pad}  ),`,
+      ).trimStart(),
+      `restore: ${P}Ar.restore,`,
+    ]
+      .map((field) => `${pad}${field}`)
+      .join('\n');
+  const types = [`${P}Ar`, `StateOf<typeof ${P}ArDef>`, `${P}Repo`];
+  const open = `new RepoContract<${types.join(', ')}>(`;
+  // Три формы biome: объект прижат к скобке, объект на своей строке (влезает
+  // `…>(`, но не `…>({`) и типы в столбик.
+  const contract = fit(
+    `${open}{\n${fields('  ')}\n}).describe();`,
+    `${open}\n  {\n${fields('    ')}\n  },\n).describe();`,
+    `${list('', 'new RepoContract<', types, '>({', { comma: false })}\n${fields('  ')}\n}).describe();`,
   );
 
   const testSrc = `${sortImports([
@@ -184,12 +196,6 @@ ${createInputConst(P)}
 // Выборку порта (\`find*\`) — сценарием в \`queries\`:
 // node_modules/dmg-core/docs/reference/repo-contract.md
 ${contract}
-  name: '${P}JsonRepo',
-  real: (path) => new ${P}JsonRepo(path),
-  fake: () => new ${P}RepoFake(),
-${sample}
-  restore: ${P}Ar.restore,
-}).describe();
 `;
 
   return {

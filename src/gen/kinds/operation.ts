@@ -510,7 +510,7 @@ beforeEach(() => {
     app: testAppContext().app,
     facades: new ModuleFacades(),
     ${this.repo}: repo,
-  } as ${c.deps};
+  } as unknown as ${c.deps};
 ${this.newImpl('  ', 'uc = ')}
 });`;
   }

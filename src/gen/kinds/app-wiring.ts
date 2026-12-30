@@ -7,7 +7,7 @@
  */
 import { dirname, join, relative, sep } from 'node:path';
 import type { GenArgs } from '../cli';
-import { namedImport } from '../import-order';
+import { LINE_WIDTH, namedImport } from '../import-order';
 import { toCamel, toPascal } from '../naming';
 import type { PlannedDependency, PlannedEdit } from '../plan';
 import { ProjectConfig } from '../project-config';
@@ -150,10 +150,16 @@ export class AppWiring {
     const A = toPascal(a);
     const head = `${REPO}${toCamel(a)}Repo: new ${A}JsonRepo(`;
     const items = ['env.dataDir', `'${m}.${a}.json'`];
-    const repo = fit(
-      `${head}join(${items.join(', ')})),`,
-      `${head}\n${list(`${REPO}  `, 'join(', items, '),')}\n${REPO}),`,
-    );
+    const call = (pad: string) => list(pad, 'join(', items, '),');
+    // `key: new X(` длиннее строки (агрегат от 25 букв) — biome переносит
+    // `new` под ключ.
+    const repo =
+      head.length <= LINE_WIDTH
+        ? fit(
+            `${head}join(${items.join(', ')})),`,
+            `${head}\n${call(`${REPO}  `)}\n${REPO}),`,
+          )
+        : `${head.replace(' new ', `\n${REPO}  new `)}\n${call(`${REPO}    `)}\n${REPO}  ),`;
     const group = `repo:${m}.${a}`;
     return [
       {

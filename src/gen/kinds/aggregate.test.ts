@@ -135,3 +135,23 @@ test('errors: комментарий — ошибка отказа перехо�
   // NOT_FOUND с payload берут за образец отказа, а tsc причину не называет.
   expect(file('student.errors.ts')).toMatch(/\/\/ .*rejects.* без payload/);
 });
+
+test('policy: check — в строку, с переносом после => или параметрами в столбик, как у biome', () => {
+  const check = (a: string) => {
+    const src = planDomainAggregate(
+      parseArgs(['aggregate', `stream.${a}`], layout),
+    ).files.find((f) => f.path.endsWith('.policy.ts'))?.content;
+    const from = src?.indexOf('      check:') ?? 0;
+    return src?.slice(from, src.indexOf('\n    }),', from));
+  };
+  const subject = '_subject: { readonly uuid: string }';
+  expect(check('abcdefghij')).toBe(
+    `      check: (${subject}, _ctx: AbcdefghijCtx) => true,`,
+  );
+  expect(check('abcdefghijk')).toBe(
+    `      check: (${subject}, _ctx: AbcdefghijkCtx) =>\n        true,`,
+  );
+  expect(check('abcdefghijklmnopq')).toBe(
+    `      check: (\n        ${subject},\n        _ctx: AbcdefghijklmnopqCtx,\n      ) => true,`,
+  );
+});
