@@ -177,7 +177,7 @@ ${body}</html>`,
     );
     if (attempt.spoil)
       note(
-        `Чужой verifier отвергнут: ${yes(!response.ok && answer.id_token === undefined)}`,
+        `Чужой verifier отвергнут: ${yes(answer.id_token === undefined)}`,
       );
     if (typeof answer.id_token !== 'string') return go('/', done);
     note(`Поля ответа: ${Object.keys(answer).map(fieldName).join(', ')}`);

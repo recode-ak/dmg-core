@@ -5,7 +5,7 @@
 export type StandMode =
   | 'good'
   | 'es256'
-  | 'nonce' // вернуть nonce
+  | 'no-nonce' // не вернуть nonce
   | 'bad-nonce'
   | 'bad-iss'
   | 'bad-aud'
@@ -13,6 +13,7 @@ export type StandMode =
   | 'bad-signature'
   | 'alg-none'
   | 'no-id'
+  | 'id-number' // id числом, как в документации
   | 'new-key' // ключ сменился, kid новый
   | 'silent' // /token не отвечает
   | 'down'; // /token отвечает 502
@@ -81,12 +82,18 @@ export const startStand = async (client: {
       aud: mode === 'bad-aud' ? '1' : client.id,
       sub: '1234123412341234123',
       iat: now,
-      exp: mode === 'expired' ? now - 3600 : now + 3600,
-      ...(mode === 'no-id' ? {} : { id: PERSON.id }),
+      exp: mode === 'expired' ? now - 3600 : now + 30,
+      // Настоящий Telegram отдаёт id строкой, family_name — пустой строкой.
+      ...(mode === 'no-id'
+        ? {}
+        : { id: mode === 'id-number' ? PERSON.id : String(PERSON.id) }),
       name: PERSON.name,
+      given_name: PERSON.name,
+      family_name: '',
       preferred_username: PERSON.nick,
-      ...(mode === 'nonce' ? { nonce } : {}),
-      ...(mode === 'bad-nonce' ? { nonce: 'other' } : {}),
+      ...(mode === 'no-nonce'
+        ? {}
+        : { nonce: mode === 'bad-nonce' ? 'other' : nonce }),
     };
     const head = { alg, kid: es ? 'oidc-es256-1' : rsaKid, typ: 'JWT' };
     const text = `${b64(JSON.stringify(head))}.${b64(JSON.stringify(claims))}`;
@@ -129,8 +136,8 @@ export const startStand = async (client: {
           nonce: q.get('nonce'),
           at: Date.now(),
         });
-        // Что приходит при отказе, документация не говорит: `access_denied` —
-        // по RFC 6749, 4.1.2.1.
+        // Настоящий Telegram при отказе не возвращает вовсе: человек остаётся на
+        // его странице. `access_denied` — по RFC 6749, 4.1.2.1.
         return new Response(
           `<!doctype html><meta charset="utf-8"><title>Подставной Telegram</title>
 <h1>Подставной Telegram</h1>
@@ -157,11 +164,13 @@ export const startStand = async (client: {
           form.get('redirect_uri') !== client.redirect ||
           (await sha(form.get('code_verifier') ?? '')) !== issued.challenge
         )
-          return Response.json({ error: 'invalid_grant' }, { status: 400 });
+          // Статус 200, как у настоящего: ошибка только в теле.
+          return Response.json({ error: 'invalid_grant' });
         return Response.json({
           access_token: 'stand-access',
           token_type: 'Bearer',
           expires_in: 3600,
+          scope: 'openid profile',
           id_token: await idToken(url.origin, issued.nonce),
         });
       }

@@ -111,10 +111,14 @@ export const verifyIdToken = async (
   if (claims.aud !== expect.clientId) return { ok: false, fail: 'aud', alg };
   if (typeof claims.exp !== 'number' || claims.exp + SKEW_S <= expect.nowS)
     return { ok: false, fail: 'exp', alg };
-  // Документация Telegram не обещает вернуть nonce: нет — не отказ, чужой — отказ.
-  if ('nonce' in claims && claims.nonce !== expect.nonce)
+  // Настоящий Telegram возвращает nonce (проба 2026-12-30), поэтому нет — отказ.
+  if (claims.nonce !== expect.nonce)
     return { ok: false, fail: 'nonce', alg };
-  const { id } = claims;
+  // В документации id — число, настоящий Telegram отдаёт строку (проба 2026-12-30).
+  const id =
+    typeof claims.id === 'string' && /^[1-9]\d{0,15}$/.test(claims.id)
+      ? Number(claims.id)
+      : claims.id;
   if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0)
     return { ok: false, fail: 'no-id', alg };
   return { ok: true, id, claims };

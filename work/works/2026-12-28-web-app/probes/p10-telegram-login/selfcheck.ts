@@ -65,7 +65,7 @@ const good = await login('good');
 check('удачный вход', good.known);
 check('id равен, sub нет', good.text.includes('у бота: да; равен ли sub: нет'));
 check('второй обмен отвергнут', good.text.includes('кода отвергнут: да'));
-check('nonce не вернулся — не отказ', good.text.includes('nonce вернулся: нет'));
+check('nonce вернулся и совпал', good.text.includes('nonce вернулся: да'));
 const secrets = [
   String(PERSON.id),
   PERSON.name,
@@ -76,10 +76,11 @@ const secrets = [
 ];
 check('в выводе нет личного и секретов', !secrets.some((s) => good.text.includes(s)));
 check('ES256', (await login('es256')).known);
-check('nonce вернулся и совпал', (await login('nonce')).known);
+check('id числом — тоже вход', (await login('id-number')).known);
 check('смена ключа', (await login('new-key')).known);
 for (const [mode, fail] of [
   ['bad-nonce', 'nonce'],
+  ['no-nonce', 'nonce'],
   ['bad-iss', 'iss'],
   ['bad-aud', 'aud'],
   ['expired', 'exp'],
