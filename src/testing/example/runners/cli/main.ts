@@ -32,6 +32,6 @@ if (env !== undefined) {
       err: (line) => console.error(line),
     });
   } finally {
-    stop();
+    await stop();
   }
 }

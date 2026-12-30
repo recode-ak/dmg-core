@@ -2,7 +2,7 @@
 covers:
   - src/app/feed/**
   - src/app/sqlite/**
-verified: a525e584
+verified: e7a6820c
 ---
 
 # Слушать события другого приложения
@@ -53,7 +53,8 @@ const off = api.subscribe(); // реакции на свои события
 feeds.start();
 // остановка: ждёт начатый этап, сверку не ждёт
 await feeds.stop();
-off();
+// есть планировщик — здесь же await scheduler.stop()
+await off(); // ждёт начатые реакции на свои события
 ```
 
 - **Перед сообщением человеку реакция или уведомление переспрашивает состояние:** весть могла пролежать сутки и дольше, а у сервиса, долго жившего без шины, — месяцы (образец — `assigned` в [feed-example.bot.ts](../../src/testing/example/feed/feed-example.bot.ts)).

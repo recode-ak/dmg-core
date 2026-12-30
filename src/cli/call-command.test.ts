@@ -204,6 +204,20 @@ describe('CallCommand: вызов', () => {
     expect(existsSync(join(root, 'stopped'))).toBe(true);
   });
 
+  test('остановки ждут: вызов кончается после неё', async () => {
+    factory(`() => ({
+  api: { dispatchByName: async () => ({ ok: true, value: 1 }) },
+  callers: { resolve: async () => ({ ok: true, value: {} }) },
+  start: () => async () => {
+    await Bun.sleep(20);
+    writeFileSync(join(${JSON.stringify(root)}, 'stopped'), '');
+  },
+})`);
+
+    await run(CREATE);
+    expect(existsSync(join(root, 'stopped'))).toBe(true);
+  });
+
   test('start вернул не функцию — итог вызова не перекрыт', async () => {
     factory(`() => ({
   api: { dispatchByName: async () => ({ ok: true, value: 1 }) },

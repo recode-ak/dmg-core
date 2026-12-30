@@ -21,6 +21,7 @@ import { ModuleFacades } from '../facade/module-facades';
 import type { FeedApi } from '../feed/feed.types';
 import type { JobReport } from '../job/job-from-def';
 import { type AnyModuleFromDef, noReaction } from '../module/module-from-def';
+import { ReactionDelivery } from '../reaction/reaction-delivery';
 import type { ModuleFactory } from './api-app.types';
 
 /**
@@ -126,20 +127,23 @@ export class ApiApp<U extends Identified> implements FeedApi {
   }
 
   /**
-   * Подписывает реакции всех модулей на шину; возвращает общую отписку.
-   * Повторная подписка без отписки — исключение (ERR-01: ошибка
-   * конфигурации, иначе каждое событие обработается дважды). После отписки
-   * можно подписаться снова; повторный вызов старой отписки ничего не снимает.
+   * Подписывает реакции всех модулей; возвращает отписку: она ждёт начатые
+   * реакции и вызванные их событиями (ждать некого — отписывает сразу). Её
+   * зовут при остановке, после входов и заданий. Повторная подписка без
+   * отписки — исключение (ERR-01); повторный вызов старой ничего не снимает.
+   * @see docs/guides/event-reaction.md
    */
-  subscribe(): () => void {
+  subscribe(): () => Promise<void> {
     if (this.subscribed !== undefined) {
       throw new Error(
         'Реакции приложения уже подписаны на шину: повторный subscribe() без отписки обработал бы каждое событие дважды',
       );
     }
-    const offs = [...this.modules.values()].map((m) => m.subscribe());
+    const delivery = new ReactionDelivery(this.app);
+    const offs = [...this.modules.values()].map((m) => m.subscribe(delivery));
     this.subscribed = offs;
-    return () => {
+    return async () => {
+      if (!delivery.idle) await delivery.settle();
       if (this.subscribed !== offs) return;
       this.subscribed = undefined;
       for (const off of offs) off();

@@ -354,7 +354,8 @@ describe('OperationLogReader: фильтры', () => {
       const { reader: r } = reader();
       expect(ops(await r.read({ since: '2026-10-22T10:00' }))).toEqual(['b']);
     } finally {
-      process.env.TZ = tz;
+      // `undefined` в `process.env` стал бы строкой и сменил бы пояс соседям.
+      process.env.TZ = tz ?? 'UTC';
     }
   });
 

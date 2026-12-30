@@ -4,7 +4,7 @@ covers:
   - src/app/module/**
   - src/gen/kinds/module.ts
   - src/gen/kinds/app-module.ts
-verified: c15a9586
+verified: e7a6820c
 ---
 
 # Module — гайд

@@ -3,7 +3,7 @@ covers:
   - src/domain/contracts/job-def*.ts
   - src/app/job/**
   - src/app/system/**
-verified: 5c79aafc
+verified: a052ae84
 ---
 
 # Job — гайд
@@ -75,7 +75,7 @@ verified: 5c79aafc
   Чтение — один раз, кешем-обещанием (`this.loaded ??= this.file.read().then(…)`), и запись ждёт его: ленивое чтение после записи не затрёт снимок.
 
   Не читается — `warn` и план «без истории»; не пишется — `warn`, задание живёт.
-- **Остановка процесса** (выкатка): по `SIGTERM` и `SIGINT` (его шлёт pm2) — `await scheduler.stop()`, затем выход; тогда задание не обрывается посреди записи. Реакции на события прогона идут шиной и `stop()` их не ждёт (DISC-81).
+- **Остановка процесса** (выкатка): по `SIGTERM` и `SIGINT` (его шлёт pm2) — `await scheduler.stop()`, затем `await off()` (отписка из `ApiApp.subscribe()`), затем выход; тогда не обрываются посреди записи ни задание, ни реакции на его события. Подробнее — [event-reaction.md](./event-reaction.md#9-повторы-и-порядок).
 - **Остановка в тесте.** Уборка теста сборки: `await app.stop()` (или `await world.stop()`), затем ожидание шины (`SettlingBus.delivered()` над боевой шиной, `settled()` мира), затем удаление каталога данных — иначе реакция на событие прогона пишет в удалённый каталог.
 - **Сбой прогона.** `Err` из `runJob` и исключение — `logger.warn` источника `job-runner`; `lastRunAt` пишется всё равно, чтобы рестарт не зацикливал догон.
 - **Сдвиг часов.** Таймер о нём не знает — зови `runDueJobs()` у запущенного планировщика.
@@ -99,7 +99,7 @@ verified: 5c79aafc
       jobs.start();
       return async () => {
         await jobs.stop();
-        unsubscribe();
+        await unsubscribe();
       };
     },
   });

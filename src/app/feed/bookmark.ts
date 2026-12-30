@@ -1,8 +1,9 @@
 import * as v from 'valibot';
 import type { Clock, Logger } from '../context';
+import { pause } from '../system/pause';
 import { FEED_READER_SOURCE, type StageMarks } from './event-stages';
 import type { FeedCursor, Publisher } from './feed.types';
-import { Halted, pause } from './halt';
+import { Halted } from './halt';
 import { FEED_SHIFT_MS } from './limits';
 import { Outage } from './outage';
 
