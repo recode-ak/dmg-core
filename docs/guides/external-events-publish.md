@@ -9,6 +9,7 @@ covers:
   - src/app/feed/feed.types.ts
   - src/testing/example/feed/feed-example.assembly.ts
   - src/testing/example/feed/feed-example.service.ts
+verified: e7a6820c
 ---
 
 # Отдать своё событие другому приложению
@@ -75,16 +76,22 @@ export const tasksEvents: Published = { name: 'example-tasks', modules: [Externa
 `Published` — то, что отдаёт пакет сервиса подключающимся; `name` равно `app` отправителя, адрес шины приложение называет само. Раннер (образец — [feed-example.process.test-kit.ts](../../src/testing/example/feed/feed-example.process.test-kit.ts)):
 
 ```ts
+const off = service.start(); // реакции сервиса на свои события
 const server = Bun.serve({ hostname: '127.0.0.1', port, fetch: handle });
 sender.start(); // сервис уже слушает: читатель, получив весть, сразу спрашивает издателя
 for (const signal of ['SIGTERM', 'SIGINT'] as const) { // pm2 шлёт SIGINT
   process.on(signal, () => {
-    void sender.stop().then(() => process.exit(0));
+    // входы (и читатель шины, если есть), реакции, отправитель последним
+    void server
+      .stop()
+      .then(off)
+      .then(() => sender.stop())
+      .then(() => process.exit(0));
   });
 }
 ```
 
-- `stop()` прощается с шиной и длится до 6 с: `kill_timeout` — эти 6 с и сверх них то, за сколько сервис дожимает свои запросы. Обычно событие уходит за секунду-две. Очередь `stop()` не досылает: записанное перед самой остановкой уйдёт после запуска.
+- `stop()` прощается с шиной и длится до 6 с: `kill_timeout` — эти 6 с и сверх них то, за сколько сервис дожимает свои запросы и начатые реакции ([event-reaction.md](./event-reaction.md#9-повторы-и-порядок)). Обычно событие уходит за секунду-две. Очередь `stop()` не досылает: записанное перед самой остановкой уйдёт после запуска.
 - **Адреса шины нет** (она у сервиса не обязательна) — база исходящих остаётся в сборке, а `FeedSender` не строят: события ждут в `new` без срока, и **с появлением адреса уйдут все**, хоть годовой давности: читатель с закладкой получит «исключён» о том, кого давно приняли обратно.
   - Шину не планируешь — пустое объявление с первого дня: `outgoing: { modules: [], routes: [] }`. Уже накопленного оно не убирает.
   - Накопленное не нужно — до включения адреса, при остановленном сервисе, удали `outgoing.db`; у базы модуля первый запуск отправителя — с маршрутом `() => null`, пока `state().new` не станет 0.
@@ -101,7 +108,7 @@ import { MemoryFeed } from 'dmg-core/app';
 const embedded = new MemoryFeed({ clock, logger });
 const service = new UsersServiceApp({ mode, dataDir, users, feed: embedded }, { logger }); // сборка из пакета сервиса
 embedded.attach('users', service.sender); // `start()` отправителя не зовут
-const unsubscribe = service.start(); // реакции сервиса — на его шине процесса
+const unsubscribe = service.start(); // реакции сервиса — на его шине процесса; при остановке — await unsubscribe()
 const publisher = { ...usersEvents, feed: embedded, progress, resync }; // в `publishers` читателя
 ```
 

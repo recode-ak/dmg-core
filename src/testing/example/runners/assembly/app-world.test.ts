@@ -64,32 +64,35 @@ function world() {
 }
 
 describe('учебное приложение на мире тестов', () => {
-  it('удаление исполнителя: после settled() задача без исполнителя', async () => {
-    const w = await world();
-    try {
-      const olga = await w.as('olga');
-      expectOk(
-        await w.app.api.dispatch(
-          UsersModuleDef,
-          RemoveUserUcDef.command({ userId: w.person('aliya').uuid }),
-          new SystemCaller<AppUser>(admin),
-          req(),
-        ),
-      );
+  it.each(['settled', 'stop'] as const)(
+    'удаление исполнителя: после %s() задача без исполнителя',
+    async (wait) => {
+      const w = await world();
+      try {
+        const olga = await w.as('olga');
+        expectOk(
+          await w.app.api.dispatch(
+            UsersModuleDef,
+            RemoveUserUcDef.command({ userId: w.person('aliya').uuid }),
+            new SystemCaller<AppUser>(admin),
+            req(),
+          ),
+        );
 
-      await w.settled();
+        await w[wait]();
 
-      const task = expectOk(
-        await w.app.api.dispatch(
-          TodoModuleDef,
-          GetTaskUcDef.command({ taskId: BREAD }),
-          new SystemCaller<AppUser>(admin, olga),
-          req(),
-        ),
-      );
-      expect(task.assignment).toBeUndefined();
-    } finally {
-      await w.stop();
-    }
-  });
+        const task = expectOk(
+          await w.app.api.dispatch(
+            TodoModuleDef,
+            GetTaskUcDef.command({ taskId: BREAD }),
+            new SystemCaller<AppUser>(admin, olga),
+            req(),
+          ),
+        );
+        expect(task.assignment).toBeUndefined();
+      } finally {
+        await w.stop();
+      }
+    },
+  );
 });

@@ -14,6 +14,7 @@ import { expectOk } from '#core/testing/expect-result';
 import { MemoryLogger } from '#core/testing/memory-logger';
 import { useTempDir } from '#core/testing/temp-dir';
 import { testUuid } from '#core/testing/test-uuid';
+import { until } from '#core/testing/until';
 import { GetTaskAssigneeUcDef } from '../platform/domain/todo/contract';
 import {
   ExternalUsersModuleDef,
@@ -30,14 +31,6 @@ const MAIN = join(import.meta.dir, '../../../cli/main.ts');
 
 /** Срок ожидания: с настоящими паузами шины в 10 с и занятым диском. */
 const WAIT_MS = 25_000;
-
-async function eventually(condition: () => boolean | Promise<boolean>) {
-  const deadline = Date.now() + WAIT_MS;
-  while (!(await condition())) {
-    if (Date.now() > deadline) throw new Error('условие не наступило');
-    await Bun.sleep(20);
-  }
-}
 
 /** Процесс со строками вывода. */
 class Child {
@@ -69,7 +62,7 @@ class Child {
   /** Остаток первой строки, что начинается с `prefix`, — по порядку `from`. */
   async line(prefix: string, from = 0): Promise<string> {
     const find = () => this.lines.slice(from).find((l) => l.startsWith(prefix));
-    await eventually(() => find() !== undefined);
+    await until(() => find() !== undefined);
     return find()?.slice(prefix.length) ?? '';
   }
 
@@ -118,7 +111,7 @@ describe('учебный пример шины процессами', () => {
       String(port),
     ]);
     let url: string | undefined;
-    await eventually(() => {
+    await until(() => {
       url = /Шина слушает (http:\/\/127\.0\.0\.1:\d+)/.exec(
         child.lines.join('\n'),
       )?.[1];
@@ -137,7 +130,7 @@ describe('учебный пример шины процессами', () => {
 
   /** Издатель отметился на шине: читатель не уйдёт в паузу на 10 с. */
   const onAir = (bus: string, name: string) =>
-    eventually(async () => {
+    until(async () => {
       const health = await (await fetch(`${bus}/health`)).json();
       return (health as { publishers: { name: string }[] }).publishers.some(
         (p) => p.name === name,
@@ -146,7 +139,7 @@ describe('учебный пример шины процессами', () => {
 
   /** Читатель встал на конец журнала издателя. */
   const connected = (role: string, publisher: string) =>
-    eventually(() => existsSync(dir().file(role, 'feed', `${publisher}.json`)));
+    until(() => existsSync(dir().file(role, 'feed', `${publisher}.json`)));
 
   /** Клиент соседа по его договору — как у бота. */
   const client = <M extends AnyModuleDef>(def: M, url: string) => {
@@ -224,7 +217,7 @@ describe('учебный пример шины процессами', () => {
     expect(text).toContain(taskId);
 
     expectOk(await remove(at.users.url, BORIS));
-    await eventually(
+    await until(
       async () => (await assignee(at.tasks.url, taskId)) === undefined,
     );
     expect(sent(at.bot.child)).toHaveLength(1);
@@ -250,7 +243,7 @@ describe('учебный пример шины процессами', () => {
     lock.run('BEGIN EXCLUSIVE');
     const removing = remove(at.users.url, BORIS).catch(() => undefined);
     const file = dir().file('users', 'users.json');
-    await eventually(
+    await until(
       () => existsSync(file) && readFileSync(file, 'utf8').includes('removed'),
     );
     // Убит до исходящих: об отказе записи сервис сказать ещё не успел.
@@ -275,7 +268,7 @@ describe('учебный пример шины процессами', () => {
     at.tasks.child.write('minute');
     await at.tasks.child.line('MINUTE');
     await start('users', at.bus.url, port);
-    await eventually(
+    await until(
       async () => (await assignee(at.tasks.url, taskId)) === undefined,
     );
     expect(await onBus()).toEqual([]);
@@ -287,14 +280,14 @@ describe('учебный пример шины процессами', () => {
     expect(await at.bus.child.kill('SIGTERM')).toBe(0);
 
     const taskId = await assign(at.tasks.child);
-    await eventually(() =>
+    await until(() =>
       at.tasks.child.lines.some((l) => l.includes('Шина не принимает события')),
     );
     await startBus(port);
 
     expect(await at.bot.child.line('SENT ')).toContain(taskId);
     // Закладка прошла событие — повторной обработки уже не будет.
-    await eventually(async () => {
+    await until(async () => {
       const saved = await Bun.file(
         dir().file('bot', 'feed', `${FEED_EXAMPLE_APP}.json`),
       ).json();

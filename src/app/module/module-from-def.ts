@@ -20,6 +20,7 @@ import type { ModuleDeps } from '../context';
 import type { EventBus } from '../events/event-bus';
 import type { EventEnvelope } from '../events/event-envelope';
 import type { JobFromDef, JobReport } from '../job/job-from-def';
+import type { ReactionDelivery } from '../reaction/reaction-delivery';
 import type { ReactionFromDef } from '../reaction/reaction-from-def';
 import { CommandReplay } from '../replay/command-replay';
 import type { UseCaseHandler } from '../use-case/use-case-from-def';
@@ -217,8 +218,8 @@ export class ModuleFromDef<
   }
 
   /** Подписывает реакции модуля на шину приложения; возвращает отписку. */
-  subscribe(): () => void {
-    const offs = this.reactions.map((er) => er.subscribe(this.bus));
+  subscribe(delivery?: ReactionDelivery): () => void {
+    const offs = this.reactions.map((er) => er.subscribe(this.bus, delivery));
     return () => {
       for (const off of offs) off();
     };

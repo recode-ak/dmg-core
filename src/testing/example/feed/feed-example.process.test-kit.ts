@@ -33,6 +33,8 @@ const PATIENT_MS = 25_000;
 let skew = 0;
 const clock = () => Date.now() + skew;
 
+type Server = ReturnType<typeof Bun.serve>;
+
 type Runner = {
   readonly url: string;
   stop(): Promise<void>;
@@ -54,9 +56,9 @@ const say = (line: string) => process.stdout.write(`${line}\n`);
 function serve(
   port: number,
   fetch: (request: Request) => Promise<Response>,
-): string {
+): { readonly server: Server; readonly url: string } {
   const server = Bun.serve({ hostname: '127.0.0.1', port, fetch });
-  return `http://127.0.0.1:${server.port}`;
+  return { server, url: `http://127.0.0.1:${server.port}` };
 }
 
 function users(dataDir: string, bus: HttpFeed, port: number): Runner {
@@ -64,10 +66,18 @@ function users(dataDir: string, bus: HttpFeed, port: number): Runner {
     { mode: 'test', dataDir, users: [ANNA, BORIS, VERA], feed: bus },
     { clock },
   );
-  app.start();
-  const url = serve(port, app.handle);
+  const off = app.start();
+  const { server, url } = serve(port, app.handle);
   app.sender.start();
-  return { url, stop: () => app.sender.stop() };
+  return {
+    url,
+    // Вход, реакции, отправитель: их события ещё уйдут.
+    stop: async () => {
+      await server.stop();
+      await off();
+      await app.sender.stop();
+    },
+  };
 }
 
 function tasks(
@@ -85,8 +95,8 @@ function tasks(
     },
     { clock },
   );
-  app.start();
-  const url = serve(port, app.handle);
+  const off = app.start();
+  const { server, url } = serve(port, app.handle);
   app.sender.start();
   app.listen();
   const anna = new UserCaller<AppUser>({ uuid: ANNA, hasRole: () => false });
@@ -95,6 +105,8 @@ function tasks(
     url,
     stop: async () => {
       await app.stop();
+      await server.stop();
+      await off();
       await app.sender.stop();
     },
     command: async (line) => {

@@ -2,6 +2,7 @@
 covers:
   - src/agent/**
   - src/testing/example/agent/**
+verified: e7a6820c
 ---
 
 # Агент приложения — гайд
