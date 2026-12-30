@@ -3,7 +3,7 @@ covers:
   - src/testing/example/platform/domain/todo/**
   - src/testing/example/backend/todo/**
   - src/gen/kinds/**
-verified: 514f6bb5
+verified: ad4afd90
 ---
 
 # Как читать модуль
