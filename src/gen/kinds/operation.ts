@@ -123,12 +123,15 @@ ${list('    ', 'super(', [c.defName, 'deps', 'module'], ');')}
   }`;
   }
 
-  /** `<lhs>new <Класс>(deps, <M>ModuleDef);` с отступом `pad`. */
+  /**
+   * `<lhs>new <Класс>(deps as <M>Deps, <M>ModuleDef);` с отступом `pad`:
+   * приведение здесь, а литерал `Partial<<M>Deps>` проверяет ключи и типы.
+   */
   protected newImpl(pad: string, lhs: string): string {
     return list(
       pad,
       `${lhs}new ${this.c.className}(`,
-      ['deps', this.moduleDef],
+      [`deps as ${this.c.deps}`, this.moduleDef],
       ');',
     );
   }
@@ -506,11 +509,11 @@ let uc: ${c.className};
 beforeEach(() => {
   repo = new ${c.agg}RepoFake();
   // Остальные зависимости модуля — по мере надобности операции.
-  const deps = {
+  const deps: Partial<${c.deps}> = {
     app: testAppContext().app,
     facades: new ModuleFacades(),
     ${this.repo}: repo,
-  } as unknown as ${c.deps};
+  };
 ${this.newImpl('  ', 'uc = ')}
 });`;
   }

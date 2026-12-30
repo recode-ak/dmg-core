@@ -180,6 +180,24 @@ test('tsc чист', async () => {
   expect(res.code).toBe(0);
 }, 120_000);
 
+test('опечатка в ключе deps теста UC — tsc красный', async () => {
+  const uc = join(
+    layoutOf().backendDir(MODULE),
+    'enrollment/uc/close-enrollment.uc.test.ts',
+  );
+  const text = readFileSync(uc, 'utf8');
+  const typo = text.replace('enrollmentRepo: repo', 'enrolmentRepo: repo');
+  // Заготовка сменилась — пробу надо поправить, а не молча пропустить.
+  expect(typo).not.toBe(text);
+  writeFileSync(uc, typo);
+  try {
+    const res = await sh(['bunx', 'tsc', '--noEmit', '-p', project]);
+    expect(res.text).toContain('TS2561');
+  } finally {
+    writeFileSync(uc, text);
+  }
+}, 120_000);
+
 test('тесты заготовок зелёные', async () => {
   const res = await sh(['bun', 'test'], project);
   expect(res.text).toContain(' 0 fail');
