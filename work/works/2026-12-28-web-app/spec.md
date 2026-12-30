@@ -2,7 +2,7 @@
 
 Трек, вид — фича; `dmg-core`, `dmg-ui`, `open-school`. Ведёт `dmgweb` (dmg-core и dmg-ui), школу ведёт `sclweb`. Из очереди: MVP, web-клиент (R-78 agora).
 
-**Состояние:** Нурболат принял решения 2026-12-29 ([ниже](#решения-нурболата)), идёт настоящая работа. Порядок этапов — `~/dev/agora/knowledge/goals/web-app.md`, как ведём текущий — [plan.md](./plan.md). Основа — [stack.md](./stack.md), площадки — [platforms.md](./platforms.md), вид и слова школы — [concepts.md](./concepts.md). Координатор один — `dmgweb`; `sclweb` в его распоряжении.
+**Состояние:** закончена. Каркас вышел в `dmg-ui` `v0.67.0` и принят Нурболатом 2026-12-30: этап 1 «Основа» и этап 3 «Из коробки». Что сделано, отклонения и судьба хвостов — [итог](./summary.md). Основа — [stack.md](./stack.md), площадки — [platforms.md](./platforms.md), вид и слова школы — [concepts.md](./concepts.md). Продолжение — не эта работа, а два релиза agora: `shkola-web` (ведёт школа) и `stranica` (`users` и `polis`).
 
 ## Решения Нурболата
 
@@ -92,7 +92,5 @@
 
 ## Окружение
 
-- Зависимости в копиях `dmg-core` и `dmg-ui` не ставились; без `node_modules` хук `pre-commit` пропускает `docs --check`.
-- Ветки подтянуты к `main` 2026-12-29: `dmg-core` `0.34.4`, `dmg-ui` `0.64.0`.
-- Web-канал `dmg-ui`: код — `packages/web-ui`, гайд — `docs/guides/web-channel.md` и листы `web-channel-*.md`; учебное приложение — `packages/example/src/runners/web`, запуск `bun run example:web` (порт 4310, только с этой машины); проверки в браузере — `bun run browser`.
-- Тяжёлые прогоны и установка — под `flock "$HEAVY_RUN_LOCK"`.
+- Копии на начало работы: `dmg-core` `0.34.4`, `dmg-ui` `0.64.0`; вышла работа с `dmg-ui` `0.67.0`.
+- Каркас в `dmg-ui`: код — `packages/web-ui`, `packages/web-svelte`; гайды — `docs/guides/web-modules*.md`; учебное приложение — `packages/example/src/runners/web-app`, запуск `bun run example:web-app` (только с этой машины); проверки в браузере — `bun run browser`.
