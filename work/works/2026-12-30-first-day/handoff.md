@@ -37,3 +37,25 @@
 ### Проверки
 
 - `bun run e2e` на `d926d30f` — зелёный, код 0.
+
+## После ревью
+
+Отчёт — `work/works/2026-12-30-first-day/reviews/review.md` в основной копии.
+
+| Находка | Коммит | Красное до правки |
+|---|---|---|
+| 1, `join` от 25 букв | `247496ac` | `app-aggregate.test.ts` (25 и 29 букв); e2e генератора — `biome check` на `app.ts` |
+| 2, два агрегата в модуле | `247496ac` | e2e генератора — `tsc`, TS2352 в пяти тестах UC |
+| 3, Policy и тест json-repo | `247496ac` | `aggregate.test.ts` (11 и 17 букв), `app-aggregate.test.ts` (10 букв); e2e — `biome check` на `enrollment.json-repo.test.ts` |
+| 4, отрицательная проверка `v.trim` | `514f6bb5` | мутация `includes('"trim"')` → `true` роняет тест |
+| 5, граница `created` | `514f6bb5` | мутация без `\b` роняет тест |
+| 6, напоминание MAN-06 по событию | `514f6bb5` | `operation.test.ts`: `create-report` без события напоминания не давал |
+| 7, «(MAN-12)» к «без payload» | `514f6bb5` | `aggregate.test.ts` |
+| 8, «описание и пределы — до transform» | `514f6bb5` | `def-checker.test.ts`; фраза про пробелы — docs/guides/state.md |
+| DISC-162 (`API-02` и `publish`) | `6124b2c5` | только запись в очередь |
+
+Находка 9 не чинилась. Свип `gen aggregate` с одним прогоном biome: имена в 5–24 буквы и `app.ts` — без замечаний; в 25–35 красные только `<a>.json-repo.ts` (33–35 букв) и `<a>.json-repo.test.ts` (35).
+
+Документы по правкам после ревью (`docs:impact` от `c5036a69`) — листы из перечня выше, не затронуты: ни один не описывает перенос строк заготовок, приведение `deps` и условие напоминания; у них `verified: 514f6bb5`.
+
+- `bun run e2e` на `f2ffe53b` — зелёный, код 0.
