@@ -1,0 +1,31 @@
+{
+  "name": "@acme/library",
+  "dependencies": {
+    "@valibot/to-json-schema": "^1.8.0",
+    "dmg-core": "git+ssh://git@github.com/recode-ak/dmg-core.git#v0.35.0",
+    "dmg-ui": "../dmg-ui-0.66.0.tgz",
+    "svelte": "^5.63.1",
+    "valibot": "^1.5.0"
+  },
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "arch:check": "bun scripts/arch-check.ts",
+    "graph": "dmg-core graph scripts/library.graph.ts",
+    "check": "bun run --parallel --no-exit-on-error docs:check docs:gen:check lint tslint arch:check test",
+    "lint": "biome check .",
+    "tslint": "tsc --noEmit --runExternalCode",
+    "test": "bun test --timeout 30000",
+    "format": "biome check . --write",
+    "docs:check": "dmg-core docs --check",
+    "docs:gen": "dmg-core docs gen",
+    "docs:gen:check": "dmg-core docs gen --check"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.13",
+    "@sveltejs/ts-content-mapper": "^0.2.2",
+    "@types/bun": "latest",
+    "typescript": "^7.1"
+  }
+}
