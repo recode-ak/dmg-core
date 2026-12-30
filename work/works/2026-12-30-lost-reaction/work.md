@@ -42,6 +42,7 @@
 **Документы `docs:impact`** (искал по именам `subscribe`, `stop()`, `off()`, «теряется», «повтор», `DISC-155`, `DISC-81`, `halt`):
 
 - `docs/concepts/aggregate-lifecycle.md` — обновлён.
+- `docs/concepts/caller.md` — не затронут, потому что в `src/app/oplog` менялся только тест (пояс процесса).
 - `docs/concepts/layers.md` — не затронут: о доставке говорит только отсев повтора `inbox`, он прежний.
 - `docs/concepts/transport.md` — не затронут: о реакциях и подписке не говорит.
 - `docs/concepts/uc-path.md` — не затронут: о реакциях и подписке не говорит.
