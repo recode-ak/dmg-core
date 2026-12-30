@@ -1,0 +1,802 @@
+diff --git a/packages/example/src/runners/web/server/web-server.ts b/packages/example/src/runners/web/server/web-server.ts
+index 1c7e281..3fc74f0 100644
+--- a/packages/example/src/runners/web/server/web-server.ts
++++ b/packages/example/src/runners/web/server/web-server.ts
+@@ -1,4 +1,5 @@
+ import { type PageAdmission, PageGate, PageSockets } from 'dmg-ui/web-ui';
++import { PASS_TTL_S } from '../../web-app/server/page-server';
+ import { EXAMPLE_PEOPLE } from '../common/example-people.const';
+ import { WEB_COOKIE, WEB_PATHS } from '../common/web.const';
+ import { GuestPasses } from './guest-passes';
+@@ -250,7 +251,7 @@ export class WebServer {
+     if (this.foreign(request)) return WebServer.status(403);
+     const token = this.tokens.tokenOf(pathname.slice(WEB_PATHS.enter.length));
+     if (token === undefined) return WebServer.status(404);
+-    const cookie = `${WEB_COOKIE}=${token}; ${COOKIE_ATTRIBUTES}`;
++    const cookie = `${WEB_COOKIE}=${token}; ${COOKIE_ATTRIBUTES}; Max-Age=${PASS_TTL_S}`;
+     if (this.open !== undefined) return this.open.back(request, cookie);
+     return new Response(null, {
+       status: 303,
+diff --git b/packages/example/src/runners/web-app/page-kit/install-offer.ts b/packages/example/src/runners/web-app/page-kit/install-offer.ts
+new file mode 100644
+index 0000000..13c576e
+--- /dev/null
++++ b/packages/example/src/runners/web-app/page-kit/install-offer.ts
+@@ -0,0 +1,58 @@
++/** Как поставить: `button` — браузер спросит сам, `steps` — только словами. */
++export type InstallWay = 'button' | 'steps';
++
++/** Событие Chrome и Samsung: в типах DOM его нет. */
++type PromptEvent = Event & { prompt(): Promise<unknown> };
++
++/** Safari на iPhone и iPad: у браузера внутри другого приложения `Version/` нет. */
++const SAFARI = /Version\/\S+.* Safari\//;
++
++/**
++ * Предложение поставить страницу на главный экран. Само не всплывает: каркас
++ * показывает пункт меню, пока `way` не пуст. Создавать до первого `await`
++ * клиента: событие приходит один раз и рано.
++ */
++export class InstallOffer {
++  private prompt: PromptEvent | undefined;
++  private told: (() => void) | undefined;
++  private current: InstallWay | undefined;
++
++  constructor(browser: Window) {
++    const { navigator } = browser;
++    // `false` — вкладка на iPhone, `true` — уже со значка, нет — не iPhone.
++    const standalone = 'standalone' in navigator && navigator.standalone;
++    if (standalone === false && SAFARI.test(navigator.userAgent)) {
++      this.current = 'steps';
++    }
++    browser.addEventListener('beforeinstallprompt', (event) => {
++      // На компьютере пункта нет: значок установки рисует сам браузер.
++      if (!browser.matchMedia('(pointer: coarse)').matches) return;
++      event.preventDefault();
++      this.prompt = event as PromptEvent;
++      this.turn('button');
++    });
++    browser.addEventListener('appinstalled', () => this.turn(undefined));
++  }
++
++  get way(): InstallWay | undefined {
++    return this.current;
++  }
++
++  /** Сказать о перемене `way`; один слушатель — каркас. */
++  watch(told: () => void): void {
++    this.told = told;
++  }
++
++  /** Окно браузера; второй раз то же событие не годится — пункт уходит. */
++  async ask(): Promise<void> {
++    const { prompt } = this;
++    this.prompt = undefined;
++    this.turn(undefined);
++    await prompt?.prompt();
++  }
++
++  private turn(way: InstallWay | undefined): void {
++    this.current = way;
++    this.told?.();
++  }
++}
+diff --git b/packages/example/src/runners/web-app/page-kit/lost-page.entry.ts b/packages/example/src/runners/web-app/page-kit/lost-page.entry.ts
+new file mode 100644
+index 0000000..6edaccf
+--- /dev/null
++++ b/packages/example/src/runners/web-app/page-kit/lost-page.entry.ts
+@@ -0,0 +1,46 @@
++import { LostPage } from './lost-page';
++
++// Скрипт страницы «Нет связи»: встроен в неё, собирает `page-install.ts`.
++
++const ASK_MS = 10_000;
++const ACK_MS = 500;
++
++/** Сказать worker, что ждать теперь без срока; молчит — всё равно открываем. */
++const tellWorker = () =>
++  new Promise<void>((done) => {
++    const { controller } = navigator.serviceWorker;
++    if (controller === null) return done();
++    const { port1, port2 } = new MessageChannel();
++    port1.onmessage = () => done();
++    setTimeout(done, ACK_MS);
++    controller.postMessage(null, [port2]);
++  });
++
++const page = new LostPage({
++  // Не страница: она выдаёт пропуск.
++  ask: async () =>
++    (
++      await fetch('/_sw.js', {
++        method: 'HEAD',
++        cache: 'no-store',
++        signal: AbortSignal.timeout(ASK_MS),
++      })
++    ).status < 500,
++  open: async () => {
++    await tellWorker();
++    location.reload();
++  },
++  later: (run, ms) => {
++    const timer = setTimeout(run, ms);
++    return () => clearTimeout(timer);
++  },
++});
++
++addEventListener('online', () => void page.now());
++document.addEventListener('visibilitychange', () => {
++  if (!document.hidden) void page.now();
++});
++document
++  .querySelector('button')
++  ?.addEventListener('click', () => void page.now());
++page.start();
+diff --git b/packages/example/src/runners/web-app/page-kit/lost-page.ts b/packages/example/src/runners/web-app/page-kit/lost-page.ts
+new file mode 100644
+index 0000000..2ced767
+--- /dev/null
++++ b/packages/example/src/runners/web-app/page-kit/lost-page.ts
+@@ -0,0 +1,40 @@
++/** Паузы между пробами, мс: дальше — по последней. */
++export const LOST_PAUSES = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000];
++
++type LostPageSpec = {
++  /** Отвечает ли сервер; бросок — нет. */
++  readonly ask: () => Promise<boolean>;
++  /** Открыть страницу заново. */
++  readonly open: () => Promise<void>;
++  /** Позвать через `ms`; ответ — отмена. */
++  readonly later: (run: () => void, ms: number) => () => void;
++};
++
++/** «Нет связи»: спрашивает сервер сама и открывает страницу, когда он ответил. */
++export class LostPage {
++  private tries = 0;
++  private busy = false;
++  private cancel: (() => void) | undefined;
++
++  constructor(private readonly spec: LostPageSpec) {}
++
++  /** Первая проба — через паузу: страница только что не ответила. */
++  start(): void {
++    const ms = LOST_PAUSES[Math.min(this.tries, LOST_PAUSES.length - 1)];
++    this.tries += 1;
++    this.cancel = this.spec.later(() => void this.now(), ms ?? 0);
++  }
++
++  /** Сейчас: «Повторить», вернулась сеть, вернулись к вкладке. */
++  async now(): Promise<void> {
++    if (this.busy) return;
++    this.busy = true;
++    this.cancel?.();
++    if (await this.spec.ask().catch(() => false)) {
++      await this.spec.open();
++      return;
++    }
++    this.busy = false;
++    this.start();
++  }
++}
+diff --git a/packages/example/src/runners/web-app/page-kit/page-start.ts b/packages/example/src/runners/web-app/page-kit/page-start.ts
+index 7f7e2c2..8fd29d5 100644
+--- a/packages/example/src/runners/web-app/page-kit/page-start.ts
++++ b/packages/example/src/runners/web-app/page-kit/page-start.ts
+@@ -159,10 +159,21 @@ export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
+     boot: async () => {
+       followLinks(env, shell);
+       await client.boot().catch(failed);
++      keepWorker(env);
+     },
+   };
+ };
+ 
++/**
++ * Worker страницы — после первого экрана. Без HTTPS его нет, с сервером без
++ * установки — отказ: странице он не нужен.
++ */
++const keepWorker = ({ browser }: PageEnv): void => {
++  browser.navigator?.serviceWorker
++    ?.register('/_sw.js', { scope: '/', updateViaCache: 'none' })
++    .catch(() => {});
++};
++
+ /** Щелчок по ссылке страницы — переход внутри неё по правилу `LinkClick`. */
+ const followLinks = (
+   { browser, origin }: PageEnv,
+diff --git b/packages/example/src/runners/web-app/page-kit/page-worker-removal.entry.ts b/packages/example/src/runners/web-app/page-kit/page-worker-removal.entry.ts
+new file mode 100644
+index 0000000..1ad1e02
+--- /dev/null
++++ b/packages/example/src/runners/web-app/page-kit/page-worker-removal.entry.ts
+@@ -0,0 +1,17 @@
++// Снятие worker: прежний уходит у всех, страницы не перезагружаются.
++// Своего `fetch` здесь нет — страницы сразу идут в сеть.
++
++type Scope = {
++  skipWaiting(): Promise<void>;
++  readonly registration: ServiceWorkerRegistration;
++  addEventListener(
++    type: 'install' | 'activate',
++    listener: (event: { waitUntil(work: Promise<unknown>): void }) => void,
++  ): void;
++};
++const scope = globalThis as unknown as Scope;
++
++scope.addEventListener('install', () => void scope.skipWaiting());
++scope.addEventListener('activate', (event) =>
++  event.waitUntil(scope.registration.unregister()),
++);
+diff --git b/packages/example/src/runners/web-app/page-kit/page-worker.entry.ts b/packages/example/src/runners/web-app/page-kit/page-worker.entry.ts
+new file mode 100644
+index 0000000..753526a
+--- /dev/null
++++ b/packages/example/src/runners/web-app/page-kit/page-worker.entry.ts
+@@ -0,0 +1,53 @@
++import { PageWorker } from './page-worker';
++
++// Вход worker: собирает `page-install.ts` сервера, он же подставляет страницу.
++
++declare const LOST_PAGE: string;
++declare const LOST_POLICY: string;
++
++type Waits = { waitUntil(work: Promise<unknown>): void };
++type Scope = {
++  skipWaiting(): Promise<void>;
++  readonly clients: { claim(): Promise<void> };
++  addEventListener(type: 'install', listener: () => void): void;
++  addEventListener(type: 'activate', listener: (event: Waits) => void): void;
++  addEventListener(
++    type: 'message',
++    listener: (event: MessageEvent) => void,
++  ): void;
++  addEventListener(
++    type: 'fetch',
++    listener: (event: {
++      readonly request: Request;
++      respondWith(response: Promise<Response>): void;
++    }) => void,
++  ): void;
++};
++const scope = globalThis as unknown as Scope;
++
++const worker = new PageWorker({
++  lost: () =>
++    new Response(LOST_PAGE, {
++      status: 503,
++      headers: {
++        'Content-Type': 'text/html; charset=utf-8',
++        'Content-Security-Policy': LOST_POLICY,
++      },
++    }),
++  sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
++});
++
++// Своего состояния у worker нет: новый сразу заменяет прежний.
++scope.addEventListener('install', () => void scope.skipWaiting());
++scope.addEventListener('activate', (event) =>
++  event.waitUntil(scope.clients.claim()),
++);
++scope.addEventListener('message', (event) => {
++  worker.wait();
++  event.ports[0]?.postMessage(null);
++});
++// `navigationPreload` не включать: адрес мимо worker браузер запросил бы дважды.
++scope.addEventListener('fetch', (event) => {
++  if (!PageWorker.takes(event.request)) return;
++  event.respondWith(worker.answer(() => fetch(event.request)));
++});
+diff --git b/packages/example/src/runners/web-app/page-kit/page-worker.ts b/packages/example/src/runners/web-app/page-kit/page-worker.ts
+new file mode 100644
+index 0000000..4c47e89
+--- /dev/null
++++ b/packages/example/src/runners/web-app/page-kit/page-worker.ts
+@@ -0,0 +1,54 @@
++/** Сколько ждать страницу, прежде чем сказать «Нет связи». */
++export const PAGE_WAIT_MS = 3_000;
++
++type PageWorkerSpec = {
++  /** Страница «Нет связи»: каждый раз новый ответ. */
++  readonly lost: () => Response;
++  readonly sleep: (ms: number) => Promise<void>;
++};
++
++/** Прокси без сервера за ним: идёт выкатка. */
++const AWAY: readonly number[] = [502, 503, 504];
++
++/**
++ * Ответы worker: только открытие страницы, сеть всегда первая. Ничего не
++ * хранит и о выпуске не знает — старой оболочки на устройстве не бывает.
++ */
++export class PageWorker {
++  private patient = false;
++
++  constructor(private readonly spec: PageWorkerSpec) {}
++
++  /**
++   * Берётся ли worker за запрос. Файлы, сокет и данные идут мимо; служебные
++   * `/_…` тоже: повтор возврата из входа отправил бы одноразовый код дважды.
++   */
++  static takes(
++    request: Pick<Request, 'method' | 'mode' | 'destination' | 'url'>,
++  ): boolean {
++    return (
++      request.method === 'GET' &&
++      request.mode === 'navigate' &&
++      request.destination === 'document' &&
++      !new URL(request.url).pathname.startsWith('/_')
++    );
++  }
++
++  /** «Нет связи» уже на экране и пробует снова: следующую страницу ждать без срока. */
++  wait(): void {
++    this.patient = true;
++  }
++
++  answer(load: () => Promise<Response>): Promise<Response> {
++    const { lost, sleep } = this.spec;
++    const loaded = load().then(
++      (response) => (AWAY.includes(response.status) ? lost() : response),
++      lost,
++    );
++    const patient = this.patient;
++    this.patient = false;
++    return patient
++      ? loaded
++      : Promise.race([loaded, sleep(PAGE_WAIT_MS).then(lost)]);
++  }
++}
+diff --git a/packages/example/src/runners/web-app/page-kit/page.css b/packages/example/src/runners/web-app/page-kit/page.css
+index d052ac2..ede66aa 100644
+--- a/packages/example/src/runners/web-app/page-kit/page.css
++++ b/packages/example/src/runners/web-app/page-kit/page.css
+@@ -556,3 +556,15 @@ body {
+ body > :is(.dmg-say, .dmg-sub, .dmg-go) {
+   margin: 1.25rem;
+ }
++
++/* «Нет связи» вместо страницы: слова одни посреди экрана. */
++.app-lost {
++  box-sizing: border-box;
++  min-block-size: 100svh;
++  display: grid;
++  place-content: center;
++  justify-items: center;
++  gap: 1.5rem;
++  padding: 1.5rem;
++  text-align: center;
++}
+diff --git a/packages/example/src/runners/web-app/server/page-assets.ts b/packages/example/src/runners/web-app/server/page-assets.ts
+index 7a9f350..ab53a90 100644
+--- a/packages/example/src/runners/web-app/server/page-assets.ts
++++ b/packages/example/src/runners/web-app/server/page-assets.ts
+@@ -1,15 +1,19 @@
++import { basename } from 'node:path';
++import { contentHash, lastingFile, type PageFile } from './page-files';
+ import { SvelteBuild } from './svelte-build';
+ 
+ // Сборка клиента страницы: берётся в проект файлом вместе с `svelte-build.ts`.
+ 
+ /** Что сервер отдаёт странице. */
+ export type PageAssets = {
+-  /** Входной кусок — `/_app.js`. */
+-  readonly code: string;
+-  /** Куски модулей: путь отдачи → текст. */
+-  readonly chunks: ReadonlyMap<string, string>;
+-  /** Один файл стилей — `/_app.css`. */
++  /** Путь входного куска — `/_app-<хеш>.js`. */
++  readonly entry: string;
++  /** Путь листа стилей — `/_app-<хеш>.css`. */
++  readonly sheet: string;
++  /** Тот же лист текстом. */
+   readonly styles: string;
++  /** Вход, куски, стили и шрифты: путь → готовый ответ. */
++  readonly files: ReadonlyMap<string, PageFile>;
+ };
+ 
+ export type PageAssetsSpec = {
+@@ -17,14 +21,15 @@ export type PageAssetsSpec = {
+   readonly entry: string;
+   /** Свои листы стилей: между стилями деталей пакета и компонентов. */
+   readonly sheets: readonly string[];
++  /** Файлы `woff2`; в стилях их зовут `/_fonts/<имя файла>`. */
++  readonly fonts?: readonly string[];
+ };
+ 
+-const ENTRY_NAME = '_app.js';
+-
+ /** Сборка в памяти, один раз при старте; сбой или серверный импорт — бросок. */
+ export const pageAssets = async ({
+   entry,
+   sheets,
++  fonts = [],
+ }: PageAssetsSpec): Promise<PageAssets> => {
+   const svelte = new SvelteBuild();
+   const built = await Bun.build({
+@@ -35,7 +40,7 @@ export const pageAssets = async ({
+     minify: true,
+     metafile: true,
+     define: { 'process.env.NODE_ENV': '"production"' },
+-    naming: { entry: ENTRY_NAME, chunk: '_chunk-[hash].js' },
++    naming: { entry: '_app-[hash].js', chunk: '_chunk-[hash].js' },
+     plugins: [svelte.plugin()],
+   });
+   // Под `target: 'browser'` `node:fs` молча становится пустым объектом:
+@@ -46,12 +51,15 @@ export const pageAssets = async ({
+   if (foreign.length > 0) {
+     throw new Error(`Серверный импорт в клиенте: ${foreign.join(', ')}`);
+   }
+-  let code = '';
+-  const chunks = new Map<string, string>();
++  const files = new Map<string, PageFile>();
++  let entryPath = '';
+   for (const output of built.outputs) {
+-    const name = output.path.slice(output.path.lastIndexOf('/') + 1);
+-    if (name === ENTRY_NAME) code = await output.text();
+-    else chunks.set(`/${name}`, await output.text());
++    const path = `/${basename(output.path)}`;
++    if (output.kind === 'entry-point') entryPath = path;
++    files.set(
++      path,
++      lastingFile(await output.text(), 'text/javascript; charset=utf-8'),
++    );
+   }
+   const texts = await Promise.all(
+     [
+@@ -59,5 +67,14 @@ export const pageAssets = async ({
+       ...sheets,
+     ].map((path) => Bun.file(path).text()),
+   );
+-  return { code, chunks, styles: [...texts, svelte.styles()].join('\n') };
++  let styles = [...texts, svelte.styles()].join('\n');
++  for (const font of fonts) {
++    const body = await Bun.file(font).bytes();
++    const path = `/_fonts/${contentHash(body)}-${basename(font)}`;
++    files.set(path, lastingFile(body, 'font/woff2'));
++    styles = styles.replaceAll(`/_fonts/${basename(font)}`, path);
++  }
++  const sheet = `/_app-${contentHash(styles)}.css`;
++  files.set(sheet, lastingFile(styles, 'text/css; charset=utf-8'));
++  return { entry: entryPath, sheet, styles, files };
+ };
+diff --git b/packages/example/src/runners/web-app/server/page-files.ts b/packages/example/src/runners/web-app/server/page-files.ts
+new file mode 100644
+index 0000000..010a2ad
+--- /dev/null
++++ b/packages/example/src/runners/web-app/server/page-files.ts
+@@ -0,0 +1,28 @@
++// Файл, который сервер отдаёт готовым: берётся в проект вместе с сервером.
++
++/** Готовый ответ: тело и заголовки. */
++export type PageFile = {
++  readonly body: string | Uint8Array<ArrayBuffer>;
++  readonly headers: Readonly<Record<string, string>>;
++};
++
++const file =
++  (cache: string) =>
++  (body: PageFile['body'], type: string): PageFile => ({
++    body,
++    headers: {
++      'Content-Type': type,
++      'X-Content-Type-Options': 'nosniff',
++      'Cache-Control': cache,
++    },
++  });
++
++/** Имя несёт хеш содержимого: браузер второй раз не спрашивает. */
++export const lastingFile = file('public, max-age=31536000, immutable');
++
++/** Имя постоянно: каждый раз с сервера. */
++export const freshFile = file('no-store');
++
++/** Восемь знаков от содержимого — в имя файла. */
++export const contentHash = (body: PageFile['body']): string =>
++  new Bun.CryptoHasher('sha256').update(body).digest('hex').slice(0, 8);
+diff --git b/packages/example/src/runners/web-app/server/page-install.ts b/packages/example/src/runners/web-app/server/page-install.ts
+new file mode 100644
+index 0000000..b7d3dff
+--- /dev/null
++++ b/packages/example/src/runners/web-app/server/page-install.ts
+@@ -0,0 +1,124 @@
++import { resolve } from 'node:path';
++import {
++  contentHash,
++  freshFile,
++  lastingFile,
++  type PageFile,
++} from './page-files';
++
++// Установка на телефон и компьютер: манифест, значок, worker с «Нет связи».
++
++export type PageInstallSpec = {
++  /** Имя под значком: до 12 знаков. */
++  readonly name: string;
++  /** PNG 512×512 на всю плашку, знак — в средних 80 %. */
++  readonly icon: string;
++  /** Цвет фона страницы `--dmg-paper` в двух темах, `#rrggbb`. */
++  readonly paper: { readonly light: string; readonly dark: string };
++  /** Стили страницы — `PageAssets.styles`. */
++  readonly styles: string;
++  readonly words: {
++    readonly offline: string;
++    readonly opens: string;
++    readonly retry: string;
++  };
++  /** `false` — снять worker у всех, у кого он стоит. */
++  readonly worker?: boolean;
++};
++
++export type PageInstall = {
++  /** В `<head>` страницы. */
++  readonly head: string;
++  /** Путь → готовый ответ. */
++  readonly files: ReadonlyMap<string, PageFile>;
++};
++
++const ICON = 512;
++const KIT = resolve(import.meta.dir, '../page-kit');
++
++const script = async (entry: string, define: Record<string, string> = {}) => {
++  const built = await Bun.build({
++    entrypoints: [resolve(KIT, entry)],
++    target: 'browser',
++    format: 'iife',
++    minify: true,
++    define,
++  });
++  return (await built.outputs[0]?.text())?.trim() ?? '';
++};
++
++const sha = (text: string) =>
++  `'sha256-${new Bun.CryptoHasher('sha256').update(text).digest('base64')}'`;
++
++/** «Нет связи» одной строкой: с сервера в этот миг не взять ничего. */
++const lostPage = async ({ name, styles, words }: PageInstallSpec) => {
++  const code = await script('lost-page.entry.ts');
++  const text = Bun.escapeHTML;
++  return {
++    html: `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${text(name)}</title><style>${styles}</style></head><body><main class="app-lost"><h1 class="dmg-say">${text(words.offline)}</h1><p class="dmg-sub">${text(words.opens)}</p><button type="button" class="dmg-go">${text(words.retry)}</button></main><script>${code}</script></body></html>`,
++    policy: `default-src 'none'; script-src ${sha(code)}; style-src ${sha(styles)}; font-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
++  };
++};
++
++export const pageInstall = async (
++  spec: PageInstallSpec,
++): Promise<PageInstall> => {
++  const source = await Bun.file(spec.icon).bytes();
++  const { width, height, format } = await new Bun.Image(source).metadata();
++  if (format !== 'png' || width !== ICON || height !== ICON) {
++    throw new Error(`Значок — PNG ${ICON}×${ICON}: ${spec.icon}`);
++  }
++  const files = new Map<string, PageFile>();
++  const icon = async (size: number) => {
++    const body =
++      size === ICON
++        ? source
++        : await new Bun.Image(source).resize(size, size).png().bytes();
++    const path = `/_icon-${size}-${contentHash(source)}.png`;
++    files.set(path, lastingFile(body as Uint8Array<ArrayBuffer>, 'image/png'));
++    return path;
++  };
++  const [small, large, apple] = await Promise.all([192, ICON, 180].map(icon));
++  const icons = [
++    [small, 192],
++    [large, ICON],
++  ].flatMap(([src, size]) =>
++    ['any', 'maskable'].map((purpose) => ({
++      src,
++      sizes: `${size}x${size}`,
++      type: 'image/png',
++      purpose,
++    })),
++  );
++  const manifest = {
++    id: '/',
++    start_url: '/',
++    scope: '/',
++    lang: 'ru',
++    name: spec.name,
++    short_name: spec.name,
++    display: 'standalone',
++    background_color: spec.paper.light,
++    theme_color: spec.paper.light,
++    icons,
++  };
++  files.set(
++    '/_app.webmanifest',
++    freshFile(JSON.stringify(manifest), 'application/manifest+json'),
++  );
++  const lost = await lostPage(spec);
++  const worker =
++    spec.worker === false
++      ? await script('page-worker-removal.entry.ts')
++      : await script('page-worker.entry.ts', {
++          LOST_PAGE: JSON.stringify(lost.html),
++          LOST_POLICY: JSON.stringify(lost.policy),
++        });
++  files.set('/_sw.js', freshFile(worker, 'text/javascript; charset=utf-8'));
++  const color = (theme: 'light' | 'dark') =>
++    `<meta name="theme-color" media="(prefers-color-scheme: ${theme})" content="${spec.paper[theme]}">`;
++  return {
++    head: `<link rel="manifest" href="/_app.webmanifest"><link rel="icon" href="${small}"><link rel="apple-touch-icon" href="${apple}">${color('light')}${color('dark')}`,
++    files,
++  };
++};
+diff --git a/packages/example/src/runners/web-app/server/page-server.ts b/packages/example/src/runners/web-app/server/page-server.ts
+index d2c4a21..ed13b45 100644
+--- a/packages/example/src/runners/web-app/server/page-server.ts
++++ b/packages/example/src/runners/web-app/server/page-server.ts
+@@ -8,6 +8,8 @@ import {
+   PageSockets,
+ } from 'dmg-ui/web-ui';
+ import type { PageAssets } from './page-assets';
++import type { PageFile } from './page-files';
++import type { PageInstall } from './page-install';
+ 
+ // Наименьший сервер страницы: берётся в проект файлом. Адрес — петля; за прокси
+ // и со своим доменом меняют `hostname`, `ORIGIN_HOSTS` и cookie здесь же.
+@@ -37,6 +39,8 @@ export type PageServerSpec<U extends Subject> = Pick<
+ > & {
+   readonly passes: PagePasses;
+   readonly assets: PageAssets;
++  /** Установка на телефон; нет — страница живёт только в браузере. */
++  readonly install?: PageInstall;
+   readonly title: string;
+   /** 0 — свободный порт. */
+   readonly port: number;
+@@ -56,6 +60,9 @@ const SOCKET_OPTIONS = {
+   idleTimeout: 60,
+ };
+ 
++/** Сколько живёт вход: 90 дней. Срок выбирает продукт. */
++export const PASS_TTL_S = 90 * 24 * 60 * 60;
++
+ const NOSNIFF = {
+   'X-Content-Type-Options': 'nosniff',
+   'Cache-Control': 'no-store',
+@@ -63,10 +70,7 @@ const NOSNIFF = {
+ 
+ const status = (code: number) => new Response(null, { status: code });
+ 
+-const asset = (text: string, type: string) =>
+-  new Response(text, {
+-    headers: { ...NOSNIFF, 'Content-Type': `${type}; charset=utf-8` },
+-  });
++const ready = ({ body, headers }: PageFile) => new Response(body, { headers });
+ 
+ /** Значение cookie: ровно одно вхождение имени — как у `PageGate`. */
+ const cookieOf = (header: string | null, name: string): string | undefined => {
+@@ -81,6 +85,7 @@ const cookieOf = (header: string | null, name: string): string | undefined => {
+ export const servePage = async <U extends Subject>({
+   passes,
+   assets,
++  install,
+   title,
+   port,
+   off,
+@@ -92,32 +97,43 @@ export const servePage = async <U extends Subject>({
+   let gate: PageGate;
+   let policy = '';
+ 
+-  /** Без пропуска клиент не подключается: страница не несёт скрипта. */
+-  const page = async (request: Request): Promise<Response> => {
++  /**
++   * Страница одна всем и cookie не ставит: переход с чужого сайта приходит без
++   * неё (`SameSite=Strict`), и новый пропуск затёр бы прежний.
++   */
++  const page = (): Response =>
++    new Response(
++      `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${Bun.escapeHTML(title)}</title><link rel="stylesheet" href="${assets.sheet}">${install?.head ?? ''}</head><body><script type="module" src="${assets.entry}"></script></body></html>`,
++      {
++        headers: {
++          ...NOSNIFF,
++          'Content-Type': 'text/html; charset=utf-8',
++          'Content-Security-Policy': policy,
++          'Referrer-Policy': 'same-origin',
++        },
++      },
++    );
++
++  /** `POST /_guest`: пропуск тому, у кого нет годного. Просит сама страница. */
++  const guest = async (request: Request): Promise<Response> => {
++    const admitted = gate.admit(request.headers);
++    // Чужой сайт прислал бы запрос без cookie и затёр бы ею пропуск человека.
++    if (!admitted.ok && admitted.error === 'origin') return status(403);
+     const token = cookieOf(request.headers.get('cookie'), passes.cookie);
+     const known =
+       token !== undefined && (await passes.person(token)) !== undefined;
+     const issued = known ? undefined : await passes.issue(request);
+-    const client =
+-      known || issued !== undefined
+-        ? '<script type="module" src="/_app.js"></script>'
+-        : '';
+-    const headers = new Headers({
+-      ...NOSNIFF,
+-      'Content-Type': 'text/html; charset=utf-8',
+-      'Content-Security-Policy': policy,
+-      'Referrer-Policy': 'same-origin',
++    return new Response(null, {
++      status: 204,
++      headers: {
++        'Cache-Control': 'no-store',
++        ...(issued === undefined
++          ? {}
++          : {
++              'Set-Cookie': `${passes.cookie}=${issued}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${PASS_TTL_S}`,
++            }),
++      },
+     });
+-    if (issued !== undefined) {
+-      headers.set(
+-        'Set-Cookie',
+-        `${passes.cookie}=${issued}; HttpOnly; SameSite=Strict; Path=/`,
+-      );
+-    }
+-    return new Response(
+-      `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${Bun.escapeHTML(title)}</title><link rel="stylesheet" href="/_app.css"></head><body>${client}</body></html>`,
+-      { headers },
+-    );
+   };
+ 
+   const server = Bun.serve<PageAdmission>({
+@@ -126,10 +142,13 @@ export const servePage = async <U extends Subject>({
+     // Тело запроса странице не нужно.
+     maxRequestBodySize: 1024,
+     fetch(request, bound) {
++      const { pathname } = new URL(request.url);
++      if (pathname === '/_guest' && request.method === 'POST') {
++        return guest(request);
++      }
+       if (request.method !== 'GET' && request.method !== 'HEAD') {
+         return status(405);
+       }
+-      const { pathname } = new URL(request.url);
+       if (pathname === '/_socket') {
+         const admitted = gate.admit(request.headers);
+         if (!admitted.ok) {
+@@ -140,13 +159,11 @@ export const servePage = async <U extends Subject>({
+           ? undefined
+           : status(400);
+       }
+-      if (pathname === '/_app.js') return asset(assets.code, 'text/javascript');
+-      if (pathname === '/_app.css') return asset(assets.styles, 'text/css');
+-      const chunk = assets.chunks.get(pathname);
+-      if (chunk !== undefined) return asset(chunk, 'text/javascript');
++      const file = assets.files.get(pathname) ?? install?.files.get(pathname);
++      if (file !== undefined) return ready(file);
+       if (pathname === '/favicon.ico') return status(204);
+       if (pathname.startsWith('/_')) return status(404);
+-      return page(request);
++      return page();
+     },
+     // Текст броска в лог и ответ не идёт: в нём бывают пропуск и заголовки.
+     error: () => {
+@@ -172,6 +189,8 @@ export const servePage = async <U extends Subject>({
+     "style-src 'self'",
+     "img-src 'self'",
+     "font-src 'self'",
++    "manifest-src 'self'",
++    "worker-src 'self'",
+     `connect-src 'self' ${origins.map((origin) => origin.replace('http', 'ws')).join(' ')}`,
+     "form-action 'self'",
+     "base-uri 'none'",
+diff --git a/packages/example/src/runners/web-app/smallest/start-client.ts b/packages/example/src/runners/web-app/smallest/start-client.ts
+index de71407..2169cc2 100644
+--- a/packages/example/src/runners/web-app/smallest/start-client.ts
++++ b/packages/example/src/runners/web-app/smallest/start-client.ts
+@@ -14,6 +14,13 @@ import { WEB_APP_MODULES } from './web-app-modules';
+ export const startClient = (env: PageEnv): Promise<void> =>
+   startPage(env, {
+     words: SHELL_WORDS,
++    // Пропуск просит страница, а не её HTML: запрос отсюда несёт cookie всегда.
++    admit: async () => {
++      await env.browser.fetch('/_guest', {
++        method: 'POST',
++        signal: AbortSignal.timeout(10_000),
++      });
++    },
+     load: async () =>
+       (await import('../web-app-codes')).webAppCodes(ExampleWebAppUiAppDef),
+     ready: async (end, codes, reconnector) => {
