@@ -19,7 +19,7 @@ covers:
   - src/testing/example/screen-code/**
   - src/testing/example/screen.arch.ts
   - src/testing/example/screen.test.ts
-verified: ad4afd90
+verified: e0e4450c
 ---
 
 # Расширение графа и проверок — гайд

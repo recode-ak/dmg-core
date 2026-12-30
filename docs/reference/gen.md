@@ -10,7 +10,7 @@ covers:
   - src/gen/apply.ts
   - src/gen/validate.ts
   - src/gen/kinds/**
-verified: ad4afd90
+verified: e0e4450c
 ---
 
 # Генератор `dmg-core gen`
