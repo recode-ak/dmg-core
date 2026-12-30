@@ -835,8 +835,7 @@ function createNotes(args: GenArgs, kind: OpKind): string[] {
   const created = new RegExp(`\\b${toPascal(a)}Events\\.created\\b`);
   const hasCreate = files.some(
     (f) =>
-      f.endsWith('.uc.ts') &&
-      created.test(readFileSync(join(dir, f), 'utf8')),
+      f.endsWith('.uc.ts') && created.test(readFileSync(join(dir, f), 'utf8')),
   );
   return hasCreate ? [] : [createdNote(m, a)];
 }

@@ -408,9 +408,10 @@ test('MAN-06: подсказку гасит только файл с событ�
         { domain: `${root}/{m}`, backend: '/p/{m}/src' },
         '.',
       );
-      return planOperation(
+      const { notes = [] } = planOperation(
         parseArgs(['uc', 'stream.student', 'complete-student'], written),
-      ).notes.includes(NOTE);
+      );
+      return notes.includes(NOTE);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

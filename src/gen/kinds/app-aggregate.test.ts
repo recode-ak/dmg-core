@@ -277,9 +277,9 @@ test('join не влезает и на своей строке — аргуме�
 test('репозиторий не влезает и с new (агрегат от 25 букв) — new на своей строке, как у biome', () => {
   const single = new GenLayout(GenLayout.defaults, '/r');
   const repoLine = (a: string) =>
-    planAppAggregate(parseArgs(['aggregate', `notify.${a}`], single)).edits.find(
-      (e) => e.marker === '// gen:repos:notify',
-    )?.line;
+    planAppAggregate(
+      parseArgs(['aggregate', `notify.${a}`], single),
+    ).edits.find((e) => e.marker === '// gen:repos:notify')?.line;
   // 25 букв — порог: при 24 `key: new X(` ещё на одной строке.
   expect(repoLine('delivery-channel-settings-ab')).toBe(
     [

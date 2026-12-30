@@ -126,7 +126,9 @@ beforeAll(() => {
 function seedAssembly(): void {
   const files = new AppSources(ScaffoldLayout.of('single', MODULE)).files();
   for (const { path, content } of files) {
-    if (!/(assembly\/app(\.types|-caller-resolver)?|app-user)\.ts$/.test(path)) {
+    if (
+      !/(assembly\/app(\.types|-caller-resolver)?|app-user)\.ts$/.test(path)
+    ) {
       continue;
     }
     const target = join(project, path);
