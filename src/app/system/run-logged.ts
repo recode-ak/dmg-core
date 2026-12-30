@@ -36,10 +36,7 @@ function unrepeated(logger: Logger, causes: Set<string>): Logger {
   const refusal =
     (first: 'warn' | 'error'): Logger['warn'] =>
     (source, message, meta) => {
-      // Стек меняется от места вызова, причина — та же.
-      const cause = JSON.stringify([message, meta], (key, value) =>
-        key === 'stack' ? undefined : value,
-      );
+      const cause = causeOf(message, meta);
       const again = causes.size > 0 ? 'error' : first;
       const level = causes.has(cause) ? 'info' : again;
       causes.add(cause);
@@ -51,4 +48,16 @@ function unrepeated(logger: Logger, causes: Set<string>): Logger {
     warn: refusal('warn'),
     error: refusal('error'),
   };
+}
+
+/** По чему причины различаются; не бросает: бросок подменил бы отказ. */
+function causeOf(message: string, meta: unknown): string {
+  try {
+    // Стек меняется от места вызова, причина — та же.
+    return JSON.stringify([message, meta], (key, value) =>
+      key === 'stack' ? undefined : value,
+    );
+  } catch {
+    return message;
+  }
 }

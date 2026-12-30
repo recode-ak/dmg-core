@@ -112,7 +112,7 @@ export class ReactionDelivery {
         contested = contestedBy(res.error);
         if (first && contested !== undefined) continue;
         const delay = REACTION_RETRY_MS[pauses++];
-        if (!last && delay !== undefined) {
+        if (delay !== undefined && (!last || contested !== undefined)) {
           if (this.app.mode !== 'test') await pause(delay, signal);
           // Конфликт версии при остановке — не повод бросить: хранилище здорово.
           last = signal.aborted && contested === undefined;

@@ -535,12 +535,15 @@ describe('переопределённый handleUnclaimed', () => {
   class Wrapped extends ReleaseRemovedUserTasks {
     wrapped = 0;
     broken = 0;
+    readonly results: string[] = [];
     override async handleUnclaimed(
       event: EnvelopeOf<typeof UserEvents.removed>,
     ) {
       this.wrapped += 1;
       if (this.wrapped <= this.broken) throw new Error('замок');
-      return super.handleUnclaimed(event);
+      const res = await super.handleUnclaimed(event);
+      this.results.push(res.ok ? 'ok' : res.error.code);
+      return res;
     }
   }
   let wrapped: Wrapped;
@@ -580,6 +583,27 @@ describe('переопределённый handleUnclaimed', () => {
     await deliver();
     expect(wrapped.wrapped).toBe(3);
     expect(errors()).toHaveLength(1);
+  });
+
+  test('payload, что не берёт JSON, не подменяет отказ домена', async () => {
+    let runs = 0;
+    wrapped.step = async () => {
+      runs += 1;
+      const { error } = CoreErrors.SERVER_INTERNAL.err();
+      return {
+        ok: false,
+        error: {
+          ...error,
+          kind: 'conflict',
+          code: 'TASK_ARCHIVED',
+          payload: { size: 1n },
+        },
+      };
+    };
+    await deliver();
+    expect(runs).toBe(1);
+    expect(wrapped.results).toEqual(['TASK_ARCHIVED']);
+    expect(errors().map((r) => r.message)).toEqual(['Отказ: TASK_ARCHIVED']);
   });
 
   test('переопределение бросило в handle — отказ, доставка снята', async () => {

@@ -537,6 +537,38 @@ describe('доставка реакций — остановка и конфли
     expect(club.calls.r).toBe(4);
   });
 
+  /** Сбой, затем `times` конфликтов; остановка — пока ждёт паузу. */
+  const stopped = async (times: number) => {
+    const club = new Club(
+      boardsOf('memory', dir),
+      {
+        r: {
+          on,
+          step: failing(1, new Error('диск'), (at) => contested(times + 1)(at)),
+        },
+      },
+      'production',
+    );
+    await club.seed(1);
+    board_ = (call) => club.note(1, `человек ${call}`);
+    await club.open(1);
+    await Bun.sleep(5);
+    await club.off();
+    return club;
+  };
+
+  test('сбой, затем конфликты при остановке — доведена', async () => {
+    const club = await stopped(2);
+    expect(await club.notes(1)).toContain('r');
+    expect(club.calls.r).toBe(4);
+  });
+
+  test('вечный конфликт после сбоя при остановке кончается', async () => {
+    const club = await stopped(Number.POSITIVE_INFINITY);
+    expect(club.calls.r).toBe(6);
+    expect(club.errors.at(-1)).toBe(`${LOST}: VERSION_CONFLICT`);
+  });
+
   test('вечный конфликт при остановке кончается', async () => {
     const club = await clubOf(Number.POSITIVE_INFINITY);
     await club.open(1);
@@ -694,6 +726,15 @@ describe('ReactionDelivery — очереди', () => {
     await Bun.sleep(5);
     await queue.settle();
     expect(failed.state.calls).toBe(3);
+  });
+
+  test('чередование конфликта и сбоя — не больше десяти попыток', async () => {
+    const queue = delivery();
+    const failed = script(
+      Array.from({ length: 30 }, (_, i) => (i % 2 ? down() : conflict('1'))),
+    );
+    await queue.run(ref('r'), event('a'), failed.run);
+    expect(failed.state.calls).toBe(10);
   });
 
   test('остановка ждёт и начатое во время остановки', async () => {

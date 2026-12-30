@@ -186,7 +186,7 @@ describe('взвод по таймеру: задержка от одного ч�
       { kind: 'dailyAt', hour: 23, minute: 0 },
       10_000,
     );
-    const due = new Date(NOON).setHours(23, 0, 0, 0);
+    const due = new Date(NOON).setUTCHours(23, 0, 0, 0);
     // Задержка считана после чтения: срок по часам не позже окна.
     for (const ms of armed) expect(ms).toBeLessThanOrEqual(due - now + 5);
     expect(armed).toHaveLength(2);
