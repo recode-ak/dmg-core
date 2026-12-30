@@ -162,4 +162,18 @@ describe('ConsoleLogger: ошибка в полях (DISC-165)', () => {
     };
     expect(printed(meta)).toBe(JSON.stringify(meta));
   });
+
+  test('ошибка, на которой бросает serializeError, не забирает соседние поля', () => {
+    const bare = new Error('x', { cause: Object.create(null) });
+    const getter = Object.defineProperty(new Error(), 'message', {
+      get: (): string => {
+        throw new Error('нет');
+      },
+    });
+    for (const error of [bare, getter]) {
+      expect(printed({ error, other: 1 })).toBe(
+        '{"error":"[ошибка не сериализуется]","other":1}',
+      );
+    }
+  });
 });

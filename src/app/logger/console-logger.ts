@@ -18,8 +18,8 @@ const RANK: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3 };
 /**
  * Логгер в `console`: одна строка `[уровень] источник: сообщение`, `meta` —
  * JSON в конце строки; `Error` в ней — `serializeError`, без своих полей
- * (в них бывает адрес запроса с токеном). Метку времени не ставит — её
- * добавляет окружение (pm2, journald).
+ * (в них бывает адрес запроса с токеном); текст и `cause` — как есть, секрет
+ * и личное в них не клади. Метку времени не ставит: её добавляет окружение.
  */
 export class ConsoleLogger implements Logger {
   private readonly threshold: number;
@@ -75,6 +75,12 @@ export class ConsoleLogger implements Logger {
     // `value` — уже после `toJSON`: ошибку со своим `toJSON` видно в `this`.
     const raw = this[key];
     const error = raw instanceof Error ? raw : value;
-    return error instanceof Error ? serializeError(error) : value;
+    if (!(error instanceof Error)) return value;
+    // Бросок здесь забрал бы всю `meta`, а не одну ошибку.
+    try {
+      return serializeError(error);
+    } catch {
+      return '[ошибка не сериализуется]';
+    }
   }
 }
