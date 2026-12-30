@@ -530,7 +530,7 @@ test('вид поставщика: слоя нет в раскладке — о�
   expect(genWith(EXAMPLE, {}, 'example-unit', 'stream', '--write')).toBe(1);
 
   expect(out).toEqual([
-    'Ошибка: слой «example-unit» не задан в .dmg/config.json (layers)',
+    'Ошибка: слой «example-unit» не задан в .dmg/config.json (layers) — его просит вид «example-unit» пакета example-provider; как подключить — в документах пакета example-provider',
   ]);
   expect(readdirSync(root)).toEqual([]);
 });

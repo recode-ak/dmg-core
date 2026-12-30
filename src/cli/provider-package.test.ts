@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -124,6 +124,42 @@ describe('ProviderPackage.find', () => {
     expect((error as Error).message).toBe(
       'Ошибка поставки acme-kit: над входом acme-kit/dmg-core нет package.json с name «acme-kit»',
     );
+  });
+});
+
+describe('ProviderPackage.docs', () => {
+  const llms = { 'llms.txt': '# p\n' };
+
+  test('пакет в node_modules проекта — путь через node_modules, не настоящий', async () => {
+    await put(join(project, 'packages/p'), {
+      'package.json': manifest('p'),
+      'dmg-core.ts': 'export {};\n',
+      ...llms,
+    });
+    await mkdir(join(project, 'node_modules'));
+    await symlink(join(project, 'packages/p'), join(project, 'node_modules/p'));
+
+    const found = await ProviderPackage.find('p', project);
+
+    expect(found.docs(project)).toBe('node_modules/p/llms.txt');
+  });
+
+  test('пакета нет в node_modules самого проекта — путь до настоящего корня', async () => {
+    const app = join(project, 'app');
+    await mkdir(app);
+    await installProvider(project, 'p', llms);
+
+    const found = await ProviderPackage.find('p', app);
+
+    expect(found.docs(app)).toBe('../node_modules/p/llms.txt');
+  });
+
+  test('llms.txt у пакета нет — undefined', async () => {
+    await installProvider(project, 'p');
+
+    const found = await ProviderPackage.find('p', project);
+
+    expect(found.docs(project)).toBeUndefined();
   });
 });
 

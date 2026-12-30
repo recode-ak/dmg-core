@@ -124,6 +124,24 @@ describe('gen: поставщики', () => {
     );
   });
 
+  test('слоя нет в layers: отказ называет вид, пакет и путь к его llms.txt', async () => {
+    await installProvider(root, 'fx', {
+      'llms.txt': '# fx\n',
+      'dmg-core.ts':
+        "export const gen = { kinds: [{ name: 'screen', usage: '', plan: (_args, { layout }) => layout.layerDir('ui', 'todo') }] };\n",
+    });
+    await config({ providers: ['fx'] });
+
+    const result = await (await cli()).gen(root, ['screen', '--write']);
+
+    expect(result).toEqual({
+      ok: false,
+      messages: [
+        'Ошибка: слой «ui» не задан в .dmg/config.json (layers) — его просит вид «screen» пакета fx; как подключить — node_modules/fx/llms.txt',
+      ],
+    });
+  });
+
   test('свой вид работает как раньше, вид поставщика на него не влияет', async () => {
     await withExample();
 

@@ -41,6 +41,16 @@ export interface GenLayoutSettings {
   packageScripts?: Readonly<Record<string, string>>;
 }
 
+/**
+ * Слоя нет в `layers`: чей он, раскладка не знает — у вида поставщика отказ
+ * дополняет `runGen` именем пакета и путём к его документам.
+ */
+export class LayerMissingError extends GenError {
+  constructor(layer: string) {
+    super(`слой «${layer}» не задан в ${ProjectConfig.file} (layers)`);
+  }
+}
+
 /** Ключи-каталоги без `{m}`; не заданы — значение только при раскладке по умолчанию. */
 type DirKey = 'assembly' | 'kernel';
 
@@ -191,11 +201,7 @@ export class GenLayout {
     const place = Object.hasOwn(this.layers, layer)
       ? this.layers[layer]
       : undefined;
-    if (place === undefined) {
-      throw new GenError(
-        `слой «${layer}» не задан в ${ProjectConfig.file} (layers)`,
-      );
-    }
+    if (place === undefined) throw new LayerMissingError(layer);
     return place;
   }
 

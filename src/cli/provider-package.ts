@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import type { GenProviderKind } from '../gen/gen-provider.types';
 import type { LaunchSheet } from '../gen/launch-provider.types';
 import { isKebab } from '../gen/naming';
@@ -85,6 +85,19 @@ export class ProviderPackage {
       }
       if (dirname(dir) === dir) return false;
     }
+  }
+
+  /**
+   * Вход в документы пакета — `llms.txt`, путь от корня проекта: через
+   * `node_modules/<имя>`, как его называют листы ядра, иначе — где пакет лежит
+   * на деле (поставщик — пакет workspaces). Файла нет — undefined.
+   */
+  docs(projectRoot: string): string | undefined {
+    const file = 'llms.txt';
+    const linked = join('node_modules', this.name, file);
+    if (existsSync(join(projectRoot, linked))) return linked;
+    const real = join(this.root, file);
+    return existsSync(real) ? relative(resolve(projectRoot), real) : undefined;
   }
 
   /**

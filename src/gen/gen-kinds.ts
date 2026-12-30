@@ -21,7 +21,7 @@ export class GenKinds {
     const owners = new Map<string, string>(
       OWN_KINDS.map((name) => [name, CORE]),
     );
-    for (const { owner, kinds } of provided) {
+    for (const { owner, docs, kinds } of provided) {
       for (const kind of kinds) {
         const had = owners.get(kind.name);
         if (had !== undefined) {
@@ -30,7 +30,7 @@ export class GenKinds {
           );
         }
         owners.set(kind.name, owner);
-        this.provided.set(kind.name, { owner, kind });
+        this.provided.set(kind.name, { owner, docs, kind });
       }
     }
   }
