@@ -1,0 +1,322 @@
+diff --git a/browser/example-web-app.browser.test.ts b/browser/example-web-app.browser.test.ts
+index c9693860..27664170 100644
+--- a/browser/example-web-app.browser.test.ts
++++ b/browser/example-web-app.browser.test.ts
+@@ -518,7 +518,7 @@ describe('web-приложение в Chrome', () => {
+       await page.waitFor(failure('main', 'crashed'));
+       await page.waitFor(shown('side', 'userCard'));
+ 
+-      await page.click(RETRY);
++      await page.mouseClick(RETRY);
+ 
+       await page.waitFor(shown('main', 'faulty'));
+       await headed(page, 'main');
+diff --git a/packages/example/src/runners/web-app/page-kit/page-start.ts b/packages/example/src/runners/web-app/page-kit/page-start.ts
+index c5d770bb..c35498e2 100644
+--- a/packages/example/src/runners/web-app/page-kit/page-start.ts
++++ b/packages/example/src/runners/web-app/page-kit/page-start.ts
+@@ -1,4 +1,4 @@
+-import type { AppCodeLoaders } from 'dmg-ui';
++import { type AppCodeLoaders, UiIds } from 'dmg-ui';
+ import {
+   type ClientEnd,
+   LinkClick,
+@@ -15,6 +15,7 @@ import {
+   type PageRouteDef,
+   PageSystemClock,
+ } from 'dmg-ui/web-ui';
++import { watchTurns } from './page-turn';
+ import { guardPresses } from './press-guard';
+ import { faultLine } from './shell-focus';
+ import { themeSource } from './theme-source';
+@@ -89,6 +90,14 @@ export const startPage = async (
+     clock: new PageSystemClock(),
+     failed: () => spec.lost?.(),
+   });
++  env.browser.addEventListener(
++    'click',
++    (event) => {
++      if ((event.target as Element | null)?.closest?.('a, button'))
++        reconnector.now();
++    },
++    true,
++  );
+   env.browser.addEventListener('pagehide', () => reconnector.close());
+   // Страница из кэша «Назад»: сокет закрыт навсегда — загрузить заново.
+   env.browser.addEventListener('pageshow', (event) => {
+@@ -162,6 +171,13 @@ export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
+     passports,
+     boot: async () => {
+       followLinks(env, shell);
++      const ids = new UiIds(app.set);
++      watchTurns({
++        browser: env.browser,
++        shell,
++        address: (r) => client.source(r).get().address,
++        label: (a) => ids.findScreen(a.screen)?.label,
++      });
+       await client.boot().catch(failed);
+     },
+   };
+diff --git a/packages/example/src/runners/web-app/page-kit/page-turn.ts b/packages/example/src/runners/web-app/page-kit/page-turn.ts
+new file mode 100644
+index 00000000..55f08ea0
+--- /dev/null
++++ b/packages/example/src/runners/web-app/page-kit/page-turn.ts
+@@ -0,0 +1,83 @@
++import type { AddressJson } from 'dmg-ui';
++import type { ModuleShell, PageRegionName } from 'dmg-ui/web-ui';
++export type PageTurnsSpec = {
++  readonly browser: Window;
++  readonly shell: Pick<ModuleShell<HTMLElement>, 'watch'>;
++  address(region: PageRegionName): AddressJson | undefined;
++  label(address: AddressJson): string | undefined;
++};
++const FIELD =
++  'input:not([type="checkbox"], [type="radio"], [type="submit"], [type="button"]), textarea, select, [contenteditable]';
++const FRAMES = 300;
++const HELD = 30;
++const seen = (node: Element) =>
++  node.checkVisibility({ visibilityProperty: true });
++export const watchTurns = ({
++  browser,
++  shell,
++  address,
++  label,
++}: PageTurnsSpec): (() => void) => {
++  const page = browser.document;
++  const name = page.title;
++  let place: string | undefined;
++  let shown = true;
++  let turn = 0;
++  let back = false;
++  browser.addEventListener('popstate', () => {
++    back = true;
++  });
++  const toHeading = async (
++    region: PageRegionName,
++    mine: number,
++    options: FocusOptions,
++    lost: boolean,
++  ) => {
++    const from = page.activeElement;
++    let given: HTMLElement | undefined;
++    let held = 0;
++    for (let n = 0; n < FRAMES && held < HELD; n += 1) {
++      await new Promise((r) => browser.requestAnimationFrame(r));
++      if (mine !== turn) return;
++      const active = page.activeElement as HTMLElement | null;
++      if (active !== null && active !== page.body) {
++        if (active === given) {
++          held += 1;
++          continue;
++        }
++        const inside = active.closest(`[data-region="${region}"]`) !== null;
++        if (active !== from || active.matches(FIELD)) return;
++        if (active.tagName !== 'H1' && (inside || lost)) return;
++      } else if (given !== undefined && given.isConnected && seen(given)) {
++        // Заголовок на месте, а фокус ушёл: его снял человек.
++        return;
++      }
++      const heading = [
++        ...page.querySelectorAll<HTMLElement>(`[data-region="${region}"] h1`),
++      ].find(seen);
++      if (heading === undefined) continue;
++      if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
++      if (active === heading) heading.blur();
++      heading.focus(options);
++      given = heading;
++      held = 0;
++    }
++  };
++  return shell.watch((bars) => {
++    const bar = bars.find((each) => each.front);
++    if (bar === undefined || bar.place.kind === 'loading') return;
++    const at = address(bar.region);
++    const words = at === undefined ? undefined : label(at);
++    page.title = words === undefined ? name : `${words} — ${name}`;
++    const next = `${bar.region} ${JSON.stringify(at)}`;
++    const lost = next === place && !shown && bar.place.kind === 'shown';
++    shown = bar.place.kind === 'shown';
++    if (next === place && !lost) return;
++    const first = place === undefined;
++    place = next;
++    const options = { preventScroll: back };
++    back = false;
++    turn += 1;
++    if (!first) void toHeading(bar.region, turn, options, lost);
++  });
++};
+diff --git a/packages/example/src/runners/web-app/page-kit/page.css b/packages/example/src/runners/web-app/page-kit/page.css
+index 63d50b6f..eb4ed3aa 100644
+--- a/packages/example/src/runners/web-app/page-kit/page.css
++++ b/packages/example/src/runners/web-app/page-kit/page.css
+@@ -772,3 +772,44 @@ body {
+ body > :is(.dmg-say, .dmg-sub, .dmg-go) {
+   margin: 1.25rem;
+ }
++/* P8 */
++@media (width < 64rem) and (height < 30rem) {
++  html {
++    scroll-padding-block: 4rem 3.75rem;
++  }
++  .app-menu a {
++    display: flex;
++    align-items: center;
++    justify-content: center;
++    gap: 0.5rem;
++    min-block-size: var(--dmg-tap);
++    font-size: 0.9375rem;
++  }
++  .app-menu a[aria-current]::before {
++    inset-inline-start: calc(50% - 1.125rem);
++  }
++  .app-body {
++    padding-block-start: 0.5rem;
++  }
++  .app .dmg-say {
++    font-size: clamp(1.5rem, 1.15rem + 2cqi, 2.25rem);
++  }
++  .app-me > div {
++    max-block-size: calc(100svh - 4rem);
++    overflow-y: auto;
++    overscroll-behavior: contain;
++  }
++}
++.app-theme {
++  grid-auto-flow: column;
++  grid-template-columns: auto auto;
++  justify-content: start;
++  align-items: center;
++  gap: 0.75rem;
++}
++.app-theme.dmg-field select {
++  min-block-size: var(--dmg-tap);
++  padding: 0.25rem 0.5rem;
++  font-size: 1rem;
++  inline-size: auto;
++}
+diff --git a/packages/example/src/runners/web-app/page-kit/theme-choice.ts b/packages/example/src/runners/web-app/page-kit/theme-choice.ts
+new file mode 100644
+index 00000000..968d7e3a
+--- /dev/null
++++ b/packages/example/src/runners/web-app/page-kit/theme-choice.ts
+@@ -0,0 +1,25 @@
++import type { AppGiven } from 'dmg-ui/web-ui';
++export type ThemeChoice = AppGiven['theme'] | 'system';
++export const THEME_KEY = 'dmg-theme';
++export const readTheme = (browser: Window): ThemeChoice => {
++  try {
++    const kept = browser.localStorage.getItem(THEME_KEY);
++    return kept === 'light' || kept === 'dark' ? kept : 'system';
++  } catch {
++    return 'system';
++  }
++};
++export const showTheme = (page: Document, choice: ThemeChoice): void => {
++  page.documentElement.style.colorScheme = choice === 'system' ? '' : choice;
++  for (const meta of page.querySelectorAll<HTMLMetaElement>(
++    'meta[name="theme-color"][data-theme]',
++  )) {
++    const { theme } = meta.dataset;
++    meta.media =
++      choice === 'system'
++        ? `(prefers-color-scheme: ${theme})`
++        : theme === choice
++          ? 'all'
++          : 'not all';
++  }
++};
+diff --git a/packages/example/src/runners/web-app/page-kit/theme-first.entry.ts b/packages/example/src/runners/web-app/page-kit/theme-first.entry.ts
+new file mode 100644
+index 00000000..f927311e
+--- /dev/null
++++ b/packages/example/src/runners/web-app/page-kit/theme-first.entry.ts
+@@ -0,0 +1,3 @@
++import { readTheme, showTheme } from './theme-choice';
++
++showTheme(document, readTheme(window));
+diff --git a/packages/web-ui/src/client/page-reconnector.const.ts b/packages/web-ui/src/client/page-reconnector.const.ts
+index 6ff34e03..94b96f39 100644
+--- a/packages/web-ui/src/client/page-reconnector.const.ts
++++ b/packages/web-ui/src/client/page-reconnector.const.ts
+@@ -10,4 +10,5 @@ export const RECONNECT = {
+   maxMs: 30_000,
+   helloMs: 10_000,
+   stableMs: 30_000,
++  nowMs: 2_000,
+ } as const;
+diff --git a/packages/web-ui/src/client/page-reconnector.ts b/packages/web-ui/src/client/page-reconnector.ts
+index 3d306776..6b863a5b 100644
+--- a/packages/web-ui/src/client/page-reconnector.ts
++++ b/packages/web-ui/src/client/page-reconnector.ts
+@@ -21,6 +21,11 @@ export class PageReconnector {
+   private current: ClientEnd | undefined;
+   /** Отмена ждущей паузы или идущей попытки — для `close()`. */
+   private stop: (() => void) | undefined;
++  /** Ждущую паузу — сократить; паузы нет — нечего. */
++  private hurry: (() => void) | undefined;
++  private trying = false;
++  /** Начало прошлой попытки. */
++  private tried = Number.NEGATIVE_INFINITY;
+   /** Сбои подряд — номер ступени паузы; переживает короткие соединения. */
+   private failures = 0;
+   /** Время `hello` концов своих попыток — для правила `stableMs`. */
+@@ -64,6 +69,12 @@ export class PageReconnector {
+     });
+   }
+ 
++  now(): boolean {
++    if (this.closed) return false;
++    this.hurry?.();
++    return this.trying || this.hurry !== undefined;
++  }
++
+   /** Отмена ждущей паузы и идущей попытки; текущий конец закрыт; попыток больше нет. */
+   close(): void {
+     if (this.closed) return;
+@@ -104,7 +115,10 @@ export class PageReconnector {
+         if (!(await this.wait(ms))) return undefined;
+       }
+       if (this.closed) return undefined;
++      this.tried = this.spec.clock.now();
++      this.trying = true;
+       const result = await this.attempt();
++      this.trying = false;
+       if (this.closed) {
+         if (result.ok) result.value.close();
+         return undefined;
+@@ -183,14 +197,29 @@ export class PageReconnector {
+ 
+   /** Пауза `ms` по часам: `true` — истекла, `false` — отменена `close()`. */
+   private wait(ms: number): Promise<boolean> {
++    const { clock } = this.spec;
+     return new Promise((resolve) => {
+-      const cancel = this.spec.clock.after(ms, () => {
++      let due = clock.now() + ms;
++      const done = (passed: boolean) => {
+         this.stop = undefined;
+-        resolve(true);
+-      });
++        this.hurry = undefined;
++        resolve(passed);
++      };
++      let cancel = clock.after(ms, () => done(true));
+       this.stop = () => {
+         cancel();
+-        resolve(false);
++        done(false);
++      };
++      this.hurry = () => {
++        const now = clock.now();
++        const left = Math.min(
++          RECONNECT.nowMs,
++          Math.max(0, this.tried + RECONNECT.nowMs - now),
++        );
++        if (now + left >= due) return;
++        cancel();
++        due = now + left;
++        cancel = clock.after(left, () => done(true));
+       };
+     });
+   }

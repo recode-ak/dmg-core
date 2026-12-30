@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark">
+<title>Проба фазы 4: вид</title>
+<link rel="stylesheet" href="p4-parts.css"><link rel="stylesheet" href="p4-shell.css"></head><body>
+<div class="app" id="app"></div>
+<script>
+// Разметка — та, что в брифе: `#list`, `#card`, `#wait`, `#offline`, `#absent`, `#busy`, `#start`.
+const icon = { tasks: '<path d="m3 17 2 2 4-4M3 7l2 2 4-4M13 6h8M13 12h8M13 18h8"/>', user: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>', profile: '<path d="M16 10h2M16 14h2M6.2 15a3 3 0 0 1 5.6 0"/><circle cx="9" cy="11" r="2"/><rect x="2" y="5" width="20" height="14" rx="2"/>', news: '<path d="m3 11 18-5v12L3 14v-3zM11.6 16.8a3 3 0 1 1-5.8-1.6"/>' };
+const menu = [['Задачи', 'tasks'], ['Человек', 'user'], ['Профиль', 'profile'], ['Объявления', 'news']].map(([t, i], n) => `<a href="#list" ${n ? '' : 'aria-current="page"'}><svg viewBox="0 0 24 24" aria-hidden="true">${icon[i]}</svg>${t}</a>`).join('');
+const strip = (t, b) => `<p class="dmg-strip" data-notice>${t}${b ? ` <button type="button" class="dmg-alt">${b}</button>` : ''}</p>`;
+const wait = `<div class="dmg-wait" role="status"><i></i><i></i><i></i><p>Загружаем</p><p class="dmg-slow">Загружаем дольше обычного <button type="button" class="dmg-alt">Повторить</button></p></div>`;
+const row = (t, s, idle) => `<li><div class="app-pick">${s === 'Открыта' ? `<label class="dmg-pick"><input type="checkbox" aria-label="Отметить: ${t}" ${idle ? 'disabled' : ''}></label>` : ''}<p><button type="button" class="dmg-alt" ${idle ? 'aria-disabled="true"' : ''}>${t}</button><small>${s}</small></p></div>${s === 'Открыта' ? `<div class="app-acts"><button type="button" class="dmg-alt" ${idle ? 'aria-disabled="true"' : ''}>✅ Выполнить</button></div>` : ''}</li>`;
+const list = ({ note = '', idle, busy, done } = {}) => `<section class="app-screen" data-screen="exampleWebApp/todo/taskList">
+<h1 class="dmg-say">Мои задачи</h1><p class="dmg-sub">Отметь задачи и выполни их разом или открой одну</p>${note}
+<ul class="dmg-rows">${row('Записаться к врачу и узнать, какие анализы сдать заранее', 'Открыта', idle)}${row('Купить хлеб', done ? 'Выполнена' : 'Открыта', idle)}</ul>
+<form data-form="create"><label class="dmg-field"><span>Название задачи</span><small class="dmg-sub">Коротко: что нужно сделать</small><input name="title" value="Забрать посылку"></label>
+<button type="submit" class="dmg-go" ${idle ? 'aria-disabled="true"' : ''} ${busy ? 'aria-busy="true" aria-disabled="true"' : ''}><span class="dmg-label">Создать задачу</span>${busy ? '<span class="dmg-busy">Отправляем</span>' : ''}</button>${busy ? '<p class="dmg-note" data-kind="late" role="status">Ответа пока нет, ждём</p>' : ''}</form>
+<details><summary class="dmg-alt">Запланировать</summary><form data-form="plan"><fieldset class="dmg-field"><legend>Приоритет</legend>${['Низкий', 'Обычный', 'Высокий'].map((x) => `<label class="dmg-pick"><input type="radio" name="p">${x}</label>`).join('')}</fieldset><label class="dmg-field"><span>Почему срочно</span><textarea></textarea></label><button class="dmg-even">Запланировать</button></form></details>
+<div class="app-acts"><button type="button" class="dmg-alt">Выполнить выбранные</button><button type="button" class="dmg-alt">Дальше</button><button type="button" class="dmg-alt">Закрыть</button></div></section>`;
+const card = `<div data-region="side"><button type="button" class="dmg-alt" data-close>Закрыть</button><section class="app-screen"><h1 class="dmg-say">Пользователь</h1><dl class="dmg-facts"><div><dt>Учётная запись</dt><dd>Активна</dd></div><div><dt>Номер</dt><dd>00000000-0000-4000-8000-000000000001</dd></div></dl><div class="app-acts"><button type="button" class="dmg-alt">К моим задачам</button></div></section></div>`;
+const say = (t, s, act = '') => `<div class="app-screen"><h1 class="dmg-say">${t}</h1><p class="dmg-sub">${s}</p>${act}</div>`;
+const place = (inner, loading) => `<div class="app-place" ${loading ? 'data-loading' : ''}><div class="app-shown">${inner}</div>${loading ? wait : ''}</div>`;
+const VIEWS = {
+  list: [place(list())],
+  card: [place(list({ done: true })), '', card],
+  wait: [place(list(), true)],
+  offline: [place(list({ idle: true, done: true, note: '<p class="dmg-note" role="status">Связь прервалась — результат будет виден после переподключения</p>' })), strip('Нет связи. Данные на 19:05')],
+  busy: [place(list({ busy: true }))],
+  wrong: [place(list({ note: '<p class="dmg-note" role="status">Открытых задач уже 20, выполни или закрой лишние</p>' })), strip('Вышло обновление', 'Обновить')],
+  absent: [say('Сейчас недоступно', 'Попробуй позже', '<div><button type="button" class="dmg-go">Повторить</button></div>')],
+};
+const draw = () => {
+  const id = location.hash.slice(1) || 'list';
+  const app = document.getElementById('app');
+  if (id === 'start') { app.innerHTML = `<div class="app-top"><span class="app-brand">Задачник</span></div><div class="app-body">${wait}</div>`; return; }
+  const [main, top = '', side = ''] = VIEWS[id] ?? VIEWS.list;
+  app.innerHTML = `<header class="app-top"><span class="app-brand">Задачник</span><details class="app-me"><summary>Ты: Анна</summary><div><button type="button" class="dmg-alt">Войти: Борис</button><button type="button" class="dmg-alt">Сменить права</button><button type="button" class="dmg-alt">Выйти</button></div></details></header><div class="app-strips">${top}</div><nav class="app-menu" aria-label="Разделы">${menu}</nav><main class="app-body" ${side ? 'data-beside' : ''}><div data-region="main">${main}</div>${side}<nav class="app-faults" aria-label="Учебные сбои">Учебные сбои: <a class="dmg-alt" href="#list">Сбой при показе</a><a class="dmg-alt" href="#list">Сбой после показа</a><a class="dmg-alt" href="#list">Без куска</a></nav></main>`;
+};
+addEventListener('hashchange', draw); draw();
+</script></body></html>
