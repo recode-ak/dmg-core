@@ -54,3 +54,4 @@
 
 - `bun test src/app/logger/console-logger.test.ts` — 14 зелёных. `docs/roadmap/discussion.md` — обновлён; других документов `docs:impact` не называет.
 
+- На `537d396b`: `flock … bun run check` — код 0 (7235 тестов, 0 упавших, 380 файлов), `docs:covers --strict` и `docs:impact --check` (база `b4662579`) — код 0. `bun run e2e` — не запущено: CLI, каркас и состав поставки не тронуты.
