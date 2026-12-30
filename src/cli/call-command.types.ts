@@ -24,7 +24,8 @@ export type CallApp = {
       trace: Trace,
     ): Promise<Result<Caller, unknown>>;
   };
-  start?(): () => void;
+  /** Старт приложения (реакции); возвращённую остановку вызов ждёт. */
+  start?(): () => void | Promise<void>;
 };
 
 /** Фабрика `export default` файла `call.app`: каталог данных → приложение */

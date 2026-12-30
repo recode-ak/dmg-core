@@ -43,8 +43,8 @@ export type FeedExampleEnv = Pick<AppEnv, 'mode' | 'dataDir'> & {
  * его собственные в архив не уберёт. В продукте она обязана покрыть всё:
  * потерянная весть не повторится.
  *
- * Раннер слушает `handle`, затем `sender.start()`; при остановке —
- * `sender.stop()`.
+ * Раннер слушает `handle`, затем `sender.start()`; при остановке — `stop()`,
+ * сервер, отписка от `start()`, `sender.stop()`.
  * @see src/testing/example/feed/feed-example.assembly.test.ts
  */
 export class FeedExampleApp {
@@ -114,7 +114,7 @@ export class FeedExampleApp {
    * Подписывает реакции на события своих модулей; возвращает отписку. Соседа
    * не слушает: это `listen()`.
    */
-  start(): () => void {
+  start(): () => Promise<void> {
     return this.api.subscribe();
   }
 

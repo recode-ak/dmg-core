@@ -99,7 +99,7 @@ export class AgentExampleApp {
   }
 
   /** Подписывает реакции всех модулей; возвращает остановку. */
-  start(): () => void {
+  start(): () => Promise<void> {
     return this.api.subscribe();
   }
 

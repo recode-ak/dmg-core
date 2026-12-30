@@ -854,13 +854,19 @@ describe('SqliteStore — занятая база', () => {
     const store = open();
     await store.commit([put(A, undefined, 0)], [envelope(10)]);
     const release = occupy(file());
-    const started = performance.now();
+    // Часы свои: их двигают только паузы ожидания — занятая машина не в счёт.
+    let waited = 0;
+    using _now = spyOn(performance, 'now').mockImplementation(() => waited);
+    using _sleep = spyOn(Bun, 'sleep').mockImplementation((async (
+      ms: number,
+    ) => {
+      waited += ms;
+    }) as typeof Bun.sleep);
     const results = await Promise.allSettled([
       store.commit([put(A, 0, 1)], [envelope(11)]),
       store.commit([], [envelope(12)]),
       store.commit([], [envelope(13)]),
     ]);
-    const waited = performance.now() - started;
     release();
     expect(results.map((r) => r.status)).toEqual([
       'rejected',
@@ -868,10 +874,11 @@ describe('SqliteStore — занятая база', () => {
       'rejected',
     ]);
     expect(waited).toBeGreaterThanOrEqual(1900);
-    expect(waited).toBeLessThan(3500);
+    // Меньше клиентских 3 с; срок каждой с начала её очереди дал бы 6 с.
+    expect(waited).toBeLessThan(3000);
     expect(records(file())).toEqual([{ uuid: A, version: 0 }]);
     expect(eventIds(file())).toEqual([testUuid(10)]);
-  }, 10_000);
+  }, 60_000);
 });
 
 describe('SqliteStore — процессы', () => {

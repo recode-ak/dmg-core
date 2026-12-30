@@ -19,6 +19,7 @@ import { MemoryLogger } from '#core/testing/memory-logger';
 import { useTempDir } from '#core/testing/temp-dir';
 import { testEnvelope } from '#core/testing/test-envelope';
 import { testUuid } from '#core/testing/test-uuid';
+import { until } from '#core/testing/until';
 import {
   AssignTaskUcDef,
   CreateTaskUcDef,
@@ -82,14 +83,6 @@ async function run(
   ]);
   if (code !== 0) throw new Error(`команда вышла с кодом ${code}`);
   return out.trim();
-}
-
-async function eventually(condition: () => boolean): Promise<void> {
-  const deadline = Date.now() + PATIENT_MS;
-  while (!condition()) {
-    if (Date.now() > deadline) throw new Error('условие не наступило');
-    await Bun.sleep(10);
-  }
 }
 
 describe('учебный пример шины: где застряло', () => {
@@ -318,7 +311,7 @@ describe('учебный пример шины: где застряло', () => 
       at.serviceLog.records.find(
         (r) => r.level === 'warn' && r.source === 'feed-sender',
       );
-    await eventually(() => refusal() !== undefined);
+    await until(() => refusal() !== undefined);
 
     const { eventId } = await step1(at, BORIS);
     expect(await outgoing(at, BORIS)).toStartWith(

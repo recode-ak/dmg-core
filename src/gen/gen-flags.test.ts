@@ -40,3 +40,11 @@ test('--schedule <значение>: последний побеждает, бе
     '--schedule: нужно значение — вид расписания',
   );
 });
+
+test('--as без значения — отказ', () => {
+  for (const argv of [['--as'], ['--as', '--write']]) {
+    expect(() => GenFlags.parse(['uc', ...argv], 'U')).toThrow(
+      '--as: нужно значение — create, update, get или list',
+    );
+  }
+});

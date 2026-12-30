@@ -235,13 +235,13 @@ describe('App.callers', () => {
 describe('App.start', () => {
   // Доставка удаления до реакции todo после start() — сценарий на мире
   // тестов (app-world.test.ts): одна цепочка — один тест (TST-04).
-  it('повторный start() без остановки — исключение; после остановки — можно', () => {
+  it('повторный start() без остановки — исключение; после остановки — можно', async () => {
     const { example } = makeApp();
     const stop = example.start();
     expect(() => example.start()).toThrow(
       'Реакции приложения уже подписаны на шину',
     );
-    stop();
+    await stop();
     expect(() => example.start()).not.toThrow();
   });
 
@@ -249,7 +249,7 @@ describe('App.start', () => {
     const { example, bus } = makeApp();
     const { owner, taskId } = await assignedTask(example);
     const stop = example.start();
-    stop();
+    await stop();
 
     await removeOther(example);
     await bus.delivered();

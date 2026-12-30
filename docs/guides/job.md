@@ -3,7 +3,7 @@ covers:
   - src/domain/contracts/job-def*.ts
   - src/app/job/**
   - src/app/system/**
-verified: 7f9b41e
+verified: a052ae84
 ---
 
 # Job — гайд
@@ -75,7 +75,38 @@ verified: 7f9b41e
   Чтение — один раз, кешем-обещанием (`this.loaded ??= this.file.read().then(…)`), и запись ждёт его: ленивое чтение после записи не затрёт снимок.
 
   Не читается — `warn` и план «без истории»; не пишется — `warn`, задание живёт.
-- **Остановка процесса** (выкатка): по `SIGTERM` и `SIGINT` (его шлёт pm2) — `await scheduler.stop()`, затем выход; тогда задание не обрывается посреди записи. Реакции на события прогона идут шиной и `stop()` их не ждёт (DISC-81).
+- **Остановка процесса** (выкатка): по `SIGTERM` и `SIGINT` (его шлёт pm2) — `await scheduler.stop()`, затем `await off()` (отписка из `ApiApp.subscribe()`), затем выход; тогда не обрываются посреди записи ни задание, ни реакции на его события. Подробнее — [event-reaction.md](./event-reaction.md#9-повторы-и-порядок).
 - **Остановка в тесте.** Уборка теста сборки: `await app.stop()` (или `await world.stop()`), затем ожидание шины (`SettlingBus.delivered()` над боевой шиной, `settled()` мира), затем удаление каталога данных — иначе реакция на событие прогона пишет в удалённый каталог.
 - **Сбой прогона.** `Err` из `runJob` и исключение — `logger.warn` источника `job-runner`; `lastRunAt` пишется всё равно, чтобы рестарт не зацикливал догон.
-- Реализация — `src/app/job/`, тесты рядом: `job-schedule-planner.test.ts`, `scheduled-job-runner.test.ts`, `in-proc-job-scheduler.test.ts`.
+- **Сдвиг часов.** Таймер о нём не знает — зови `runDueJobs()` у запущенного планировщика.
+  - **Когда звать.** После `setNow` в тесте и после сдвига часов приложения в dev-режиме: метод доступен боевому коду. В проде часы не двигают — звать незачем.
+  - **Что прогоняет.** Задания с наступившим сроком — по одному, в порядке `modules` и `jobs`; за несколько пропущенных окон — один прогон. Часы сдвинули во время прогона — `runDueJobs()`, позванный после сдвига (пока прогон идёт или уже кончился), даёт ещё один прогон.
+  - **Чего ждёт и что бросает.** Прогонов и записи истории. Сорванное — отказ, исключение или `failed > 0` — одним исключением в конце; сбой записи истории — только `warn`. Реакций на события прогона не ждёт — следом `await world.settled()`. Не запущен — исключение.
+  - **Ограничения.** Из самого задания не звать — зависнет. `stop()` посреди вызова не начинает остальные (их догонит следующий старт — «Догон упущенного»). Догон и `runAtStart` после `start()` наступают через `startDelayMs` по часам приложения: до того `runDueJobs()` их не прогонит. Таймер идёт по часам машины, а часы теста стоят: «ещё не наступило» проверяй с запасом до срока в минуты, а не в миллисекунды — иначе таймер сработает, и задание пойдёт по кругу.
+  - **Пример.** В мире тестов планировщик запускаешь ты — в `start`, остановку возвращаешь оттуда же.
+
+  ```ts
+  const w = await TestWorld.create({
+    app: (ports) => {
+      const app = new App(env, ports);
+      const { clock, logger } = ports;
+      const jobs = new InProcJobScheduler({ api: app.api, modules, clock, logger });
+      return { app, jobs };
+    },
+    at,
+    start: ({ app, jobs }) => {
+      const unsubscribe = app.start();
+      jobs.start();
+      return async () => {
+        await jobs.stop();
+        await unsubscribe();
+      };
+    },
+  });
+  w.setNow(w.time('T+1d'));
+  await w.app.jobs.runDueJobs();
+  await w.settled();
+  ```
+
+  Образец целиком — [app-jobs.test.ts](../../src/testing/example/runners/assembly/app-jobs.test.ts).
+- Реализация — `src/app/job/`, тесты рядом: `job-schedule-planner.test.ts`, `scheduled-job-runner.test.ts`, `in-proc-job-scheduler.test.ts`, `run-due-jobs.test.ts`.

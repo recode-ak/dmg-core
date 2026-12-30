@@ -442,6 +442,16 @@ describe('ApiApp.subscribe', () => {
     expect((await tasks.findById(taskId))?.isArchived()).toBe(true);
   });
 
+  it('старая отписка, позванная снова, новую подписку не снимает', async () => {
+    const { app, usersModule, todoModule } = makeApp();
+    const api = new ApiApp(app, [usersModule, todoModule]);
+    const off = api.subscribe();
+    await off();
+    api.subscribe();
+    await off();
+    expect(() => api.subscribe()).toThrow();
+  });
+
   it('без подписки событие никого не будит', async () => {
     const { app, bus, tasks, usersModule, todoModule } = makeApp();
     const api = new ApiApp(app, [usersModule, todoModule]);

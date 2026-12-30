@@ -36,11 +36,13 @@ class Killed extends DocRepo {
   }
 }
 
+const store = docStore(path, clock);
+// Без `fsync`: убивают процесс, а не машину, — сотни сбросов на диск ни к чему.
+// Внутри транзакции этого не сменить, поэтому мимо схемы репозитория.
+// biome-ignore lint/complexity/useLiteralKeys: поля приватные, иначе не задать
+store['file']['open']().run('PRAGMA synchronous = OFF');
 // Малый кеш: незафиксированные страницы уходят в файл ещё до `COMMIT`.
-const repo = new Killed(
-  docStore(path, clock),
-  `${DOC_SCHEMA} PRAGMA cache_size = 5;`,
-);
+const repo = new Killed(store, `${DOC_SCHEMA} PRAGMA cache_size = 5;`);
 const uow = unitOfWork({
   async put() {
     dieAt('commit');

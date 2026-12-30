@@ -3,7 +3,7 @@ covers:
   - src/app/api-app/**
   - src/app/context.ts
   - src/gen/kinds/app-wiring.ts
-verified: 92d5cc6
+verified: e0e4450c
 ---
 
 # Сборка и раннер — гайд
@@ -19,6 +19,7 @@ verified: 92d5cc6
 - Окружение — простые данные (режим, каталоги, параметры хранилищ); порты (шина, логгер, часы) подменяются отдельным аргументом для тестов, а не через окружение.
 - Вызов UC снаружи модуля в процессе — `api.dispatch(moduleDef, ucDef.command(input), caller, trace)` (D-49); вне процесса — `ModuleApi` ([transport.md](../reference/transport.md) §4). Межмодульный вызов изнутри модуля — фасад ([facade.md](./facade.md)).
 - Запуск Job по расписанию — не часть `ApiApp`: приложение создаёт `InProcJobScheduler({ api, modules, clock, logger })`, вызывает `start()` при старте и `await stop()` при остановке — обещание разрешается после идущего прогона; задания идут по одному (D-71, D-149, D-164, [job.md](./job.md#7-запуск-по-расписанию)).
+- Реакции подписывает `api.subscribe()`. Остановка: входы (и приём сообщений бота), задания, затем `await off()` — начатые реакции доведены; уведомления (`EventSubscriber`) снимают после него ([event-reaction.md](./event-reaction.md#9-повторы-и-порядок)).
 - `Caller` строит резолвер приложения (по uuid из транспорта или его отсутствию), канал и `Trace` — раннер. Свой вызов UC сборка делает от `SystemCaller` с `from.kind: 'app'` (D-51).
 
 ## 2. Команда

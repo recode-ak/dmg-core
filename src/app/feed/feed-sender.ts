@@ -1,9 +1,9 @@
 import type { Clock, Logger } from '../context';
+import { pause } from '../system/pause';
 import { Lock } from '../uow/lock';
 import { nameOf } from './event-stages';
 import type { Feed, FeedApi, Outgoing } from './feed.types';
 import { FeedError } from './feed-error';
-import { pause } from './halt';
 import {
   FEED_BATCH_EVENTS,
   FEED_DOWN_MS,

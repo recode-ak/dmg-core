@@ -2,6 +2,7 @@ import * as v from 'valibot';
 import type { AnyEventDef } from '#core/domain/events/event-def';
 import type { Clock, Logger } from '../context';
 import type { EventEnvelope } from '../events/event-envelope';
+import { pause } from '../system/pause';
 import { checked, issues } from '../use-case/admission';
 import { Bookmark, type Waiting } from './bookmark';
 import { EnvelopeSchema } from './envelope-schema';
@@ -15,7 +16,7 @@ import type {
   PublisherSign,
 } from './feed.types';
 import { FeedError } from './feed-error';
-import { Halted, halting, pause } from './halt';
+import { Halted, halting } from './halt';
 import {
   FEED_DOWN_MS,
   FEED_FELLED,

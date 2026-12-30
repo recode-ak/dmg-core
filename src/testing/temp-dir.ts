@@ -28,7 +28,8 @@ export class TempDir {
 
 /**
  * Свой `TempDir` на каждый тест блока: создаётся в `beforeEach`, удаляется
- * в `afterEach`. Вызов вне теста — исключение.
+ * в `afterEach`. Вызов вне теста — исключение. Для параллельных тестов
+ * (`test.concurrent`) не годится: каталог у них общий — там `TempDir.create`.
  */
 export function useTempDir(prefix?: string): () => TempDir {
   let dir: TempDir | undefined;

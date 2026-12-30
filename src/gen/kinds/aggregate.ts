@@ -65,6 +65,8 @@ ${defineWithKey(
     "  description: 'TODO: когда возникает ошибка',",
     payload,
     '},',
+    '// Ошибка отказа перехода (rejects) — без payload (MAN-12): отказ создаёт',
+    "// база агрегата, данных для него у неё нет; kind — 'conflict'.",
   ],
 )}
 `;
@@ -142,7 +144,7 @@ export const ${P}Policy = PolicyDef.define({
       name: 'canView',
       label: 'TODO: кто может смотреть',
       denyMessage: 'TODO: почему отказано',
-${list('      ', 'check: (', ['_subject: { readonly uuid: string }', `_ctx: ${P}Ctx`], ') => true,')}
+${policyCheck(P)}
     }),
   },
 });
@@ -214,6 +216,21 @@ ${list('      ', '{', [`name: '${m}.${a}.created'`, `payload: { ${idField}: ID }
     ],
     notes: [createdNote(m, a), stateNote(a)],
   };
+}
+
+/**
+ * `check` правила-заглушки в форме biome: в строку, с переносом тела после
+ * `=>` или параметрами в столбик.
+ */
+function policyCheck(P: string): string {
+  const pad = '      ';
+  const params = ['_subject: { readonly uuid: string }', `_ctx: ${P}Ctx`];
+  const head = `${pad}check: (${params.join(', ')}) =>`;
+  return fit(
+    `${head} true,`,
+    `${head}\n${pad}  true,`,
+    list(pad, 'check: (', params, ') => true,'),
+  );
 }
 
 /**

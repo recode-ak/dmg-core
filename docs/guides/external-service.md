@@ -1,7 +1,7 @@
 ---
 covers:
   - src/app/remote/**
-verified: 68470766
+verified: a052ae84
 ---
 
 # Подключить внешний сервис — гайд
@@ -71,7 +71,8 @@ const stock = new HttpCommandTransport({ url, app: 'shop', logger, pauseMs: 5_00
 - **Не знаем** — `SERVICE_UNAVAILABLE` и `SERVER_INTERNAL` на команде: сначала спроси, записано ли, потом повторяй. Нет ответа и на это — снова «не знаем».
 - Обычно соседа зовёт операция. Сосед хранит часть самой записи — зовёт репозиторий и переводит `Err(SERVICE_UNAVAILABLE)` в `throw new ServiceUnavailable(…)` ([repo.md](./repo.md)).
 - На запросе — показать без этих данных или отказать. На команде неизвестно, исполнена ли: операции сервиса — идемпотентные.
-- В реакции на своё событие оно при сбое теряется: нужен повтор — это Job. У события соседа — попытки и сверка ([external-events.md](./external-events.md) §5). С `pauseMs` попытка реакции в паузе к сервису не уходит: пауза длиннее 6 с — не уйдёт и последняя, событие догонит сверка. Короткая пауза пропуск не исключает: попытки кончаются раньше, чем без неё, а пробу может занять другой вызов.
+- Реакция на своё событие повторяется до четырёх раз за три минуты, конфликт версий добавляет попытки без паузы ([event-reaction.md](./event-reaction.md#9-повторы-и-порядок)). Повтор сам не спрашивает, записано ли: спрашивает `react` в начале или операция сервиса идемпотентна. Недоведённое найдёт только задание-сверка, если продукт его написал.
+- Реакция на событие соседа повторяется иначе ([external-events.md](./external-events.md) §5). С `pauseMs` её попытка в паузе к сервису не уходит: пауза длиннее 6 с — не уйдёт и последняя, событие догонит сверка. Короткая пауза пропуск не исключает: попытки кончаются раньше, чем без неё, а пробу может занять другой вызов.
 - Повтор тем же `requestId` сразу после тайм-аута даёт `REQUEST_CONFLICT`: первая ещё идёт. С `pauseMs` в паузе — `SERVICE_UNAVAILABLE`: повтор не отправлен.
 - Что значит каждый сбой и что в логе — [transport.md](../reference/transport.md) §2.
 
@@ -80,6 +81,42 @@ const stock = new HttpCommandTransport({ url, app: 'shop', logger, pauseMs: 5_00
 - Потребитель — `StubFacade(ExternalStockModuleDef)` ([facade.md](./facade.md)); сбой сервиса — случай потребителя: `answer(Def, () => CoreErrors.SERVICE_UNAVAILABLE.err({ service: 'stock' }))`.
 - Локальная разработка — сервис вторым процессом или его модуль в памяти, если пакет его даёт: такой модуль строится на договоре (`module.def` — тот же объект, что в `dependsOn`).
 - Пауза в тесте — без ожидания: `spyOn(globalThis, 'fetch').mockRejectedValue(new DOMException('срок', 'TimeoutError'))`, часы — `spyOn(performance, 'now')`: сдвинь на `pauseMs` — пройдёт один вызов. Сервис ожил — `mockRestore()` у `fetch` или `mockImplementation` с ответом.
+- **Обрыв связи — `ServiceGate`** из `dmg-core/testing`: дверь перед входом сервиса, порт слушает тест. Что поставить за дверь:
+  - пакет даёт модуль сервиса в памяти — как в примере, `createStockModule` там его фабрика;
+  - есть живой процесс — прокси: `new ServiceGate((r) => { const u = new URL(r.url); return fetch(new URL(u.pathname + u.search, target), r); })`;
+  - нет ни того, ни другого — заглушка, отвечающая по проводу: `new ServiceGate(async () => Response.json({ ok: true, value }))`.
+
+```ts
+const { app } = testAppContext();
+// У сервиса свой контекст: повторы различает журнал по `requestId`, на общем он ответит `REQUEST_CONFLICT`, не исполнив.
+const api = new ApiApp(testAppContext().app, [{ def: ExternalStockModuleDef, create: createStockModule }]);
+const gate = new ServiceGate(new CommandEndpoint(api, [ExternalStockModuleDef], app.logger).handle);
+const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: gate.handle });
+try {
+  const stock = new HttpCommandTransport({ url: `http://127.0.0.1:${server.port}`, app: 'shop', logger: app.logger, timeoutMs: 500 });
+  const shop = new ApiApp(app, [
+    { def: ExternalStockModuleDef, create: (deps) => remoteModule(ExternalStockModuleDef,
+        new ModuleApi(ExternalStockModuleDef, stock, app.logger), deps) },
+  ]);
+  const caller = new UserCaller({ uuid: testUuid('olga') });
+  const trace = Trace.fromRequest({ requestId: crypto.randomUUID() });
+  const restore = gate.break('reserve', 'lost'); // `reserve` — имя из Def операции
+  const res = await shop.dispatch(ExternalStockModuleDef, ReserveUcDef.command(input), caller, trace);
+  expect(res).toMatchObject({ ok: false, error: { code: 'SERVICE_UNAVAILABLE' } });
+  restore(); // бронь в сервисе при этом есть — проверяй по его состоянию
+} finally {
+  await server.stop(true);
+}
+```
+
+- **Виды сбоя.** `'refused'` — до сервиса не дошло; `'lost'` — сервис исполнил, ответ потерян; `'silent'` — не дошло и ответа нет. У клиента все три — `SERVICE_UNAVAILABLE`.
+- **Что ломать** — имя операции (команды и чтения по проводу не различаются) или условие `(call) => boolean` по `module`, `uc`, `input`, `caller`: весь сервис — `() => true`. Подошло несколько сбоев — действует заданный последним; каждый `break()` снимается своей функцией.
+- **Первый вызов сломать, второй пропустить:** `let n = 0; gate.break((c) => c.uc === 'reserve' && ++n === 1, 'lost');`
+- **Остальное — функцией** `(pass) => Promise<Response>`: свой ответ, действие между `await pass()` и ответом, повтор доставки (`pass()` дважды).
+- **Отказ незнакомым кодом** — `async () => Response.json({ ok: false, error: { code: 'STOCK_FROZEN', kind: 'conflict', payload: {} } })`: потребитель получит `SERVICE_REFUSED`.
+- **Тест висит на `silent`**, когда `timeoutMs` не меньше предела теста или вызов идёт без сигнала отмены (`gate.handle` напрямую): молчание кончается уходом клиента или снятием — оно отпускает молчащих отказом, не исполняя. `timeoutMs` идёт по часам машины, `setNow` его не двигает — ставь малый.
+- **С `pauseMs`** после `'silent'` следующий вызов до двери не дойдёт; `'refused'` и `'lost'` паузу не ставят.
+- `gate.received` — пришедшие вызовы, сломанные тоже; исполнено ли — по состоянию сервиса. `input` там целиком: секреты в сообщения тестов не печатай. Не команда (шина, `GET`) идёт как есть.
 
 ## 6. Обновление
 

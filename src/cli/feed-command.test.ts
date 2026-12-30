@@ -10,6 +10,9 @@ import { HttpFeed } from '../app/feed/http-feed';
 import { SqliteFeed } from '../app/sqlite/sqlite-feed';
 import { FeedCommand } from './feed-command';
 
+/** Запись на занятый диск бывает дольше срока клиента, 3 с. */
+const PATIENT_MS = 25_000;
+
 /** Лог, по которому ждут запуска. */
 class StartLog extends MemoryLogger {
   private started: (url: string) => void = () => {};
@@ -290,7 +293,7 @@ describe('dmg-core feed', () => {
         meta: { url, file: file() },
       },
     ]);
-    const feed = new HttpFeed({ url });
+    const feed = new HttpFeed({ url }, PATIENT_MS);
     expect(await feed.send('магазин', batch(10))).toEqual({ refused: [] });
     const page = await feed.from('магазин').read('школа', null);
     expect(page).toMatchObject({
@@ -354,7 +357,7 @@ describe('dmg-core feed', () => {
     mkdirSync(data());
     const bus = launch(...good);
     const url = await bus.url;
-    const feed = new HttpFeed({ url });
+    const feed = new HttpFeed({ url }, PATIENT_MS);
     await feed.send('магазин', batch(10));
     await feed.send('склад', { run: 'run-2', events: [], bye: true });
     await feed.from('магазин').read('школа', null);
@@ -393,6 +396,12 @@ describe('dmg-core feed', () => {
     const url = await bus.url;
     const release = occupy(file());
     const arrived = Promise.withResolvers<void>();
+    // Срок остановки, 3 с, не кончается: ждём ответа, а не успеваем к сроку.
+    const real = globalThis.setTimeout;
+    using _ = spyOn(globalThis, 'setTimeout').mockImplementation(((
+      done: () => void,
+      ms?: number,
+    ) => real(done, ms === 3000 ? 3_600_000 : ms)) as typeof setTimeout);
     const write = SqliteFeed.prototype.send;
     const send = spyOn(SqliteFeed.prototype, 'send').mockImplementation(
       function (this: SqliteFeed, ...args) {
@@ -401,7 +410,7 @@ describe('dmg-core feed', () => {
       },
     );
     try {
-      const sent = new HttpFeed({ url }).send('магазин', batch(10));
+      const sent = new HttpFeed({ url }, PATIENT_MS).send('магазин', batch(10));
       await arrived.promise;
       const done = bus.stop();
       release();
@@ -426,13 +435,17 @@ describe('dmg-core feed', () => {
       'POST /events HTTP/1.1\r\nhost: x\r\ndmg-app: x\r\ncontent-length: 100\r\n\r\n{"r',
     );
     await ping(url);
+    using set = spyOn(globalThis, 'setTimeout');
     const started = performance.now();
     expect((await bus.stop()).ok).toBe(true);
     const took = performance.now() - started;
+    // Срок остановки заведён; по этому числу его растягивают соседние тесты.
+    expect(set.mock.calls.map(([, ms]) => ms)).toContain(3000);
     expect(took).toBeGreaterThan(2900);
-    expect(took).toBeLessThan(4500);
+    // Без срока сервер рвёт соединение сам, секунд через 12.
+    expect(took).toBeLessThan(9000);
     await closed.promise;
-  }, 10_000);
+  }, 60_000);
 
   test('--apps: адресат из списка — тишина, вне его — warn', async () => {
     mkdirSync(data());
@@ -448,7 +461,7 @@ describe('dmg-core feed', () => {
     try {
       const bus = launch(...good, '--apps', `http://127.0.0.1:${service.port}`);
       const url = await bus.url;
-      const feed = new HttpFeed({ url });
+      const feed = new HttpFeed({ url }, PATIENT_MS);
       await feed.send('магазин', batch(10, 'школа'));
       await feed.send('магазин', batch(11, 'бот'));
       expect(

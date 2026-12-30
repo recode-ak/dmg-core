@@ -42,6 +42,8 @@ export interface GenArgs {
   calls?: readonly CalledUc[];
   /** `gen job --schedule <расписание>`: вид расписания заготовки; нет — `dailyAt` */
   schedule?: ScheduleKind;
+  /** `gen uc`: заготовка — `--as` или первое слово имени; у прочих видов нет */
+  as?: UcTemplate;
 }
 
 /** Вид расписания `JobSchedule` для заготовки `gen job` */
@@ -52,6 +54,19 @@ const SCHEDULES: readonly ScheduleKind[] = [
   'interval',
   'weeklyAt',
   'monthlyAt',
+];
+
+/**
+ * Заготовка `gen uc`: `create` — команда создания, `update` — команда над
+ * существующим агрегатом, `get` — чтение одного по id, `list` — чтение списка
+ */
+export type UcTemplate = 'create' | 'update' | 'get' | 'list';
+
+export const UC_TEMPLATES: readonly UcTemplate[] = [
+  'create',
+  'update',
+  'get',
+  'list',
 ];
 
 /** UC чужого модуля из `--calls`: модуль и имя UC в kebab-case, как у `gen uc` */
@@ -77,11 +92,12 @@ export const OWN_KINDS = Object.keys(SHAPE) as readonly GenKind[];
 /** Подсказка своих видов; с видами поставщиков её дополняет `GenKinds` */
 export const USAGE =
   'Использование: dmg-core gen <вид> <модуль>[.<агрегат>] [<имя>] [--write] ' +
-  '[--dry-run] [--adopt] [--calls <модуль>.<uc>] [--schedule <расписание>]\n' +
+  '[--dry-run] [--adopt] [--as create|update|get|list] ' +
+  '[--calls <модуль>.<uc>] [--schedule <расписание>]\n' +
   `Виды: ${OWN_KINDS.join(', ')}`;
 
 export function parseArgs(argv: readonly string[], layout: GenLayout): GenArgs {
-  const { positional, write, adopt, calls, schedule } = GenFlags.parse(
+  const { positional, write, adopt, calls, schedule, as } = GenFlags.parse(
     argv,
     USAGE,
   );
@@ -120,12 +136,14 @@ export function parseArgs(argv: readonly string[], layout: GenLayout): GenArgs {
 
   const called = parseCalls(kind as GenKind, module, calls);
   const scheduled = parseSchedule(kind as GenKind, schedule);
+  const template = parseAs(kind as GenKind, name, as);
 
   return {
     kind: kind as GenKind,
     module,
     ...(called !== undefined && { calls: called }),
     ...(scheduled !== undefined && { schedule: scheduled }),
+    ...(template !== undefined && { as: template }),
     ...(aggregate !== undefined && { aggregate }),
     ...(shape.name && name !== undefined && { name }),
     write,
@@ -152,6 +170,32 @@ function parseSchedule(
     );
   }
   return found;
+}
+
+/** Отказ `--as` у вида не `uc` — своего и поставщика */
+export const AS_ONLY_UC = '--as — только у gen uc: какую заготовку создать';
+
+/**
+ * Заготовка `gen uc`: `--as`, без него — первое слово имени (`create`, `get`,
+ * `list`), прочие имена — `update`.
+ */
+function parseAs(
+  kind: GenKind,
+  name: string | undefined,
+  value: string | undefined,
+): UcTemplate | undefined {
+  if (kind !== 'uc') {
+    if (value !== undefined) throw new GenError(AS_ONLY_UC);
+    return undefined;
+  }
+  const word = value ?? name?.split('-')[0];
+  const found = UC_TEMPLATES.find((t) => t === word);
+  if (found === undefined && value !== undefined) {
+    throw new GenError(
+      `--as: ожидается create, update, get или list, получено «${value}»`,
+    );
+  }
+  return found ?? 'update';
 }
 
 /** Отказ `--calls` у вида не `er` — своего и поставщика */

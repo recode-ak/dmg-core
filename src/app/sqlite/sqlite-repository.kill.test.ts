@@ -36,7 +36,6 @@ describe('SqliteRepository — убитый процесс', () => {
 
       const writer = Bun.spawn([process.execPath, WRITER, path, step], {
         stderr: 'inherit',
-        timeout: 20_000,
       });
       await writer.exited;
       expect(writer.signalCode).toBe('SIGKILL');

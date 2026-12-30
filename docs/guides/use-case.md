@@ -5,7 +5,7 @@ covers:
   - src/app/use-case/**
   - src/app/operation/**
   - src/gen/kinds/operation.ts
-verified: 64c5e520
+verified: e0e4450c
 ---
 
 # Use case — гайд
@@ -25,14 +25,14 @@ verified: 64c5e520
 
 ## 2. Команда
 
-`dmg-core gen uc <m>.<a> <имя> --write` — пара Def + реализация и тест реализации (UC создания — агрегат записан; прочий — собственная ошибка `load`; теста Def нет), строка в `<M>ModuleDef.useCases` и в карте модуля. Требует `<m>.module.ts` и state агрегата. Red-тест, написанный раньше `gen`, остаётся: `gen` его пропускает («тест автора»). Заполнить: `label`/`description`, `callers`, `personal` (UC только лично, недоступен заместителю), `policy`, `rules`, `calls`, схемы, `errors`, `emits`.
+`dmg-core gen uc <m>.<a> <имя> --write` — пара Def + реализация и тест реализации (UC создания — агрегат записан; `update` и `get` — собственная ошибка `load`; у `list` теста нет; теста Def нет), строка в `<M>ModuleDef.useCases` и в карте модуля. Требует `<m>.module.ts` и state агрегата. Red-тест, написанный раньше `gen`, остаётся: `gen` его пропускает («тест автора»). Заполнить: `label`/`description`, `callers`, `personal` (UC только лично, недоступен заместителю), `policy`, `rules`, `calls`, схемы, `errors`, `emits`. Заготовок четыре. Первое слово имени `create`, `get` или `list` (до дефиса или всё имя) выбирает свою, прочие имена — `update`; `--as create|update|get|list` сильнее имени (`active-courses --as list`, `get-in-line --as update`). Выбранную называет первая строка подсказок — в dry-run до записи. Имя обмануло, а файлы уже записаны — удали Def, реализацию и тест и повтори с `--as … --write`: строки паспорта и карты не дублируются.
 
-Заготовка зависит от имени:
-
-- **`create` / `create-*`** — рабочий UC создания: `load` → `ok(undefined)`, `execute` — `<A>Ar.create({ uuid: crypto.randomUUID() }, this.now())` → `uow.register(created.value, this.resolve.<a>Repo)` → `ok({ <a>Id })`; `emits: [<A>Events.created]`, выход `<a>Id`. Остаётся перенести поля входа в `Create<A>`.
-- **иначе** — операция над существующим агрегатом: вход `<a>Id`, `load` — `this.resolve.<a>Repo.findById` или `<A>Errors.NOT_FOUND`, `execute` — `TODO` для операции Ar и `uow.register`; `errors: [NOT_FOUND]`, `emits: []` — событие операции добавь сам (MAN-06).
-- `callers: ['user']` — раннер каркаса вызывает от пользователя только с `--user` ([project.md](./project.md) §3).
-- Тест — фейк порта `<A>RepoFake` (`<a>.repo.fake.ts`; нет — `gen uc` создаёт): создание проверяет запись (`saved`, `restored`), операция — `seed`, успех и `NOT_FOUND` (`saved` пуст).
+- **`create`** — рабочий UC создания: `load` → `ok(undefined)`, `execute` — `<A>Ar.create({ uuid: crypto.randomUUID() }, this.now())` → `uow.register(created.value, this.resolve.<a>Repo)` → `ok({ <a>Id })`; `emits: [<A>Events.created]`, выход `<a>Id`. Остаётся перенести поля входа в `Create<A>`.
+- **`update`** — команда над существующим агрегатом: вход `<a>Id`, `load` — `this.resolve.<a>Repo.findById` или `<A>Errors.NOT_FOUND`, `execute` — `TODO` для операции Ar и `uow.register`; `errors: [NOT_FOUND]`, `emits: []` — событие операции добавь сам (MAN-06).
+- **`get`** — чтение одного по id: `query`, та же загрузка, `execute` отдаёт `view()`; выход — `<A>State` целиком, сузить — `v.pick`. `allowAll` заготовки показывает запись любому из `callers`: только свою — правило Policy.
+- **`list`** — чтение списка: `query` без входа, выход `v.array(<A>State)`, ответ пока пуст. Порт умеет только `findById`: выборку — свой метод `find*` в порту, json-repo и фейке ([repo-contract.md](../reference/repo-contract.md)) — пишешь ты; забытую выборку `check` не поймает. Чужие записи отсекает выборка: владелец — из `this.subject(caller)`, не из входа.
+- `callers: ['user']` — раннер каркаса вызывает от пользователя только с `--user` ([project.md](./project.md) §3). Зовут извне модуля — добавь Def в `contract.ts`: строку экспорта печатает `gen`, сам файл он не правит (D-45).
+- Тест — фейк порта `<A>RepoFake` (`<a>.repo.fake.ts`; нет — `gen uc` создаёт): создание проверяет запись (`saved`, `restored`), `update` — `NOT_FOUND` при пустом `saved` (`seed` и успех дописываешь вместе с операцией), `get` — `NOT_FOUND`.
 
 ## 3. Устройство реализации
 

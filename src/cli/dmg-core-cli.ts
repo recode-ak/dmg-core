@@ -130,7 +130,7 @@ export class DmgCoreCli {
   async gen(root: string, argv: readonly string[]): Promise<CliResult> {
     const loaded = await this.load(root);
     if (typeof loaded === 'string') return { ok: false, messages: [loaded] };
-    const kinds = await this.kinds(loaded?.providers ?? []);
+    const kinds = await this.kinds(root, loaded?.providers ?? []);
     if (typeof kinds === 'string') return { ok: false, messages: [kinds] };
     const layout =
       loaded === undefined
@@ -172,12 +172,17 @@ export class DmgCoreCli {
 
   /** Виды `gen`: свои и входов поставщиков по порядку; строка — ошибка поставки */
   private async kinds(
+    root: string,
     providers: readonly ProviderPackage[],
   ): Promise<GenKinds | string> {
     try {
       const provided: ProvidedKinds[] = [];
       for (const provider of providers) {
-        provided.push({ owner: provider.name, kinds: await provider.kinds() });
+        provided.push({
+          owner: provider.name,
+          docs: provider.docs(root),
+          kinds: await provider.kinds(),
+        });
       }
       return new GenKinds(provided);
     } catch (error) {

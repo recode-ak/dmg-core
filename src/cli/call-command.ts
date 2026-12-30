@@ -142,7 +142,7 @@ export class CallCommand {
       return { ok: result.ok, messages: [], out: [JSON.stringify(result)] };
     } finally {
       // Остановка — форма не проверена заранее: не функция не перекрывает итог.
-      if (typeof stop === 'function') stop();
+      if (typeof stop === 'function') await stop();
     }
   }
 

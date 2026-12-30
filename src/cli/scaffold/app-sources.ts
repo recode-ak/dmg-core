@@ -249,7 +249,7 @@ export class App {
   }
 
   /** Подписывает реакции всех модулей; возвращает остановку. */
-  start(): () => void {
+  start(): () => Promise<void> {
     return this.api.subscribe();
   }
 
@@ -366,11 +366,11 @@ function makeApp(): App {
 }
 
 describe('App.start', () => {
-  it('повторный start() без остановки — исключение; после остановки — можно', () => {
+  it('повторный start() без остановки — исключение; после остановки — можно', async () => {
     const app = makeApp();
     const stop = app.start();
     expect(() => app.start()).toThrow();
-    stop();
+    await stop();
     expect(() => app.start()).not.toThrow();
   });
 });
@@ -993,7 +993,7 @@ if (env !== undefined) {
       err: (line) => console.error(line),
     });
   } finally {
-    stop();
+    await stop();
   }
 }
 `;

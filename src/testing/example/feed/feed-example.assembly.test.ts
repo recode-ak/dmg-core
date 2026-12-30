@@ -17,6 +17,7 @@ import { MemoryLogger } from '#core/testing/memory-logger';
 import { useTempDir } from '#core/testing/temp-dir';
 import { testEnvelope } from '#core/testing/test-envelope';
 import { testUuid } from '#core/testing/test-uuid';
+import { until } from '#core/testing/until';
 import {
   AssignTaskUcDef,
   CreateTaskUcDef,
@@ -193,10 +194,7 @@ describe('учебный пример шины: читатель', () => {
     await at.append(testEnvelope(UserEvents.removed, { userId: BORIS }));
     at.app.listen();
     expect(() => at.app.listen()).toThrow('start()');
-    const deadline = Date.now() + 2000;
-    while ((await assignee()) !== undefined && Date.now() < deadline) {
-      await Bun.sleep(5);
-    }
+    await until(async () => (await assignee()) === undefined);
     await at.app.stop();
     expect(await assignee()).toBeUndefined();
     expect(existsSync(dir().file('feed', 'users.json'))).toBe(true);

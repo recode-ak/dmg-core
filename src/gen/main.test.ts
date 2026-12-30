@@ -530,7 +530,7 @@ test('вид поставщика: слоя нет в раскладке — о�
   expect(genWith(EXAMPLE, {}, 'example-unit', 'stream', '--write')).toBe(1);
 
   expect(out).toEqual([
-    'Ошибка: слой «example-unit» не задан в .dmg/config.json (layers)',
+    'Ошибка: слой «example-unit» не задан в .dmg/config.json (layers) — его просит вид «example-unit» пакета example-provider; как подключить — в документах пакета example-provider',
   ]);
   expect(readdirSync(root)).toEqual([]);
 });
@@ -609,6 +609,14 @@ test('вид поставщика с --schedule — отказ: флаг тол�
   expect(out).toContain(
     'Ошибка: --schedule — только у gen job: вид расписания задания',
   );
+});
+
+test('вид поставщика с --as — отказ: флаг только у gen uc', () => {
+  expect(genUnit('example-unit', 'stream', '--as', 'list')).toBe(1);
+  expect(out).toEqual([
+    'Ошибка: --as — только у gen uc: какую заготовку создать',
+  ]);
+  expect(readdirSync(root)).toEqual([]);
 });
 
 test('вид поставщика с --calls — отказ: флаг только у gen er', () => {
