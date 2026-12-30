@@ -130,3 +130,8 @@ test('подсказки: created публикует UC создания (MAN-06
     'Новое поле state: из входа создания — в CreateStudent (student.ar.ts) и в константу createInput тестов заготовок (student.ar.test.ts, student.json-repo.test.ts), иначе — значение в StudentAr.create; статус нового агрегата задаёт StudentAr.create.',
   ]);
 });
+
+test('errors: комментарий — ошибка отказа перехода без payload', () => {
+  // NOT_FOUND с payload берут за образец отказа, а tsc причину не называет.
+  expect(file('student.errors.ts')).toMatch(/\/\/ .*rejects.* без payload/);
+});
