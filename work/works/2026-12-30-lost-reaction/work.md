@@ -54,11 +54,13 @@
 - `docs/guides/external-events.md` — обновлён.
 - `docs/guides/extract-module.md` — не затронут: о повторах своих реакций не говорит.
 - `docs/guides/job.md` — обновлён.
+- `docs/guides/layer-access.md` — не затронут, потому что в покрытом им коде менялся только тест.
 - `docs/guides/layer-code.md` — не затронут: о подписке и остановке не говорит.
 - `docs/guides/layer-review.md` — не затронут: о подписке и остановке не говорит.
 - `docs/guides/module.md` — не затронут: о подписке реакций не говорит.
 - `docs/guides/project.md` — не затронут: о типе остановки каркаса не говорит.
 - `docs/reference/example.md` — не затронут: состав примеров тот же.
+- `docs/reference/oplog.md` — не затронут, потому что в `src/app/oplog` менялся только тест (пояс процесса).
 - `docs/reference/testing.md` — обновлён.
 - `docs/reference/transport-bus.md` — не затронут: у читателя шины перенос `pause` и общий критерий, поведение то же.
 
