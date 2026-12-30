@@ -2,7 +2,7 @@
 covers:
   - src/domain/aggregate/**
   - src/gen/kinds/aggregate.ts
-verified: 24c4d3d
+verified: 6cd39b57
 ---
 
 # Aggregate — гайд

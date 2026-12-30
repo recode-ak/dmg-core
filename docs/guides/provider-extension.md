@@ -15,7 +15,7 @@ covers:
   - src/cli/package-source.ts
   - src/cli/dmg-core-cli.ts
   - src/testing/example-provider/**
-verified: a8546fe
+verified: 6cd39b57
 ---
 
 # Расширение `gen` и `launch` пакетом-поставщиком — гайд

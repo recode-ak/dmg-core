@@ -4,7 +4,7 @@ covers:
   - src/app/api-app/api-app.ts
   - src/app/facade/**
   - src/domain/contracts/module-def*.ts
-verified: e7a6820c
+verified: 6cd39b57
 ---
 
 # Слои и зависимости
