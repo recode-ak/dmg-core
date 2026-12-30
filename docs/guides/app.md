@@ -3,7 +3,7 @@ covers:
   - src/app/api-app/**
   - src/app/context.ts
   - src/gen/kinds/app-wiring.ts
-verified: 6cd39b57
+verified: 514f6bb5
 ---
 
 # Сборка и раннер — гайд
