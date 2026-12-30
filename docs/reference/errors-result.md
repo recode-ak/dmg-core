@@ -39,7 +39,7 @@
 | `access` | непустой `denyMessage` payload, иначе `label`; `rule` в текст не идёт | `[]` |
 | `unauthorized`, `not_found`, `conflict`, `internal` | `label`; payload не раскрывается | `[]` |
 
-Пустой `label` или вид вне `ERROR_KINDS` — `summary` из `SERVER_INTERNAL` (`Внутренняя ошибка`), без полей; `code` в текст не идёт.
+Пустой `label` или вид вне `ERROR_KINDS` — `summary` из `SERVER_INTERNAL` (`Произошёл сбой`), без полей; `code` в текст не идёт.
 
 **Базовые ошибки ядра** (`CoreErrors`) подмешиваются в каждый UC:
 

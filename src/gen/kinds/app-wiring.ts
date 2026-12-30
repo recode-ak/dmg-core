@@ -11,6 +11,7 @@ import { LINE_WIDTH, namedImport } from '../import-order';
 import { toCamel, toPascal } from '../naming';
 import type { PlannedDependency, PlannedEdit } from '../plan';
 import { ProjectConfig } from '../project-config';
+import { fit, list } from '../wrap';
 
 /** Маркеры корня сборки и файла `AppDef`, которые пишет `dmg-core init`. */
 export const WIRING_MARKERS = {
@@ -148,10 +149,17 @@ export class AppWiring {
     if (app === undefined) return [];
     const A = toPascal(a);
     const head = `${REPO}${toCamel(a)}Repo: new ${A}JsonRepo(`;
-    const arg = `join(env.dataDir, '${m}.${a}.json')`;
-    const line = `${head}${arg}),`;
+    const items = ['env.dataDir', `'${m}.${a}.json'`];
+    const call = (pad: string) => list(pad, 'join(', items, '),');
+    // `key: new X(` длиннее строки (агрегат от 25 букв) — biome переносит
+    // `new` под ключ.
     const repo =
-      line.length <= LINE_WIDTH ? line : `${head}\n${REPO}  ${arg},\n${REPO}),`;
+      head.length <= LINE_WIDTH
+        ? fit(
+            `${head}join(${items.join(', ')})),`,
+            `${head}\n${call(`${REPO}  `)}\n${REPO}),`,
+          )
+        : `${head.replace(' new ', `\n${REPO}  new `)}\n${call(`${REPO}    `)}\n${REPO}  ),`;
     const group = `repo:${m}.${a}`;
     return [
       {
