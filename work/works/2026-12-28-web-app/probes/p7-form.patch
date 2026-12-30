@@ -1,25 +1,6 @@
-diff --git a/packages/example/src/runners/web/server/web-server.ts b/packages/example/src/runners/web/server/web-server.ts
-index 1c7e281..3fc74f0 100644
---- a/packages/example/src/runners/web/server/web-server.ts
-+++ b/packages/example/src/runners/web/server/web-server.ts
-@@ -1,4 +1,5 @@
- import { type PageAdmission, PageGate, PageSockets } from 'dmg-ui/web-ui';
-+import { PASS_TTL_S } from '../../web-app/server/page-server';
- import { EXAMPLE_PEOPLE } from '../common/example-people.const';
- import { WEB_COOKIE, WEB_PATHS } from '../common/web.const';
- import { GuestPasses } from './guest-passes';
-@@ -250,7 +251,7 @@ export class WebServer {
-     if (this.foreign(request)) return WebServer.status(403);
-     const token = this.tokens.tokenOf(pathname.slice(WEB_PATHS.enter.length));
-     if (token === undefined) return WebServer.status(404);
--    const cookie = `${WEB_COOKIE}=${token}; ${COOKIE_ATTRIBUTES}`;
-+    const cookie = `${WEB_COOKIE}=${token}; ${COOKIE_ATTRIBUTES}; Max-Age=${PASS_TTL_S}`;
-     if (this.open !== undefined) return this.open.back(request, cookie);
-     return new Response(null, {
-       status: 303,
-diff --git b/packages/example/src/runners/web-app/page-kit/install-offer.ts b/packages/example/src/runners/web-app/page-kit/install-offer.ts
+diff --git a/packages/example/src/runners/web-app/page-kit/install-offer.ts b/packages/example/src/runners/web-app/page-kit/install-offer.ts
 new file mode 100644
-index 0000000..13c576e
+index 00000000..13c576e3
 --- /dev/null
 +++ b/packages/example/src/runners/web-app/page-kit/install-offer.ts
 @@ -0,0 +1,58 @@
@@ -81,9 +62,9 @@ index 0000000..13c576e
 +    this.told?.();
 +  }
 +}
-diff --git b/packages/example/src/runners/web-app/page-kit/lost-page.entry.ts b/packages/example/src/runners/web-app/page-kit/lost-page.entry.ts
+diff --git a/packages/example/src/runners/web-app/page-kit/lost-page.entry.ts b/packages/example/src/runners/web-app/page-kit/lost-page.entry.ts
 new file mode 100644
-index 0000000..6edaccf
+index 00000000..6edaccfd
 --- /dev/null
 +++ b/packages/example/src/runners/web-app/page-kit/lost-page.entry.ts
 @@ -0,0 +1,46 @@
@@ -133,9 +114,9 @@ index 0000000..6edaccf
 +  .querySelector('button')
 +  ?.addEventListener('click', () => void page.now());
 +page.start();
-diff --git b/packages/example/src/runners/web-app/page-kit/lost-page.ts b/packages/example/src/runners/web-app/page-kit/lost-page.ts
+diff --git a/packages/example/src/runners/web-app/page-kit/lost-page.ts b/packages/example/src/runners/web-app/page-kit/lost-page.ts
 new file mode 100644
-index 0000000..2ced767
+index 00000000..2ced7674
 --- /dev/null
 +++ b/packages/example/src/runners/web-app/page-kit/lost-page.ts
 @@ -0,0 +1,40 @@
@@ -179,11 +160,100 @@ index 0000000..2ced767
 +    this.start();
 +  }
 +}
+diff --git a/packages/example/src/runners/web-app/page-kit/page-release.ts b/packages/example/src/runners/web-app/page-kit/page-release.ts
+new file mode 100644
+index 00000000..a5ea63d5
+--- /dev/null
++++ b/packages/example/src/runners/web-app/page-kit/page-release.ts
+@@ -0,0 +1,42 @@
++/** Сколько ждать ответ о своём входе: дольше — не знаем, а не обновление. */
++export const RELEASE_WAIT_MS = 10_000;
++
++type PageReleaseSpec = {
++  /** Статус ответа на `HEAD` своего входного куска. */
++  ask(): Promise<number>;
++  outdated(): void;
++};
++
++/**
++ * Не вышел ли новый выпуск: имя входного куска несёт хеш сборки, и 404 на него
++ * значит, что на сервере уже другая. Иной ответ, обрыв и срок — не обновление.
++ * Страница сама не перезагружается: решает человек (D-UI-240).
++ * @see ./page-release.test.ts
++ */
++export class PageRelease {
++  private asking = false;
++  private told = false;
++
++  constructor(private readonly spec: PageReleaseSpec) {}
++
++  /** Спросить сервер; не отклоняется, о новом выпуске говорит один раз. */
++  async check(): Promise<void> {
++    if (this.asking || this.told) return;
++    this.asking = true;
++    try {
++      if ((await this.spec.ask()) !== 404) return;
++      this.told = true;
++      this.spec.outdated();
++    } catch {
++      // Сети нет: спросит следующее восстановление связи.
++    } finally {
++      this.asking = false;
++    }
++  }
++
++  /** Кусок сборки: не приехал — может быть, его выпуска уже нет. */
++  readonly chunk = <T>(loading: Promise<T>): Promise<T> => {
++    loading.catch(() => void this.check());
++    return loading;
++  };
++}
 diff --git a/packages/example/src/runners/web-app/page-kit/page-start.ts b/packages/example/src/runners/web-app/page-kit/page-start.ts
-index 7f7e2c2..8fd29d5 100644
+index c5d770bb..39bceef0 100644
 --- a/packages/example/src/runners/web-app/page-kit/page-start.ts
 +++ b/packages/example/src/runners/web-app/page-kit/page-start.ts
-@@ -159,10 +159,21 @@ export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
+@@ -15,6 +15,7 @@ import {
+   type PageRouteDef,
+   PageSystemClock,
+ } from 'dmg-ui/web-ui';
++import { PageRelease, RELEASE_WAIT_MS } from './page-release';
+ import { guardPresses } from './press-guard';
+ import { faultLine } from './shell-focus';
+ import { themeSource } from './theme-source';
+@@ -145,17 +146,30 @@ export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
+     faults: failed,
+   });
+   const passports = ModulePassports.of(app, routes);
++  const release = new PageRelease({
++    ask: entryProbe(env),
++    outdated: () => shell.outdated(),
++  });
+   const shell = new ModuleShell<HTMLElement>({
+     app,
+     routes,
+     placements,
+     client,
+-    entries: entries(client, passports, fault),
+-    notes,
++    entries: entries(client, passports, fault).map(({ passport, load }) => ({
++      passport,
++      load: (attempt) => release.chunk(load(attempt)),
++    })),
++    notes: () => release.chunk(notes()),
+     now: Date.now,
+     theme: themeSource(env.browser),
+     fault,
+   });
++  // После обрыва сервер мог стать новым выпуском.
++  let dropped = false;
++  client.session().subscribe(({ link }) => {
++    if (link === 'online' && dropped) void release.check();
++    dropped = link !== 'online';
++  });
+   return {
+     client,
+     shell,
+@@ -163,10 +177,41 @@ export const openPage = (env: PageEnv, spec: PageOpenSpec): OpenPage => {
      boot: async () => {
        followLinks(env, shell);
        await client.boot().catch(failed);
@@ -192,6 +262,26 @@ index 7f7e2c2..8fd29d5 100644
    };
  };
  
++/**
++ * Есть ли на сервере входной кусок этой страницы. Адрес берётся сразу: каркас
++ * встанет на место разметки вместе с её скриптом. Мимо кэша: файл лежит в нём
++ * год и ответил бы за сервер.
++ */
++const entryProbe = ({ browser }: PageEnv): (() => Promise<number>) => {
++  const entry = browser.document.querySelector<HTMLScriptElement>(
++    'script[type="module"][src]',
++  )?.src;
++  return async () => {
++    if (entry === undefined) return 200;
++    const { status } = await browser.fetch(entry, {
++      method: 'HEAD',
++      cache: 'no-store',
++      signal: AbortSignal.timeout(RELEASE_WAIT_MS),
++    });
++    return status;
++  };
++};
++
 +/**
 + * Worker страницы — после первого экрана. Без HTTPS его нет, с сервером без
 + * установки — отказ: странице он не нужен.
@@ -205,9 +295,9 @@ index 7f7e2c2..8fd29d5 100644
  /** Щелчок по ссылке страницы — переход внутри неё по правилу `LinkClick`. */
  const followLinks = (
    { browser, origin }: PageEnv,
-diff --git b/packages/example/src/runners/web-app/page-kit/page-worker-removal.entry.ts b/packages/example/src/runners/web-app/page-kit/page-worker-removal.entry.ts
+diff --git a/packages/example/src/runners/web-app/page-kit/page-worker-removal.entry.ts b/packages/example/src/runners/web-app/page-kit/page-worker-removal.entry.ts
 new file mode 100644
-index 0000000..1ad1e02
+index 00000000..1ad1e02c
 --- /dev/null
 +++ b/packages/example/src/runners/web-app/page-kit/page-worker-removal.entry.ts
 @@ -0,0 +1,17 @@
@@ -228,9 +318,9 @@ index 0000000..1ad1e02
 +scope.addEventListener('activate', (event) =>
 +  event.waitUntil(scope.registration.unregister()),
 +);
-diff --git b/packages/example/src/runners/web-app/page-kit/page-worker.entry.ts b/packages/example/src/runners/web-app/page-kit/page-worker.entry.ts
+diff --git a/packages/example/src/runners/web-app/page-kit/page-worker.entry.ts b/packages/example/src/runners/web-app/page-kit/page-worker.entry.ts
 new file mode 100644
-index 0000000..753526a
+index 00000000..753526ad
 --- /dev/null
 +++ b/packages/example/src/runners/web-app/page-kit/page-worker.entry.ts
 @@ -0,0 +1,53 @@
@@ -287,9 +377,9 @@ index 0000000..753526a
 +  if (!PageWorker.takes(event.request)) return;
 +  event.respondWith(worker.answer(() => fetch(event.request)));
 +});
-diff --git b/packages/example/src/runners/web-app/page-kit/page-worker.ts b/packages/example/src/runners/web-app/page-kit/page-worker.ts
+diff --git a/packages/example/src/runners/web-app/page-kit/page-worker.ts b/packages/example/src/runners/web-app/page-kit/page-worker.ts
 new file mode 100644
-index 0000000..4c47e89
+index 00000000..4c47e890
 --- /dev/null
 +++ b/packages/example/src/runners/web-app/page-kit/page-worker.ts
 @@ -0,0 +1,54 @@
@@ -348,10 +438,10 @@ index 0000000..4c47e89
 +  }
 +}
 diff --git a/packages/example/src/runners/web-app/page-kit/page.css b/packages/example/src/runners/web-app/page-kit/page.css
-index d052ac2..ede66aa 100644
+index 63d50b6f..07bceb55 100644
 --- a/packages/example/src/runners/web-app/page-kit/page.css
 +++ b/packages/example/src/runners/web-app/page-kit/page.css
-@@ -556,3 +556,15 @@ body {
+@@ -772,3 +772,15 @@ body {
  body > :is(.dmg-say, .dmg-sub, .dmg-go) {
    margin: 1.25rem;
  }
@@ -368,7 +458,7 @@ index d052ac2..ede66aa 100644
 +  text-align: center;
 +}
 diff --git a/packages/example/src/runners/web-app/server/page-assets.ts b/packages/example/src/runners/web-app/server/page-assets.ts
-index 7a9f350..ab53a90 100644
+index 7a9f350f..ab53a903 100644
 --- a/packages/example/src/runners/web-app/server/page-assets.ts
 +++ b/packages/example/src/runners/web-app/server/page-assets.ts
 @@ -1,15 +1,19 @@
@@ -460,9 +550,9 @@ index 7a9f350..ab53a90 100644
 +  files.set(sheet, lastingFile(styles, 'text/css; charset=utf-8'));
 +  return { entry: entryPath, sheet, styles, files };
  };
-diff --git b/packages/example/src/runners/web-app/server/page-files.ts b/packages/example/src/runners/web-app/server/page-files.ts
+diff --git a/packages/example/src/runners/web-app/server/page-files.ts b/packages/example/src/runners/web-app/server/page-files.ts
 new file mode 100644
-index 0000000..010a2ad
+index 00000000..010a2adb
 --- /dev/null
 +++ b/packages/example/src/runners/web-app/server/page-files.ts
 @@ -0,0 +1,28 @@
@@ -494,9 +584,9 @@ index 0000000..010a2ad
 +/** Восемь знаков от содержимого — в имя файла. */
 +export const contentHash = (body: PageFile['body']): string =>
 +  new Bun.CryptoHasher('sha256').update(body).digest('hex').slice(0, 8);
-diff --git b/packages/example/src/runners/web-app/server/page-install.ts b/packages/example/src/runners/web-app/server/page-install.ts
+diff --git a/packages/example/src/runners/web-app/server/page-install.ts b/packages/example/src/runners/web-app/server/page-install.ts
 new file mode 100644
-index 0000000..b7d3dff
+index 00000000..b7d3dff6
 --- /dev/null
 +++ b/packages/example/src/runners/web-app/server/page-install.ts
 @@ -0,0 +1,124 @@
@@ -625,7 +715,7 @@ index 0000000..b7d3dff
 +  };
 +};
 diff --git a/packages/example/src/runners/web-app/server/page-server.ts b/packages/example/src/runners/web-app/server/page-server.ts
-index d2c4a21..ed13b45 100644
+index d2c4a219..02615326 100644
 --- a/packages/example/src/runners/web-app/server/page-server.ts
 +++ b/packages/example/src/runners/web-app/server/page-server.ts
 @@ -8,6 +8,8 @@ import {
@@ -676,7 +766,7 @@ index d2c4a21..ed13b45 100644
    title,
    port,
    off,
-@@ -92,32 +97,43 @@ export const servePage = async <U extends Subject>({
+@@ -92,32 +97,44 @@ export const servePage = async <U extends Subject>({
    let gate: PageGate;
    let policy = '';
  
@@ -699,7 +789,7 @@ index d2c4a21..ed13b45 100644
 +      },
 +    );
 +
-+  /** `POST /_guest`: пропуск тому, у кого нет годного. Просит сама страница. */
++  /** `POST /_guest`: пропуск тому, у кого нет годного; не выдан — 403. Просит сама страница. */
 +  const guest = async (request: Request): Promise<Response> => {
 +    const admitted = gate.admit(request.headers);
 +    // Чужой сайт прислал бы запрос без cookie и затёр бы ею пропуск человека.
@@ -717,6 +807,7 @@ index d2c4a21..ed13b45 100644
 -      'Content-Type': 'text/html; charset=utf-8',
 -      'Content-Security-Policy': policy,
 -      'Referrer-Policy': 'same-origin',
++    if (!known && issued === undefined) return status(403);
 +    return new Response(null, {
 +      status: 204,
 +      headers: {
@@ -741,7 +832,7 @@ index d2c4a21..ed13b45 100644
    };
  
    const server = Bun.serve<PageAdmission>({
-@@ -126,10 +142,13 @@ export const servePage = async <U extends Subject>({
+@@ -126,10 +143,13 @@ export const servePage = async <U extends Subject>({
      // Тело запроса странице не нужно.
      maxRequestBodySize: 1024,
      fetch(request, bound) {
@@ -756,7 +847,7 @@ index d2c4a21..ed13b45 100644
        if (pathname === '/_socket') {
          const admitted = gate.admit(request.headers);
          if (!admitted.ok) {
-@@ -140,13 +159,11 @@ export const servePage = async <U extends Subject>({
+@@ -140,13 +160,11 @@ export const servePage = async <U extends Subject>({
            ? undefined
            : status(400);
        }
@@ -773,7 +864,7 @@ index d2c4a21..ed13b45 100644
      },
      // Текст броска в лог и ответ не идёт: в нём бывают пропуск и заголовки.
      error: () => {
-@@ -172,6 +189,8 @@ export const servePage = async <U extends Subject>({
+@@ -172,6 +190,8 @@ export const servePage = async <U extends Subject>({
      "style-src 'self'",
      "img-src 'self'",
      "font-src 'self'",
@@ -783,20 +874,41 @@ index d2c4a21..ed13b45 100644
      "form-action 'self'",
      "base-uri 'none'",
 diff --git a/packages/example/src/runners/web-app/smallest/start-client.ts b/packages/example/src/runners/web-app/smallest/start-client.ts
-index de71407..2169cc2 100644
+index d7565d6b..d732f9b0 100644
 --- a/packages/example/src/runners/web-app/smallest/start-client.ts
 +++ b/packages/example/src/runners/web-app/smallest/start-client.ts
-@@ -14,6 +14,13 @@ import { WEB_APP_MODULES } from './web-app-modules';
+@@ -14,6 +14,15 @@ import { WEB_APP_MODULES } from './web-app-modules';
  export const startClient = (env: PageEnv): Promise<void> =>
    startPage(env, {
      words: SHELL_WORDS,
 +    // Пропуск просит страница, а не её HTML: запрос отсюда несёт cookie всегда.
 +    admit: async () => {
-+      await env.browser.fetch('/_guest', {
++      const { ok } = await env.browser.fetch('/_guest', {
 +        method: 'POST',
 +        signal: AbortSignal.timeout(10_000),
 +      });
++      // Без пропуска соединяться нечем: слова и «Повторить», а не пустая страница.
++      if (!ok) throw new Error('пропуск не выдан');
 +    },
      load: async () =>
        (await import('../web-app-codes')).webAppCodes(ExampleWebAppUiAppDef),
      ready: async (end, codes, reconnector) => {
+diff --git a/packages/example/src/runners/web/server/web-server.ts b/packages/example/src/runners/web/server/web-server.ts
+index 1c7e2817..3fc74f0e 100644
+--- a/packages/example/src/runners/web/server/web-server.ts
++++ b/packages/example/src/runners/web/server/web-server.ts
+@@ -1,4 +1,5 @@
+ import { type PageAdmission, PageGate, PageSockets } from 'dmg-ui/web-ui';
++import { PASS_TTL_S } from '../../web-app/server/page-server';
+ import { EXAMPLE_PEOPLE } from '../common/example-people.const';
+ import { WEB_COOKIE, WEB_PATHS } from '../common/web.const';
+ import { GuestPasses } from './guest-passes';
+@@ -250,7 +251,7 @@ export class WebServer {
+     if (this.foreign(request)) return WebServer.status(403);
+     const token = this.tokens.tokenOf(pathname.slice(WEB_PATHS.enter.length));
+     if (token === undefined) return WebServer.status(404);
+-    const cookie = `${WEB_COOKIE}=${token}; ${COOKIE_ATTRIBUTES}`;
++    const cookie = `${WEB_COOKIE}=${token}; ${COOKIE_ATTRIBUTES}; Max-Age=${PASS_TTL_S}`;
+     if (this.open !== undefined) return this.open.back(request, cookie);
+     return new Response(null, {
+       status: 303,
