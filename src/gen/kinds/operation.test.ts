@@ -106,7 +106,9 @@ test('uc: тест реализации — модуль, пустые фаса�
     "import {\n  type CompleteStudentUcDef,\n  StreamModuleDef,\n} from '@acme/domain/stream';",
   );
   expect(src).toContain('facades: new ModuleFacades()');
-  expect(src).toContain('new CompleteStudentUc(deps as StreamDeps, StreamModuleDef)');
+  expect(src).toContain(
+    'new CompleteStudentUc(deps as StreamDeps, StreamModuleDef)',
+  );
 });
 
 test('uc: правки домена (module, index) и пакета реализации', () => {
