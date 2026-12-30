@@ -24,6 +24,13 @@ type DescribedDef = {
   readonly schemas: readonly (readonly [name: string, v.GenericSchema])[];
 };
 
+/** Чем заменить непереводимое действие: по тексту конвертера, не по схеме. */
+function replacement(reason: string): string {
+  return reason.includes('"trim"')
+    ? " Вместо v.trim() — v.pipe(F.string('…'), v.transform((s) => s.trim()), v.nonEmpty()): описание — до transform."
+    : '';
+}
+
 /**
  * Контрактные проверки по Def (без файлов): MAN-01/02/03/05/06/08/12/13/16,
  * ARC-04 (ссылки ⊆ `dependsOn`), ARC-05 (DAG), ERR-02, ERR-04, DOM-16.
@@ -114,7 +121,7 @@ export class DefChecker {
           out.push(
             new Violation(
               'MAN-03',
-              `${d.title} ${name}: не переводится в JSON Schema — ${reason}`,
+              `${d.title} ${name}: не переводится в JSON Schema — ${reason}${replacement(reason)}`,
             ),
           );
           continue;
