@@ -22,6 +22,7 @@
 
 - Базовую линию до правки не снимали: общий замок тяжёлых прогонов, полный гейт — один, в конце.
 - Проба до и после (выдуманный токен, порт `127.0.0.1:1`): было `{"error":{"code":"ECONNREFUSED","path":"http://127.0.0.1:1/bot000:FAKE-TOKEN/getMe","errno":0}}`, стало `{"error":{"message":"ECONNREFUSED: Unable to connect. Is the computer able to access the url?","name":"TypeError"}}`. Прямой `console.error(…, e)` и непойманная ошибка адрес печатают.
+- 2026-12-30 — на `53ca4a7e`: `bun run check` — код 0 (7234 теста, 0 упавших, 380 файлов, тесты 64 с), `docs:covers --strict` и `docs:impact --check` — код 0. Дальше — ревью другой комнатой.
 
 ## Сдача
 

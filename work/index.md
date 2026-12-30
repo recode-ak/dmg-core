@@ -6,7 +6,7 @@
 
 ## В работе
 
-- [Ошибка в полях `ConsoleLogger`](./works/2026-12-30-logger-error/work.md) — баг-фикс DISC-165, релиз agora `boty`; ветка `boty`: код.
+- [Ошибка в полях `ConsoleLogger`](./works/2026-12-30-logger-error/work.md) — баг-фикс DISC-165, релиз agora `boty`; ветка `boty`: код и гейт готовы, ждёт ревью.
 
 agora R-169 вышла в `dmg-ui` `v0.64.1` 2026-12-29, R-156 — в `v0.64.0` 2026-12-28.
 
