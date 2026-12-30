@@ -1,3 +1,4 @@
+import { serializeError } from '#core/kernel/errors/serialize-error';
 import type { Logger } from '../context';
 import type {
   ConsoleLoggerOptions,
@@ -16,8 +17,9 @@ const RANK: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3 };
 
 /**
  * Логгер в `console`: одна строка `[уровень] источник: сообщение`, `meta` —
- * JSON в конце строки. Метку времени не ставит — её добавляет окружение
- * (pm2, journald).
+ * JSON в конце строки; `Error` в ней — `serializeError`, без своих полей
+ * (в них бывает адрес запроса с токеном). Метку времени не ставит — её
+ * добавляет окружение (pm2, journald).
  */
 export class ConsoleLogger implements Logger {
   private readonly threshold: number;
@@ -58,9 +60,21 @@ export class ConsoleLogger implements Logger {
   /** Логгер не бросает: несериализуемая `meta` заменяется пометкой. */
   private json(meta: Record<string, unknown>): string {
     try {
-      return JSON.stringify(meta);
+      return JSON.stringify(meta, this.plainError);
     } catch {
       return '[meta не сериализуется]';
     }
+  }
+
+  /** Замена для `JSON.stringify`: `this` — объект, где лежит `key`. */
+  private plainError(
+    this: Record<string, unknown>,
+    key: string,
+    value: unknown,
+  ): unknown {
+    // `value` — уже после `toJSON`: ошибку со своим `toJSON` видно в `this`.
+    const raw = this[key];
+    const error = raw instanceof Error ? raw : value;
+    return error instanceof Error ? serializeError(error) : value;
   }
 }
