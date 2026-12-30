@@ -11,6 +11,7 @@ test('uc: модуль.агрегат + имя; по умолчанию dry-run,
     module: 'stream',
     aggregate: 'student',
     name: 'complete-student',
+    as: 'update',
     write: false,
     adopt: false,
     layout,
@@ -154,4 +155,43 @@ test('--schedule: только у job, значение — вид распис�
   ).toThrow(
     '--schedule: ожидается dailyAt, interval, weeklyAt или monthlyAt, получено «hourly»',
   );
+});
+
+/** Заготовка `gen uc` по аргументам после агрегата */
+const template = (...argv: string[]) =>
+  parseArgs(['uc', 'stream.student', ...argv]).as;
+
+test.each([
+  ['create', 'create'],
+  ['create-student', 'create'],
+  ['get', 'get'],
+  ['get-student', 'get'],
+  ['list', 'list'],
+  ['list-students', 'list'],
+  // Выбирает только целое первое слово.
+  ['listing', 'update'],
+  ['getaway', 'update'],
+  ['find-student', 'update'],
+  ['change-list', 'update'],
+] as const)('uc %s — заготовка %s по первому слову имени', (name, expected) => {
+  expect(template(name)).toBe(expected);
+});
+
+test('uc --as сильнее имени, побеждает последний', () => {
+  expect(template('get-in-line', '--as', 'update')).toBe('update');
+  expect(template('active', '--as', 'get', '--as', 'list')).toBe('list');
+});
+
+test('--as: только четыре заготовки и только у gen uc', () => {
+  expect(() => template('x', '--as', 'query')).toThrow(
+    '--as: ожидается create, update, get или list, получено «query»',
+  );
+  for (const argv of [
+    ['er', 'stream.student', 'x'],
+    ['module', 'stream'],
+  ]) {
+    expect(() => parseArgs([...argv, '--as', 'list'])).toThrow(
+      '--as — только у gen uc: какую заготовку создать',
+    );
+  }
 });

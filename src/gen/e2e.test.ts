@@ -20,6 +20,8 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { type ArchApp, ArchChecker } from '../arch';
+import { AppSources } from '../cli/scaffold/app-sources';
+import { ScaffoldLayout } from '../cli/scaffold/scaffold-layout';
 import { AppDef } from '../domain/contracts/app-def';
 import { GenLayout } from './layout';
 import { runGen } from './main';
@@ -61,12 +63,20 @@ beforeAll(() => {
   );
   // Вход графа `probeApp` проверяется и без единиц: файл должен быть.
   writeFileSync(join(project, `${MODULE}.graph.ts`), '');
+  seedAssembly();
   const layout = new GenLayout(GenLayout.defaults, project);
   const steps = [
     ['module', MODULE],
     ['aggregate', `${MODULE}.student`],
     ['uc', `${MODULE}.student`, 'create-student'],
     ['uc', `${MODULE}.student`, 'complete-student'],
+    ['uc', `${MODULE}.student`, 'get-student'],
+    ['uc', `${MODULE}.student`, 'list-students'],
+    ['uc', `${MODULE}.student`, 'active-students', '--as', 'list'],
+    // Второй агрегат модуля: в `Deps` два репозитория.
+    ['aggregate', `${MODULE}.enrollment`],
+    ['uc', `${MODULE}.enrollment`, 'create-enrollment'],
+    ['uc', `${MODULE}.enrollment`, 'close-enrollment'],
     ['er', `${MODULE}.student`, 'react-student'],
     ['job', `${MODULE}.student`, 'sweep-students'],
     ['dcs', MODULE, 'progress'],
@@ -75,6 +85,9 @@ beforeAll(() => {
     ['aggregate', LONG_AGG],
     ['uc', LONG_AGG, 'create-questionnaire-response-revision'],
     ['uc', LONG_AGG, 'archive-questionnaire-response-revision'],
+    ['uc', LONG_AGG, 'get-questionnaire-response-revision'],
+    ['uc', LONG_AGG, 'list-questionnaire-response-revisions'],
+    ['uc', LONG_AGG, 'list-questionnaire-response-revisions-awaiting-approval'],
     ['er', LONG_AGG, 'react-to-questionnaire-response-revision'],
     ['job', LONG_AGG, 'sweep-stale-questionnaire-response-revisions'],
     // Вид расписания (`--schedule`) с очень длинным именем: константа и поле
@@ -105,6 +118,24 @@ beforeAll(() => {
   }
   calledByOtherModule(layout);
 });
+
+/**
+ * Корень сборки каркаса: `gen` вписывает в `app.ts` модули и репозитории, а
+ * biome и tsc проверяют вставленное.
+ */
+function seedAssembly(): void {
+  const files = new AppSources(ScaffoldLayout.of('single', MODULE)).files();
+  for (const { path, content } of files) {
+    if (
+      !/(assembly\/app(\.types|-caller-resolver)?|app-user)\.ts$/.test(path)
+    ) {
+      continue;
+    }
+    const target = join(project, path);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, content);
+  }
+}
 
 /**
  * Шаги, которые `gen er --calls` подсказывает автору чужого модуля (решение
@@ -147,6 +178,24 @@ test('tsc чист', async () => {
   const res = await sh(['bunx', 'tsc', '--noEmit', '-p', project]);
   expect(res.text).toBe('');
   expect(res.code).toBe(0);
+}, 120_000);
+
+test('опечатка в ключе deps теста UC — tsc красный', async () => {
+  const uc = join(
+    layoutOf().backendDir(MODULE),
+    'enrollment/uc/close-enrollment.uc.test.ts',
+  );
+  const text = readFileSync(uc, 'utf8');
+  const typo = text.replace('enrollmentRepo: repo', 'enrolmentRepo: repo');
+  // Заготовка сменилась — пробу надо поправить, а не молча пропустить.
+  expect(typo).not.toBe(text);
+  writeFileSync(uc, typo);
+  try {
+    const res = await sh(['bunx', 'tsc', '--noEmit', '-p', project]);
+    expect(res.text).toContain('TS2561');
+  } finally {
+    writeFileSync(uc, text);
+  }
 }, 120_000);
 
 test('тесты заготовок зелёные', async () => {

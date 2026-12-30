@@ -253,3 +253,70 @@ test('длинное имя: импорт JSON-репозитория в app.ts 
     "import { DeliveryChannelPreferencesJsonRepo } from '@acme/notification-settings';",
   );
 });
+
+test('join не влезает и на своей строке — аргументы join в столбик, как у biome', () => {
+  const single = new GenLayout(GenLayout.defaults, '/r');
+  const [, repo] = planAppAggregate(
+    parseArgs(
+      ['aggregate', 'professional-development.certification-application'],
+      single,
+    ),
+  ).edits.filter((e) => e.path === '/r/src/runners/assembly/app.ts');
+  expect(repo?.line).toBe(
+    [
+      '            certificationApplicationRepo: new CertificationApplicationJsonRepo(',
+      '              join(',
+      '                env.dataDir,',
+      "                'professional-development.certification-application.json',",
+      '              ),',
+      '            ),',
+    ].join('\n'),
+  );
+});
+
+test('репозиторий не влезает и с new (агрегат от 25 букв) — new на своей строке, как у biome', () => {
+  const single = new GenLayout(GenLayout.defaults, '/r');
+  const repoLine = (a: string) =>
+    planAppAggregate(
+      parseArgs(['aggregate', `notify.${a}`], single),
+    ).edits.find((e) => e.marker === '// gen:repos:notify')?.line;
+  // 25 букв — порог: при 24 `key: new X(` ещё на одной строке.
+  expect(repoLine('delivery-channel-settings-ab')).toBe(
+    [
+      '            deliveryChannelSettingsAbRepo:',
+      '              new DeliveryChannelSettingsAbJsonRepo(',
+      "                join(env.dataDir, 'notify.delivery-channel-settings-ab.json'),",
+      '              ),',
+    ].join('\n'),
+  );
+  expect(repoLine('delivery-channel-preferences-xyz')).toBe(
+    [
+      '            deliveryChannelPreferencesXyzRepo:',
+      '              new DeliveryChannelPreferencesXyzJsonRepo(',
+      '                join(',
+      '                  env.dataDir,',
+      "                  'notify.delivery-channel-preferences-xyz.json',",
+      '                ),',
+      '              ),',
+    ].join('\n'),
+  );
+});
+
+test('тест json-repo: типы RepoContract и объект — три формы biome (9, 10 и 11 букв)', () => {
+  const head = (a: string) => {
+    const src = planAppAggregate(
+      parseArgs(['aggregate', `stream.${a}`], layout),
+    ).files.find((f) => f.path.endsWith('.json-repo.test.ts'))?.content;
+    const from = src?.indexOf('new RepoContract<') ?? 0;
+    return src?.slice(from, src.indexOf('  real:', from));
+  };
+  expect(head('abcdefghi')).toBe(
+    "new RepoContract<AbcdefghiAr, StateOf<typeof AbcdefghiArDef>, AbcdefghiRepo>({\n  name: 'AbcdefghiJsonRepo',\n",
+  );
+  expect(head('abcdefghij')).toBe(
+    "new RepoContract<AbcdefghijAr, StateOf<typeof AbcdefghijArDef>, AbcdefghijRepo>(\n  {\n    name: 'AbcdefghijJsonRepo',\n  ",
+  );
+  expect(head('abcdefghijk')).toBe(
+    "new RepoContract<\n  AbcdefghijkAr,\n  StateOf<typeof AbcdefghijkArDef>,\n  AbcdefghijkRepo\n>({\n  name: 'AbcdefghijkJsonRepo',\n",
+  );
+});

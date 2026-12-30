@@ -130,3 +130,30 @@ test('подсказки: created публикует UC создания (MAN-06
     'Новое поле state: из входа создания — в CreateStudent (student.ar.ts) и в константу createInput тестов заготовок (student.ar.test.ts, student.json-repo.test.ts), иначе — значение в StudentAr.create; статус нового агрегата задаёт StudentAr.create.',
   ]);
 });
+
+test('errors: комментарий — ошибка отказа перехода без payload', () => {
+  // NOT_FOUND с payload берут за образец отказа, а tsc причину не называет.
+  expect(file('student.errors.ts')).toMatch(
+    /\/\/ .*rejects.* без payload \(MAN-12\)/,
+  );
+});
+
+test('policy: check — в строку, с переносом после => или параметрами в столбик, как у biome', () => {
+  const check = (a: string) => {
+    const src = planDomainAggregate(
+      parseArgs(['aggregate', `stream.${a}`], layout),
+    ).files.find((f) => f.path.endsWith('.policy.ts'))?.content;
+    const from = src?.indexOf('      check:') ?? 0;
+    return src?.slice(from, src.indexOf('\n    }),', from));
+  };
+  const subject = '_subject: { readonly uuid: string }';
+  expect(check('abcdefghij')).toBe(
+    `      check: (${subject}, _ctx: AbcdefghijCtx) => true,`,
+  );
+  expect(check('abcdefghijk')).toBe(
+    `      check: (${subject}, _ctx: AbcdefghijkCtx) =>\n        true,`,
+  );
+  expect(check('abcdefghijklmnopq')).toBe(
+    `      check: (\n        ${subject},\n        _ctx: AbcdefghijklmnopqCtx,\n      ) => true,`,
+  );
+});

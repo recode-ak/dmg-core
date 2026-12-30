@@ -1,7 +1,7 @@
 ---
 covers:
   - src/kernel/errors/**
-verified: 2cbc755b
+verified: e0e4450c
 ---
 
 # Errors — гайд
@@ -34,7 +34,7 @@ verified: 2cbc755b
 - ERR-04 — коды UPPER_SNAKE с префиксом группы и уникальны в приложении. `ArchChecker` сверяет только Def; коды кода вне Def он не видит.
 - ERR-05 — ошибка не знает транспорт: нет HTTP-статусов и текстов UI.
 - MAN-01 — `label` и `description` у ошибки; MAN-02 — `description` у каждого поля payload.
-- MAN-12 — каждая ошибка из `rejects` перехода объявлена в группе своего агрегата.
+- MAN-12 — каждая ошибка из `rejects` перехода объявлена в группе своего агрегата и не имеет `payload`.
 - `kind` — по смыслу ([errors-result.md](../reference/errors-result.md) §2): отказ перехода — `conflict`, отсутствие — `not_found`, невалидный вход — `validation`.
 
 ## 5. Типичные ловушки

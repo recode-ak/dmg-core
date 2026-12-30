@@ -2,7 +2,7 @@
 covers:
   - src/domain/aggregate/**
   - src/gen/kinds/aggregate.ts
-verified: 24c4d3d
+verified: e0e4450c
 ---
 
 # Aggregate — гайд
@@ -38,6 +38,8 @@ complete(at: Timestamp): Result<void, RejectOf<typeof TaskArDef, 'complete'>> {
   });
 }
 ```
+
+Ошибка из `rejects` — без `payload`: отказ создаёт база агрегата, данных у неё нет. `NOT_FOUND` из заготовки за образец не бери — у неё `payload`, и `tsc` отвечает только «not assignable to type 'undefined'».
 
 Повтор, который по смыслу не ошибка (закрыть закрытое), объявляется в Def признаком `idempotent: true`: из статуса `to` база возвращает `ok()` — `apply` не вызывается, версия, `updatedAt` и события прежние; отказ для `to` не объявляется (граф показал бы отказ, которого нет), а сам `to` не входит в `from` (MAN-12, D-135). Метод Ar статус не проверяет; в его типе результата — `Ok<void>` повтора:
 

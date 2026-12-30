@@ -281,6 +281,29 @@ describe('DefChecker', () => {
       expect(rest).toEqual([]);
     });
 
+    it('v.trim — в нарушении замена, а сама замена переводится', () => {
+      const trimmed = (x: v.GenericSchema) =>
+        report(gamma({ input: v.object({ x }) }));
+      expect(trimmed(v.pipe(F.string('Х'), v.trim()))[0]).toContain(
+        "v.pipe(F.string('…'), v.transform((s) => s.trim()), v.nonEmpty())",
+      );
+      expect(trimmed(v.pipe(F.string('Х'), v.trim()))[0]).toContain(
+        'описание и пределы — до transform',
+      );
+      expect(trimmed(v.pipe(F.string('Х'), v.toLowerCase()))[0]).not.toContain(
+        'Вместо v.trim()',
+      );
+      expect(
+        trimmed(
+          v.pipe(
+            F.string('Х'),
+            v.transform((s) => s.trim()),
+            v.nonEmpty(),
+          ),
+        ),
+      ).toEqual([]);
+    });
+
     it('проверка-уточнение под v.forward — не нарушение (D-115)', () => {
       const input = v.pipe(
         v.object({

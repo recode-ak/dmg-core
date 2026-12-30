@@ -1,6 +1,7 @@
 /** Диспетчер `dmg-core gen`: разбор → проверка → план → применение → отчёт. */
 import { applyPlan } from './apply';
 import {
+  AS_ONLY_UC,
   CALLS_ONLY_ER,
   type GenArgs,
   GenError,
@@ -18,7 +19,7 @@ import { planDomainModule } from './kinds/module';
 import { planModulePackage } from './kinds/module-package';
 import { planOperation } from './kinds/operation';
 import { planDomainService } from './kinds/service';
-import type { GenLayout } from './layout';
+import { type GenLayout, LayerMissingError } from './layout';
 import type { GenPlan } from './plan';
 import { validate } from './validate';
 
@@ -67,6 +68,9 @@ export function runGen(
     if (typeof found !== 'string' && flags.schedule !== undefined) {
       throw new GenError(SCHEDULE_ONLY_JOB);
     }
+    if (typeof found !== 'string' && flags.as !== undefined) {
+      throw new GenError(AS_ONLY_UC);
+    }
     const plan =
       typeof found === 'string'
         ? planOwn(argv, layout, print, dependencies)
@@ -102,12 +106,21 @@ function planOwn(
  */
 function planProvided(
   name: string,
-  { owner, kind }: OwnedKind,
+  { owner, kind, docs }: OwnedKind,
   args: readonly string[],
   layout: GenLayout,
   print: (line: string) => void,
 ): GenPlan {
-  const plan: Partial<GenPlan> | undefined = kind.plan(args, { layout });
+  let plan: Partial<GenPlan> | undefined;
+  try {
+    plan = kind.plan(args, { layout });
+  } catch (error) {
+    if (!(error instanceof LayerMissingError)) throw error;
+    // Слой и шаги его подключения знает поставщик, а не ядро.
+    throw new GenError(
+      `${error.message} — его просит вид «${name}» пакета ${owner}; как подключить — ${docs ?? `в документах пакета ${owner}`}`,
+    );
+  }
   if (!Array.isArray(plan?.files) || !Array.isArray(plan?.edits)) {
     throw new GenError(
       `вид «${name}» (${owner}) вернул не план — нужен { files, edits }`,
