@@ -253,3 +253,23 @@ test('длинное имя: импорт JSON-репозитория в app.ts 
     "import { DeliveryChannelPreferencesJsonRepo } from '@acme/notification-settings';",
   );
 });
+
+test('join не влезает и на своей строке — аргументы join в столбик, как у biome', () => {
+  const single = new GenLayout(GenLayout.defaults, '/r');
+  const [, repo] = planAppAggregate(
+    parseArgs(
+      ['aggregate', 'professional-development.certification-application'],
+      single,
+    ),
+  ).edits.filter((e) => e.path === '/r/src/runners/assembly/app.ts');
+  expect(repo?.line).toBe(
+    [
+      '            certificationApplicationRepo: new CertificationApplicationJsonRepo(',
+      '              join(',
+      '                env.dataDir,',
+      "                'professional-development.certification-application.json',",
+      '              ),',
+      '            ),',
+    ].join('\n'),
+  );
+});

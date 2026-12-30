@@ -7,10 +7,11 @@
  */
 import { dirname, join, relative, sep } from 'node:path';
 import type { GenArgs } from '../cli';
-import { LINE_WIDTH, namedImport } from '../import-order';
+import { namedImport } from '../import-order';
 import { toCamel, toPascal } from '../naming';
 import type { PlannedDependency, PlannedEdit } from '../plan';
 import { ProjectConfig } from '../project-config';
+import { fit, list } from '../wrap';
 
 /** Маркеры корня сборки и файла `AppDef`, которые пишет `dmg-core init`. */
 export const WIRING_MARKERS = {
@@ -148,10 +149,11 @@ export class AppWiring {
     if (app === undefined) return [];
     const A = toPascal(a);
     const head = `${REPO}${toCamel(a)}Repo: new ${A}JsonRepo(`;
-    const arg = `join(env.dataDir, '${m}.${a}.json')`;
-    const line = `${head}${arg}),`;
-    const repo =
-      line.length <= LINE_WIDTH ? line : `${head}\n${REPO}  ${arg},\n${REPO}),`;
+    const items = ['env.dataDir', `'${m}.${a}.json'`];
+    const repo = fit(
+      `${head}join(${items.join(', ')})),`,
+      `${head}\n${list(`${REPO}  `, 'join(', items, '),')}\n${REPO}),`,
+    );
     const group = `repo:${m}.${a}`;
     return [
       {
