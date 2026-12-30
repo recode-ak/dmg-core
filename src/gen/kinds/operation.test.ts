@@ -361,12 +361,24 @@ test('er и job: пустой emits с подсказкой про MAN-06', () =
 const FAKE_NOTE =
   "Фейк порта для тестов UC создан: student/student.repo.fake.ts; выборка порта (find*) — сценарий в queries теста json-repo и this.where в фейке, без сценария на фейке (on: 'real') — this.unanswered (D-128)";
 
+const template = (as: string, about: string) =>
+  `Заготовка: ${as} — ${about}; другая — --as ${['create', 'update', 'get', 'list'].filter((t) => t !== as).join('|')}`;
+const CREATE_TEMPLATE = template('create', 'команда, создаёт агрегат');
+const UPDATE_TEMPLATE = template(
+  'update',
+  'команда над существующим агрегатом',
+);
+const contractNote = (file: string, def: string) =>
+  `Зовут извне модуля — экран, транспорт, другой модуль (D-45) — добавь в /d/stream/contract.ts и поставь по порядку (bun run format): export { ${def} } from './student/uc/${file}.uc';`;
+
 const NOTE =
   'Событие created публикует UC создания (MAN-06): dmg-core gen uc stream.student create';
 
 test('uc — адрес вызова раннером: call <модуль>.<имя UC>', () => {
   expect(plan('uc', 'create-student').notes).toEqual([
+    CREATE_TEMPLATE,
     'Вызов: call stream.createStudent',
+    contractNote('create-student', 'CreateStudentUcDef'),
     FAKE_NOTE,
   ]);
   expect(plan('er', 'fulfill-wish').notes).not.toContainEqual(
@@ -376,8 +388,10 @@ test('uc — адрес вызова раннером: call <модуль>.<им
 
 test('MAN-06: без UC создания в каталоге — подсказка у uc не-create и er', () => {
   expect(plan('uc', 'complete-student').notes).toEqual([
+    UPDATE_TEMPLATE,
     NOTE,
     'Вызов: call stream.completeStudent',
+    contractNote('complete-student', 'CompleteStudentUcDef'),
     FAKE_NOTE,
   ]);
   expect(plan('er', 'fulfill-wish').notes).toEqual([NOTE]);
@@ -396,10 +410,85 @@ test('MAN-06: UC создания уже есть — подсказки нет'
     const notes = planOperation(
       parseArgs(['uc', 'stream.student', 'complete-student'], withCreate),
     ).notes;
-    expect(notes).toEqual(['Вызов: call stream.completeStudent', FAKE_NOTE]);
+    expect(notes).not.toContainEqual(NOTE);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('MAN-06: издатель created под другим именем (--as create) гасит подсказку', () => {
+  const root = mkdtempSync(join(tmpdir(), 'gen-op-'));
+  try {
+    mkdirSync(join(root, 'stream/student/uc'), { recursive: true });
+    writeFileSync(
+      join(root, 'stream/student/uc/enroll.uc.ts'),
+      'emits: [StudentEvents.created],',
+    );
+    const enrolled = new GenLayout(
+      { domain: `${root}/{m}`, backend: '/p/{m}/src' },
+      '.',
+    );
+    const notes = planOperation(
+      parseArgs(['uc', 'stream.student', 'complete-student'], enrolled),
+    ).notes;
+    expect(notes).not.toContainEqual(NOTE);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+const read = (name: string) => {
+  const p = plan('uc', name);
+  return {
+    paths: p.files.map((f) => f.path),
+    def: content(p, `/d/stream/student/uc/${name}.uc.ts`),
+    impl: content(p, `/p/stream/src/student/uc/${name}.uc.ts`),
+    test: content(p, `/p/stream/src/student/uc/${name}.uc.test.ts`),
+    edits: p.edits.map((e) => e.path),
+    notes: p.notes ?? [],
+  };
+};
+
+test('uc get-…: запрос по id — отдаёт view(), не пишет; тест — только NOT_FOUND', () => {
+  const { def, impl, test: spec, notes } = read('get-student');
+  expect(def).toContain("type: 'query',");
+  expect(def).toContain('output: StudentState,');
+  expect(def).toContain('errors: [StudentErrors.NOT_FOUND],');
+  expect(def).not.toContain('emits');
+  expect(impl).toContain('return ok(student.view());');
+  expect(impl).not.toContain('uow');
+  expect(spec).toContain("it('нет агрегата — STUDENT_NOT_FOUND', ");
+  expect(spec).not.toContain('repo.saved');
+  expect(notes[0]).toBe(template('get', 'чтение одного по id'));
+});
+
+test('uc list-…: запрос без входа — пустой список с TODO выборки; теста и правок порта нет', () => {
+  const { paths, def, impl, edits, notes } = read('list-students');
+  expect(def).toContain("type: 'query',");
+  expect(def).toContain('input: v.object({}),');
+  expect(def).toContain('output: v.array(StudentState),');
+  expect(def).toContain('errors: [],');
+  expect(def).not.toContain('emits');
+  expect(impl).toContain('// TODO: пока всегда пусто.');
+  expect(impl).toContain('return ok([]);');
+  expect(impl).not.toContain('uow');
+  // Без find* в порту: какие записи и чьи, генератор не знает.
+  expect(paths).toEqual([
+    '/d/stream/student/uc/list-students.uc.ts',
+    '/p/stream/src/student/uc/list-students.uc.ts',
+    '/p/stream/src/student/student.repo.fake.ts',
+  ]);
+  expect(edits.filter((e) => e.includes('repo'))).toEqual([]);
+  expect(notes.slice(0, 3)).toEqual([
+    template('list', 'чтение списка'),
+    'Список пока пуст: выборка — свой метод find* в порту /p/stream/src/student/student.repo.ts, в json-repo и фейке (node_modules/dmg-core/docs/reference/repo-contract.md)',
+    NOTE,
+  ]);
+  // contract.ts — только подсказкой: состав контракта решает автор (D-45).
+  expect(edits).not.toContain('/d/stream/contract.ts');
+  expect(notes).toContainEqual(
+    contractNote('list-students', 'ListStudentsUcDef'),
+  );
 });
 
 const planCalls = (...calls: string[]) =>

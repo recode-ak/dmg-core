@@ -1,6 +1,7 @@
 /** Диспетчер `dmg-core gen`: разбор → проверка → план → применение → отчёт. */
 import { applyPlan } from './apply';
 import {
+  AS_ONLY_UC,
   CALLS_ONLY_ER,
   type GenArgs,
   GenError,
@@ -66,6 +67,9 @@ export function runGen(
     }
     if (typeof found !== 'string' && flags.schedule !== undefined) {
       throw new GenError(SCHEDULE_ONLY_JOB);
+    }
+    if (typeof found !== 'string' && flags.as !== undefined) {
+      throw new GenError(AS_ONLY_UC);
     }
     const plan =
       typeof found === 'string'

@@ -611,6 +611,14 @@ test('вид поставщика с --schedule — отказ: флаг тол�
   );
 });
 
+test('вид поставщика с --as — отказ: флаг только у gen uc', () => {
+  expect(genUnit('example-unit', 'stream', '--as', 'list')).toBe(1);
+  expect(out).toEqual([
+    'Ошибка: --as — только у gen uc: какую заготовку создать',
+  ]);
+  expect(readdirSync(root)).toEqual([]);
+});
+
 test('вид поставщика с --calls — отказ: флаг только у gen er', () => {
   expect(genUnit('example-unit', 'stream', '--calls', 'users.get-user')).toBe(
     1,

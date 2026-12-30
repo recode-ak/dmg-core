@@ -1,7 +1,12 @@
 /** `gen uc|er|job <m>.<agg> <name>` — пара контракт ↔ реализация (naming.md §3). */
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import type { GenArgs, ScheduleKind } from '../cli';
+import {
+  type GenArgs,
+  type ScheduleKind,
+  UC_TEMPLATES,
+  type UcTemplate,
+} from '../cli';
 import {
   LINE_WIDTH,
   namedImport,
@@ -34,6 +39,8 @@ interface Ctx {
   calls: readonly Called[];
   /** Вид расписания `--schedule` (только `job`) */
   schedule: ScheduleKind;
+  /** Заготовка (только `uc`) */
+  as: UcTemplate;
 }
 
 /** UC чужого модуля, который зовёт реакция (`gen er --calls`) */
@@ -53,10 +60,6 @@ interface Called {
   /** Контракт чужого модуля из паспорта своего модуля */
   fromModule: string;
 }
-
-/** Имя UC создания агрегата: `create` или `create-…`. */
-const isCreate = (name: string) =>
-  name === 'create' || name.startsWith('create-');
 
 /**
  * `export const X = Def.define({ … });` в форме biome: шапка в строку, если
@@ -153,16 +156,24 @@ ${list('    ', 'super(', [c.defName, 'deps', 'module'], ');')}
 }
 
 /**
- * UC: `UseCaseDef` и реализация на `UseCaseFromDef`. Имя `create`/`create-…`
- * создаёт агрегат (`created` публикует `<A>Ar.create`); иное — `load`
- * агрегата по id (`NOT_FOUND`), `emits` пуст (MAN-06). Репозиторий —
- * `<a>Repo` из `Deps`.
+ * UC: `UseCaseDef` и реализация на `UseCaseFromDef` по заготовке (`UcTemplate`):
+ * `create` создаёт агрегат (`created` публикует `<A>Ar.create`); `update` —
+ * `load` агрегата по id (`NOT_FOUND`), `emits` пуст (MAN-06); `get` — та же
+ * загрузка, выход — `view()`; `list` — пустой список и TODO выборки: порт
+ * репозитория умеет только `findById`, метод к нему добавляет автор.
+ * Репозиторий — `<a>Repo` из `Deps`.
  */
 class UseCaseTemplate extends OperationTemplate {
   readonly list = 'useCases';
 
-  private get creates(): boolean {
-    return isCreate(this.c.name);
+  /** Чтение: `type: 'query'`, без событий и UoW (MAN-14) */
+  private get reads(): boolean {
+    return this.c.as === 'get' || this.c.as === 'list';
+  }
+
+  /** Операция над одним агрегатом: вход — его id, `load` — `NOT_FOUND` */
+  private get loads(): boolean {
+    return this.c.as === 'update' || this.c.as === 'get';
   }
 
   /** `student` — ключ агрегата в загруженном */
@@ -191,48 +202,85 @@ class UseCaseTemplate extends OperationTemplate {
     );
   }
 
+  /** Кому видно прочитанное: `allowAll` заготовки не отсекает чужое. */
+  private accessTodo(pad: string): string[] {
+    switch (this.c.as) {
+      case 'get':
+        return [
+          `${pad}// TODO: allowAll — запись видит любой из callers; только свою —`,
+          `${pad}// правило ${this.c.agg}Policy.`,
+        ];
+      case 'list':
+        return [
+          `${pad}// Чужие записи отсекает выборка, а не право: владелец — из`,
+          `${pad}// this.subject(caller), не из входа.`,
+        ];
+      default:
+        return [];
+    }
+  }
+
   contract(): string {
     const c = this.c;
     const A = c.agg;
     // Файл агрегата → имя из него: создание публикует событие, операция
-    // над существующим отвечает ошибкой «не найден».
+    // над существующим отвечает ошибкой «не найден», список — ни то ни другое.
     const own: [string, string][] = [
       ['ar', 'ArDef'],
-      this.creates ? ['events', 'Events'] : ['errors', 'Errors'],
+      ...(c.as === 'create' ? [['events', 'Events'] as [string, string]] : []),
+      ...(this.loads ? [['errors', 'Errors'] as [string, string]] : []),
       ['state', 'State'],
     ];
     const imports = own
       .map(([file, n]) => `import { ${A}${n} } from '../${c.a}.${file}';`)
       .join('\n');
-    const io = (pad: string) =>
-      this.creates
-        ? [
-            `${pad}input: v.object({}),`,
-            this.idSchema(pad, 'output'),
-            `${pad}errors: [],`,
-            `${pad}emits: [${A}Events.created],`,
-          ]
-        : [
-            this.idSchema(pad, 'input'),
-            `${pad}output: v.object({}),`,
-            `${pad}errors: [${A}Errors.NOT_FOUND],`,
-            `${pad}// TODO: событие операции — в события агрегата и сюда; объявленное`,
-            `${pad}// событие должен кто-то публиковать (MAN-06), \`created\` — UC создания.`,
-            `${pad}emits: [],`,
-          ];
+    const io: Record<UcTemplate, (pad: string) => string[]> = {
+      create: (pad) => [
+        `${pad}input: v.object({}),`,
+        this.idSchema(pad, 'output'),
+        `${pad}errors: [],`,
+        `${pad}emits: [${A}Events.created],`,
+      ],
+      update: (pad) => [
+        this.idSchema(pad, 'input'),
+        `${pad}output: v.object({}),`,
+        `${pad}errors: [${A}Errors.NOT_FOUND],`,
+        `${pad}// TODO: событие операции — в события агрегата и сюда; объявленное`,
+        `${pad}// событие должен кто-то публиковать (MAN-06), \`created\` — UC создания.`,
+        `${pad}emits: [],`,
+      ],
+      get: (pad) => [
+        this.idSchema(pad, 'input'),
+        ...outputHint(pad),
+        `${pad}output: ${A}State,`,
+        `${pad}errors: [${A}Errors.NOT_FOUND],`,
+      ],
+      list: (pad) => [
+        `${pad}input: v.object({}),`,
+        ...outputHint(pad),
+        list(pad, 'output: v.array(', [`${A}State`], '),'),
+        `${pad}errors: [],`,
+      ],
+    };
+    // Наружу уходит всё состояние: сузить — решение автора.
+    const outputHint = (pad: string) => [
+      `${pad}// Наружу — всё состояние агрегата; нужна часть —`,
+      `${pad}// v.pick(${A}State, ['uuid', …]).`,
+    ];
     const body = (pad: string) =>
       [
         `${pad}name: '${toCamel(c.name)}',`,
         `${pad}label: 'TODO: название операции',`,
-        `${pad}description: 'TODO: что делает операция',`,
-        `${pad}type: 'command',`,
+        `${pad}description: 'TODO: что ${this.reads ? 'показывает' : 'делает'} операция',`,
+        `${pad}type: '${this.reads ? 'query' : 'command'}',`,
         `${pad}aggregate: ${A}ArDef,`,
         `${pad}// Раннер каркаса: \`call <m>.<uc> --user <uuid>\` — пользователь (до`,
         `${pad}// модуля пользователей — без ролей), без --user — гость: открыть UC`,
         `${pad}// ему — 'guest' в callers (guides/project.md §7).`,
         `${pad}callers: ['user'],`,
+        ...this.accessTodo(pad),
         `${pad}policy: allowAll,`,
-        ...io(pad),
+        ...io[c.as](pad),
       ].join('\n');
     return `import { allowAll, UseCaseDef } from 'dmg-core';
 import * as v from 'valibot';
@@ -245,13 +293,22 @@ ${defineObject(c.defName, 'UseCaseDef.define', body)}
   implementation(): string {
     const c = this.c;
     const A = c.agg;
-    const domainNames = this.creates
-      ? [c.defName, `${A}Ar`, `type ${this.moduleDef}`]
-      : [c.defName, `type ${A}Ar`, `${A}Errors`, `type ${this.moduleDef}`];
+    if (c.as === 'list') return this.listImplementation();
+    const domainNames =
+      c.as === 'create'
+        ? [c.defName, `${A}Ar`, `type ${this.moduleDef}`]
+        : [c.defName, `type ${A}Ar`, `${A}Errors`, `type ${this.moduleDef}`];
     const imports = sortImports([
       namedImport(sortNames(domainNames), c.domain),
-      "import { type Caller, type Identified, ok } from 'dmg-core';",
-      "import {\n  type ParsedInputOf,\n  type UnitOfWork,\n  UseCaseFromDef,\n} from 'dmg-core/app';",
+      ...(c.as === 'get'
+        ? [
+            "import { ok } from 'dmg-core';",
+            "import { type ParsedInputOf, UseCaseFromDef } from 'dmg-core/app';",
+          ]
+        : [
+            "import { type Caller, type Identified, ok } from 'dmg-core';",
+            "import {\n  type ParsedInputOf,\n  type UnitOfWork,\n  UseCaseFromDef,\n} from 'dmg-core/app';",
+          ]),
       `import type { ${c.deps} } from '../../${c.m}.module';`,
     ]);
     const input = list(
@@ -263,7 +320,7 @@ ${defineObject(c.defName, 'UseCaseDef.define', body)}
         comma: false,
       },
     );
-    const types = this.creates
+    const types = !this.loads
       ? input
       : `${input}
 
@@ -276,10 +333,46 @@ ${fit(
 
 ${types}
 
-${this.classHeader('UseCaseFromDef', this.creates ? 'undefined' : 'Loaded')}
+${this.classHeader('UseCaseFromDef', this.loads ? 'Loaded' : 'undefined')}
 ${this.constructorBlock}
 
-${this.creates ? this.createBody() : this.updateBody()}
+${this.body()}
+}
+`;
+  }
+
+  private body(): string {
+    switch (this.c.as) {
+      case 'create':
+        return this.createBody();
+      case 'get':
+        return this.getBody();
+      default:
+        return this.updateBody();
+    }
+  }
+
+  /**
+   * Список: порт репозитория умеет только `findById`, и какую выборку к нему
+   * добавить, решает автор — до неё ответ пуст.
+   */
+  private listImplementation(): string {
+    const c = this.c;
+    return `${this.implementationImports("import { UseCaseFromDef } from 'dmg-core/app';")}
+
+${this.classHeader('UseCaseFromDef', 'undefined')}
+${this.constructorBlock}
+
+  protected async load() {
+    return ok(undefined);
+  }
+
+  protected async execute() {
+    // TODO: пока всегда пусто. Выборка — свой метод find* в порту ${c.agg}Repo:
+    //   const rows = await this.resolve.${this.repo}.find…(…);
+    //   return ok(rows.map((row) => row.view()));
+    return ok([]);
+  }
 }
 `;
   }
@@ -314,7 +407,8 @@ ${list('    ', 'return ok({', [`${this.idField}: created.value.uuid`], '});', { 
   }`;
   }
 
-  private updateBody(): string {
+  /** `load` агрегата по id из входа или `NOT_FOUND`. */
+  private loadById(): string {
     const A = this.c.agg;
     const key = this.key;
     const id = this.idField;
@@ -332,7 +426,23 @@ ${fit(
   `    return ${key}\n      ? ok({ ${key} })\n      : ${err}{ ${id} });`,
   `    return ${key}\n      ? ok({ ${key} })\n      : ${err}{\n          ${id},\n        });`,
 )}
+  }`;
   }
+
+  private getBody(): string {
+    return `${this.loadById()}
+
+${fit(
+  `  protected async execute(_input: Input, { ${this.key} }: Loaded) {`,
+  `  protected async execute(\n    _input: Input,\n    { ${this.key} }: Loaded,\n  ) {`,
+)}
+    return ok(${this.key}.view());
+  }`;
+  }
+
+  private updateBody(): string {
+    const key = this.key;
+    return `${this.loadById()}
 
   protected async execute(
     _input: Input,
@@ -348,8 +458,10 @@ ${this.register(key)}
   }`;
   }
 
-  implementationTest(): string {
-    return this.creates ? this.createTest() : this.updateTest();
+  /** У списка теста нет: выборка — TODO, своего сценария у заготовки нет. */
+  implementationTest(): string | undefined {
+    if (this.c.as === 'list') return undefined;
+    return this.c.as === 'create' ? this.createTest() : this.notFoundTest();
   }
 
   /** Импорты теста: фейк порта репозитория агрегата. */
@@ -426,9 +538,10 @@ ${list('    ', 'expect(', [`repo.restored(out.${this.idField})`], ').toBeDefined
 
   /**
    * Один сценарий — собственная ошибка \`load\`; успех пишется вместе с
-   * операцией домена, которой в заготовке нет (TODO в \`execute\`).
+   * операцией домена, которой в заготовке нет (TODO в \`execute\`), у чтения —
+   * с правом и составом выхода. Чтение не пишет по типу Def (MAN-14).
    */
-  private updateTest(): string {
+  private notFoundTest(): string {
     const c = this.c;
     const code = `${toUpperSnake(c.a)}_NOT_FOUND`;
     return `${this.repoTestImports(
@@ -442,11 +555,10 @@ ${this.inputConst(`${this.idField}: ID`)}
 ${this.repoSetup}
 
 describe('${c.className}', () => {
-  it('нет агрегата — ${code}, ничего не записано', async () => {
+  it('нет агрегата — ${code}${this.reads ? '' : ', ничего не записано'}', async () => {
     const res = await uc.handle(input, user, trace);
 ${list('    ', 'const error = expectErr(', ['res', `'${code}'`], ');')}
-    expect(error.payload).toEqual(input);
-    expect(repo.saved).toEqual([]);
+    expect(error.payload).toEqual(input);${this.reads ? '' : '\n    expect(repo.saved).toEqual([]);'}
   });
 });
 `;
@@ -711,15 +823,22 @@ const TEMPLATES: Record<OpKind, new (c: Ctx) => OperationTemplate> = {
 /**
  * Подсказка MAN-06: операция без UC создания в каталоге агрегата оставляет
  * `created` без издателя — arch-check красный, пока его нет. Наличие — по
- * файлу `create.uc.ts` или `create-*.uc.ts`.
+ * файлу `create.uc.ts`, `create-*.uc.ts` или событию в Def (`--as create`).
  */
 function createNotes(args: GenArgs, kind: OpKind): string[] {
-  const { module: m, aggregate: a = '', name = '' } = args;
-  const listensCreated = kind === 'er' || (kind === 'uc' && !isCreate(name));
+  const { module: m, aggregate: a = '', as } = args;
+  const listensCreated = kind === 'er' || (kind === 'uc' && as !== 'create');
   if (!listensCreated) return [];
   const dir = join(args.layout.domainDir(m), a, 'uc');
   const files = existsSync(dir) ? readdirSync(dir) : [];
-  const hasCreate = files.some((f) => /^create(-.+)?\.uc\.ts$/.test(f));
+  // Граница слова: `createdBatch` — другое событие.
+  const created = new RegExp(`\\b${toPascal(a)}Events\\.created\\b`);
+  const hasCreate = files.some(
+    (f) =>
+      /^create(-.+)?\.uc\.ts$/.test(f) ||
+      (f.endsWith('.uc.ts') &&
+        created.test(readFileSync(join(dir, f), 'utf8'))),
+  );
   return hasCreate ? [] : [createdNote(m, a)];
 }
 
@@ -731,6 +850,31 @@ function callNotes(args: GenArgs, kind: OpKind): string[] {
   if (kind !== 'uc') return [];
   return [`Вызов: call ${args.module}.${toCamel(args.name ?? '')}`];
 }
+
+/** Что создаёт заготовка — первая подсказка `gen uc` */
+const TEMPLATE_TEXT: Record<UcTemplate, string> = {
+  create: 'команда, создаёт агрегат',
+  update: 'команда над существующим агрегатом',
+  get: 'чтение одного по id',
+  list: 'чтение списка',
+};
+
+/** Подсказка: какая заготовка выбрана и как взять другую. */
+function templateNote(as: UcTemplate): string {
+  const others = UC_TEMPLATES.filter((t) => t !== as).join('|');
+  return `Заготовка: ${as} — ${TEMPLATE_TEXT[as]}; другая — --as ${others}`;
+}
+
+/** Подсказка: выборку списка добавляет автор, до неё ответ пуст. */
+const listNote = (args: GenArgs): string => {
+  const { module: m, aggregate: a = '' } = args;
+  const port = join(args.layout.backendDir(m), a, `${a}.repo.ts`);
+  return `Список пока пуст: выборка — свой метод find* в порту ${port}, в json-repo и фейке (node_modules/dmg-core/docs/reference/repo-contract.md)`;
+};
+
+/** Подсказка: наружу модуля Def отдаёт автор — `contract.ts` генератор не правит. */
+const contractNote = (path: string, defName: string, from: string): string =>
+  `Зовут извне модуля — экран, транспорт, другой модуль (D-45) — добавь в ${path} и поставь по порядку (bun run format): export { ${defName} } from '${from}';`;
 
 /**
  * Тест UC — на фейке порта \`<a>/<a>.repo.fake.ts\`. Агрегат от старой версии
@@ -797,6 +941,7 @@ export function planOperation(args: GenArgs): GenPlan {
     base: names.fileName.replace(/\.ts$/, ''),
     domain: args.layout.domainImport(m, join(backendDir, a, kind)),
     schedule: args.schedule ?? 'dailyAt',
+    as: args.as ?? 'update',
     calls: (args.calls ?? []).map((called) => {
       const contract = join(args.layout.domainDir(called.module), 'contract');
       // Файлы домена лежат в пакете домена: импорт — относительный и при
@@ -873,9 +1018,14 @@ export function planOperation(args: GenArgs): GenPlan {
       ...c.calls.flatMap((x) => dependsOnEdits(domainModule, x)),
     ],
     notes: [
+      ...(kind === 'uc' ? [templateNote(c.as)] : []),
+      ...(kind === 'uc' && c.as === 'list' ? [listNote(args)] : []),
       ...createNotes(args, kind),
       ...c.calls.map(calledNote),
       ...callNotes(args, kind),
+      ...(kind === 'uc'
+        ? [contractNote(join(domainDir, 'contract.ts'), c.defName, relBase)]
+        : []),
       ...(fake.length > 0 ? [fakeNote(a)] : []),
     ],
   };
