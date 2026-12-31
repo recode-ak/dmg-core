@@ -1,5 +1,5 @@
 import type { MapPart } from '../system/system-map.types';
-import type { Band, SceneNode } from './scene/scene.types';
+import type { Band, SceneNode, Way } from './scene/scene.types';
 import { heightFor, type MeasureAt } from './scene/text';
 import type { ChannelGroup, ShownApp } from './system-view';
 
@@ -26,6 +26,9 @@ const FRAME = { head: 34, pad: 11, gap: 9 };
 const AREA = { head: 31, pad: 9 };
 const LONE = { w: 200, wide: 300, h: 46 };
 const MOST = 6;
+/** Пометка рамки, чьё обращение вид не показывает: знак и причина. */
+const SIGNS = { in: '→', out: '←', both: '↔' } as const;
+const HIDDEN = { view: 'из фронтенда', channel: 'канал выключен' } as const;
 
 /** Область рамки — бэкенд или фронтенд; каналов несколько — в ней их группы. */
 interface Area {
@@ -46,6 +49,10 @@ export function partKey(part: string): string {
 
 export function appKey(app: string): string {
   return `app:${app}`;
+}
+
+export function markOf(way: Way, why: keyof typeof HIDDEN): string {
+  return `${SIGNS[way]} ${HIDDEN[why]}`;
 }
 
 /** Приложение, части которого видны, — рамкой; прочие — карточкой с `notes`. */
@@ -70,8 +77,13 @@ export function appBox(
     ...(modules.length > 0 ? [backend(modules, measure)] : []),
   ];
   const note = facts.join(' · ');
+  // Пометка встаёт на место версии: рамка от выбора не меняется.
+  const notesWide = [note, markOf('both', 'view'), markOf('both', 'channel')];
   const least =
-    2 * FRAME.pad + measure(app.label, 15, true) + measure(note, 14) + 24;
+    2 * FRAME.pad +
+    measure(app.label, 15, true) +
+    Math.max(...notesWide.map((text) => measure(text, 14))) +
+    24;
   const frames = Array.from({ length: MOST }, (_, i) =>
     framed(key, areas, { cols: i + 1, least, named: !!front, measure }),
   );

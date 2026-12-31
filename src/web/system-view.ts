@@ -182,8 +182,9 @@ export function boardRows(
 }
 
 /**
- * Приложения по ту сторону стрелок, которых вид не показывает вовсе: из-за
- * самого вида или из-за выключенного канала. `from` — кто обращается к `key`.
+ * Приложения по ту сторону обращений, которых вид не показывает вовсе: из-за
+ * самого вида или из-за выключенного канала. `key` — приложение или часть,
+ * `from` — кто к нему обращается.
  */
 export function hiddenEnds(
   map: SystemMap,
@@ -193,10 +194,14 @@ export function hiddenEnds(
   end: 'from' | 'to',
 ): { readonly byView: string[]; readonly byChannel: string[] } {
   const other = end === 'from' ? 'to' : 'from';
-  const ends = (seen: ViewName, without: ReadonlySet<string>) =>
-    arrows(map, seen, without)
-      .filter((arrow) => arrow[other] === key)
-      .map((arrow) => arrow[end]);
+  const ends = (seen: ViewName, without: ReadonlySet<string>) => [
+    ...new Set(
+      shownLinks(map, seen, without)
+        .filter((link) => [link[other], homeOf(link[other])].includes(key))
+        .filter((link) => homeOf(link.from) !== homeOf(link.to))
+        .map((link) => homeOf(link[end])),
+    ),
+  ];
   const shown = new Set(ends(view, off));
   const open = ends('both', off);
   return {

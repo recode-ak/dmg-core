@@ -410,7 +410,10 @@ export class Stage implements Hands {
     const soft = clamp((moved - 0.45) / 0.55);
     for (const band of this.scene.bands) {
       const picked = band.key === this.picked;
-      this.lines.band(band, soft * this.bandLight(band), picked);
+      const text = this.lit?.notes?.get(band.key);
+      const mark = text && { text, way: this.lit?.ways?.get(band.key) };
+      const light = soft * this.bandLight(band);
+      this.lines.band(band, light, picked, mark || undefined);
     }
     const drawn = this.drawnEdges(soft, wave);
     const isTrunk = (d: Drawn): boolean => d.edge.style === 'lane';

@@ -315,6 +315,70 @@ describe('что светится вместе с выбранным', () => {
     expect([ways, edges]).toEqual([{}, []]);
   });
 
+  describe('соседа вид не показывает — светится его рамка с пометкой', () => {
+    // Клуб обращается к складу только из экрана `c`, а он есть лишь на сайте.
+    const of = {
+      ...map,
+      links: [
+        link('club/ui/c', 'shop/stock', 'take'),
+        link('shop/orders', 'club/members', 'ask'),
+      ],
+    };
+    const mark = (
+      view: State['view'],
+      key: string,
+      off: string[] = [],
+    ): unknown[] => {
+      const trace = traceOf(draw(view, { of, off }), key);
+      const [, , id = ''] = key.split(/(:)/);
+      const other = id.startsWith('shop') ? 'app:club' : 'app:shop';
+      return [
+        trace?.nodes.has(other),
+        trace?.ways?.get(other),
+        trace?.notes?.get(other),
+      ];
+    };
+
+    test('приложение и часть, в обе стороны', () => {
+      const from = [true, 'in', '→ из фронтенда'];
+      expect(mark('back', 'app:shop')).toEqual(from);
+      expect(mark('back', 'part:shop/stock')).toEqual(from);
+      expect(mark('back', 'app:club')).toEqual([
+        ...[true, 'out', '← из фронтенда'],
+      ]);
+    });
+
+    test('канал выключен', () => {
+      const off = [true, 'in', '→ канал выключен'];
+      expect(mark('both', 'app:shop', ['club/web'])).toEqual(off);
+      expect(mark('both', 'part:shop/stock', ['club/web'])).toEqual(off);
+    });
+
+    test('сосед виден — пометки нет', () => {
+      expect(mark('both', 'app:shop').slice(1)).toEqual([undefined, undefined]);
+      expect(mark('back', 'part:shop/orders')).toEqual([
+        ...[false, undefined, undefined],
+      ]);
+    });
+
+    test('своя рамка не помечается', () => {
+      const own = { ...map, links: [link('club/ui/a', 'club/members', 'me')] };
+      const trace = traceOf(draw('back', { of: own }), 'part:club/members');
+      expect([...(trace?.notes ?? [])]).toEqual([]);
+    });
+
+    test('пометка помещается в узкую рамку', () => {
+      const label = 'Длинное имя приложения';
+      const one = app('one', { label, modules: [part('one/a')] });
+      const { w } = band(
+        draw('back', { of: { ...map, apps: [one] } }),
+        'app:one',
+      );
+      const text = measure(label, 15) + 12 + measure('→ канал выключен', 14);
+      expect(w).toBeGreaterThanOrEqual(text + 2 * 14);
+    });
+  });
+
   test('число на линии: части обоих приложений, занятые в этой паре', () => {
     const { nodes, edges } = lit(draw('back'), 'pair:club>shop');
     expect(nodes).toEqual([

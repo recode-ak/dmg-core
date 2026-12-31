@@ -115,6 +115,8 @@ export interface Trace {
   readonly edges: ReadonlySet<string>;
   /** Знак направления на узлах, к которым линий на рисунке нет. */
   readonly ways?: ReadonlyMap<string, Way>;
+  /** Пометка на рамке вместо её `note`, пока светится этот след. */
+  readonly notes?: ReadonlyMap<string, string>;
 }
 
 export interface Scene {

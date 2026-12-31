@@ -1,8 +1,9 @@
 import type { SystemMap } from '../system/system-map.types';
 import type { Trace, Way } from './scene/scene.types';
-import { appKey, partKey } from './system-box';
+import { appKey, markOf, partKey } from './system-box';
 import {
   arrows,
+  hiddenEnds,
   homeOf,
   neededBy,
   neighbours,
@@ -59,29 +60,47 @@ export function systemTraces(
     key: string,
     nodes: readonly string[],
     tied: readonly { chip: string; edges: string[] }[],
-    ways?: ReadonlyMap<string, Way>,
+    marks?: Pick<Trace, 'ways' | 'notes'>,
   ) =>
     traces.set(key, {
       nodes: new Set([key, ...nodes, ...tied.map((one) => one.chip)]),
       edges: new Set(tied.flatMap((one) => one.edges)),
-      ...(ways ? { ways } : {}),
+      ...marks,
     });
+  /** Соседи, которых вид не показывает: без них рисунок спорил бы с панелью. */
+  const marked = (key: string, near: ReadonlyMap<string, Way>) => {
+    const from = hiddenEnds(map, view, off, key, 'from');
+    const to = hiddenEnds(map, view, off, key, 'to');
+    const byView = new Set([...from.byView, ...to.byView].map(appKey));
+    const away = waysOf(
+      [...from.byView, ...from.byChannel].map(appKey),
+      [...to.byView, ...to.byChannel].map(appKey),
+    );
+    const notes = new Map(
+      [...away].map(([app, way]) => [
+        app,
+        markOf(way, byView.has(app) ? 'view' : 'channel'),
+      ]),
+    );
+    return { ways: new Map([...near, ...away]), notes };
+  };
 
   for (const part of [...inside.values()].flat()) {
     const { callers, calls } = neighbours({ ...map, links }, part);
     const near = [...callers, ...calls];
     const ways = waysOf(
-      callers.map((link) => link.from),
-      calls.map((link) => link.to),
+      callers.map((link) => partKey(link.from)),
+      calls.map((link) => partKey(link.to)),
     );
+    const marks = marked(part, ways);
     add(
       partKey(part),
-      [...ways.keys()],
+      [...marks.ways.keys()],
       near
         .map((link) => [homeOf(link.from), homeOf(link.to)] as const)
         .filter(([from, to]) => from !== to)
         .map((pair) => lines(...pair)),
-      ways,
+      marks,
     );
   }
   for (const { app } of apps) {
@@ -90,10 +109,13 @@ export function systemTraces(
         homeOf(from) !== homeOf(to) &&
         [homeOf(from), homeOf(to)].includes(app.key),
     );
+    const others = (ends: readonly string[]) =>
+      ends.filter((one) => homeOf(one) !== app.key).map(partKey);
     const ways = waysOf(
-      foreign.map((link) => link.from).filter((one) => homeOf(one) !== app.key),
-      foreign.map((link) => link.to).filter((one) => homeOf(one) !== app.key),
+      others(foreign.map((link) => link.from)),
+      others(foreign.map((link) => link.to)),
     );
+    const marks = marked(app.key, ways);
     // Записанная зависимость линией не нарисована — светится само приложение.
     const tied = [
       ...neededBy(map, app.key).map((one) => one.key),
@@ -105,11 +127,11 @@ export function systemTraces(
     ]);
     add(
       appKey(app.key),
-      [...ways.keys(), ...whole],
+      [...marks.ways.keys(), ...whole],
       pairs
         .filter(({ from, to }) => from === app.key || to === app.key)
         .map(({ from, to }) => lines(from, to)),
-      ways,
+      marks,
     );
   }
   for (const { from, to } of pairs) {
@@ -127,9 +149,8 @@ function waysOf(
   called: readonly string[],
 ): Map<string, Way> {
   const ways = new Map<string, Way>();
-  for (const part of callers) ways.set(partKey(part), 'in');
-  for (const part of called) {
-    const key = partKey(part);
+  for (const key of callers) ways.set(key, 'in');
+  for (const key of called) {
     ways.set(key, ways.has(key) && ways.get(key) !== 'out' ? 'both' : 'out');
   }
   return ways;

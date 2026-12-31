@@ -1,12 +1,18 @@
 import { along, clamp } from '../../scene/curves';
 import { wrap } from '../../scene/layout';
 import type { Camera, Frame } from '../../scene/live.types';
-import type { Band, Point, SceneEdge } from '../../scene/scene.types';
+import type { Band, Point, SceneEdge, Way } from '../../scene/scene.types';
 import type { Pen } from './pen';
 
 /** Где подпись ищет место: доли длины линии, потом сдвиги от середины. */
 const LABEL_AT = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74];
 const LABEL_SHIFT = [-26, 26, -48, 48];
+
+/** Чем рамка связана с выбранным — вместо её приписки. */
+export interface BandMark {
+  readonly text: string;
+  readonly way: Way | undefined;
+}
 
 /** Рисует то, что под узлами: сетку, полосы, линии и подписи линий. */
 export class LinePainter {
@@ -25,7 +31,7 @@ export class LinePainter {
     }
   }
 
-  band(band: Band, alpha: number, picked: boolean): void {
+  band(band: Band, alpha: number, picked: boolean, mark?: BandMark): void {
     const { ctx, theme } = this.pen;
     const role = theme.roles[band.role ?? 'plain'];
     if (band.kind !== 'head') {
@@ -60,10 +66,12 @@ export class LinePainter {
     this.pen.font(15, true);
     const line = band.foot ? band.y + band.h - 17 : band.y + 17;
     ctx.fillText(title, at, line);
-    if (band.note) {
+    const note = mark?.text ?? band.note;
+    if (note) {
       this.pen.font(14);
       ctx.fillStyle = band.main ? theme.soft : ink;
-      ctx.fillText(band.note, at + shift, line);
+      if (mark) ctx.fillStyle = theme.ways[mark.way === 'out' ? 'out' : 'in'];
+      ctx.fillText(note, at + shift, line);
     }
     ctx.globalAlpha = 1;
   }
