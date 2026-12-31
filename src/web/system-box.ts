@@ -1,7 +1,7 @@
 import type { MapPart } from '../system/system-map.types';
 import type { Band, SceneNode, Way } from './scene/scene.types';
 import { heightFor, type MeasureAt } from './scene/text';
-import type { ChannelGroup, ShownApp } from './system-view';
+import { type ChannelGroup, type ShownApp, versionNote } from './system-view';
 
 /** Приложение на карте: рамка с карточками частей либо одна карточка. */
 export interface AppBox {
@@ -19,6 +19,8 @@ export interface BoxOptions {
   readonly ratio: number;
   /** UI-модули по каналам; нет — вид одного бэкенда, делить нечего. */
   readonly front: readonly ChannelGroup[] | undefined;
+  /** Карта сверена: нет версии — значит, её не сняли. */
+  readonly checked: boolean;
 }
 
 const CARD = { w: 164, h: 30, gap: 7 };
@@ -61,11 +63,14 @@ export function appBox(
   notes: readonly string[],
   options: BoxOptions,
 ): AppBox {
-  const { front, measure, ratio } = options;
+  const { front, measure, ratio, checked } = options;
   const key = appKey(app.key);
+  const version = versionNote(app, checked);
   const facts = [
-    ...(app.version ? [`версия ${app.version}`] : []),
-    ...(app.page ? [] : ['устройство не описано']),
+    ...(version ? [version] : []),
+    // Есть пометка о версии — о графе говорят пунктир и легенда: двум
+    // строкам подписи карточки всё не вместить.
+    ...(app.page || version ? [] : ['устройство не описано']),
     ...(app.retiring ? ['выводится из работы'] : []),
   ];
   if (modules.length + screens.length === 0) {

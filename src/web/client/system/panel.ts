@@ -15,9 +15,12 @@ import {
   homeOf,
   neededBy,
   neighbours,
+  packageLine,
+  pairVersions,
   type State,
   shownApps,
   shownLinks,
+  versionLine,
 } from '../../system-view';
 import { type Child, h, prose } from '../dom';
 import { Sheet, type SheetEvents } from '../sheet';
@@ -79,6 +82,7 @@ export class SystemPanel {
           { class: 'hint' },
           'Часть каналов выключена: обращения из них не показаны.',
         ),
+      this.divergences(),
       map.order.length > 0 && [
         h('h3', {}, 'Порядок подъёма'),
         h(
@@ -106,7 +110,8 @@ export class SystemPanel {
       h(
         'ul',
         { class: 'caveats' },
-        h('li', {}, 'С сервером не сверено: версии взяты из кода.'),
+        !map.checked &&
+          h('li', {}, 'С сервером не сверено: версии взяты из кода.'),
         map.links.some((link) => link.byName) &&
           h(
             'li',
@@ -172,9 +177,7 @@ export class SystemPanel {
       h(
         'p',
         { class: 'hint' },
-        app.version
-          ? `Версия в коде ${app.version}, с сервером не сверена.`
-          : 'Устройство не описано: что внутри, не видно.',
+        versionLine(app, this.index.map.checked !== undefined),
       ),
       app.retiring && h('p', {}, 'Выводится из работы.'),
       link,
@@ -185,15 +188,38 @@ export class SystemPanel {
       parts('Бэкенд', 'data', app.modules),
       parts('Фронтенд', 'person', app.screens),
       this.needs(app),
-      server.length > 0 && [
-        h('h3', {}, 'На сервере'),
-        h(
-          'ul',
-          { class: 'items' },
-          server.map((line) => h('li', {}, line)),
-        ),
-      ],
+      this.lines('На сервере', server),
+      this.lines('Общие пакеты', (app.packages ?? []).map(packageLine)),
     ].flat(2) as Child[];
+  }
+
+  private divergences(): Child[] {
+    const { checked } = this.index.map;
+    if (!checked) return [];
+    const { divergences } = checked;
+    if (divergences.length === 0) {
+      return [h('p', {}, 'Расхождений с сервером нет.')];
+    }
+    return [
+      this.sheet.heading('Расхождения с сервером', divergences.length),
+      h(
+        'ul',
+        { class: 'caveats' },
+        divergences.map((line) => h('li', {}, line)),
+      ),
+    ];
+  }
+
+  private lines(title: string, lines: readonly string[]): Child[] {
+    if (lines.length === 0) return [];
+    return [
+      h('h3', {}, title),
+      h(
+        'ul',
+        { class: 'items' },
+        lines.map((line) => h('li', {}, line)),
+      ),
+    ];
   }
 
   /** Кого ещё задевает приложение: те, кого этот вид не показывает */
@@ -369,6 +395,7 @@ export class SystemPanel {
         { class: 'hint' },
         `«${source.label}» обращается к «${target.label}». Разных действий и событий: ${count}.`,
       ),
+      ...this.lines('Версии', pairVersions(this.index.map, from, to)),
       (arrows(this.index.map, 'both', new Set()).find(
         (one) => one.from === from && one.to === to,
       )?.count ?? 0) > count &&

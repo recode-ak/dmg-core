@@ -9,13 +9,17 @@ import {
   arrows,
   boardRows,
   channelGroups,
+  checkedLine,
   hiddenEnds,
   neededBy,
   neighbours,
+  packageLine,
+  pairVersions,
   readState,
   settle,
   shownApps,
   stateHash,
+  versionLine,
   viewFor,
 } from './system-view';
 
@@ -384,5 +388,71 @@ describe('выбранная пара, которой в виде нет', () =>
     const state = { view: 'both' as const, off: none, select: { app: 'bus' } };
 
     expect(settle(map, state)).toEqual(state);
+  });
+});
+
+describe('сверка на странице', () => {
+  const checked = { at: '2030-01-02T03:04:05+03:00', divergences: [] };
+  const of = (apps: MapApp[], seen = true): SystemMap => ({
+    server: 'demo',
+    apps,
+    links: [],
+    ...{ order: [], circles: [], notes: [] },
+    ...(seen ? { checked } : {}),
+  });
+  const shop = app('shop', { label: 'Лавка', version: '2.0.0 · 0a1b2c3d' });
+  const club = app('club', { label: 'Клуб', clients: { shop: 'v1.9.0' } });
+
+  test('время сверки — в UTC', () => {
+    expect(checkedLine(checked.at)).toBe(
+      'сверено с сервером 02.01.2030, 00:04 UTC',
+    );
+  });
+
+  test('пара: версия сервиса и версия клиента у обращающегося', () => {
+    expect(pairVersions(of([club, shop]), 'club', 'shop')).toEqual([
+      'Версия «Лавка» на сервере: 2.0.0 · 0a1b2c3d',
+      'Версия клиента у «Клуб»: v1.9.0',
+    ]);
+  });
+
+  test('не снята — так и сказано', () => {
+    expect(pairVersions(of([club, shop]), 'shop', 'club')).toEqual([
+      'Версия «Клуб» на сервере не снята',
+      'Версия клиента у «Лавка» не снята',
+    ]);
+  });
+
+  test('без сверки и у «хозяин не назван» о версиях пары молчим', () => {
+    expect(pairVersions(of([club, shop], false), 'club', 'shop')).toEqual([]);
+    const lost = app('?', { page: false });
+    expect(pairVersions(of([club, lost]), 'club', '?')).toEqual([]);
+  });
+
+  test('строка версии приложения', () => {
+    const bare = app('bus', { page: false });
+    const hidden = 'Устройство не описано: что внутри, не видно.';
+    expect(versionLine(shop, true)).toBe('Версия на сервере 2.0.0 · 0a1b2c3d.');
+    expect(versionLine(shop, false)).toBe(
+      'Версия в коде 2.0.0 · 0a1b2c3d, с сервером не сверена.',
+    );
+    expect(versionLine(club, true)).toBe('Версия на сервере не снята.');
+    expect(versionLine(bare, false)).toBe(hidden);
+    expect(versionLine(bare, true)).toBe(
+      `Версия на сервере не снята. ${hidden}`,
+    );
+    expect(versionLine(app('?', { page: false }), true)).toBe(hidden);
+  });
+
+  test('общий пакет: имя и версия, имя не повторяется', () => {
+    expect(packageLine({ name: 'dmg-ui', version: 'v0.66.0' })).toBe(
+      'dmg-ui v0.66.0',
+    );
+    expect(packageLine({ name: 'dmg-core', version: 'dmg-core v0.34.0' })).toBe(
+      'dmg-core v0.34.0',
+    );
+    expect(packageLine({ name: 'dmg-ui', version: '0a1b2c3d' })).toBe(
+      'dmg-ui 0a1b2c3d',
+    );
   });
 });

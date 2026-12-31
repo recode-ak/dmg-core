@@ -238,6 +238,33 @@ describe('рамка приложения', () => {
     );
   });
 
+  test('после сверки без графа — версия вместо «устройство не описано»', () => {
+    // Подписи карточки две строки: обе пометки вытеснили бы остальное.
+    const of = {
+      ...map,
+      apps: [app('old', { page: false, retiring: true, version: '0a1b2c3d' })],
+      links: [],
+      checked: { at: '2030-01-02T03:04:05Z', divergences: [] },
+    };
+    const card = node(draw('back', { of: of as SystemMap }), 'app:old');
+    expect(card.sub).toBe('версия 0a1b2c3d · выводится из работы');
+    expect(card.loose).toBeTrue();
+  });
+
+  test('после сверки у приложения без версии — «версия не снята»', () => {
+    const lost = app('?', { page: false, modules: [part('?/lost')] });
+    const of = {
+      ...map,
+      apps: [{ ...club, version: undefined }, app('bus'), lost],
+      links: [],
+      checked: { at: '2030-01-02T03:04:05Z', divergences: [] },
+    };
+    const scene = draw('back', { of: of as SystemMap });
+    expect(band(scene, 'app:club').note).toBe('версия не снята');
+    expect(node(scene, 'app:bus').sub).toBe('версия не снята');
+    expect(band(scene, 'app:?').note).toBe('устройство не описано');
+  });
+
   test('шире карточка только у того, на ком есть пояснение', () => {
     const scene = draw('back');
     expect(node(scene, 'app:bus').w).toBeGreaterThan(node(scene, 'app:old').w);

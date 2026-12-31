@@ -1,6 +1,7 @@
 import type {
   MapApp,
   MapLink,
+  MapPackage,
   MapPart,
   SystemMap,
 } from '../system/system-map.types';
@@ -33,6 +34,59 @@ export interface Arrow {
   readonly to: string;
   /** Сколько разных действий и событий */
   readonly count: number;
+}
+
+/** «Хозяин не назван» — не приложение сервера: версии у него не бывает */
+const UNOWNED = '?';
+
+/** Пометка о версии на рамке; нет — сказать о ней нечего */
+export function versionNote(app: MapApp, checked: boolean): string | undefined {
+  if (app.version) return `версия ${app.version}`;
+  return checked && app.key !== UNOWNED ? 'версия не снята' : undefined;
+}
+
+/** Строка о версии на панели приложения */
+export function versionLine(app: MapApp, checked: boolean): string {
+  const hidden = app.page
+    ? []
+    : ['Устройство не описано: что внутри, не видно.'];
+  if (app.key === UNOWNED) return hidden.join(' ');
+  if (checked) {
+    const version = app.version ? ` ${app.version}` : ' не снята';
+    return [`Версия на сервере${version}.`, ...hidden].join(' ');
+  }
+  return app.version
+    ? `Версия в коде ${app.version}, с сервером не сверена.`
+    : hidden.join(' ');
+}
+
+/** Версии пары после сверки: сервиса и его клиента у обращающегося */
+export function pairVersions(
+  map: SystemMap,
+  from: string,
+  to: string,
+): string[] {
+  const source = map.apps.find((app) => app.key === from);
+  const target = map.apps.find((app) => app.key === to);
+  if (!map.checked || !source || !target || to === UNOWNED) return [];
+  const said = (words: string, version: string | undefined) =>
+    version ? `${words}: ${version}` : `${words} не снята`;
+  return [
+    said(`Версия «${target.label}» на сервере`, target.version),
+    said(`Версия клиента у «${source.label}»`, source.clients?.[to]),
+  ];
+}
+
+/** Время сверки — в UTC: у читающего страницу оно своё */
+export function checkedLine(at: string): string {
+  const iso = new Date(at).toISOString();
+  const [year, month, day] = iso.slice(0, 10).split('-');
+  return `сверено с сервером ${day}.${month}.${year}, ${iso.slice(11, 16)} UTC`;
+}
+
+/** Общий пакет; подпись из снимка иногда уже называет его сама */
+export function packageLine({ name, version }: MapPackage): string {
+  return version.startsWith(`${name} `) ? version : `${name} ${version}`;
 }
 
 /** Ключ приложения в ключе части */
