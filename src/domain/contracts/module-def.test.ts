@@ -88,6 +88,24 @@ describe('ModuleDef', () => {
     });
   });
 
+  it('ownerApp — в нормализованной форме, только когда назван', () => {
+    const owned = ModuleDef.define({
+      name: 'users',
+      label: 'Пользователи',
+      description: 'Учётные записи.',
+      external: true,
+      ownerApp: 'accounts',
+      dependsOn: [],
+      aggregates: [UserArDef],
+      useCases: [GetUserUcDef],
+      reactions: [],
+      jobs: [],
+    });
+
+    expect(owned.normalize().ownerApp).toBe('accounts');
+    expect(Object.keys(Users.normalize())).not.toContain('ownerApp');
+  });
+
   it('operations() — UC, ER и Job модуля по порядку', () => {
     expect(Todo.operations()).toEqual([
       CompleteTaskUcDef,

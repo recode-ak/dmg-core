@@ -147,6 +147,27 @@ describe('DefChecker', () => {
     });
   });
 
+  describe('хозяин внешнего модуля (ownerApp)', () => {
+    const owned = (ownerApp: string, external = true): AnyModuleDef =>
+      ModuleDef.define({ ...gamma(), ownerApp, external });
+
+    it('у внешнего модуля — без нарушений', () => {
+      expect(report(owned('depot'))).toEqual([]);
+    });
+
+    it('без external — MAN-06', () => {
+      expect(report(owned('depot', false))).toEqual([
+        'MAN-06: модуль gamma: ownerApp без external — хозяина называет только внешний модуль',
+      ]);
+    });
+
+    it.each(['', '  '])('пустая строка «%s» — MAN-01', (ownerApp) => {
+      expect(report(owned(ownerApp))).toEqual([
+        'MAN-01: модуль gamma: пустой ownerApp',
+      ]);
+    });
+  });
+
   describe('MAN-01 — незаполненные TODO (предупреждения)', () => {
     const todos = (...roots: AnyModuleDef[]): string[] =>
       new DefChecker(DefIndex.from(roots)).todos().map((v) => v.format());

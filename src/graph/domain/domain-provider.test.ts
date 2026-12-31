@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import manifest from '../../../package.json' with { type: 'json' };
 import { ExampleAppDef } from '../../testing/example/platform/domain/example.app';
 import { shopWithStock } from '../external.test-kit';
+import { GraphDocument } from '../graph-document';
 import { DomainProvider } from './domain-provider';
 import {
   CartAppDef,
@@ -168,6 +169,21 @@ describe('DomainProvider: состав', () => {
     expect(Object.keys(graph.node('shop/orders')?.props ?? {})).toEqual([
       'external',
     ]);
+  });
+
+  it('ownerApp — в свойствах узла внешнего модуля; без него документ прежний', () => {
+    const text = (ownerApp?: string) =>
+      GraphDocument.of(
+        domainGraph(shopWithStock(true, undefined, ownerApp)),
+        { app: { name: 'shop', version: '1.0.0' } },
+      ).serialize();
+
+    expect(
+      domainGraph(shopWithStock(true, undefined, 'depot')).node('shop/stock')
+        ?.props,
+    ).toEqual({ external: true, ownerApp: 'depot' });
+    expect(text()).not.toContain('ownerApp');
+    expect(text('depot').replace(/,\s*"ownerApp": "depot"/, '')).toBe(text());
   });
 
   it('правило чужого модуля — один узел у владельца ошибки', () => {

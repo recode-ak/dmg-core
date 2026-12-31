@@ -1,4 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import { DomainProvider } from '../graph/domain/domain-provider';
+import { shopWithStock } from '../graph/external.test-kit';
+import { GraphBuilder } from '../graph/graph-builder';
+import { GraphDocument } from '../graph/graph-document';
 import type { WebDocument } from '../web/graph/web-graph.types';
 import { openPart } from './open-part';
 import type { ServerManifest } from './server-manifest';
@@ -62,6 +66,32 @@ describe('openPart', () => {
     const map = open(server, { old: client('old', 'mail') });
     expect(map.apps).toMatchObject([{ key: 'mail', modules: [] }]);
     expect(map.links).toEqual([]);
+  });
+
+  test('снятый тёзка не отнимает хозяина у связи с ownerApp', () => {
+    const owner = (app: string) =>
+      graph(app, app, module(app, 'stock', ['reserve']));
+    const client = GraphDocument.of(
+      new GraphBuilder()
+        .add(new DomainProvider(shopWithStock(true, undefined, 'depot')))
+        .build(),
+      { app: { name: 'shop', version: '1.0.0' } },
+    ).toJSON() as unknown as WebDocument;
+    const server = manifest({
+      'depot-old': { graph: 'old', retiring: true },
+      depot: { graph: 'depot' },
+      shop: { graph: 'shop' },
+    });
+
+    const map = open(server, {
+      'depot-old': owner('depot-old'),
+      depot: owner('depot'),
+      shop: client,
+    });
+
+    expect(map.links.map((link) => [link.from, link.to])).toEqual([
+      ['shop/orders', 'depot/stock'],
+    ]);
   });
 
   test('двойник под снос: номер и имя достаются оставшемуся', () => {

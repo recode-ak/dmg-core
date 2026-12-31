@@ -104,7 +104,7 @@ export class DomainProvider implements GraphProvider {
       node(
         m,
         this.ids.module(m),
-        pick(m.normalize(), ['external', 'suppliedBy']),
+        pick(m.normalize(), ['external', 'suppliedBy', 'ownerApp']),
       ),
       ...m.aggregates.flatMap((a) => this.aggregateNodes(a)),
       ...m.useCases.map((uc) =>

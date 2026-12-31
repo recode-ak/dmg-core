@@ -29,6 +29,7 @@ export const DOMAIN_KINDS: GraphKinds = {
       props: v.strictObject({
         external: v.boolean(),
         suppliedBy: v.optional(v.string()),
+        ownerApp: v.optional(v.string()),
       }),
     },
     {

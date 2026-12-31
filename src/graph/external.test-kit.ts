@@ -78,14 +78,19 @@ const PlaceUcDef = UseCaseDef.define({
 });
 
 /**
- * Приложение `shop`; `external` и `suppliedBy` — значения признаков у модуля
- * `stock`.
+ * Приложение `shop`; `external`, `suppliedBy` и `ownerApp` — значения признаков
+ * у модуля `stock`.
  */
-export function shopWithStock(external = true, suppliedBy?: string) {
+export function shopWithStock(
+  external = true,
+  suppliedBy?: string,
+  ownerApp?: string,
+) {
   const StockModuleDef = ModuleDef.define({
     ...stock,
     external,
     ...(suppliedBy === undefined ? {} : { suppliedBy }),
+    ...(ownerApp === undefined ? {} : { ownerApp }),
   });
   const OrdersModuleDef = ModuleDef.define({
     name: 'orders',
