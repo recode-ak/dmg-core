@@ -2,6 +2,7 @@
 covers:
   - src/system/**
   - src/cli/map-command.ts
+verified: aa8a84b8
 ---
 
 # Манифест сервера: `dmg-core map`
