@@ -586,3 +586,60 @@ describe('зависимости и части вне разделов', () => {
     ]);
   });
 });
+
+describe('со снимком сервера', () => {
+  const server = () =>
+    manifest({
+      club: { graph: 'club' },
+      'shop-main': { app: 'shop', graph: 'shop', processes: { shop: [] } },
+      bus: { title: 'Шина' },
+    });
+  const graphs = () => ({ club: club(), 'shop-main': shop() });
+  const snapshot = {
+    at: '2030-01-02T03:04:05Z',
+    ...{ processes: {}, ports: [], outside: [], sites: [], watched: [] },
+    versions: { 'shop-main': '2.0.0 · 0a1b2c3d', bus: '0a1b2c3d' },
+    clients: { club: { 'shop-main': 'v1.9.0' } },
+    packages: { club: { 'dmg-core': 'v0.35.0', 'dmg-ui': 'v0.66.0' } },
+  };
+  const built = () => buildSystemMap(server(), graphs(), snapshot);
+  const app = (map: SystemMap, key: string) => {
+    const found = map.apps.find((one) => one.key === key);
+    if (!found) throw new Error(`Нет приложения ${key}`);
+    return found;
+  };
+
+  test('без снимка карта не сверена: версия — из графа', () => {
+    const map = buildSystemMap(server(), graphs());
+    expect(map.checked).toBeUndefined();
+    expect(app(map, 'shop').version).toBe('1.0.0');
+    expect(app(map, 'club').clients).toBeUndefined();
+    expect(app(map, 'club').packages).toBeUndefined();
+  });
+
+  test('время сверки и расхождения — от самой сверки', () => {
+    expect(built().checked).toEqual({
+      at: '2030-01-02T03:04:05Z',
+      divergences: [
+        'процесс shop (shop-main) — в манифесте есть, на сервере нет',
+      ],
+    });
+  });
+
+  test('версия — из снимка, не снята — не из графа; без графа тоже', () => {
+    const map = built();
+    expect(app(map, 'shop').version).toBe('2.0.0 · 0a1b2c3d');
+    expect(app(map, 'bus').version).toBe('0a1b2c3d');
+    expect(app(map, 'club').version).toBeUndefined();
+  });
+
+  test('версии клиентов — по ключу соседа, пакеты — списком', () => {
+    const map = built();
+    expect(app(map, 'club').clients).toEqual({ shop: 'v1.9.0' });
+    expect(app(map, 'club').packages).toEqual([
+      { name: 'dmg-core', version: 'v0.35.0' },
+      { name: 'dmg-ui', version: 'v0.66.0' },
+    ]);
+    expect(app(map, 'shop').clients).toBeUndefined();
+  });
+});

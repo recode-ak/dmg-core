@@ -86,7 +86,11 @@ describe('dmg-core map', () => {
       ['server.json', '--graphs', 'g', '--check'],
       'map: --check страниц не пишет — убери --graphs',
     ],
-    [['server.json', '--snapshot', 's'], 'map: неизвестный флаг --snapshot'],
+    [
+      ['server.json', '--check', '--snapshot'],
+      'map: у --snapshot нет значения',
+    ],
+    [['server.json', '--snapshot', 's'], 'map: нужны --graphs и --out'],
     [['server.json', '--open'], 'map: неизвестный флаг --open'],
   ])('ошибка ввода: %j — код 2 и справка', (args, message) => {
     const result = run(...args);
@@ -238,5 +242,92 @@ describe('dmg-core map: сборка страниц', () => {
     refused('map: --out . — текущий каталог: назови новый', ...to('.'));
     refused('map: нет каталога a — создай его', ...to('a/site'));
     expect(readdirSync(temp().file('real'))).toEqual([]);
+  });
+});
+
+/** Снимок сервера `SERVER`; `listened` пуст — расхождений нет */
+function snapshot(listened: number[] = [], extra: object = {}): void {
+  write(
+    'snapshot.json',
+    JSON.stringify({
+      at: '2030-01-02T03:04:05Z',
+      processes: {},
+      ports: listened,
+      outside: listened,
+      ...{ sites: [], watched: [], versions: { shop: '2.0.0' } },
+      ...{ clients: {}, packages: {}, ...extra },
+    }),
+  );
+}
+
+const CHECK = ['server.json', '--check', '--snapshot', 'snapshot.json'];
+const FOUND = [
+  'порт 8080 — слушают, в манифесте нет',
+  'порт 8080 — открыт наружу',
+];
+
+describe('dmg-core map --snapshot', () => {
+  test('--check без расхождений — код 0', () => {
+    write('server.json', JSON.stringify(SERVER));
+    snapshot();
+    const result = run(...CHECK);
+    expect(result.stderr).toBe('');
+    expect(result.stdout).toBe(
+      'server.json: манифест в порядке, экземпляров — 3; расхождений со снимком нет\n',
+    );
+    expect(result.code).toBe(0);
+  });
+
+  test('--check с расхождениями — список, код 1', () => {
+    write('server.json', JSON.stringify(SERVER));
+    snapshot([8080]);
+    const result = run(...CHECK);
+    expect(result.stderr).toBe(`${FOUND.join('\n')}\n`);
+    expect(result.stdout).toBe('');
+    expect(result.code).toBe(1);
+  });
+
+  test('негодный снимок — все отказы с именем файла, код 1', () => {
+    write('server.json', JSON.stringify(SERVER));
+    snapshot([], { versions: { ghost: '1.0.0' }, at: 'вчера' });
+    const result = run(...CHECK);
+    expect(result.stderr).toBe(
+      'snapshot.json: at — дата ISO: «2030-01-02T03:04:05Z»\nsnapshot.json: versions.ghost — такого экземпляра нет в манифесте\n',
+    );
+    expect(result.code).toBe(1);
+  });
+
+  test('нет файла снимка и ошибка разбора — код 1', () => {
+    write('server.json', JSON.stringify(SERVER));
+    expect(run(...CHECK)).toMatchObject({
+      code: 1,
+      stderr: 'map: нет файла snapshot.json\n',
+    });
+    write('snapshot.json', '{,');
+    expect(run(...CHECK).stderr).toStartWith('snapshot.json:1:2 — ');
+  });
+
+  test.each([
+    [[8080], 2],
+    [[], 0],
+  ])('сборка пишет страницы и называет число: %j', (listened, count) => {
+    server();
+    snapshot(listened);
+    const result = run(...BUILD, '--snapshot', 'snapshot.json');
+    expect(result.stderr).toBe('');
+    expect(result.stdout).toBe(
+      `site: карта и страниц приложений — 2, расхождений — ${count}\n`,
+    );
+    expect(result.code).toBe(0);
+    const html = readFileSync(temp().file('site/index.html'), 'utf8');
+    expect(html).toContain('"checked":{"at":"2030-01-02T03:04:05Z"');
+  });
+
+  test('негодный снимок при сборке — каталога нет', () => {
+    server();
+    write('snapshot.json', '{}');
+    const result = run(...BUILD, '--snapshot', 'snapshot.json');
+    expect(result.code).toBe(1);
+    expect(left()).toEqual(['graphs', 'server.json', 'snapshot.json']);
   });
 });

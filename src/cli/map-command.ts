@@ -1,10 +1,15 @@
 import { readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { InputFile } from '../system/input-file';
+import { InputFile, type Parsed } from '../system/input-file';
+import { reconcile } from '../system/reconcile';
 import {
   parseServerManifest,
   type ServerManifest,
 } from '../system/server-manifest';
+import {
+  parseServerSnapshot,
+  type ServerSnapshot,
+} from '../system/server-snapshot';
 import { buildSystemMap } from '../system/system-map';
 import type { WebDocument } from '../web/graph/web-graph.types';
 import { SystemPage } from '../web/system-page';
@@ -23,18 +28,22 @@ class MapError extends Error {
   }
 }
 
-const VALUED = ['--graphs', '--out'] as const;
+/** Флаги сборки: с `--check` не годятся */
+const PAGES = ['--graphs', '--out'] as const;
+const VALUED = [...PAGES, '--snapshot'] as const;
 type Valued = (typeof VALUED)[number];
 
 interface MapArgs {
   readonly file: string;
+  readonly snapshot?: string;
   /** Нет — только проверить манифест */
   readonly build?: { readonly graphs: string; readonly out: string };
 }
 
 /**
  * Команда `dmg-core map` (D-192, D-193): `--check` проверяет манифест сервера,
- * `--graphs` и `--out` пишут карту и страницы приложений. Проект не
+ * `--graphs` и `--out` пишут карту и страницы приложений; `--snapshot` сверяет
+ * манифест со снимком сервера. Проект не
  * загружается — читаются только названные файлы.
  * @see src/cli/main-map.test.ts
  */
@@ -45,14 +54,7 @@ export class MapCommand {
     argv: readonly string[],
   ): Promise<CliResult & { readonly usage?: true }> {
     try {
-      const { file, build } = this.parse(argv);
-      const manifest = await this.manifest(file);
-      if (!build) {
-        const count = Object.keys(manifest.instances).length;
-        return done(`${file}: манифест в порядке, экземпляров — ${count}`);
-      }
-      const apps = await this.build(manifest, build.graphs, build.out);
-      return done(`${build.out}: карта и страниц приложений — ${apps}`);
+      return await this.execute(this.parse(argv));
     } catch (error) {
       if (error instanceof MapArgsError) {
         return { ok: false, usage: true, messages: [error.message] };
@@ -64,12 +66,51 @@ export class MapCommand {
     }
   }
 
-  private async manifest(file: string): Promise<ServerManifest> {
+  private async execute(args: MapArgs): Promise<CliResult> {
+    const { file, build } = args;
+    const manifest = await this.input(args.file, parseServerManifest);
+    const snapshot =
+      args.snapshot === undefined
+        ? undefined
+        : await this.snapshot(args.snapshot, manifest);
+    if (build) {
+      const { graphs, out } = build;
+      const apps = await this.build(manifest, graphs, out, snapshot);
+      const found = snapshot
+        ? `, расхождений — ${reconcile(manifest, snapshot).length}`
+        : '';
+      return done(`${out}: карта и страниц приложений — ${apps}${found}`);
+    }
+    const count = Object.keys(manifest.instances).length;
+    const fine = `${file}: манифест в порядке, экземпляров — ${count}`;
+    if (!snapshot) return done(fine);
+    const divergences = reconcile(manifest, snapshot);
+    if (divergences.length > 0) throw new MapError(divergences);
+    return done(`${fine}; расхождений со снимком нет`);
+  }
+
+  /** Отказы формы называют файл: у манифеста и снимка поля похожи */
+  private snapshot(
+    file: string,
+    manifest: ServerManifest,
+  ): Promise<ServerSnapshot> {
+    return this.input(file, (value) => {
+      const parsed = parseServerSnapshot(value, manifest);
+      return parsed.ok
+        ? parsed
+        : { ok: false, errors: parsed.errors.map((one) => `${file}: ${one}`) };
+    });
+  }
+
+  private async input<T>(
+    file: string,
+    parse: (value: unknown) => Parsed<T>,
+  ): Promise<T> {
     const read = await new InputFile(this.root).read(file);
     if (read === undefined) throw new MapError([`map: нет файла ${file}`]);
-    const manifest = read.ok ? parseServerManifest(read.value) : read;
-    if (!manifest.ok) throw new MapError(manifest.errors);
-    return manifest.value;
+    const parsed = read.ok ? parse(read.value) : read;
+    if (!parsed.ok) throw new MapError(parsed.errors);
+    return parsed.value;
   }
 
   /** Пишет каталог `out` и отвечает, сколько в нём страниц приложений */
@@ -77,12 +118,13 @@ export class MapCommand {
     manifest: ServerManifest,
     dir: string,
     out: string,
+    snapshot: ServerSnapshot | undefined,
   ): Promise<number> {
     const graphs = await this.graphs(manifest, dir);
     const site = new SiteDir(this.root, out);
     const refusal = await site.refusal();
     if (refusal) throw new MapError([`map: ${refusal}`]);
-    const map = buildSystemMap(manifest, graphs);
+    const map = buildSystemMap(manifest, graphs, snapshot);
     const pages = new Map([['index.html', await new SystemPage(map).html()]]);
     for (const app of map.apps) {
       const graph = graphs[app.instance];
@@ -162,20 +204,21 @@ export class MapCommand {
     if (file === undefined) {
       throw new MapArgsError('map: нужен файл манифеста сервера');
     }
-    const { '--graphs': graphs, '--out': out } = values;
+    const { '--graphs': graphs, '--out': out, '--snapshot': snapshot } = values;
+    const checked = snapshot === undefined ? {} : { snapshot };
     if (check) {
-      const extra = VALUED.find((flag) => values[flag] !== undefined);
+      const extra = PAGES.find((flag) => values[flag] !== undefined);
       if (extra) {
         throw new MapArgsError(
           `map: --check страниц не пишет — убери ${extra}`,
         );
       }
-      return { file };
+      return { file, ...checked };
     }
     if (graphs === undefined || out === undefined) {
       throw new MapArgsError('map: нужны --graphs и --out');
     }
-    return { file, build: { graphs, out } };
+    return { file, ...checked, build: { graphs, out } };
   }
 }
 

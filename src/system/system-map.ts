@@ -6,7 +6,9 @@ import type {
   WebNode,
 } from '../web/graph/web-graph.types';
 import { edgeWords, lookOf } from '../web/lenses/words';
+import { reconcile } from './reconcile';
 import type { ServerManifest } from './server-manifest';
+import type { ServerSnapshot } from './server-snapshot';
 import { byDependencies } from './start-order';
 import type {
   MapApp,
@@ -55,14 +57,16 @@ interface Call {
 
 /**
  * Карта сервера из манифеста и графов экземпляров (D-193): кто к кому
- * обращается и чей каждый внешний модуль. Файлов и сети не читает.
+ * обращается и чей каждый внешний модуль. Со снимком — ещё версии с сервера и
+ * расхождения. Файлов и сети не читает.
  * @see src/system/system-map.test.ts
  */
 export function buildSystemMap(
   manifest: ServerManifest,
   graphs: Readonly<Record<string, WebDocument>>,
+  snapshot?: ServerSnapshot,
 ): SystemMap {
-  return new Assembly(manifest, graphs).map();
+  return new Assembly(manifest, graphs, snapshot).map();
 }
 
 class Assembly {
@@ -74,6 +78,7 @@ class Assembly {
   constructor(
     private readonly manifest: ServerManifest,
     graphs: Readonly<Record<string, WebDocument>>,
+    private readonly snapshot: ServerSnapshot | undefined,
   ) {
     const taken = new Map<string, number>();
     const twins = new Map<string, number>();
@@ -127,6 +132,38 @@ class Assembly {
       links,
       ...this.order(links),
       notes: [...this.notes],
+      ...this.checked(),
+    };
+  }
+
+  private checked(): Pick<SystemMap, 'checked'> {
+    if (!this.snapshot) return {};
+    const divergences = reconcile(this.manifest, this.snapshot);
+    return { checked: { at: this.snapshot.at, divergences } };
+  }
+
+  /** Версия и то, что о приложении знает только снимок */
+  private taken(side: Side): Pick<MapApp, 'version' | 'clients' | 'packages'> {
+    const { instance, g } = side;
+    if (!this.snapshot) return g ? { version: g.doc.app.version } : {};
+    const own = <T>(record: Readonly<Record<string, T>>) =>
+      Object.hasOwn(record, instance) ? record[instance] : undefined;
+    const version = own(this.snapshot.versions);
+    const clients = Object.entries(own(this.snapshot.clients) ?? {}).flatMap(
+      ([neighbour, one]) =>
+        this.sides
+          .filter((other) => other.instance === neighbour)
+          .map(({ key }) => [key, one] as const),
+    );
+    const packages = Object.entries(own(this.snapshot.packages) ?? {});
+    return {
+      ...(version === undefined ? {} : { version }),
+      ...(clients.length > 0 ? { clients: Object.fromEntries(clients) } : {}),
+      ...(packages.length > 0
+        ? {
+            packages: packages.map(([name, one]) => ({ name, version: one })),
+          }
+        : {}),
     };
   }
 
@@ -138,7 +175,7 @@ class Assembly {
       instance,
       label,
       ...this.about(root?.description ?? fields.description),
-      ...(g ? { version: g.doc.app.version } : {}),
+      ...this.taken(side),
       page: g !== undefined,
       ...(fields.retiring ? { retiring: true } : {}),
       modules: side.modules,

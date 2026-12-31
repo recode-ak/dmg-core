@@ -13,6 +13,12 @@ export interface SystemMap {
   readonly circles: readonly (readonly string[])[];
   /** Что в карте неясно или расходится — словами */
   readonly notes: readonly string[];
+  /** Сверка со снимком сервера; нет — не сверяли */
+  readonly checked?: {
+    /** Когда снят снимок, дата ISO */
+    readonly at: string;
+    readonly divergences: readonly string[];
+  };
 }
 
 export interface MapApp {
@@ -21,8 +27,12 @@ export interface MapApp {
   readonly instance: string;
   readonly label: string;
   readonly about?: string;
-  /** Версия из графа: с сервером не сверена */
+  /** После сверки — из снимка, без неё — из графа */
   readonly version?: string;
+  /** Версии клиентов соседей по их ключам; только из снимка */
+  readonly clients?: Readonly<Record<string, string>>;
+  /** Версии общих пакетов; только из снимка */
+  readonly packages?: readonly MapPackage[];
   /** Есть граф — есть страница приложения */
   readonly page: boolean;
   readonly retiring?: true;
@@ -36,6 +46,11 @@ export interface MapApp {
   readonly addresses: readonly string[];
   /** От чего зависит по манифесту, а не по графу */
   readonly needs: readonly MapNeed[];
+}
+
+export interface MapPackage {
+  readonly name: string;
+  readonly version: string;
 }
 
 export interface MapNeed {
