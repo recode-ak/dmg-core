@@ -1,0 +1,64 @@
+{
+  "name": "u7",
+  "instances": {
+    "open-users": {
+      "graph": "open-users",
+      "processes": { "open-users": [4519] }
+    },
+    "open-polis": {
+      "app": "polis",
+      "graph": "polis",
+      "processes": { "open-polis": [4530, 4531] },
+      "sites": [{ "domain": "polis.u7-hub.kz", "paths": ["/session-parts", "/projects", "/traps/", "/deeds/"] }],
+      "needs": ["dmg-feed", "model"]
+    },
+    "open-school": {
+      "graph": "open-school",
+      "processes": { "o-school-bot": [8443], "o-school-moved-bot": [] },
+      "sites": [{ "domain": "u7-hub.kz", "paths": ["/tg-webhook"] }],
+      "needs": ["dmg-feed", "telegram", "model"]
+    },
+    "u7-dev": {
+      "graph": "u7-dev",
+      "processes": { "u7-dev-bot": [] },
+      "needs": ["dmg-feed", "telegram"]
+    },
+    "u7-hub": {
+      "title": "Сайт u7",
+      "processes": { "u7-hub": [3101] },
+      "sites": [{ "domain": "u7-hub.kz", "paths": ["/", "/api/"], "open": true }],
+      "needs": ["model"]
+    },
+    "herald": {
+      "title": "Связь агентов с человеком через Telegram",
+      "processes": { "herald": [4518] },
+      "sites": [{ "domain": "herald.u7-hub.kz", "paths": ["/"] }],
+      "needs": ["telegram"]
+    },
+    "chronicle": {
+      "title": "Ловушки и итоги сессий агентов",
+      "processes": { "chronicle": [4517] },
+      "sites": [{ "domain": "chronicle.u7-hub.kz", "paths": ["/"] }],
+      "needs": ["model"]
+    },
+    "dmg-feed": {
+      "title": "Шина событий между приложениями",
+      "processes": { "dmg-feed": [4520] }
+    },
+    "web-legal": {
+      "title": "Страницы документов",
+      "sites": [{ "domain": "legal.example", "paths": ["/"] }],
+      "retiring": true
+    },
+    "astra": {
+      "title": "Astra",
+      "processes": { "astra.service": [4173] },
+      "retiring": true
+    }
+  },
+  "external": {
+    "telegram": "Telegram",
+    "model": "Языковая модель"
+  },
+  "ports": { "22": "ssh", "80": "nginx", "443": "nginx" }
+}

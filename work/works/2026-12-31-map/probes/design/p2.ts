@@ -1,0 +1,26 @@
+import {manifest} from './lib';import {build,reconcile} from './map';import {ranked} from '/home/nur/dev/worktrees/dmg-core/map/src/web/scene/ranked';
+const D='/tmp/claude-1000/s/897866899956/scratchpad/';const m:any=(await manifest(D+'design/server.json')).ok;
+const gs:any={};for(const [k,f] of [['open-users','users'],['open-polis','pls'],['u7-dev','dev'],['open-school','scl']])gs[k!]=await Bun.file(`${D}graphs-sha/${f}.json`).json();
+const snap={at:'2026-12-31T09:00:00Z',processes:{'open-users':true,'open-polis':true,'o-school-bot':true,'o-school-moved-bot':false,'u7-dev-bot':true,'u7-hub':true,herald:true,chronicle:true,'dmg-feed':true,'x-new':true},ports:[22,80,443,4519,4530,4511,4512,4513,4514,4520,4173,9999],sites:[{domain:'u7-hub.kz',paths:['/','/api/','/school-webhook','/old']}],watched:['open-users','open-polis','o-school-bot','u7-dev-bot','u7-hub','herald','chronicle'],versions:{'open-users':'0.3.2 · 6bcd4050','open-polis':'0.29.0 · 9833670e'},clients:{'open-school':{'open-polis':'v0.26.0','open-users':'v0.3.2'}}};
+const stat=(r:any)=>{const c=r.open.links.filter((l:any)=>l.from.split('/')[0]!==l.to.split('/')[0]);return{apps:r.open.apps.length,modules:r.open.apps.reduce((s:number,a:any)=>s+a.modules.length,0),screens:r.open.apps.map((a:any)=>a.screens.map((c:any)=>c.label+':'+c.modules.length)).flat(),links:r.open.links.length,cross:c.length,noOwner:c.filter((l:any)=>l.to.startsWith('?')).length,KB:Math.round(JSON.stringify(r.open).length/1024),issues:r.issues}};
+const L=build(m,gs,snap,{open:false}),O=build(m,gs,snap,{open:true});console.log('ноутбук',stat(L));console.log('сеть',stat(O));
+console.log('сверка\n '+reconcile(m,snap).join('\n '));
+const pairs=new Map();for(const l of O.open.links){const f=l.from.split('/')[0],t=l.to.split('/')[0];if(f!==t){const s=pairs.get(f+'>'+t)??new Set();l.uses.forEach((u:any)=>s.add(l.to+u.how+u.label));pairs.set(f+'>'+t,s)}}console.log([...pairs].map(([k,s])=>k+' '+s.size));
+// владелец: одно имя у двух
+const g2=structuredClone(gs);g2['u7-dev'].nodes.push({id:'u7-dev/reports',kind:'module',label:'Свои отчёты',description:'x',parent:'u7-dev',props:{external:false}});
+const bad=structuredClone(gs);for(const n of bad['open-users'].nodes)if(n.id.startsWith('open-users/user/'))n.id=n.id.replace('/user/','/user2/');
+const g3=structuredClone(gs);g3['chronicle']={app:{name:'chronicle',version:'0'},nodes:[{id:'chronicle',kind:'app',label:'c',description:'d',props:{}},...gs['open-users'].nodes.filter((n:any)=>n.id!=='open-users').map((n:any)=>({...n,id:n.id.replace('open-users','chronicle'),parent:n.parent?.replace('open-users','chronicle')}))],edges:[]};
+console.log('одно имя, операций нет',stat(build(m,Object.fromEntries(Object.entries(g2).filter(([k])=>k!=='u7-dev').concat([['chronicle',{app:{name:'chronicle',version:'0'},nodes:[{id:'chronicle/reports',kind:'module',label:'r',description:'r',props:{}}],edges:[]}]])) as any,snap,{open:false})).issues);
+console.log('полный двойник',stat(build(m,g3,snap,{open:false})));
+const g4=structuredClone(g3);for(const k of ['open-polis','open-school','u7-dev'])for(const n of g4[k].nodes)if(n.kind==='module'&&n.id.endsWith('/user')&&n.props.external)n.props.owner='open-users';console.log('двойник + owner',stat(build(m,g4,snap,{open:false})));
+const gone=structuredClone(gs);gone['open-polis'].nodes=gone['open-polis'].nodes.filter((n:any)=>n.kind!=='useCase'||!n.id.startsWith('polis/projects/'));console.log('у хозяина нет операций',build(m,gone,snap,{open:false}).issues.map(x=>x.slice(0,110)));
+// два экземпляра хозяина
+const m2=structuredClone(m);m2.instances['open-polis-2']={app:'polis',graph:'polis',processes:{'open-polis-2':[4630]}};console.log('два polis',stat(build(m2,{...gs,'open-polis-2':gs['open-polis']},snap,{open:false})));
+// раскладка
+const boxes=O.open.apps.map((a:any)=>({key:a.id,w:a.modules.length>5?640:320,h:120}));const r=ranked(boxes,[...pairs.keys()].map((k:any)=>({key:k,from:k.split('>')[0],to:k.split('>')[1],label:{w:30,h:18}})),{flow:'down',gap:28,rankGap:76});
+console.log([...r.at].map(([k,p])=>`${k} ${Math.round(p.x)},${Math.round(p.y)}`).join(' | '));console.log([...r.routes].map(([k,x]:any)=>k+':'+x.parts.flat().length).join(' '));
+// утечка
+const fill:any={name:'M-server',instances:{'M-inst':{app:'app-one',title:'T-one',processes:{'M-proc':[41001]},sites:[{domain:'open.example',paths:['/M-openpath'],open:true},{domain:'M-hidden.example',paths:['/M-hook']}],needs:['M-ext']},'M-old':{title:'M-oldtitle',retiring:true}},external:{'M-ext':'M-exttitle'},ports:{'41002':'M-porttext'}};
+const fs:any={at:'2026-12-31T09:00:00Z',processes:{'M-proc':true,'M-extra':true},ports:[41001,41003],sites:[{domain:'M-other',paths:['/M-p']}],watched:['M-watch'],versions:{'M-inst':'V-1','M-old':'M-v'},clients:{}};
+const out=JSON.stringify(build(fill,{},fs,{open:true}).open);console.log(out,'утекло:',out.match(/M-[\w-]+|4100\d/g));
+const txt=JSON.stringify(O.open);console.log('образцы',{uuid:/[0-9a-f]{8}-[0-9a-f]{4}-/.test(txt),mail:/[\w.]+@[\w.]+\.\w/.test(txt),ip:/\b\d+\.\d+\.\d+\.\d+\b/.test(txt),path:txt.match(/\/(srv|home)\//g),phone:/\+?7\d{10}/.test(txt),proc:txt.match(/open-polis|o-school|dmg-feed/g)?.length, where:[...txt.matchAll(/.{30}(open-polis|o-school|dmg-feed).{20}/g)].map(x=>x[0]).slice(0,6)});
