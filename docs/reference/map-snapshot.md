@@ -2,6 +2,7 @@
 covers:
   - src/system/server-snapshot.ts
   - src/system/reconcile.ts
+verified: 887086ee
 ---
 
 # Снимок сервера и сверка с манифестом
