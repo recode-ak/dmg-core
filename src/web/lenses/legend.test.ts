@@ -103,6 +103,37 @@ test('линии: одно слово на все цвета — одна стр
   ]);
 });
 
+test('линии: слово есть у каждого цвета', () => {
+  const roles = ['person', 'program', 'event', 'message', 'data', 'fault'];
+  const view = drawn(...[...roles, 'plain'].map((role) => ({ role }) as never));
+  expect(linesOf(view).map(({ role, text }) => `${role}: ${text}`)).toEqual([
+    'person: от действия человека',
+    'program: от действия программы',
+    'event: от события',
+    'message: приходит сообщение',
+    'data: меняет данные',
+    'fault: отказ',
+    'plain: связь',
+  ]);
+});
+
+test('линии: пунктир со своим словом не отнимает строку у сплошной того же цвета', () => {
+  const view = drawn({ role: 'plain' }, { role: 'plain', soft: true });
+  const lines = { soft: { plain: 'только объявлена' } };
+  expect(linesOf({ ...view, lines })).toEqual([
+    { line: 'solid', role: 'plain', text: 'связь' },
+    { line: 'dashed', role: 'plain', text: 'только объявлена' },
+  ]);
+});
+
+test('линии: у двух цветов одно слово — строка одна, без цвета, стрелка не теряется', () => {
+  const view = drawn({ role: 'data', arrow: true }, { role: 'plain' });
+  const lines = { solid: { data: 'опирается', plain: 'опирается' } };
+  expect(linesOf({ ...view, lines })).toEqual([
+    { line: 'solid', tip: true, text: 'опирается' },
+  ]);
+});
+
 test('цвет и значок говорят одно — одной строкой, разное — двумя', () => {
   const scene = sceneOf(
     { role: 'event', glyph: 'spark' },

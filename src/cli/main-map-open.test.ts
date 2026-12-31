@@ -43,6 +43,7 @@ const MANIFEST = {
       processes: { 'zzleak-shop': [48121] },
       sites: [
         { domain: 'open.example', paths: ['/', '/zzleak-api/'], open: true },
+        { domain: 'open.example', paths: ['/zzleak-more'], open: true },
         { domain: 'zzleak-closed.example', paths: ['/zzleak-hook'] },
       ],
       needs: ['zzleak-mail'],
@@ -113,7 +114,9 @@ const HIDDEN = {
 
 /** Лишнее в глубине свойств, которые страница читает */
 const LOOSE = [
+  node('process', 'shop/orders/way', { stages: ['stage'] }),
   node('processStage', 'shop/orders/stage', {
+    who: [{ name: 'buyer', label: 'Покупатель', note: 'zzleak-who' }],
     outcomes: [{ name: 'done', label: 'Готово', note: 'zzleak-outcome' }],
     nested: [
       {
@@ -281,6 +284,8 @@ function build(...flags: string[]): string {
   });
   expect(proc.stderr.toString()).toBe('');
   expect(proc.exitCode).toBe(0);
+  const open = proc.stdout.toString().includes('сборка для сети');
+  expect(open).toBe(flags.includes('--open'));
   return temp().file('site');
 }
 
@@ -450,7 +455,9 @@ describe('dmg-core map --open', () => {
     // копия модуля снятого приложения — часть открытого графа соседа, не карты
     expect(card).not.toContain('archive');
     expect(card).not.toContain('dig');
-    expect(card).toContain('open.example');
+    expect(card.split('open.example')).toHaveLength(2);
+    // свой модуль на карте, даже если к нему никто не обращается
+    expect(card).toContain('"club/members"');
     expect(card).toContain('dmg-core v0.35.0');
     expect(card).toContain('"wires"');
     // сосед на другом сервере — под именем из графа
@@ -581,7 +588,11 @@ describe('dmg-core map --open', () => {
       'nodes[].props.schedule',
       'nodes[].props.schedule.hour',
       'nodes[].props.schedule.kind',
+      'nodes[].props.stages',
       'nodes[].props.type',
+      'nodes[].props.who',
+      'nodes[].props.who[].label',
+      'nodes[].props.who[].name',
       'open',
       'providers',
       'providers[].edgeKinds',
