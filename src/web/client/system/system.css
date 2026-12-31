@@ -51,7 +51,7 @@ nav {
 }
 
 /* Знак стороны — как на карточке рисунка. */
-.legend i:not(:empty),
+.legend i.arrow,
 aside h3 i.way {
   display: grid;
   place-content: center;

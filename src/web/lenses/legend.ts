@@ -1,5 +1,13 @@
-import type { Role } from '../scene/scene.types';
+import type { Glyph, Role } from '../scene/scene.types';
 import type { View } from './lens.types';
+import { GLYPH_WORDS } from './words';
+
+/** Строка легенды: цвет, значок или оба сразу — и что они значат. */
+export interface Sign {
+  readonly role?: Role;
+  readonly glyph?: Glyph;
+  readonly text: string;
+}
 
 /** Цвета и что они значат, если взгляд не говорит другого. */
 const MEANING: readonly (readonly [Role, string])[] = [
@@ -8,19 +16,38 @@ const MEANING: readonly (readonly [Role, string])[] = [
   ['event', 'событие'],
   ['message', 'сообщение'],
   ['data', 'данные'],
+  ['fault', 'отказ'],
 ];
 
-/** Легенда рисунка: только его цвета и с тем смыслом, который у них здесь. */
-export function legendOf({ scene, legend }: View): [Role, string][] {
-  const seen = new Set<Role>([
+/**
+ * Легенда рисунка: только то, что на нём есть. Цвет говорит, кто действует,
+ * значок — что это; говорят одно — стоят одной строкой.
+ */
+export function legendOf({ scene, legend }: View): Sign[] {
+  const badges = scene.nodes.flatMap(({ shape, role, glyph }) =>
+    // Значок рисуется только на карточке.
+    glyph && shape === 'card' ? [{ role, glyph }] : [],
+  );
+  const roles = new Set<Role>([
     ...scene.nodes.flatMap((n) => [
       n.role,
       ...(n.ring ?? []).map((r) => r.role),
     ]),
     ...scene.edges.map((e) => e.role),
   ]);
-  return MEANING.filter(([role]) => seen.has(role)).map(([role, words]) => [
-    role,
-    legend?.[role] ?? words,
-  ]);
+  const glyphs = new Set(badges.map((badge) => badge.glyph));
+  const colours = MEANING.filter(([role]) => roles.has(role)).map(
+    ([role, words]): Sign => {
+      const text = legend?.[role] ?? words;
+      const glyph = badges.find(
+        (one) => one.role === role && GLYPH_WORDS[one.glyph] === text,
+      )?.glyph;
+      return glyph ? { role, glyph, text } : { role, text };
+    },
+  );
+  const told = new Set(colours.map((sign) => sign.glyph));
+  const icons = (Object.keys(GLYPH_WORDS) as Glyph[])
+    .filter((glyph) => glyphs.has(glyph) && !told.has(glyph))
+    .map((glyph): Sign => ({ glyph, text: GLYPH_WORDS[glyph] }));
+  return [...colours, ...icons];
 }

@@ -14,14 +14,13 @@ import {
 } from '../../system-view';
 import { find, h } from '../dom';
 import { type Option, Picker } from '../picker';
-import { drawLegend, type StagePage } from '../shell';
+import { drawLegend, type LegendLine, type StagePage } from '../shell';
 import { Stage } from '../stage/stage';
 import { Tabs } from '../tabs';
 import { SystemPanel } from './panel';
 import { VIEW_TABS, type ViewTab } from './words';
 
-/** Место на холсте под вопрос сверху и легенду снизу, px; на узком вопроса нет. */
-const INSETS = { left: 0, right: 0, bottom: 44 };
+/** Место на холсте под вопрос сверху, px; на узком вопроса нет. */
 const ASK = 60;
 /** Поля камеры вокруг рисунка, px. */
 const EDGES = { w: 48, h: 40 };
@@ -166,33 +165,46 @@ export class SystemViewer implements StagePage {
     const { clientWidth, clientHeight } = find('main');
     const w = clientWidth - EDGES.w;
     const top = find('.ask').offsetHeight > 0 ? ASK : 0;
-    const h = clientHeight - top - INSETS.bottom - EDGES.h;
+    // Место — по легенде без выбора: иначе рисунок прыгал бы от щелчка.
+    const bottom = this.drawLegend(false);
+    this.drawLegend(!!state.select && !('pair' in state.select));
+    const h = clientHeight - top - bottom - EDGES.h;
     if (w <= 0 || h <= 0) return;
     const drawn = JSON.stringify([state.view, [...state.off], w, h]);
     if (drawn !== this.drawn) {
       this.drawn = drawn;
-      stage.leave({ ...INSETS, top });
+      stage.leave({ left: 0, right: 0, top, bottom });
       stage.show(systemScene(this.map, state, stage.measure, { w, h }));
     }
     stage.pick(state.select && keyOf(state.select));
-    this.drawLegend();
   }
 
-  private drawLegend(): void {
-    const { view, select } = this.state;
-    const picked = select && !('pair' in select);
-    drawLegend([
-      ...(view === 'both'
-        ? [['person', 'фронтенд: разделы экранов'] as const]
-        : []),
-      ['data', 'бэкенд: модули'],
-      ...(picked
-        ? [
-            ['caller', 'обращается к выбранному', '→'] as const,
-            ['callee', 'к нему обращается выбранное', '←'] as const,
-          ]
-        : []),
-    ]);
+  private drawLegend(picked: boolean): number {
+    const { view } = this.state;
+    const lines: (LegendLine | false)[] = [
+      view === 'both' && {
+        role: 'person',
+        glyph: 'screen',
+        text: 'фронтенд: раздел экранов',
+      },
+      { role: 'data', glyph: 'module', text: 'бэкенд: модуль' },
+      this.map.apps.some((app) => !app.page) && {
+        role: 'plain',
+        glyph: 'app',
+        text: 'приложение без описания',
+      },
+      picked && {
+        role: 'caller',
+        arrow: '→',
+        text: 'обращается к выбранному',
+      },
+      picked && {
+        role: 'callee',
+        arrow: '←',
+        text: 'к нему обращается выбранное',
+      },
+    ];
+    return drawLegend(lines.filter((line) => line !== false));
   }
 
   private drawChannels(): void {

@@ -70,6 +70,29 @@ const LOOKS: Record<string, Look> = {
   },
 };
 
+/** Что значит значок, какого бы цвета он ни был; порядок — как в легенде. */
+export const GLYPH_WORDS: Readonly<Record<Glyph, string>> = {
+  person: 'человек или его сценарий',
+  operation: 'действие',
+  read: 'просмотр данных',
+  button: 'кнопка',
+  screen: 'экран',
+  task: 'часть экрана',
+  bolt: 'отклик на событие',
+  clock: 'по расписанию',
+  spark: 'событие',
+  message: 'сообщение',
+  data: 'данные',
+  rule: 'правило',
+  fault: 'отказ',
+  module: 'часть программы',
+  app: 'приложение',
+  stage: 'этап пути',
+  end: 'конец пути',
+  signal: 'беседа в мессенджере',
+  dot: 'другое',
+};
+
 /** Операцию, которую запускает только программа, показываем её цветом. */
 export function lookOf(g: WebGraph, node: WebNode): Look {
   const look = LOOKS[node.kind];

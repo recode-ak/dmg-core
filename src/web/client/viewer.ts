@@ -235,9 +235,9 @@ export class Viewer {
     const ctx = { g, measure: stage.measure, dev, expanded };
     this.view = this.missing ? nothing(this.missing) : lens.build(ctx, this.id);
     this.drawQuestion(this.view);
-    drawLegend(legendOf(this.view));
+    const bottom = drawLegend(legendOf(this.view));
     const top = innerWidth > 1800 ? 70 : 60;
-    stage.leave({ left: 0, right: 0, top, bottom: 44 });
+    stage.leave({ left: 0, right: 0, top, bottom });
     stage.show(this.view.scene, origin);
     this.tabs.mark(lens);
     document.title = `${lens.tab} — ${this.appName}`;

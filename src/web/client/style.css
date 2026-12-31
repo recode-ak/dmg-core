@@ -297,6 +297,8 @@ body[data-show] main::after {
   position: absolute;
   left: 20px;
   bottom: 14px;
+  /* Справа — кнопки масштаба. */
+  max-width: calc(100% - 200px);
   margin: 0;
   padding: 6px 12px;
   list-style: none;
@@ -313,6 +315,28 @@ body[data-show] main::after {
   align-items: center;
   gap: 6px;
 }
+.legend i.glyph {
+  display: grid;
+  place-content: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 6px;
+}
+.legend svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+.legend .fill {
+  fill: currentColor;
+}
+.legend .line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .legend i,
 aside h3 i {
   width: 11px;
@@ -320,6 +344,15 @@ aside h3 i {
   border-radius: 4px;
   background: var(--c);
   flex: none;
+}
+.legend i {
+  background: var(--fill);
+  color: var(--on);
+}
+/* Значок бывает любого цвета — в легенде он без цвета. */
+.legend i.any {
+  background: none;
+  color: var(--ink);
 }
 .zoom {
   position: absolute;
@@ -677,6 +710,12 @@ body[data-show] .zoom {
     order: 1;
     flex: 1 0 100%;
     flex-wrap: wrap;
+  }
+}
+/* Узкий экран: рисунку нужно всё место, легенда закрыла бы его. */
+@media (max-width: 760px) {
+  .legend {
+    display: none;
   }
 }
 @media (min-width: 1800px) {
