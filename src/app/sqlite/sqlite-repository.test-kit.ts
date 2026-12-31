@@ -1,6 +1,6 @@
 // Агрегаты и репозиторий для тестов `SqliteRepository`: документ с соседней
 // таблицей `doc_log` (`writeBeside`) и агрегаты с именами `order`, `job-run`.
-import type { Database } from 'bun:sqlite';
+import type { Database, SQLQueryBindings } from 'bun:sqlite';
 import * as v from 'valibot';
 import { Aggregate } from '#core/domain/aggregate/aggregate';
 import type { StateOf } from '#core/domain/aggregate/aggregate.types';
@@ -113,6 +113,14 @@ export class DocRepo extends SqliteRepository<typeof DocArDef, DocAr> {
 
   where(where: string, ...params: string[]): Promise<DocAr[]> {
     return this.found(where, ...params);
+  }
+
+  readable(where: string, ...params: SQLQueryBindings[]) {
+    return this.foundReadable(where, ...params);
+  }
+
+  select<R>(sql: string, ...params: SQLQueryBindings[]): Promise<R[]> {
+    return this.rows<R>(sql, ...params);
   }
 
   protected columns(ar: DocAr): SqliteColumns {

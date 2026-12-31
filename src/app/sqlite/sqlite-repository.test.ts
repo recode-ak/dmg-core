@@ -1,7 +1,12 @@
 import { Database, SQLiteError } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
-import { asNewState } from '#core/domain/aggregate/aggregate';
+import * as v from 'valibot';
+import { Aggregate, asNewState } from '#core/domain/aggregate/aggregate';
+import type { StateOf } from '#core/domain/aggregate/aggregate.types';
+import { AggregateDef } from '#core/domain/aggregate/aggregate-def';
+import { ErrorDef } from '#core/kernel/errors/error-def';
+import { BaseEntityFields, F } from '#core/kernel/fields/fields';
 import { expectErr, expectOk } from '#core/testing/expect-result';
 import { useTempDir } from '#core/testing/temp-dir';
 import { FEED_RETENTION_MS } from '../feed/limits';
@@ -31,7 +36,7 @@ import {
 import { SqliteStore } from './sqlite-store';
 import { rows } from './sqlite-store.test-kit';
 
-const [A, B] = U;
+const [A, B, C] = U;
 const FILE = 'shop.db';
 
 const docs = (path: string) =>
@@ -424,6 +429,328 @@ describe('SqliteRepository — не прочесть', () => {
       [],
     );
     expect(await repo.checkRecords()).toBe(2);
+  });
+});
+
+/** `restore` не берёт записи с этим текстом. */
+class PickyRepo extends SqliteRepository<typeof DocArDef, DocAr> {
+  constructor(store: SqliteStore) {
+    super(DocArDef, store, DOC_SCHEMA, (state) => {
+      if (state.text === 'Иванова') {
+        throw new RangeError(`нет такого: ${state.text}`);
+      }
+      return DocAr.restore(state);
+    });
+  }
+
+  readable(where: string) {
+    return this.foundReadable(where);
+  }
+
+  all() {
+    return this.found('');
+  }
+
+  protected columns(ar: DocAr) {
+    return { tag: ar.tag };
+  }
+}
+
+describe('SqliteRepository — чтение с негодными записями', () => {
+  const dir = useTempDir('sqlite-repository-readable-');
+  const file = () => dir().file('data', FILE);
+  const open = () => new DocRepo(docStore(file()));
+  const seed = async (repo: DocRepo, ...ars: DocAr[]) =>
+    repo.store.commit(
+      ars.map((ar) => repo.writeOf(ar)),
+      [],
+    );
+  const three = () =>
+    seed(
+      open(),
+      DocAr.create(A, 'раз'),
+      DocAr.create(B, 'два'),
+      DocAr.create(C, 'три'),
+    );
+  const spoil = (uuid: string, stored: string) => {
+    const db = new Database(file());
+    db.run('UPDATE doc SET state = ? WHERE uuid = ?', [stored, uuid]);
+    db.close();
+  };
+  const state = (extra: object) =>
+    JSON.stringify({
+      uuid: B,
+      createdAt: AT,
+      updatedAt: AT,
+      version: 0,
+      text: 'Иванова',
+      tag: null,
+      ...extra,
+    });
+  /** `found` на тех же записях отказывает тем же текстом. */
+  const expectSplit = async (
+    repo: {
+      readable(where: string): Promise<{
+        readable: DocAr[];
+        broken: readonly unknown[];
+      }>;
+      all(): Promise<DocAr[]>;
+    },
+    reason: string,
+  ) => {
+    const text = `Документ ${B} — не прочесть: ${reason}`;
+    const { readable, broken } = await repo.readable('ORDER BY uuid DESC');
+    expect(readable.map((ar) => ar.uuid)).toEqual([C, A]);
+    expect(broken).toEqual([{ uuid: B, reason: text }]);
+    await expect(repo.all()).rejects.toThrow(new Error(text));
+  };
+
+  test.each([
+    ['повреждена', '{Иванова', 'запись повреждена'],
+    ['не по схеме', state({ text: 5 }), 'не по схеме — text'],
+    ['незнакомое поле', state({ Петрова: 1 }), 'не по схеме — незнакомое поле'],
+    ['не объект', '"Иванова"', 'не по схеме — незнакомое поле'],
+  ])(
+    'запись %s — в broken без её слов, годные — в порядке запроса',
+    async (_, stored, reason) => {
+      await three();
+      spoil(B, stored);
+      const repo = open();
+      await expectSplit(
+        {
+          readable: (where) => repo.readable(where),
+          all: () => repo.where(''),
+        },
+        reason,
+      );
+    },
+  );
+
+  test('restore бросил — запись в broken с именем ошибки', async () => {
+    await three();
+    spoil(B, state({}));
+    await expectSplit(
+      new PickyRepo(docStore(file())),
+      'не восстановить (RangeError)',
+    );
+  });
+
+  test('проверка схемы бросила — запись в broken без её слов', async () => {
+    const Def = AggregateDef.define({
+      name: 'memo',
+      label: 'Заметка',
+      description: 'Заметка склада.',
+      state: v.object({
+        ...BaseEntityFields,
+        text: v.pipe(
+          F.string('текст'),
+          v.check((text) => {
+            if (text === 'Иванова') throw new TypeError(`не то: ${text}`);
+            return true;
+          }),
+        ),
+      }),
+      events: {},
+      errors: ErrorDef.define('MEMO', {}),
+    });
+    class Memo extends Aggregate<typeof Def> {
+      static restore(restored: StateOf<typeof Def>) {
+        return new Memo(Def, restored);
+      }
+    }
+    class MemoRepo extends SqliteRepository<typeof Def, Memo> {
+      constructor(store: SqliteStore) {
+        super(Def, store, plainSchema('memo'), Memo.restore);
+      }
+
+      readable() {
+        return this.foundReadable('');
+      }
+
+      protected columns() {
+        return {};
+      }
+    }
+    const repo = new MemoRepo(
+      new SqliteStore({
+        path: file(),
+        modules: [moduleWith('memos', [Def])],
+        clock: () => AT,
+      }),
+    );
+    await repo.readable();
+    await repo.store.commit(
+      [
+        repo.writeOf(
+          Memo.restore(
+            asNewState({
+              uuid: A,
+              createdAt: AT,
+              updatedAt: AT,
+              version: 0,
+              text: 'раз',
+            }),
+          ),
+        ),
+      ],
+      [],
+    );
+    const db = new Database(file());
+    db.run(`UPDATE memo SET state = replace(state, 'раз', 'Иванова')`);
+    db.close();
+    expect((await repo.readable()).broken).toEqual([
+      {
+        uuid: A,
+        reason: `Заметка ${A} — не прочесть: не по схеме — проверка бросила (TypeError)`,
+      },
+    ]);
+  });
+
+  test('все годны — broken пуст; все негодны — readable пуст', async () => {
+    await three();
+    const repo = open();
+    const good = await repo.readable('ORDER BY uuid');
+    expect(good.readable.map((ar) => ar.uuid)).toEqual([A, B, C]);
+    expect(good.broken).toEqual([]);
+    for (const uuid of U) spoil(uuid, '{');
+    const bad = await repo.readable('ORDER BY uuid');
+    expect(bad.readable).toEqual([]);
+    expect(bad.broken.map((r) => r.uuid)).toEqual([...U]);
+  });
+
+  test('параметры — по одному и объектом с повтором имени', async () => {
+    await three();
+    const one = await open().readable('WHERE uuid IN (?, ?)', A, B);
+    const named = await open().readable(
+      'WHERE uuid = $id OR slug = $id OR uuid = $other',
+      { $id: A, $other: B },
+    );
+    for (const { readable } of [one, named]) {
+      expect(readable.map((ar) => ar.uuid).sort()).toEqual([A, B]);
+    }
+  });
+
+  test('файла нет — пусто в обеих частях, файл не появился', async () => {
+    expect(await open().readable('')).toEqual({ readable: [], broken: [] });
+    expect(existsSync(dir().file('data'))).toBe(false);
+  });
+
+  test('нет таблицы и негодный SQL — исключение, а не broken', async () => {
+    await three();
+    await expect(open().readable('WHERE')).rejects.toBeInstanceOf(SQLiteError);
+    const other = new DocRepo(docStore(file()), plainSchema('other'));
+    const db = new Database(file());
+    db.run('DROP TABLE doc');
+    db.close();
+    await expect(other.readable('')).rejects.toThrow('no such table: doc');
+  });
+});
+
+describe('SqliteRepository — rows', () => {
+  const dir = useTempDir('sqlite-repository-rows-');
+  const file = () => dir().file('data', FILE);
+  const open = () => new DocRepo(docStore(file()));
+  const commit = (repo: DocRepo, ...ars: DocAr[]) =>
+    repo.store.commit(
+      ars.map((ar) => repo.writeOf(ar)),
+      [],
+    );
+  const seed = () =>
+    commit(
+      open(),
+      DocAr.create(A, 'раз', { slug: 'a' }),
+      DocAr.create(B, 'два'),
+    );
+
+  test('счёт, столбцы и соседняя таблица', async () => {
+    await seed();
+    const repo = open();
+    expect(await repo.select('SELECT count(*) AS n FROM doc')).toEqual([
+      { n: 2 },
+    ]);
+    expect(
+      await repo.select(
+        'SELECT uuid, slug FROM doc WHERE tag = ? ORDER BY uuid',
+        'общая',
+      ),
+    ).toEqual([
+      { uuid: A, slug: 'a' },
+      { uuid: B, slug: null },
+    ]);
+    expect(
+      await repo.select('SELECT uuid FROM doc_log ORDER BY rowid'),
+    ).toEqual([{ uuid: A }, { uuid: B }]);
+  });
+
+  test('WITH, json_each, ROW_NUMBER, именованные параметры с повтором', async () => {
+    await seed();
+    const found = await open().select(
+      `WITH picked AS (
+        SELECT uuid, state FROM doc
+        WHERE uuid IN (SELECT value FROM json_each($ids)) AND (tag = $tag OR slug = $tag)
+      )
+      SELECT uuid, ROW_NUMBER() OVER (ORDER BY uuid DESC) AS place FROM picked`,
+      { $ids: JSON.stringify([A, B]), $tag: 'общая' },
+    );
+    expect(found).toEqual([
+      { uuid: B, place: 1 },
+      { uuid: A, place: 2 },
+    ]);
+  });
+
+  test.each([
+    ['UPDATE … RETURNING', 'UPDATE doc SET version = 9 RETURNING uuid'],
+    ['WITH … DELETE', 'WITH x AS (SELECT 1) DELETE FROM doc'],
+    ['CREATE', 'CREATE TABLE extra (a)'],
+    ['PRAGMA user_version', 'PRAGMA user_version = 7'],
+  ])(
+    'пишущий запрос (%s) — отказ, база та же, фиксация проходит',
+    async (_, sql) => {
+      await seed();
+      const repo = open();
+      const whole = () => [
+        docs(file()),
+        rows(file(), 'SELECT name FROM sqlite_master ORDER BY name'),
+        rows(file(), 'PRAGMA user_version'),
+      ];
+      const before = whole();
+      await expect(repo.select(sql)).rejects.toThrow(
+        'attempt to write a readonly database',
+      );
+      expect(whole()).toEqual(before);
+      await commit(repo, DocAr.create(C, 'три'));
+      expect(await repo.where('')).toHaveLength(3);
+    },
+  );
+
+  test('чужая запись держит файл — ответ не ждёт', async () => {
+    await seed();
+    const writer = new Database(file());
+    writer.run('BEGIN IMMEDIATE');
+    try {
+      expect(await open().select('SELECT count(*) AS n FROM doc')).toEqual([
+        { n: 2 },
+      ]);
+    } finally {
+      writer.run('COMMIT');
+      writer.close();
+    }
+  });
+
+  test('первым обращением к базе без таблиц репозитория — таблицы есть, ответ пуст', async () => {
+    const store = docStore(file());
+    const orders = new PlainRepo(OrderArDef, store);
+    await store.commit([orders.writeOf(Plain.of(OrderArDef, A))], []);
+    const repo = new DocRepo(store);
+    expect(await repo.select('SELECT uuid FROM doc')).toEqual([]);
+    expect(
+      rows(file(), "SELECT 1 FROM sqlite_master WHERE name = 'doc'"),
+    ).toHaveLength(1);
+  });
+
+  test('файла нет — пусто, файл не появился', async () => {
+    expect(await open().select('SELECT 1')).toEqual([]);
+    expect(existsSync(dir().file('data'))).toBe(false);
   });
 });
 
