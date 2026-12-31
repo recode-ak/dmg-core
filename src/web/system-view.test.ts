@@ -508,6 +508,20 @@ describe('чего вид не говорит', () => {
     expect(partial(map, 'back', none, ['shop', 'club'])).toBe(false);
   });
 
+  test('«показано не всё» — об этой паре, а не о соседней с тем же концом', () => {
+    const links = [
+      link('club/members', 'shop/orders', 'o/get'),
+      link('club/ui/a', 'bus/post', 'p/send'),
+      link('shop/orders', 'bus/post', 'p/send'),
+    ];
+    const bus = app('bus', { modules: [part('bus/post')] });
+    const apps = [...map.apps.filter(({ key }) => key !== 'bus'), bus];
+    const three = { ...map, apps, links };
+    expect(partial(three, 'back', none, ['club', 'bus'])).toBe(true);
+    expect(partial(three, 'back', none, ['club', 'shop'])).toBe(false);
+    expect(partial(three, 'back', none, ['shop', 'bus'])).toBe(false);
+  });
+
   test('записанные зависимости части — в обе стороны', () => {
     const tied = {
       ...map,
@@ -523,8 +537,8 @@ describe('чего вид не говорит', () => {
   });
 
   test('номера клиента и сервиса разные — сказано, что так бывает', () => {
-    const lines = (client: string) => {
-      const shop = app('shop', { version: 'v1.2.0' });
+    const lines = (client: string, version = 'v1.2.0') => {
+      const shop = app('shop', { version });
       const club = app('club', { clients: { shop: client } });
       const checked = { at: '2030-01-02T03:04:05Z' };
       const one = { ...map, apps: [shop, club], checked };
@@ -534,5 +548,6 @@ describe('чего вид не говорит', () => {
       'Номера могут не совпадать: клиент и сервис обновляют отдельно.',
     );
     expect(lines('1.2.0')).toHaveLength(2);
+    expect(lines('v1.2.0', '1.2.0 · 0a1b2c3d')).toHaveLength(2);
   });
 });

@@ -270,6 +270,7 @@ function build(...flags: string[]): string {
   const wires = { external: true, ownerApp: 'bus' };
   const far = { external: true, ownerApp: 'far' };
   const gone = { external: true, ownerApp: 'zzleak-far-old' };
+  const live = { external: true, ownerApp: 'shop' };
   const old = graph(
     'zzleak-old',
     'zzleak Старое',
@@ -279,11 +280,14 @@ function build(...flags: string[]): string {
       ...module('zzleak-old', 'pigeons', ['fly'], gone, 'zzleak Голуби'),
       // у дальнего соседа, которого зовёт и живой, — свой, никому не видный
       ...module('zzleak-old', 'zzleak-safe', ['open'], far, 'zzleak Сейф'),
+      ...module('zzleak-old', 'stock', ['get'], live, 'zzleak Склад'),
     ],
     [
       ['zzleak-old/archive/dig', 'calls', 'zzleak-old/wires/ring'],
       ['zzleak-old/archive/dig', 'calls', 'zzleak-old/pigeons/fly'],
       ['zzleak-old/archive/dig', 'calls', 'zzleak-old/zzleak-safe/open'],
+      // снятый записал зависимость от живого: на карту она не идёт
+      ['zzleak-old/archive', 'dependsOn', 'zzleak-old/stock'],
     ],
   );
   write('graphs/zzleak-old.json', document(old));
