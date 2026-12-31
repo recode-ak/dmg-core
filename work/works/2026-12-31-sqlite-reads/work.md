@@ -135,3 +135,20 @@ rows<R>(sql: string, ...params: SQLQueryBindings[]): Promise<R[]>;
 | `bun run check` | код 0: 7254 pass, 0 fail; lint, tslint, `docs:check`, `docs:covers` — без замечаний |
 | `bun run docs:covers --strict` | код 0 |
 | `bun run e2e` | не запускал — за координатором |
+
+### По ревью (`88e33c2c`, `95fab8d1`)
+
+- `rows` после `EXPLAIN …` заклинивал соединение (`SQLITE_BUSY` на всех следующих фиксациях и чтениях): запрос теперь не из кэша `db.query`, а `db.prepare` с `using`.
+- Тесты: `EXPLAIN` в двух видах (красные до правки), фиксация после удачного `rows`, два `?`. Мутации «`db.query`», «`OFF` только в `catch`», «только первый параметр» — каждая красная.
+- `stored` → `undecodedRows`.
+- `docs/reference/rules.md` (API-03) и `docs/reference/layers.md` — порт базы модуля отдаёт ещё счёт, ключи и негодные записи; D-190 уточняет API-03 и называет занятые имена, то же — в строке `CHANGELOG.md`.
+- `docs/guides/job.md` — ловушка про `found` в задании; `docs/guides/module-store.md` — тип `BrokenRecord` (импорт из `dmg-core/app/sqlite` в порт слои не запрещают: `docs/reference/layers.md` § 2, подпути `dmg-core` проверяются только у платформы приложения).
+- `docs/guides/external-events.md` — не затронут: о репозитории базы не говорит, `verified` обновлён.
+- D-191 опирается на `probes/erase.ts`. Прогоны по 50 с: исходный скрипт — 831 обрывок на 287 307 проверок, копия — 685 на 249 980, после `VACUUM` — 0; в решении — прогон координатора (820 на 284 566). Доля зависит от длины прогона: за 12 с — 42 на 78 550.
+
+| Команда (на `95fab8d1`) | Итог |
+|---|---|
+| `bun test src/app/sqlite` | 176 pass, 0 fail |
+| `bun run check` | код 0: 7258 pass, 0 fail |
+| `bun run docs:covers --strict` | код 0 |
+| `bun run e2e` | не запускал — за координатором |
