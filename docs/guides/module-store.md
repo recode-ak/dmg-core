@@ -5,7 +5,7 @@ covers:
   - src/app/sqlite/sqlite-file.ts
   - src/app/uow/unit-of-work.ts
   - src/testing/example/backend/todo/infra/task.sqlite-repo.ts
-verified: 573eed64
+verified: 88e33c2c
 ---
 
 # База модуля
@@ -97,7 +97,7 @@ class OwnedTaskRepo extends SqliteRepository<typeof TaskArDef, TaskAr> {
 ```
 
 - В запросе — только ключи, признак — вопросом Ar (D-87). Версию сверяет сам запрос: не та, занят `uuid` или уникальный столбец — `VERSION_CONFLICT`.
-- **`found` или `foundReadable`.** `found` на негодной записи бросает — там, где без неё отвечать нельзя. Заданию и списку — `foundReadable(where, …)` → `{ readable, broken }`: порт отдаёт обе части, негодные (`uuid`, `reason` — текст исключения `found`, без слов записи) в лог пишет задание или операция — у репозитория лога нет. Сбой базы — исключение в обоих (D-190).
+- **`found` или `foundReadable`.** `found` на негодной записи бросает — там, где без неё отвечать нельзя. Заданию и списку — `foundReadable(where, …)` → `{ readable, broken }`: порт отдаёт обе части, негодные (тип `BrokenRecord` из `dmg-core/app/sqlite`: `uuid` и `reason` — текст исключения `found`, без слов записи) в лог пишет задание или операция — у репозитория лога нет. Сбой базы — исключение в обоих (D-190).
 - **`rows<R>(sql, …)`** — свой запрос целиком: счёт, столбцы, соседние таблицы; без агрегатов и без замка записи. `R` — твоё слово, строки не сверяются. Условие — по тем же ключам (D-87). Пишущий запрос SQLite отвергает (`attempt to write a readonly database`); `PRAGMA` настроек соединения и `COMMIT` этим не остановить — их тут не пиши. Страница — `LIMIT ? OFFSET ?` в `found` и `foundReadable`; два чтения — две транзакции, между ними запись могла измениться.
 - `writeBeside(db, ar)` пишет соседние таблицы в той же транзакции: синхронно, только в базу, может исполниться повторно.
 - `state` по умолчанию — JSON в `TEXT`. Сжатие — столбец `state BLOB` и два метода; `decode` получает то, что лежит в столбце:
