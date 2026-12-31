@@ -19,7 +19,12 @@ export interface View {
   readonly brief: Brief;
   /** Что цвета значат на этом рисунке, если не то, что везде. */
   readonly legend?: Partial<Record<Role, string>>;
+  /** Что значат линии, если не то, что везде: сплошная и пунктир. */
+  readonly lines?: { readonly solid?: LineWords; readonly soft?: LineWords };
 }
+
+/** Слова о линиях: одни на все цвета или свои у цвета. */
+export type LineWords = string | Partial<Record<Role, string>>;
 
 export interface SubjectGroup {
   readonly title: string;

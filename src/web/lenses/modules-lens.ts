@@ -86,6 +86,10 @@ export const modulesLens: Lens = {
     return {
       scene: { ...scene, trace: 'near' },
       legend: { data: 'API-модуль' },
+      lines: {
+        solid: { data: 'опирается на; толще — больше связей' },
+        soft: { plain: 'объявлено, но чем связаны, не видно' },
+      },
       brief: {
         lead: `${count(n, 'API-модуль', 'API-модуля', 'API-модулей')}, ${count(links.length, 'связь', 'связи', 'связей')}. Стрелка — «опирается на»; чем толще, тем больше связей. Нажми на подпись, чтобы увидеть, через что.`,
         sections: g.ofKind(NODE.module).flatMap((m) =>

@@ -56,6 +56,7 @@ export const nodeLens: Lens = {
     const total = groups.reduce((sum, x) => sum + x.nodes.length, 0);
     return {
       scene,
+      lines: { solid: 'связь; цвет — как у соседа' },
       brief: {
         lead: `${count(total, 'связь', 'связи', 'связей')}. Слева — что опирается на «${root.label}», справа — на что опирается оно само. Двойной щелчок по соседу — уже его связи.`,
         sections: groups.flatMap((x) =>

@@ -1,6 +1,6 @@
 import { button, h } from './dom';
 
-/** Пометка в легенде: рисунок бывает неточен — и что делать, если видишь ошибку. */
+/** Пометка у легенды: рисунок бывает неточен — и что делать, если видишь ошибку. */
 export class DemoNote {
   readonly root: HTMLElement;
   private readonly details: HTMLDetailsElement;
@@ -13,7 +13,12 @@ export class DemoNote {
     this.details = h(
       'details',
       {},
-      h('summary', {}, h('b', {}, 'Демо-режим'), ' · видишь ошибку?'),
+      h(
+        'summary',
+        {},
+        h('b', {}, 'Демо-режим'),
+        h('span', {}, ' · видишь ошибку?'),
+      ),
       h(
         'div',
         {},
@@ -38,7 +43,7 @@ export class DemoNote {
       ),
     ) as HTMLDetailsElement;
     this.details.addEventListener('toggle', () => this.reset());
-    this.root = h('li', { class: 'demo' }, this.details);
+    this.root = h('div', { class: 'demo' }, this.details);
   }
 
   /** Закрывает пояснение; `false` — оно и не было открыто. */

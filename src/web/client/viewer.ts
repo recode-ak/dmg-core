@@ -2,7 +2,7 @@ import { audiences } from '../graph/audiences';
 import type { WebGraph } from '../graph/web-graph';
 import { addressOf, placeOf } from '../lenses/address';
 import { findPlaces, type Place } from '../lenses/find';
-import { legendOf } from '../lenses/legend';
+import { legendOf, linesOf } from '../lenses/legend';
 import type { Lens, View } from '../lenses/lens.types';
 import { EMPTY } from '../lenses/lens-kit';
 import {
@@ -16,9 +16,9 @@ import type { Tour, TourStep } from '../tour/tour.types';
 import { hasTour, tourOf } from '../tour/tours';
 import { button, find, h } from './dom';
 import { type GraphQuestion, GraphSearch } from './graph-search';
+import { Legend } from './legend';
 import { Panel } from './panel';
 import { Picker } from './picker';
-import { drawLegend } from './shell';
 import { Show } from './show';
 import { Stage } from './stage/stage';
 import { Tabs } from './tabs';
@@ -38,6 +38,14 @@ export class Viewer {
   private readonly show: Show;
   private readonly tabs: Tabs<Lens>;
   private readonly subjects = new Map<string, string>();
+  readonly legend = new Legend(
+    () => this.stage.chosen,
+    () => {
+      if (!this.view) return;
+      this.leaveRoom(this.view);
+      this.stage.fit();
+    },
+  );
   private lens: Lens;
   private id = '';
   /** Предмет из адреса, которого в графе нет. */
@@ -235,13 +243,18 @@ export class Viewer {
     const ctx = { g, measure: stage.measure, dev, expanded };
     this.view = this.missing ? nothing(this.missing) : lens.build(ctx, this.id);
     this.drawQuestion(this.view);
-    const bottom = drawLegend(legendOf(this.view));
-    const top = innerWidth > 1800 ? 70 : 60;
-    stage.leave({ left: 0, right: 0, top, bottom });
+    this.leaveRoom(this.view);
     stage.show(this.view.scene, origin);
     this.tabs.mark(lens);
     document.title = `${lens.tab} — ${this.appName}`;
     this.panel.brief(this.view.brief);
+  }
+
+  /** Легенда — по рисунку, место под рисунок — по легенде. */
+  private leaveRoom(view: View): void {
+    const bottom = this.legend.draw(legendOf(view), linesOf(view));
+    const top = innerWidth > 1800 ? 70 : 60;
+    this.stage.leave({ left: 0, right: 0, top, bottom });
   }
 
   private pick(key: string | undefined, id = key): void {

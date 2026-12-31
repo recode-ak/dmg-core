@@ -31,6 +31,7 @@ export const gapsLens: Lens = {
     );
     return {
       scene,
+      lines: { solid: 'чего у узла не видно' },
       brief: {
         lead:
           all.length === 0

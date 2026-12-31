@@ -13,8 +13,9 @@ import {
   viewFor,
 } from '../../system-view';
 import { find, h } from '../dom';
+import { Legend, type LegendLine } from '../legend';
 import { type Option, Picker } from '../picker';
-import { drawLegend, type LegendLine, type StagePage } from '../shell';
+import type { StagePage } from '../shell';
 import { Stage } from '../stage/stage';
 import { Tabs } from '../tabs';
 import { SystemPanel } from './panel';
@@ -33,6 +34,10 @@ const SIDES = {
 /** Страница карты: вид, каналы и выбранное — в адресе, холст и панель — по ним. */
 export class SystemViewer implements StagePage {
   readonly stage: Stage;
+  readonly legend = new Legend(
+    () => this.stage.chosen,
+    () => this.render(),
+  );
   private readonly panel: SystemPanel;
   private readonly picker = new Picker(find('.picker'));
   private readonly tabs: Tabs<ViewTab>;
@@ -204,7 +209,14 @@ export class SystemViewer implements StagePage {
         text: 'к нему обращается выбранное',
       },
     ];
-    return drawLegend(lines.filter((line) => line !== false));
+    const calls: LegendLine = {
+      ...{ line: 'solid', role: 'plain', tip: true },
+      text: 'обращается к другому; число — сколько разных действий и событий',
+    };
+    return this.legend.draw(
+      lines.filter((line) => line !== false),
+      this.map.links.length > 0 ? [calls] : [],
+    );
   }
 
   private drawChannels(): void {

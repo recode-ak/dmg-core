@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { library } from '../library.test-kit';
-import type { Scene, SceneNode } from '../scene/scene.types';
-import { legendOf } from './legend';
+import type { Scene, SceneEdge, SceneNode } from '../scene/scene.types';
+import { legendOf, linesOf } from './legend';
 import { LENSES } from './lenses';
 
 const g = library();
@@ -17,7 +17,6 @@ for (const lens of LENSES.filter((l) => l.available?.(g) ?? true)) {
     const { nodes, edges } = view.scene;
     const drawn = new Set<string>([
       ...nodes.flatMap((n) => [n.role, ...(n.ring ?? []).map((r) => r.role)]),
-      ...edges.map((e) => e.role),
     ]);
     const signs = legendOf(view);
     const roles = signs.flatMap(({ role }) => role ?? []);
@@ -31,21 +30,15 @@ for (const lens of LENSES.filter((l) => l.available?.(g) ?? true)) {
     expect(new Set(glyphs)).toEqual(
       new Set(badges.map((n) => n.glyph)) as Set<never>,
     );
+    // Линии: каждый вид, что есть на рисунке, и ни одного лишнего.
+    const lines = linesOf(view);
+    const has = (kind: string) => lines.some(({ line }) => line === kind);
+    expect(has('dashed')).toBe(edges.some((e) => e.soft));
+    expect(lines.length > 0).toBe(edges.length > 0);
+    const texts = lines.map(({ line, text }) => `${line} ${text}`);
+    expect(texts).toHaveLength(new Set(texts).size);
   });
 }
-
-test('у взгляда свой смысл цвета — в легенде он, а не общий', () => {
-  const scene: Scene = {
-    nodes: [],
-    bands: [],
-    trace: 'near',
-    edges: [{ key: 'e', from: 'a', to: 'b', role: 'person', style: 'side' }],
-  };
-  const brief = { lead: '', sections: [], caveats: [] };
-  expect(legendOf({ scene, brief, legend: { person: 'ход' } })).toEqual([
-    { role: 'person', text: 'ход' },
-  ]);
-});
 
 /** Сцена из узлов без связей. */
 const sceneOf = (...nodes: Partial<SceneNode>[]): Scene => ({
@@ -58,6 +51,57 @@ const sceneOf = (...nodes: Partial<SceneNode>[]): Scene => ({
   trace: 'near',
 });
 const brief = { lead: '', sections: [], caveats: [] };
+
+/** Рисунок из одних связей. */
+const drawn = (...edges: Partial<SceneEdge>[]) => ({
+  brief,
+  scene: {
+    ...sceneOf(),
+    edges: edges.map((edge, i) => ({
+      ...{ key: `${i}`, from: 'a', to: 'b', role: 'plain', style: 'side' },
+      ...edge,
+    })) as SceneEdge[],
+  },
+});
+
+test('у взгляда свой смысл цвета — в легенде он, а не общий', () => {
+  const scene = sceneOf({ role: 'person' });
+  expect(legendOf({ scene, brief, legend: { person: 'роль' } })).toEqual([
+    { role: 'person', text: 'роль' },
+  ]);
+});
+
+test('линии: цвет и пунктир — отдельными строками', () => {
+  const view = drawn(
+    { role: 'event', soft: true, arrow: true },
+    { role: 'person' },
+    { role: 'person', soft: true },
+  );
+  expect(linesOf(view)).toEqual([
+    { line: 'solid', role: 'person', text: 'от действия человека' },
+    { line: 'solid', role: 'event', tip: true, text: 'от события' },
+    { line: 'dashed', tip: true, text: 'бывает не всегда' },
+  ]);
+});
+
+test('линии: свои слова взгляда; у цвета, что бывает только пунктиром, сплошной нет', () => {
+  const view = drawn({ role: 'data' }, { role: 'plain', soft: true });
+  const lines = {
+    solid: { data: 'опирается' },
+    soft: { plain: 'только объявлена' },
+  };
+  expect(linesOf({ ...view, lines })).toEqual([
+    { line: 'solid', role: 'data', text: 'опирается' },
+    { line: 'dashed', role: 'plain', text: 'только объявлена' },
+  ]);
+});
+
+test('линии: одно слово на все цвета — одна строка без цвета', () => {
+  const view = drawn({ role: 'data' }, { role: 'plain' });
+  expect(linesOf({ ...view, lines: { solid: 'связь' } })).toEqual([
+    { line: 'solid', text: 'связь' },
+  ]);
+});
 
 test('цвет и значок говорят одно — одной строкой, разное — двумя', () => {
   const scene = sceneOf(

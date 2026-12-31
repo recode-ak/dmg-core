@@ -61,6 +61,10 @@ export const mapLens: Lens = {
         bands: [...sides.bands, ...core.bands],
         trace: 'near',
       },
+      lines: {
+        solid: { person: 'меняет человек', program: 'меняет программа' },
+        soft: 'только просматривает',
+      },
       brief: briefOf(g, groups, stories.length > 0, omitted),
     };
   },
