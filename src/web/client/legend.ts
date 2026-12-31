@@ -150,7 +150,8 @@ function iconOf(glyph: Glyph): SVGElement {
 
 /** Отрезок линии, как на рисунке: сплошной или пунктир, со стрелкой или без. */
 function strokeOf(line: 'solid' | 'dashed', tip?: boolean): SVGElement {
-  const dash = line === 'dashed' ? { 'stroke-dasharray': '5 4' } : {};
+  const dash: Record<string, string> =
+    line === 'dashed' ? { 'stroke-dasharray': '5 4' } : {};
   return picture('0 0 30 10', [
     svg('path', { d: tip ? 'M1 5H23' : 'M1 5H29', class: 'line', ...dash }),
     ...(tip ? [svg('path', { d: 'M30 5 22 1.5V8.5Z', class: 'fill' })] : []),
