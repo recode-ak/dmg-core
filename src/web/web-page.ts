@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import type { SchemaFields, WebDocument } from './graph/web-graph.types';
+import { openDocument } from './open-document';
 import { PageFile } from './page-file';
 
 /** Схемы и примеры данных: странице они не нужны, а весят больше остального. */
@@ -19,16 +20,21 @@ const HEAVY = [
  * @see src/web/web-page.test.ts
  */
 export class WebPage {
-  constructor(private readonly graph: WebDocument) {}
+  /** `open` — страница для сети: в ней только названное */
+  constructor(
+    private readonly graph: WebDocument,
+    private readonly options: { readonly open?: boolean } = {},
+  ) {}
 
   async html(): Promise<string> {
     const client = join(import.meta.dir, 'client');
+    const light = slim(this.graph);
     return new PageFile({
       page: join(client, 'page.html'),
       styles: [join(client, 'style.css')],
       entry: join(client, 'main.ts'),
       dataId: 'graph',
-    }).html(slim(this.graph));
+    }).html(this.options.open ? openDocument(light) : light);
   }
 }
 

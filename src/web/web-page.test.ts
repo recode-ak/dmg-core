@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test';
+import { audiences } from './graph/audiences';
+import { WebGraph } from './graph/web-graph';
 import type { WebDocument } from './graph/web-graph.types';
+import { factsOf } from './lenses/node-facts';
 import { library } from './library.test-kit';
 import { WebPage } from './web-page';
 
@@ -91,5 +94,48 @@ test('вход вариантами и вход-соответствие не п
   });
   expect(await propsOf({ input: { studentId: 'id' } })).toEqual({
     input: { properties: { studentId: { description: 'из поля «id»' } } },
+  });
+});
+
+test('страница для сети говорит об узлах то же, что ноутбучная', async () => {
+  const facts = async (open: boolean) => {
+    const g = new WebGraph(dataOf(await new WebPage(doc, { open }).html()));
+    const people = audiences(g);
+    return g.nodes.map((n) => [n.id, factsOf(g, n, people, false, 0)]);
+  };
+  expect(await facts(true)).toEqual(await facts(false));
+});
+
+test('для сети из свойств идут только названные, на всю глубину', async () => {
+  const props = {
+    ...{ type: 'command', ownerApp: 'shop', settings: { token: 'x' } },
+    // чужая форма под знакомым именем
+    hint: { secret: 'x' },
+    callers: ['user', { secret: 'x' }],
+    policy: {
+      ...{ op: 'anyOf', denyMessage: 'x' },
+      rules: [{ label: 'Читатель', name: 'x' }],
+    },
+    statuses: { open: { label: 'Открыта', secret: 'x' } },
+    transitions: { close: { from: ['open'], to: 'closed', rejects: {} } },
+    recipients: { from: 'data', input: { who: 'x' } },
+    next: [{ when: 'да', to: 'b', secret: 'x' }],
+  };
+  const node = {
+    ...{ id: 'a', kind: 'x', label: 'A', description: '' },
+    props: props as object,
+  };
+  const page = new WebPage(
+    { ...doc, nodes: [node], edges: [] },
+    { open: true },
+  );
+  expect(dataOf(await page.html()).nodes[0]?.props as unknown).toEqual({
+    type: 'command',
+    callers: ['user'],
+    policy: { op: 'anyOf', rules: [{ label: 'Читатель' }] },
+    statuses: { open: { label: 'Открыта' } },
+    transitions: { close: { from: ['open'], to: 'closed' } },
+    recipients: { from: 'data' },
+    next: [{ when: 'да', to: 'b' }],
   });
 });
