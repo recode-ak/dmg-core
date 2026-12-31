@@ -5,7 +5,7 @@ covers:
   - src/app/sqlite/sqlite-file.ts
   - src/app/uow/unit-of-work.ts
   - src/testing/example/backend/todo/infra/task.sqlite-repo.ts
-verified: 64c5e520
+verified: 88e33c2c
 ---
 
 # База модуля
@@ -44,7 +44,7 @@ const tasks = new TaskSqliteRepo(store); // фабрика модуля полу
 - Без `outgoing` все события сразу `own`; включил — наружу идёт записанное с этого момента. База помнит `outgoing` и `keep`: открытая без них — отказ (перестать отдавать — `outgoing: { modules: [], routes: [] }`). Всем процессам — одно объявление: стоит новой версии с `outgoing` или `keep` открыть базу, хотя бы на чтение, и прежняя откажет.
 - **Первое открытие базы пишет в неё, даже чтение:** заводит таблицы `dmg_meta` и `dmg_event`, поэтому ему нужен замок записи. Прежний код продукта такую базу читает и пишет.
 - Занятый файл ждём до 2 с — короче, чем клиент ждёт ответа (3 с), — затем исключение SQLite `database is locked`. Не настраивается.
-- Стёртое из записи исчезает и из файла (`secure_delete`), **если его журнал не WAL** (D-179). Режим живёт в самом файле, пакет его не меняет: базу, лежащую в WAL, сперва переведи при остановленном процессе — `PRAGMA journal_mode = DELETE`. Слова в полях событий остаются в `dmg_event` до срока, с `keep` — всегда.
+- Стёртое из записи затирается и в файле (`secure_delete`), **если его журнал не WAL** (D-179). Но при перестройке страницы изредка остаётся обрывок — до `VACUUM`: «в файле не найти» не обещай; кому нельзя и обрывка — `VACUUM` при остановленном процессе (D-191). Режим журнала живёт в самом файле, пакет его не меняет: базу, лежащую в WAL, сперва переведи при остановленном процессе — `PRAGMA journal_mode = DELETE`. Слова в полях событий остаются в `dmg_event` до срока, с `keep` — всегда.
 - `path: ':memory:'` — база в памяти, для стендов.
 
 ## 3. Репозиторий
@@ -75,6 +75,21 @@ class OwnedTaskRepo extends SqliteRepository<typeof TaskArDef, TaskAr> {
     return owned.filter((task) => task.isActive()); // признак — вопросом Ar
   }
 
+  /** Страница списка и сколько у владельца всего. */
+  async pageByOwner(ownerId: string, limit: number, offset: number) {
+    const page = await this.foundReadable(
+      'WHERE owner = ? ORDER BY rowid LIMIT ? OFFSET ?',
+      ownerId,
+      limit,
+      offset,
+    );
+    const [row] = await this.rows<{ n: number }>(
+      'SELECT count(*) AS n FROM "task" WHERE owner = ?',
+      ownerId,
+    );
+    return { ...page, total: row?.n ?? 0 }; // базы ещё нет — строк нет
+  }
+
   protected columns(ar: TaskAr): SqliteColumns {
     return { owner: ar.ownerId, assignee: ar.assigneeId ?? null };
   }
@@ -82,6 +97,8 @@ class OwnedTaskRepo extends SqliteRepository<typeof TaskArDef, TaskAr> {
 ```
 
 - В запросе — только ключи, признак — вопросом Ar (D-87). Версию сверяет сам запрос: не та, занят `uuid` или уникальный столбец — `VERSION_CONFLICT`.
+- **`found` или `foundReadable`.** `found` на негодной записи бросает — там, где без неё отвечать нельзя. Заданию и списку — `foundReadable(where, …)` → `{ readable, broken }`: порт отдаёт обе части, негодные (тип `BrokenRecord` из `dmg-core/app/sqlite`: `uuid` и `reason` — текст исключения `found`, без слов записи) в лог пишет задание или операция — у репозитория лога нет. Сбой базы — исключение в обоих (D-190).
+- **`rows<R>(sql, …)`** — свой запрос целиком: счёт, столбцы, соседние таблицы; без агрегатов и без замка записи. `R` — твоё слово, строки не сверяются. Условие — по тем же ключам (D-87). Пишущий запрос SQLite отвергает (`attempt to write a readonly database`); `PRAGMA` настроек соединения и `COMMIT` этим не остановить — их тут не пиши. Страница — `LIMIT ? OFFSET ?` в `found` и `foundReadable`; два чтения — две транзакции, между ними запись могла измениться.
 - `writeBeside(db, ar)` пишет соседние таблицы в той же транзакции: синхронно, только в базу, может исполниться повторно.
 - `state` по умолчанию — JSON в `TEXT`. Сжатие — столбец `state BLOB` и два метода; `decode` получает то, что лежит в столбце:
 

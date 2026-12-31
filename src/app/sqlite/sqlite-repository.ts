@@ -9,6 +9,9 @@ import { type SqliteStore, type SqliteWrite, tableIn } from './sqlite-store';
 /** Значения столбцов, по которым ищут. */
 export type SqliteColumns = Readonly<Record<string, SQLQueryBindings>>;
 
+/** Запись, которую не прочесть. `reason` — без слов записи. */
+export type BrokenRecord = { readonly uuid: string; readonly reason: string };
+
 type Row = { readonly uuid: string; readonly state: unknown };
 
 /**
@@ -128,14 +131,63 @@ export abstract class SqliteRepository<
     where: string,
     ...params: SQLQueryBindings[]
   ): Promise<A[]> {
-    const rows = await this.read([], (db) =>
+    const rows = await this.undecodedRows(where, params);
+    return rows.map((row) => this.restored(row));
+  }
+
+  /**
+   * То же, но негодная запись не отнимает остальные: она в `broken`, с тем же
+   * текстом, что в исключении `found`. Сбой базы — исключение.
+   */
+  protected async foundReadable(
+    where: string,
+    ...params: SQLQueryBindings[]
+  ): Promise<{ readable: A[]; broken: BrokenRecord[] }> {
+    const readable: A[] = [];
+    const broken: BrokenRecord[] = [];
+    for (const row of await this.undecodedRows(where, params)) {
+      try {
+        readable.push(this.restored(row));
+      } catch (error) {
+        const { message } = error as Error;
+        broken.push({ uuid: row.uuid, reason: message });
+      }
+    }
+    return { readable, broken };
+  }
+
+  /**
+   * Свой запрос целиком: счёт, столбцы, соседние таблицы; базы ещё нет — пусто.
+   * Только чтение: пишущий запрос SQLite отвергает. `R` не сверяется.
+   */
+  protected rows<R>(sql: string, ...params: SQLQueryBindings[]): Promise<R[]> {
+    return this.read<R[]>([], (db) => {
+      // Не раньше: в этой же транзакции создаются таблицы.
+      db.run('PRAGMA query_only = ON');
+      try {
+        // Не `db.query`: запрос из его кэша после `EXPLAIN` остаётся
+        // незавершённым, и соединение не может зафиксировать транзакцию.
+        using query = db.prepare<R, SQLQueryBindings[]>(sql);
+        return query.all(...params);
+      } finally {
+        // Соединение одно с фиксацией.
+        db.run('PRAGMA query_only = OFF');
+      }
+    });
+  }
+
+  /** Строки записей по условию, ещё не разобранные. */
+  private undecodedRows(
+    where: string,
+    params: SQLQueryBindings[],
+  ): Promise<Row[]> {
+    return this.read<Row[]>([], (db) =>
       db
         .query<Row, SQLQueryBindings[]>(
           `SELECT uuid, state FROM ${this.table} ${where}`,
         )
         .all(...params),
     );
-    return rows.map((row) => this.restored(row));
   }
 
   private get table(): string {
@@ -147,19 +199,25 @@ export abstract class SqliteRepository<
     const { label, state: schema } = this.aggregate;
     const broken = (where: string) =>
       new Error(`${label} ${uuid} — не прочесть: ${where}`);
+    const named = (error: unknown) =>
+      error instanceof Error ? error.name : typeof error;
     let decoded: unknown;
     try {
       decoded = this.decode(state);
     } catch {
       throw broken('запись повреждена');
     }
-    const parsed = v.safeParse(schema, decoded);
+    let parsed: v.SafeParseResult<typeof schema>;
+    try {
+      parsed = v.safeParse(schema, decoded);
+    } catch (error) {
+      throw broken(`не по схеме — проверка бросила (${named(error)})`);
+    }
     if (parsed.success) {
       try {
         return this.restore(parsed.output as StateOf<D>);
       } catch (error) {
-        const name = error instanceof Error ? error.name : typeof error;
-        throw broken(`не восстановить (${name})`);
+        throw broken(`не восстановить (${named(error)})`);
       }
     }
     // Незнакомое поле само бывает словом: называем только поля схемы.
