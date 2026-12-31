@@ -97,11 +97,19 @@ export function isUsed(g: WebGraph, id: string): boolean {
   return g.in(id).some((edge) => !NOT_USE.includes(edge.kind));
 }
 
-/** Человеку есть чем это запустить: кнопка, сигнал либо незнакомая связь чужого поставщика. */
+/**
+ * Человеку есть чем это запустить: кнопка, сигнал, вопрос агенту либо
+ * незнакомая связь чужого поставщика.
+ */
 export function isPressed(g: WebGraph, operationId: string): boolean {
   return g
     .in(operationId)
-    .some(({ kind }) => kind === EDGE.invokes || isForeignEdge(kind));
+    .some(
+      ({ kind }) =>
+        kind === EDGE.invokes ||
+        kind === EDGE.agentReads ||
+        isForeignEdge(kind),
+    );
 }
 
 /** В графе есть интерфейс: экраны либо чужие связи, которые ведут к операциям. */

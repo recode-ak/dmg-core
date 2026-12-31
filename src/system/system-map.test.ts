@@ -1,0 +1,353 @@
+import { describe, expect, test } from 'bun:test';
+import { buildSystemMap, type SystemMap } from './system-map';
+import {
+  graph,
+  type Link,
+  manifest,
+  module,
+  node,
+} from './system-map.test-kit';
+
+/** Сервис задач: модуль `tasks` с командой, запросом и событием. */
+const shop = () =>
+  graph(
+    'shop',
+    'Лавка',
+    module('shop', 'tasks', ['take', 'q:list', 'e:taken'], {}, 'Задачи'),
+  );
+
+/** Клиент с внешним модулем `tasks` и своим модулем `desk`. */
+function club(
+  links: readonly Link[] = [['club/desk/plan', 'calls', 'club/tasks/take']],
+  external: Parameters<typeof module>[3] = { external: true },
+  ops: readonly string[] = ['take', 'q:list', 'e:taken'],
+) {
+  return graph(
+    'club',
+    'Клуб',
+    [
+      ...module('club', 'desk', ['plan'], {}, 'Стол'),
+      ...module('club', 'tasks', ops, external, 'Задачи'),
+    ],
+    links,
+  );
+}
+
+const APPS = { club: { graph: 'club' }, shop: { graph: 'shop' } };
+
+const between = (map: SystemMap) =>
+  map.links.map((link) => `${link.from} > ${link.to}`);
+
+const uses = (map: SystemMap) =>
+  map.links.flatMap((link) =>
+    link.uses.map((use) => `${use.how}: ${use.label}`),
+  );
+
+describe('хозяин внешнего модуля', () => {
+  test('без ownerApp находится по имени и помечен так', () => {
+    const map = buildSystemMap(manifest(APPS), { club: club(), shop: shop() });
+    expect(between(map)).toEqual(['club/desk > shop/tasks']);
+    expect(map.links[0]?.byName).toBe(true);
+    expect(map.links[0]?.uses).toEqual([
+      {
+        op: 'tasks/take',
+        label: 'take',
+        how: 'просит сделать',
+        by: [{ label: 'plan', word: 'Действие' }],
+      },
+    ]);
+    expect(map.notes).toEqual([]);
+  });
+
+  test('двойник по имени: хозяин не назван, связь не теряется', () => {
+    const twin = graph(
+      'twin',
+      'Двойник',
+      module('twin', 'tasks', ['take', 'q:list', 'e:taken']),
+    );
+    const map = buildSystemMap(manifest({ ...APPS, twin: { graph: 'twin' } }), {
+      club: club(),
+      shop: shop(),
+      twin,
+    });
+    expect(between(map)).toEqual(['club/desk > ?/tasks']);
+    expect(map.apps.find((app) => app.key === '?')?.modules[0]?.label).toBe(
+      'Задачи',
+    );
+    expect(map.notes).toEqual([
+      'Клуб → «Задачи»: хозяин не назван — такая часть есть у нескольких: Лавка, Двойник',
+    ]);
+  });
+
+  test('из двух тёзок — тот, у кого есть все нужные операции', () => {
+    const twin = graph('twin', 'Двойник', module('twin', 'tasks', ['other']));
+    const map = buildSystemMap(manifest({ ...APPS, twin: { graph: 'twin' } }), {
+      club: club(),
+      shop: shop(),
+      twin,
+    });
+    expect(between(map)).toEqual(['club/desk > shop/tasks']);
+  });
+
+  test('ownerApp в свойствах узла сильнее двойника', () => {
+    const twin = graph('twin', 'Двойник', module('twin', 'tasks', ['take']));
+    const map = buildSystemMap(manifest({ ...APPS, twin: { graph: 'twin' } }), {
+      club: club(undefined, { external: true, ownerApp: 'twin' }),
+      shop: shop(),
+      twin,
+    });
+    expect(between(map)).toEqual(['club/desk > twin/tasks']);
+    expect(map.links[0]?.byName).toBeUndefined();
+    expect(map.notes).toEqual([]);
+  });
+
+  test('ownerApp, которого нет в манифесте, — хозяин не найден', () => {
+    const map = buildSystemMap(manifest(APPS), {
+      club: club(undefined, { external: true, ownerApp: 'gone' }),
+      shop: shop(),
+    });
+    expect(between(map)).toEqual(['club/desk > ?/tasks']);
+    expect(map.notes).toEqual([
+      'Клуб → «Задачи»: хозяин не найден — приложения «gone» нет в манифесте',
+    ]);
+  });
+
+  test('никто не назван и по имени нет', () => {
+    const map = buildSystemMap(manifest({ club: { graph: 'club' } }), {
+      club: club(),
+    });
+    expect(between(map)).toEqual(['club/desk > ?/tasks']);
+    expect(map.notes).toEqual([
+      'Клуб → «Задачи»: хозяин не назван — такой части ни у кого нет',
+    ]);
+  });
+
+  test('у хозяина нет операции: клиент знает лишнее, связь остаётся', () => {
+    const map = buildSystemMap(manifest(APPS), {
+      club: club(
+        [['club/desk/plan', 'calls', 'club/tasks/drop']],
+        { external: true },
+        ['drop'],
+      ),
+      shop: shop(),
+    });
+    expect(between(map)).toEqual(['club/desk > shop/tasks']);
+    expect(map.notes).toEqual([
+      'Клуб обращается к «drop» (Задачи), а у приложения Лавка такого нет: клиент знает то, чего в сервисе нет',
+    ]);
+  });
+
+  test('два экземпляра хозяина: связь к обоим, свои ключи и подписи', () => {
+    const map = buildSystemMap(
+      manifest({
+        ...APPS,
+        'shop-2': { app: 'shop', graph: 'shop' },
+      }),
+      { club: club(), shop: shop(), 'shop-2': shop() },
+    );
+    expect(between(map)).toEqual([
+      'club/desk > shop/tasks',
+      'club/desk > shop~2/tasks',
+    ]);
+    expect(map.links.every((link) => link.anyInstance)).toBe(true);
+    expect(map.apps.map((app) => [app.key, app.label])).toEqual([
+      ['club', 'Клуб'],
+      ['shop', 'Лавка (shop)'],
+      ['shop~2', 'Лавка (shop-2)'],
+    ]);
+  });
+
+  test('хозяин без графа получает часть по описанию клиента', () => {
+    const map = buildSystemMap(
+      manifest({ club: { graph: 'club' }, shop: { title: 'Лавка' } }),
+      { club: club(undefined, { external: true, ownerApp: 'shop' }) },
+    );
+    expect(between(map)).toEqual(['club/desk > shop/tasks']);
+    expect(map.apps[1]?.modules.map((part) => part.label)).toEqual(['Задачи']);
+    expect(map.apps[1]?.page).toBe(false);
+  });
+});
+
+describe('что считается обращением', () => {
+  const event: Link = ['club/desk/on', 'subscribes', 'club/tasks/taken'];
+  const reaction = node('eventReaction', 'club/desk/on');
+
+  test('запрос, подписка и чтение агентом названы своими словами', () => {
+    const base = club([
+      ['club/desk/plan', 'calls', 'club/tasks/list'],
+      event,
+      ['club/desk/plan', 'agentReads', 'club/tasks/take'],
+    ]);
+    const map = buildSystemMap(manifest(APPS), {
+      club: { ...base, nodes: [...base.nodes, reaction] },
+      shop: shop(),
+    });
+    expect(uses(map).sort()).toEqual([
+      'слушает событие: taken',
+      'спрашивает: list',
+      'читает для агента: take',
+    ]);
+  });
+
+  test('не связь: свой модуль, этап пути, публикация, внутренности чужой копии', () => {
+    const base = club([
+      ['club/desk/plan', 'calls', 'club/desk/plan'],
+      ['club/desk/stage', 'performs', 'club/tasks/take'],
+      ['club/desk/plan', 'emits', 'club/tasks/taken'],
+      ['club/tasks/take', 'calls', 'club/desk/plan'],
+    ]);
+    const map = buildSystemMap(manifest(APPS), {
+      club: {
+        ...base,
+        nodes: [...base.nodes, node('processStage', 'club/desk/stage')],
+      },
+      shop: shop(),
+    });
+    expect(map.links).toEqual([]);
+  });
+});
+
+describe('экраны', () => {
+  const ui = [
+    node('uiApp', 'bot', {}, 'Бот'),
+    node('uiSet', 'ui'),
+    node('uiModule', 'ui/work', {}, 'Работа'),
+    node('story', 'ui/work/see'),
+    node('screen', 'ui/work/list', {}, 'Список'),
+    node('uiModule', 'ui/lost', {}, 'Ничья'),
+    node('chatReaction', 'bot/hello', {}, 'Привет'),
+  ];
+  const base = club([
+    ['bot', 'includes', 'ui/work/see'],
+    ['ui/work/list', 'reads', 'club/tasks/list'],
+    ['bot/hello', 'reads', 'club/tasks/list'],
+  ]);
+  const map = buildSystemMap(manifest(APPS), {
+    club: { ...base, nodes: [...base.nodes, ...ui] },
+    shop: shop(),
+  });
+  const app = map.apps[0];
+
+  test('раздел экранов и сам канал обращаются к серверу', () => {
+    expect(between(map).sort()).toEqual([
+      'club/ui/bot > shop/tasks',
+      'club/ui/ui/work > shop/tasks',
+    ]);
+  });
+
+  test('разделы разложены по каналам, ничьи — отдельно', () => {
+    expect(
+      app?.channels.map((channel) => [channel.label, channel.parts]),
+    ).toEqual([
+      ['Бот', ['club/ui/ui/work', 'club/ui/bot']],
+      ['Без канала', ['club/ui/ui/lost']],
+    ]);
+    expect(app?.screens.map((part) => part.label)).toEqual([
+      'Работа',
+      'Ничья',
+      'Бот (сам канал)',
+    ]);
+    expect(app?.screens[0]?.node).toBe('ui/work');
+    expect(app?.screens[0]?.counts).toEqual({ screens: 1 });
+  });
+});
+
+describe('приложения', () => {
+  test('название, версия, части и их счётчики — из графа', () => {
+    const map = buildSystemMap(manifest({ shop: { graph: 'shop' } }), {
+      shop: shop(),
+    });
+    expect(map.apps).toMatchObject([
+      {
+        key: 'shop',
+        label: 'Лавка',
+        about: 'Про Лавка',
+        version: '1.0.0',
+        page: true,
+        modules: [
+          {
+            key: 'shop/tasks',
+            node: 'shop/tasks',
+            label: 'Задачи',
+            counts: { commands: 1, queries: 1, events: 1, jobs: 0 },
+          },
+        ],
+        screens: [],
+        channels: [],
+      },
+    ]);
+  });
+
+  test('без графа — узел с названием, процессами, адресами и нуждами', () => {
+    const map = buildSystemMap(
+      manifest(
+        {
+          site: {
+            title: 'Сайт',
+            processes: { web: [80] },
+            sites: [{ domain: 'example.com', paths: ['/a/', '/b'] }],
+            needs: ['bus', 'mail'],
+            retiring: true,
+          },
+          bus: { title: 'Шина' },
+        },
+        { mail: 'Почта' },
+      ),
+      {},
+    );
+    expect(map.server).toBe('demo');
+    expect(map.apps[0]).toEqual({
+      key: 'site',
+      instance: 'site',
+      label: 'Сайт',
+      page: false,
+      retiring: true,
+      modules: [],
+      screens: [],
+      channels: [],
+      processes: [{ name: 'web', ports: [80] }],
+      addresses: ['example.com/a/', 'example.com/b'],
+      needs: ['Шина', 'Почта'],
+    });
+  });
+
+  test('порядок подъёма: сначала то, от чего зависят; круг назван', () => {
+    const map = buildSystemMap(
+      manifest({
+        a: { title: 'A', needs: ['b'] },
+        b: { title: 'B', needs: ['c'] },
+        c: { title: 'C', needs: ['b'] },
+        d: { title: 'D' },
+      }),
+      {},
+    );
+    expect(map.order).toEqual([['b', 'c', 'd'], ['a']]);
+    expect(map.circles).toEqual([['b', 'c']]);
+  });
+
+  test('порядок подъёма следует связям графа', () => {
+    const map = buildSystemMap(manifest(APPS), { club: club(), shop: shop() });
+    expect(map.order).toEqual([['shop'], ['club']]);
+    expect(map.circles).toEqual([]);
+  });
+
+  test('старый граф без знакомых свойств и с чужими видами не роняет сборку', () => {
+    const old = graph(
+      'old',
+      'Старое',
+      [
+        node('module', 'old/a'),
+        node('gadget', 'old/a/b'),
+        node('useCase', 'old/a/c'),
+      ],
+      [['old/a/b', 'zaps', 'old/a/c']],
+    );
+    const map = buildSystemMap(manifest({ old: { graph: 'old' } }), { old });
+    expect(map.apps[0]?.modules[0]?.counts).toEqual({
+      commands: 1,
+      queries: 0,
+      events: 0,
+      jobs: 0,
+    });
+  });
+});

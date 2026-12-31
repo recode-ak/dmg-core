@@ -3,7 +3,7 @@ import { library } from '../library.test-kit';
 import { audiences, NO_AUDIENCE } from './audiences';
 import { cascade } from './cascade';
 import { changers } from './changers';
-import { entries, operationsOfStory } from './entries';
+import { entries, isPressed, operationsOfStory } from './entries';
 import { gaps } from './gaps';
 import { moduleLinks } from './module-links';
 import { neighbours } from './neighbours';
@@ -194,6 +194,16 @@ test('состояния: одинаковые концы — одна лини�
     'close',
     'lose',
   ]);
+});
+
+test('операцию, открытую агенту, человеку есть чем запустить', () => {
+  const read = new WebGraph({
+    app: { name: 'a', version: '1' },
+    providers: [],
+    nodes: [],
+    edges: [{ kind: 'agentReads', from: 'a/ask', to: 'a/get' }],
+  });
+  expect(isPressed(read, 'a/get')).toBe(true);
 });
 
 test('связи модулей: объявленные отдельно от настоящих', () => {

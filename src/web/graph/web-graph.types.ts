@@ -55,6 +55,8 @@ export interface NodeProps {
   >;
   // module
   readonly external?: boolean;
+  /** Приложение, в котором живёт внешний модуль. */
+  readonly ownerApp?: string;
   // process, processStage
   readonly stages?: readonly string[];
   readonly outcomes?: readonly Named[];

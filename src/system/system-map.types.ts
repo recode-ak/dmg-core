@@ -1,0 +1,86 @@
+/**
+ * Карта сервера — то, что видит её страница. Своего формата у неё нет и наружу
+ * она не экспортируется (D-193).
+ */
+export interface SystemMap {
+  /** Имя сервера из манифеста */
+  readonly server: string;
+  readonly apps: readonly MapApp[];
+  readonly links: readonly MapLink[];
+  /** Ключи приложений по очереди подъёма: внутри шага — в любом порядке */
+  readonly order: readonly (readonly string[])[];
+  /** Приложения, зависящие друг от друга по кругу */
+  readonly circles: readonly (readonly string[])[];
+  /** Что в карте неясно или расходится — словами */
+  readonly notes: readonly string[];
+}
+
+export interface MapApp {
+  /** Имя приложения, у второго экземпляра — с `~2`: каталог его страницы */
+  readonly key: string;
+  readonly instance: string;
+  readonly label: string;
+  readonly about?: string;
+  /** Версия из графа: с сервером не сверена */
+  readonly version?: string;
+  /** Есть граф — есть страница приложения */
+  readonly page: boolean;
+  readonly retiring?: true;
+  readonly modules: readonly MapPart[];
+  readonly screens: readonly MapPart[];
+  readonly channels: readonly MapChannel[];
+  readonly processes: readonly {
+    readonly name: string;
+    readonly ports: readonly number[];
+  }[];
+  readonly addresses: readonly string[];
+  readonly needs: readonly string[];
+}
+
+/** Канал для людей и разделы экранов, которые в нём есть */
+export interface MapChannel {
+  readonly key: string;
+  readonly label: string;
+  readonly parts: string[];
+}
+
+/** Модуль сервера либо раздел экранов */
+export interface MapPart {
+  readonly key: string;
+  /** `id` узла в графе приложения: им открывается его страница */
+  readonly node: string;
+  readonly label: string;
+  readonly about: string;
+  readonly counts?: {
+    readonly commands?: number;
+    readonly queries?: number;
+    readonly events?: number;
+    readonly jobs?: number;
+    readonly screens?: number;
+  };
+}
+
+/** Обращения одной части к другой */
+export interface MapLink {
+  readonly from: string;
+  readonly to: string;
+  readonly uses: readonly MapUse[];
+  /** Хозяин найден по имени модуля, а не назван */
+  readonly byName?: boolean;
+  /** Экземпляров у хозяина несколько: какой отвечает, не сказано */
+  readonly anyInstance?: boolean;
+}
+
+export interface MapUse {
+  /** `id` операции или события без корня приложения */
+  readonly op: string;
+  readonly label: string;
+  /** «просит сделать», «спрашивает», «слушает событие», «читает для агента» */
+  readonly how: string;
+  readonly by: MapCaller[];
+}
+
+export interface MapCaller {
+  readonly label: string;
+  readonly word: string;
+}
