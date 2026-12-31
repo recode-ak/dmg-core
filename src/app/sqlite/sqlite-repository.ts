@@ -131,7 +131,7 @@ export abstract class SqliteRepository<
     where: string,
     ...params: SQLQueryBindings[]
   ): Promise<A[]> {
-    const rows = await this.stored(where, params);
+    const rows = await this.undecodedRows(where, params);
     return rows.map((row) => this.restored(row));
   }
 
@@ -145,7 +145,7 @@ export abstract class SqliteRepository<
   ): Promise<{ readable: A[]; broken: BrokenRecord[] }> {
     const readable: A[] = [];
     const broken: BrokenRecord[] = [];
-    for (const row of await this.stored(where, params)) {
+    for (const row of await this.undecodedRows(where, params)) {
       try {
         readable.push(this.restored(row));
       } catch (error) {
@@ -165,7 +165,10 @@ export abstract class SqliteRepository<
       // Не раньше: в этой же транзакции создаются таблицы.
       db.run('PRAGMA query_only = ON');
       try {
-        return db.query<R, SQLQueryBindings[]>(sql).all(...params);
+        // Не `db.query`: запрос из его кэша после `EXPLAIN` остаётся
+        // незавершённым, и соединение не может зафиксировать транзакцию.
+        using query = db.prepare<R, SQLQueryBindings[]>(sql);
+        return query.all(...params);
       } finally {
         // Соединение одно с фиксацией.
         db.run('PRAGMA query_only = OFF');
@@ -174,7 +177,10 @@ export abstract class SqliteRepository<
   }
 
   /** Строки записей по условию, ещё не разобранные. */
-  private stored(where: string, params: SQLQueryBindings[]): Promise<Row[]> {
+  private undecodedRows(
+    where: string,
+    params: SQLQueryBindings[],
+  ): Promise<Row[]> {
     return this.read<Row[]>([], (db) =>
       db
         .query<Row, SQLQueryBindings[]>(

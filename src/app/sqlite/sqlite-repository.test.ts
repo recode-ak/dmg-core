@@ -698,6 +698,38 @@ describe('SqliteRepository — rows', () => {
     ]);
   });
 
+  test('два параметра по одному — оба доходят до запроса', async () => {
+    await seed();
+    expect(
+      await open().select(
+        'SELECT uuid FROM doc WHERE slug = ? OR uuid = ? ORDER BY uuid',
+        'a',
+        B,
+      ),
+    ).toEqual([{ uuid: A }, { uuid: B }]);
+  });
+
+  test('после удачного запроса тем же соединением фиксация проходит', async () => {
+    const repo = open();
+    await commit(repo, DocAr.create(A, 'раз'));
+    expect(await repo.select('SELECT count(*) AS n FROM doc')).toEqual([
+      { n: 1 },
+    ]);
+    await commit(repo, DocAr.create(B, 'два'));
+    expect(await repo.where('')).toHaveLength(2);
+  });
+
+  test.each(['EXPLAIN QUERY PLAN DELETE FROM doc', 'EXPLAIN DELETE FROM doc'])(
+    '%s — база та же, соединение не занято: фиксация и чтение проходят',
+    async (sql) => {
+      await seed();
+      const repo = open();
+      await repo.select(sql);
+      await commit(repo, DocAr.create(C, 'три'));
+      expect(await repo.where('')).toHaveLength(3);
+    },
+  );
+
   test.each([
     ['UPDATE … RETURNING', 'UPDATE doc SET version = 9 RETURNING uuid'],
     ['WITH … DELETE', 'WITH x AS (SELECT 1) DELETE FROM doc'],
