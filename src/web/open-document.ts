@@ -100,17 +100,20 @@ const props = only(
   ),
 );
 
+/** Пояснение чужой формы — всё равно что пустое. */
+const text = (value: unknown): string =>
+  typeof value === 'string' ? value : '';
+
 const kindOf = ({ kind, label, description }: KindSpec): KindSpec => ({
-  kind,
-  label,
-  description,
+  ...{ kind, label },
+  description: text(description),
 });
 
 function nodeOf(node: WebNode): WebNode {
-  const { id, kind, label, description, parent } = node;
+  const { id, kind, label, parent } = node;
   return {
-    ...{ id, kind, label, description },
-    ...(parent === undefined ? {} : { parent }),
+    ...{ id, kind, label, description: text(node.description) },
+    ...(typeof parent === 'string' ? { parent } : {}),
     props: props(node.props) as NodeProps,
   };
 }
@@ -125,6 +128,7 @@ const edgeOf = ({ kind, from, to }: WebEdge): WebEdge => ({ kind, from, to });
  */
 export function openDocument(doc: WebDocument): WebDocument {
   return {
+    open: true,
     app: { name: doc.app.name, version: doc.app.version },
     providers: doc.providers.map(({ name, nodeKinds, edgeKinds }) => ({
       name,

@@ -139,7 +139,8 @@ export class MapCommand {
     const found = checked?.divergences
       ? `, расхождений — ${checked.divergences.length}`
       : '';
-    return `${out}: карта и страниц приложений — ${pages.size - 1}${found}`;
+    const what = open ? 'сборка для сети — карта' : 'карта';
+    return `${out}: ${what} и страниц приложений — ${pages.size - 1}${found}`;
   }
 
   /** Графы экземпляров из `<каталог>/<экземпляр>.json` */

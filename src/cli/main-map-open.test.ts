@@ -20,11 +20,23 @@ import { graph, module, node } from '../system/system-map.test-kit';
 
 const MAIN = join(import.meta.dir, 'main.ts');
 const MARK = 'zzleak';
-const PORTS = [48121, 48122, 48123, 48124, 48125];
+const PORTS = [48121, 48122, 48123, 48124, 48125, 48126];
 
 const MANIFEST = {
   name: 'zzleak-server',
   instances: {
+    // Снятые стоят первыми: ни номера, ни подписи от них остаться не должно.
+    'zzleak-old': {
+      graph: 'zzleak-old-repo',
+      processes: { 'zzleak-old': [48125] },
+      sites: [{ domain: 'zzleak-old.example', paths: ['/'], open: true }],
+      retiring: true,
+    },
+    'zzleak-shop-old': {
+      app: 'shop',
+      graph: 'zzleak-shop-repo',
+      retiring: true,
+    },
     'zzleak-shop': {
       app: 'shop',
       graph: 'zzleak-shop-repo',
@@ -34,6 +46,11 @@ const MANIFEST = {
         { domain: 'zzleak-closed.example', paths: ['/zzleak-hook'] },
       ],
       needs: ['zzleak-mail'],
+    },
+    'zzleak-shop-two': {
+      app: 'shop',
+      graph: 'zzleak-shop-repo',
+      processes: { 'zzleak-shop-two': [48126] },
     },
     'zzleak-club': {
       app: 'club',
@@ -45,12 +62,6 @@ const MANIFEST = {
       title: 'Шина',
       description: 'Доставляет события',
       processes: { 'zzleak-bus.service': [48122] },
-    },
-    'zzleak-old': {
-      graph: 'zzleak-old-repo',
-      processes: { 'zzleak-old': [48125] },
-      sites: [{ domain: 'zzleak-old.example', paths: ['/'], open: true }],
-      retiring: true,
     },
   },
   external: { 'zzleak-mail': 'zzleak Почта' },
@@ -91,6 +102,36 @@ const HIDDEN = {
   output: { type: 'object', description: 'zzleak-output' },
 };
 
+/** Лишнее в глубине свойств, которые страница читает */
+const LOOSE = [
+  node('processStage', 'shop/orders/stage', {
+    outcomes: [{ name: 'done', label: 'Готово', note: 'zzleak-outcome' }],
+    nested: [
+      {
+        process: 'shop/orders/way',
+        outcomes: [{ name: 'done', to: 'next', note: 'zzleak-nested' }],
+        note: 'zzleak-nested-way',
+      },
+    ],
+  } as object),
+  node('event', 'shop/orders/paid', {
+    payload: {
+      type: 'object',
+      properties: { sum: { description: 'Сумма', default: 'zzleak-sum' } },
+    },
+  } as object),
+  node('action', 'shop/orders/press', { effect: { note: 'zzleak-effect' } }),
+];
+
+/** Экраны клуба в одном канале */
+const SCREENS = [
+  node('uiApp', 'bot', {}, 'Бот'),
+  node('uiSet', 'ui'),
+  node('uiModule', 'ui/work', {}, 'Работа'),
+  node('story', 'ui/work/see'),
+  node('screen', 'ui/work/list', {}, 'Список'),
+];
+
 function shop() {
   const nodes = module('shop', 'orders', ['place', 'q:get', 'e:placed']);
   const extra = nodes.map((one) => ({
@@ -122,6 +163,8 @@ function shop() {
   }));
   return graph('shop', 'Магазин', [
     ...extra,
+    ...module('shop', 'stock', ['q:left']),
+    ...LOOSE,
     node('notification', 'shop/orders/done', {
       recipients: { from: 'data', input: { who: 'zzleak-input' } },
       audience: ['Покупателю'],
@@ -146,8 +189,17 @@ function club() {
         external: true,
         ownerApp: 'zzleak-old',
       }),
+      ...module('club', 'wires', ['ring'], { external: true, ownerApp: 'bus' }),
+      // без `ownerApp`: хозяин по имени — и хозяин неизвестен
+      ...module('club', 'stock', ['q:left'], { external: true }),
+      ...module('club', 'lost', ['find'], { external: true }),
+      ...SCREENS,
     ],
     [
+      ['bot', 'includes', 'ui/work/see'],
+      ['ui/work/list', 'reads', 'club/stock/left'],
+      ['club/members/join', 'calls', 'club/wires/ring'],
+      ['club/members/join', 'calls', 'club/lost/find'],
       ['club/members/join', 'calls', 'club/orders/place'],
       ['club/members/join', 'calls', 'club/archive/dig'],
     ],
@@ -195,9 +247,18 @@ function build(...flags: string[]): string {
   mkdirSync(temp().file('graphs'));
   write('graphs/zzleak-shop.json', document(shop()));
   write('graphs/zzleak-club.json', document(club()));
-  const old = graph('zzleak-old', 'zzleak Старое', [
-    ...module('zzleak-old', 'archive', ['dig']),
-  ]);
+  write('graphs/zzleak-shop-two.json', document(shop()));
+  write('graphs/zzleak-shop-old.json', document(shop()));
+  const wires = { external: true, ownerApp: 'bus' };
+  const old = graph(
+    'zzleak-old',
+    'zzleak Старое',
+    [
+      ...module('zzleak-old', 'archive', ['dig']),
+      ...module('zzleak-old', 'wires', ['ring'], wires, 'zzleak Провода'),
+    ],
+    [['zzleak-old/archive/dig', 'calls', 'zzleak-old/wires/ring']],
+  );
   write('graphs/zzleak-old.json', document(old));
   const proc = Bun.spawnSync(['bun', MAIN, 'map', ...BUILD, ...flags], {
     cwd: temp().path,
@@ -230,6 +291,14 @@ function dataOf(html: string, id: 'system' | 'graph'): unknown {
   return JSON.parse(found?.[1] ?? '');
 }
 
+/** Что каждый файл говорит о себе: открытый или нет */
+function signs(site: string): (true | undefined)[] {
+  return files(site).map((path) => {
+    const id = path === 'index.html' ? 'system' : 'graph';
+    return (dataOf(read(site, path), id) as { open?: true }).open;
+  });
+}
+
 /** Пути всех ключей; `records` — где ключи не названы формой, а данные */
 function keys(value: unknown, records: readonly string[] = []): string[] {
   const found = new Set<string>();
@@ -252,7 +321,7 @@ function keys(value: unknown, records: readonly string[] = []): string[] {
 /** Метки и порты, найденные в файле */
 function leaks(text: string): (string | number)[] {
   const ports = PORTS.filter((port) =>
-    new RegExp(`(?<![\\w.+/])${port}(?![\\w+/=])`).test(text),
+    new RegExp(`(?<![\\w.+/])${port}(?![\\w+=])`).test(text),
   );
   return [...(text.match(/[\w .-]*zzleak[\w .-]*/gi) ?? []), ...ports];
 }
@@ -367,7 +436,14 @@ describe('dmg-core map --open', () => {
     expect(card).not.toContain('dig');
     expect(card).toContain('open.example');
     expect(card).toContain('dmg-core v0.35.0');
+    expect(card).toContain('"wires"');
+    expect(card).toContain('Магазин (2)');
+    expect(card).not.toContain('shop~3');
     expect(read(site, 'club/index.html')).toContain('club/archive/dig');
+  });
+
+  test('каждый файл открытой сборки говорит, что он открытый', () => {
+    expect(signs(build('--open'))).toEqual([true, true, true, true]);
   });
 
   test('без --open те же метки на месте: поиск их видит', () => {
@@ -377,6 +453,7 @@ describe('dmg-core map --open', () => {
     expect(found).toContain(48121);
     expect(leaks(read(site, 'shop/index.html'))).toContain('zzleak-route');
     expect(files(site)).toContain('zzleak-old/index.html');
+    expect([...new Set(signs(site))]).toEqual([undefined]);
   });
 
   test('состав открытой карты — ровно эти ключи', () => {
@@ -391,6 +468,9 @@ describe('dmg-core map --open', () => {
       'apps[].about',
       'apps[].addresses',
       'apps[].channels',
+      'apps[].channels[].key',
+      'apps[].channels[].label',
+      'apps[].channels[].parts',
       'apps[].clients',
       'apps[].clients.*',
       'apps[].key',
@@ -409,6 +489,12 @@ describe('dmg-core map --open', () => {
       'apps[].page',
       'apps[].processes',
       'apps[].screens',
+      'apps[].screens[].about',
+      'apps[].screens[].counts',
+      'apps[].screens[].counts.screens',
+      'apps[].screens[].key',
+      'apps[].screens[].label',
+      'apps[].screens[].node',
       'apps[].version',
       'checked',
       'checked.at',
@@ -454,6 +540,18 @@ describe('dmg-core map --open', () => {
       'nodes[].props.input.properties',
       'nodes[].props.input.properties.item',
       'nodes[].props.input.properties.item.description',
+      'nodes[].props.nested',
+      'nodes[].props.nested[].outcomes',
+      'nodes[].props.nested[].outcomes[].name',
+      'nodes[].props.nested[].outcomes[].to',
+      'nodes[].props.nested[].process',
+      'nodes[].props.outcomes',
+      'nodes[].props.outcomes[].label',
+      'nodes[].props.outcomes[].name',
+      'nodes[].props.payload',
+      'nodes[].props.payload.properties',
+      'nodes[].props.payload.properties.sum',
+      'nodes[].props.payload.properties.sum.description',
       'nodes[].props.policy',
       'nodes[].props.policy.label',
       'nodes[].props.policy.op',
@@ -465,6 +563,7 @@ describe('dmg-core map --open', () => {
       'nodes[].props.schedule.hour',
       'nodes[].props.schedule.kind',
       'nodes[].props.type',
+      'open',
       'providers',
       'providers[].edgeKinds',
       'providers[].name',
@@ -480,6 +579,7 @@ describe('dmg-core map --open', () => {
       'club/index.html',
       'index.html',
       'shop/index.html',
+      'shop~2/index.html',
     ]);
   });
 });

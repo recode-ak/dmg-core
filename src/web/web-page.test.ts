@@ -55,8 +55,8 @@ test('схемы не едут на страницу: от входа — име
 });
 
 /** Свойства одного узла после поездки на страницу. */
-async function propsOf(props: object): Promise<unknown> {
-  const node = { id: 'a', kind: 'x', label: 'A', description: '', props };
+async function propsOf(props: object, kind = 'x'): Promise<unknown> {
+  const node = { id: 'a', kind, label: 'A', description: '', props };
   const html = await new WebPage({ ...doc, nodes: [node], edges: [] }).html();
   return dataOf(html).nodes[0]?.props;
 }
@@ -92,8 +92,13 @@ test('вход вариантами и вход-соответствие не п
       },
     },
   });
-  expect(await propsOf({ input: { studentId: 'id' } })).toEqual({
+  const input = { studentId: 'id' };
+  expect(await propsOf({ input }, 'notificationAction')).toEqual({
     input: { properties: { studentId: { description: 'из поля «id»' } } },
+  });
+  // Соответствие бывает только у кнопки сообщения: у других это схема без полей.
+  expect(await propsOf({ input: { const: 'x' } }, 'useCase')).toEqual({
+    input: { properties: {} },
   });
 });
 
@@ -104,6 +109,25 @@ test('страница для сети говорит об узлах то же,
     return g.nodes.map((n) => [n.id, factsOf(g, n, people, false, 0)]);
   };
   expect(await facts(true)).toEqual(await facts(false));
+});
+
+test('для сети: чужая форма описания и родителя не проходит', async () => {
+  const wrong = { secret: 'x' } as unknown as string;
+  const node = {
+    ...{ id: 'a', kind: 'x', label: 'A', props: {} },
+    ...{ description: wrong, parent: wrong },
+  };
+  const kinds = [{ kind: 'x', label: 'X', description: wrong }];
+  const providers = [{ name: 'p', nodeKinds: kinds, edgeKinds: [] }];
+  const page = new WebPage(
+    { ...doc, providers, nodes: [node], edges: [] },
+    { open: true },
+  );
+  const data = dataOf(await page.html());
+  expect(data.nodes).toEqual([
+    { id: 'a', kind: 'x', label: 'A', description: '', props: {} },
+  ]);
+  expect(data.providers[0]?.nodeKinds[0]?.description).toBe('');
 });
 
 test('для сети из свойств идут только названные, на всю глубину', async () => {

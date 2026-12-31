@@ -1,5 +1,10 @@
 import { join } from 'node:path';
-import type { SchemaFields, WebDocument } from './graph/web-graph.types';
+import { NODE } from './graph/kinds';
+import type {
+  SchemaFields,
+  WebDocument,
+  WebNode,
+} from './graph/web-graph.types';
 import { openDocument } from './open-document';
 import { PageFile } from './page-file';
 
@@ -49,8 +54,8 @@ function slim(graph: WebDocument): WebDocument {
       ...node,
       props: {
         ...Object.fromEntries(light.map(([k, v]) => [k, withoutSchemas(v)])),
-        ...(input ? { input: fields(input) } : {}),
-        ...(payload ? { payload: fields(payload) } : {}),
+        ...(input ? { input: { properties: inputOf(node) } } : {}),
+        ...(payload ? { payload: { properties: fieldsOf(payload) } } : {}),
       },
     };
   });
@@ -84,17 +89,16 @@ function isSchema(value: unknown): boolean {
   );
 }
 
-/**
- * Из схемы — имена полей и описания, у составной — из всех её вариантов. Вход
- * кнопки сообщения — не схема, а соответствие «поле ← поле данных».
- */
-function fields(input: unknown): SchemaFields {
-  const properties = isSchema(input) ? fieldsOf(input) : mapped(input);
-  return { properties };
-}
-
 type Fields = NonNullable<SchemaFields['properties']>;
 
+/** Вход кнопки сообщения — не схема, а соответствие «поле ← поле данных». */
+function inputOf({ kind, props: { input } }: WebNode): Fields {
+  return kind === NODE.notificationAction && !isSchema(input)
+    ? mapped(input)
+    : fieldsOf(input);
+}
+
+/** Из схемы — имена полей и описания, у составной — из всех её вариантов. */
 function fieldsOf(schema: unknown): Fields {
   if (!isRecord(schema)) return {};
   const variants = UNIONS.flatMap((name) => {
