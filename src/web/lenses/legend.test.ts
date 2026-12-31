@@ -87,3 +87,14 @@ test('значок не на карточке не рисуется — и в л
   const scene = sceneOf({ shape: 'chip', glyph: 'rule' });
   expect(legendOf({ scene, brief })).toEqual([]);
 });
+
+test('значок другого цвета слов цвета не забирает', () => {
+  const scene = sceneOf(
+    { role: 'fault', shape: 'chip' },
+    { role: 'plain', glyph: 'fault' },
+  );
+  expect(legendOf({ scene, brief })).toEqual([
+    { role: 'fault', text: 'отказ' },
+    { glyph: 'fault', text: 'отказ' },
+  ]);
+});
