@@ -61,6 +61,8 @@ describe('GraphFile', () => {
     ['не объект', null],
     ['массив', [full]],
     ['строка', 'graph'],
+    ['другой формат', { ...full, format: 2 }],
+    ['props списком', { ...full, nodes: [{ ...node, props: [] }] }],
     ['нет версии', { ...full, app: { name: 'demo' } }],
     ...['id', 'kind', 'label', 'description', 'props'].map(
       (field) =>
