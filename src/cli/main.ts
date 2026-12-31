@@ -28,6 +28,7 @@ const USAGE = [
   '               dmg-core graph [<файл>] [--out <путь>]',
   '               dmg-core web [<файл>] [--from <graph.json>] [--out <путь>]',
   '               dmg-core map <манифест> --check',
+  '               dmg-core map <манифест> --graphs <каталог> --out <каталог>',
   '               dmg-core show <id> [<файл>] [--json]',
   '               dmg-core who-calls <id> [<файл>] [--json]',
   '               dmg-core impact <id> [<файл>] [--json]',
@@ -69,7 +70,7 @@ if (command === 'feed') {
 }
 
 // graph, web, map, docs, запросы, call и launch — тоже без пакета проекта: map читает
-// только названный манифест, graph и web —
+// только названные манифест и графы, graph и web —
 // файл приложения и `package.json` корня, docs — дерево документации от входов
 // и реестры проекта, ядра (корень пакета самого CLI) и поставщиков, docs gen и
 // запросы — файл приложения (аргумент или `graph.app`) и `.dmg/config.json`,
