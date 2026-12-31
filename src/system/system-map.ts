@@ -136,7 +136,7 @@ class Assembly {
       key,
       instance,
       label,
-      ...(root ? { about: root.description } : {}),
+      ...this.about(root?.description ?? fields.description),
       ...(g ? { version: g.doc.app.version } : {}),
       page: g !== undefined,
       ...(fields.retiring ? { retiring: true } : {}),
@@ -151,6 +151,11 @@ class Assembly {
       ),
       needs: (fields.needs ?? []).map((need) => this.named(need)),
     };
+  }
+
+  /** Пояснение: из графа, у приложения без графа — из манифеста. */
+  private about(text: string | undefined): { about?: string } {
+    return text === undefined ? {} : { about: text };
   }
 
   /** `needs` называет приложение или чужую службу. */

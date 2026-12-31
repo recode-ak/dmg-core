@@ -160,6 +160,7 @@ export class Board {
       'div',
       { class: app.page ? 'app-box' : 'app-box bare' },
       head,
+      app.version && h('small', {}, `версия ${app.version}`),
       !app.page && h('small', {}, 'устройство не описано'),
       app.retiring && h('small', {}, 'выводится из работы'),
       group('Сервер', modules, false),

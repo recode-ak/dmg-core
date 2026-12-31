@@ -351,3 +351,20 @@ describe('приложения', () => {
     });
   });
 });
+
+describe('имя и пояснение приложения', () => {
+  test('без графа: имя — из title, пояснение — из description; без него пояснения нет', () => {
+    const map = buildSystemMap(
+      manifest({
+        bus: { title: 'Шина', description: 'События между приложениями' },
+        site: { title: 'Сайт' },
+      }),
+      {},
+    );
+
+    expect(map.apps.map(({ label, about }) => [label, about])).toEqual([
+      ['Шина', 'События между приложениями'],
+      ['Сайт', undefined],
+    ]);
+  });
+});

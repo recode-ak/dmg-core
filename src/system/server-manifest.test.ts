@@ -16,7 +16,11 @@ function sample(): ServerManifest {
         needs: ['bus', 'mail'],
       },
       accounts: { graph: 'accounts', processes: { accounts: [6003] } },
-      bus: { title: 'Шина событий', processes: { 'bus.service': [6004] } },
+      bus: {
+        title: 'Шина событий',
+        description: 'События между приложениями',
+        processes: { 'bus.service': [6004] },
+      },
       landing: {
         title: 'Сайт',
         sites: [{ domain: 'example.com', paths: ['/'], open: true }],
@@ -289,6 +293,20 @@ describe('манифест сервера', () => {
         m.instances.accounts.title = 'Учётки';
       },
       'instances.accounts.title — лишнее: у приложения с графом название берётся из графа',
+    ],
+    [
+      'graph вместе с description',
+      (m) => {
+        m.instances.accounts.description = 'Учётки и вход';
+      },
+      'instances.accounts.description — лишнее: у приложения с графом пояснение берётся из графа',
+    ],
+    [
+      'пустое description',
+      (m) => {
+        m.instances.bus.description = '';
+      },
+      'instances.bus.description — непустая строка',
     ],
     [
       'ни graph, ни title',

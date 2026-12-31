@@ -43,6 +43,7 @@ const site = v.strictObject({
 const instance = v.strictObject({
   app: v.optional(name),
   title: v.optional(text),
+  description: v.optional(text),
   graph: v.optional(name),
   processes: v.optional(
     v.record(name, v.array(port, 'список портов; портов нет — []')),
@@ -199,6 +200,14 @@ function checkNames(instances: readonly Instance[], errors: string[]): void {
     if (Object.hasOwn(fields, 'graph') && Object.hasOwn(fields, 'title')) {
       errors.push(
         `${at}.title — лишнее: у приложения с графом название берётся из графа`,
+      );
+    }
+    if (
+      Object.hasOwn(fields, 'graph') &&
+      Object.hasOwn(fields, 'description')
+    ) {
+      errors.push(
+        `${at}.description — лишнее: у приложения с графом пояснение берётся из графа`,
       );
     }
     // Одно из полей есть — точно или с опечаткой, а опечатка уже названа.
