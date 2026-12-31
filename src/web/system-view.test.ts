@@ -113,6 +113,30 @@ describe('что видно на карте', () => {
     expect(arrows(map, 'front', none)).toEqual([]);
   });
 
+  test('пары приложений — каждая своей стрелкой', () => {
+    const more = {
+      ...map,
+      links: [...map.links, link('club/members', 'bus/x', 'b')],
+    };
+
+    expect(arrows(more, 'back', none).map(({ to }) => to)).toEqual(['shop']);
+    expect(
+      arrows(
+        {
+          ...more,
+          apps: more.apps.map((one) =>
+            one.key === 'bus' ? { ...one, modules: [part('bus/x')] } : one,
+          ),
+        },
+        'back',
+        none,
+      ).map(({ to, count }) => [to, count]),
+    ).toEqual([
+      ['shop', 3],
+      ['bus', 1],
+    ]);
+  });
+
   test('соседи части: кто зовёт и кого зовёт, и изнутри приложения', () => {
     const { callers, calls } = neighbours(map, 'shop/orders');
     expect(callers.map((one) => one.from)).toEqual([
