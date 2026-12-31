@@ -17,6 +17,7 @@ import type {
   MapLink,
   MapNeed,
   MapPart,
+  MapTie,
   MapUse,
   SystemMap,
 } from './system-map.types';
@@ -152,6 +153,7 @@ class Assembly {
       server: this.manifest.name,
       apps,
       links,
+      declared: this.sides.flatMap((side) => this.declared(side)),
       ...this.order(links),
       notes: [...this.notes],
       ...this.checked(),
@@ -313,6 +315,39 @@ class Assembly {
         parts: rest.map((node) => screenKey(key, node.id)),
       });
     }
+  }
+
+  /** `dependsOn` своих модулей там, где обращений не нашлось. */
+  private declared(side: Side): MapTie[] {
+    const { key, g } = side;
+    if (!g) return [];
+    return g.doc.edges.flatMap((edge): MapTie[] => {
+      if (edge.kind !== EDGE.dependsOn) return [];
+      const [source, target] = [g.node(edge.from), g.node(edge.to)];
+      if (!source || source.props.external || !target) return [];
+      const from = `${key}/${rel(source.id)}`;
+      const homes = target.props.external ? this.homes(side, target) : [key];
+      return homes
+        .map((home) => ({ from, to: `${home}/${rel(target.id)}` }))
+        .filter(({ to }) => !this.links.has(`${from}>${to}`));
+    });
+  }
+
+  /** Приложения карты, где внешний модуль стоит; не стоит нигде — пусто. */
+  private homes(side: Side, module: WebNode): string[] {
+    const { ownerApp } = module.props;
+    const name = rel(module.id);
+    if (typeof ownerApp === 'string' && this.isExternal(ownerApp)) {
+      const near = this.far.get(ownerApp) ?? [];
+      return near.some(({ key }) => key === `${ownerApp}/${name}`)
+        ? [ownerApp]
+        : [];
+    }
+    return this.owners(side, module, [])
+      .owners.filter((one) =>
+        one.modules.some((part) => part.key === `${one.key}/${name}`),
+      )
+      .map((one) => one.key);
   }
 
   /** По порядку манифеста; при `retiringLast` всё под снос — в конце. */

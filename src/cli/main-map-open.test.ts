@@ -217,6 +217,9 @@ function club() {
       ['club/members/join', 'calls', 'club/lost/find'],
       ['club/members/join', 'calls', 'club/orders/place'],
       ['club/members/join', 'calls', 'club/archive/dig'],
+      // только записаны: к живому соседу — на карту, к снятому — нет
+      ['club/members', 'dependsOn', 'club/stock'],
+      ['club/members', 'dependsOn', 'club/archive'],
     ],
   );
 }
@@ -265,6 +268,7 @@ function build(...flags: string[]): string {
   write('graphs/zzleak-shop-two.json', document(shop()));
   write('graphs/zzleak-shop-old.json', document(shop()));
   const wires = { external: true, ownerApp: 'bus' };
+  const far = { external: true, ownerApp: 'far' };
   const gone = { external: true, ownerApp: 'zzleak-far-old' };
   const old = graph(
     'zzleak-old',
@@ -273,10 +277,13 @@ function build(...flags: string[]): string {
       ...module('zzleak-old', 'archive', ['dig']),
       ...module('zzleak-old', 'wires', ['ring'], wires, 'zzleak Провода'),
       ...module('zzleak-old', 'pigeons', ['fly'], gone, 'zzleak Голуби'),
+      // у дальнего соседа, которого зовёт и живой, — свой, никому не видный
+      ...module('zzleak-old', 'zzleak-safe', ['open'], far, 'zzleak Сейф'),
     ],
     [
       ['zzleak-old/archive/dig', 'calls', 'zzleak-old/wires/ring'],
       ['zzleak-old/archive/dig', 'calls', 'zzleak-old/pigeons/fly'],
+      ['zzleak-old/archive/dig', 'calls', 'zzleak-old/zzleak-safe/open'],
     ],
   );
   write('graphs/zzleak-old.json', document(old));
@@ -526,6 +533,9 @@ describe('dmg-core map --open', () => {
       'checked',
       'checked.at',
       'circles',
+      'declared',
+      'declared[].from',
+      'declared[].to',
       'links',
       'links[].from',
       'links[].to',

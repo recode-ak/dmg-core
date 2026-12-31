@@ -37,13 +37,18 @@ export function openPart(map: SystemMap, manifest: ServerManifest): SystemMap {
     ({ from, to }) => alive.has(home(from)) && alive.has(home(to)),
   );
   const used = new Set(links.flatMap(({ from, to }) => [from, to]));
+  const apps = [
+    ...kept.map((one) => openApp(one, { kept, alive, manifest, used })),
+    ...far.map((app) => openAway(app, used)),
+  ];
+  const parts = new Set(apps.flatMap((app) => app.modules.map((m) => m.key)));
   return {
     open: true,
-    apps: [
-      ...kept.map((one) => openApp(one, { kept, alive, manifest, used })),
-      ...far.map((app) => openAway(app, used)),
-    ],
+    apps,
     links: links.map(openLink),
+    declared: map.declared
+      .filter(({ from, to }) => parts.has(from) && parts.has(to))
+      .map(({ from, to }) => ({ from, to })),
     ...{ order: [], circles: [], notes: [] },
     ...(map.checked ? { checked: { at: map.checked.at } } : {}),
   };

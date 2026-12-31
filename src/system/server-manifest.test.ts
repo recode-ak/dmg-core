@@ -288,6 +288,14 @@ describe('манифест сервера', () => {
       'external.shop — так уже зовут приложение',
     ],
     [
+      'external с именем экземпляра',
+      (m) => {
+        m.instances['shop-two'] = { app: 'shop', graph: 'shop' };
+        m.external['shop-two'] = 'Лавка';
+      },
+      'external.shop-two — так уже зовут экземпляр',
+    ],
+    [
       'graph вместе с title',
       (m) => {
         m.instances.accounts.title = 'Учётки';

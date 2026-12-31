@@ -9,6 +9,8 @@ export interface SystemMap {
   readonly open?: true;
   readonly apps: readonly MapApp[];
   readonly links: readonly MapLink[];
+  /** Записанные зависимости модулей, за которыми обращений в графе не видно */
+  readonly declared: readonly MapTie[];
   /** Ключи приложений по очереди подъёма: внутри шага — в любом порядке */
   readonly order: readonly (readonly string[])[];
   /** Приложения, зависящие друг от друга по кругу */
@@ -91,6 +93,12 @@ export interface MapPart {
     readonly jobs?: number;
     readonly screens?: number;
   };
+}
+
+/** Зависимость модуля от модуля: ключи частей */
+export interface MapTie {
+  readonly from: string;
+  readonly to: string;
 }
 
 /** Обращения одной части к другой */

@@ -11,12 +11,14 @@ import type { SystemIndex } from '../../system-index';
 import { pairKey } from '../../system-trace';
 import {
   arrows,
+  declaredTies,
   hiddenEnds,
   homeOf,
   neededBy,
   neighbours,
   packageLine,
   pairVersions,
+  partial,
   type State,
   shownApps,
   shownLinks,
@@ -31,6 +33,9 @@ type End = 'from' | 'to';
 
 /** Знак стороны — тот же, что на карточке рисунка */
 const SIGNS = { from: '→', to: '←' } as const;
+
+const PARTIAL =
+  'Показано не всё: есть обращения из фронтенда или выключенных каналов.';
 
 /** Панель справа: то же, что на рисунке, словами и целиком. */
 export class SystemPanel {
@@ -149,6 +154,9 @@ export class SystemPanel {
               note: `разных действий и событий: ${pair.count}`,
             })),
           ),
+          own.some(({ from, to }) =>
+            partial(this.index.map, state.view, state.off, [from, to]),
+          ) && h('p', { class: 'hint' }, PARTIAL),
         ]
       );
     };
@@ -311,13 +319,18 @@ export class SystemPanel {
     const { callers, calls } = neighbours(this.index.map, key);
     const marks = [...callers, ...calls];
     const where = screen ? this.channelsOf(app, part) : '';
+    // Кнопки самого мессенджера ни в одном UI-модуле не лежат.
+    const itself = app.channels.some(
+      (c) => c.key === `${app.key}/${part.node}`,
+    );
+    const kind = itself ? 'Сам канал' : 'UI-модуль';
     const shown = shownApps(this.index.map, view, off).some((one) =>
       [...one.modules, ...one.screens].includes(part),
     );
     return [
       this.sheet.back(),
       h('h2', {}, part.label),
-      h('p', { class: 'hint' }, screen ? `UI-модуль · ${where}` : 'API-модуль'),
+      h('p', { class: 'hint' }, screen ? `${kind} · ${where}` : 'API-модуль'),
       h(
         'ul',
         { class: 'items' },
@@ -356,7 +369,38 @@ export class SystemPanel {
       !(screen && callers.length === 0) &&
         this.ends('Кто к нему обращается', callers, 'from'),
       this.ends('К кому обращается он', calls, 'to'),
+      this.declared(key),
     ].flat(2) as Child[];
+  }
+
+  /** Зависимость записана, а обращений нет: молчать — значит сказать «не связаны» */
+  private declared(key: string): Child[] {
+    const { users, bases } = declaredTies(this.index.map, key);
+    const list = (words: string, keys: readonly string[]) =>
+      keys.length === 0
+        ? []
+        : [
+            h('h4', {}, words),
+            ...this.sheet.rows(
+              keys.map((one) => {
+                const { app, part } = this.index.part(one) ?? {};
+                return {
+                  key: partKey(one),
+                  text: part?.label ?? one,
+                  note: app?.label ?? '',
+                };
+              }),
+            ),
+          ];
+    if (users.length + bases.length === 0) return [];
+    return [
+      this.sheet.heading(
+        'Зависимость записана, обращений не видно',
+        users.length + bases.length,
+      ),
+      ...list('Опираются на него', users),
+      ...list('Он опирается на', bases),
+    ];
   }
 
   /** Соседи части: по приложениям, фронтенд отдельно от бэкенда */
@@ -403,30 +447,32 @@ export class SystemPanel {
         `«${source.label}» обращается к «${target.label}». Разных действий и событий: ${count}.`,
       ),
       ...this.lines('Версии', pairVersions(this.index.map, from, to)),
-      (arrows(this.index.map, 'both', new Set()).find(
-        (one) => one.from === from && one.to === to,
-      )?.count ?? 0) > count &&
-        h(
-          'p',
-          { class: 'hint' },
-          'Показано не всё: есть обращения из фронтенда или выключенных каналов.',
-        ),
+      partial(this.index.map, view, off, [from, to]) &&
+        h('p', { class: 'hint' }, PARTIAL),
       ...[...Map.groupBy(links, (link) => link.from)].flatMap(
         ([part, list]) => [
-          h('h3', {}, this.partRow(part)),
-          this.links(list, 'to'),
+          h('h3', {}, this.partRow(part, true)),
+          this.links(list, 'to', true),
         ],
       ),
     ];
   }
 
-  private partRow(key: string): HTMLElement {
-    const text = this.index.part(key)?.part.label ?? key;
-    return this.sheet.press({ key: partKey(key), text });
+  /** `whose` — подписать, чья часть: в паре у обеих сторон бывают тёзки */
+  private partRow(key: string, whose = false): HTMLElement {
+    const found = this.index.part(key);
+    const text = found?.part.label ?? key;
+    const side = found?.screen ? 'UI-модуль' : 'API-модуль';
+    const note = whose && found ? `${side} · ${found.app.label}` : '';
+    return this.sheet.press({ key: partKey(key), text, note });
   }
 
   /** Строки: другая сторона, что именно делается и кто это делает */
-  private links(links: readonly MapLink[], end: End): HTMLElement {
+  private links(
+    links: readonly MapLink[],
+    end: End,
+    whose = false,
+  ): HTMLElement {
     return h(
       'ul',
       { class: 'items' },
@@ -434,7 +480,7 @@ export class SystemPanel {
         h(
           'li',
           {},
-          this.partRow(link[end]),
+          this.partRow(link[end], whose),
           [...link.uses]
             .sort((a, b) => a.how.localeCompare(b.how, 'ru'))
             .map((use) => this.use(use)),

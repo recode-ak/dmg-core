@@ -244,7 +244,7 @@ export const changesLens: Lens = {
         solid: { message: 'кнопкой в сообщении' },
         soft: {
           person: 'экран общий: сценарий может быть и другой',
-          program: 'только просматривает',
+          program: 'просматривает, может и изменить',
         },
       },
       brief: {

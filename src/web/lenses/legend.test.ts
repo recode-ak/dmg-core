@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { WebGraph } from '../graph/web-graph';
 import { library } from '../library.test-kit';
 import type { Scene, SceneEdge, SceneNode } from '../scene/scene.types';
 import { legendOf, linesOf } from './legend';
@@ -193,4 +194,105 @@ test('взгляд «Модули» называет синий цвет мод�
   expect(view && legendOf(view)).toContainEqual({
     ...{ role: 'data', glyph: 'module', text: 'API-модуль' },
   });
+});
+
+/** Строки о линиях у всех предметов взгляда. */
+function lineWords(of: WebGraph, id: string): string[] {
+  const lens = LENSES.find((one) => one.id === id);
+  if (!lens) return [];
+  const subjects = lens.subjects?.(of).flatMap(({ nodes }) => nodes) ?? [];
+  const texts = (lens.subjects ? subjects.map((n) => n.id) : ['']).flatMap(
+    (subject) =>
+      linesOf(
+        lens.build(
+          { g: of, measure, dev: false, expanded: new Set() },
+          subject,
+        ),
+      ),
+  );
+  const said = texts.map(({ line, role = 'любой', text }) =>
+    [line, role, text].join(' · '),
+  );
+  return [...new Set(said)].sort();
+}
+
+/** Та же библиотека без экранов, а проверка сроков ещё и переставляет книги. */
+function backend(): WebGraph {
+  const { nodes, edges, ...rest } = library().doc;
+  const own = nodes.filter(({ id }) => id.startsWith('lib'));
+  const ids = new Set(own.map(({ id }) => id));
+  const kept = edges.filter(({ from, to }) => ids.has(from) && ids.has(to));
+  const calls = { from: 'lib/loan/watch', kind: 'calls', to: 'lib/stock/move' };
+  return new WebGraph({ ...rest, nodes: own, edges: [...kept, calls] });
+}
+
+test.each([
+  [
+    'cascade',
+    [
+      'dashed · data · может и не измениться',
+      'dashed · любой · бывает не всегда',
+      'solid · data · меняет данные',
+      'solid · event · от события',
+      'solid · message · приходит сообщение',
+      'solid · person · от действия человека',
+      'solid · program · от действия программы',
+    ],
+  ],
+  [
+    'changes',
+    [
+      'dashed · person · экран общий: сценарий может быть и другой',
+      'dashed · program · просматривает, может и изменить',
+      'solid · event · от события',
+      'solid · person · от действия человека',
+      'solid · program · от действия программы',
+    ],
+  ],
+  [
+    'path',
+    [
+      'dashed · plain · свой путь внутри этапа',
+      'solid · data · меняет данные',
+      'solid · data · поворот',
+      'solid · message · приходит сообщение',
+      'solid · person · делает человек',
+      'solid · person · основной ход',
+      'solid · plain · условие поворота',
+    ],
+  ],
+  ['messages', ['solid · message · кому придёт']],
+  [
+    'rights',
+    ['solid · person · разрешено', 'solid · plain · правило не названо'],
+  ],
+  ['states', ['solid · data · переход']],
+  [
+    'modules',
+    [
+      'dashed · plain · объявлено, но чем связаны, не видно',
+      'solid · data · опирается на; толще — больше связей',
+    ],
+  ],
+  ['gaps', ['solid · любой · чего у узла не видно']],
+  ['node', ['solid · любой · связь; цвет — как у соседа']],
+])('линии: слова взгляда %s', (id, words) => {
+  expect(lineWords(g, id)).toEqual(words);
+});
+
+test('линии: проверка по расписанию — на карте и в расписании', () => {
+  expect([
+    lineWords(backend(), 'map'),
+    lineWords(backend(), 'schedule'),
+  ]).toEqual([
+    [
+      'dashed · любой · просматривает, может и изменить',
+      'solid · person · меняет человек',
+      'solid · program · меняет программа',
+    ],
+    [
+      'dashed · любой · может случиться',
+      'solid · program · действие программы',
+    ],
+  ]);
 });

@@ -1,6 +1,7 @@
 import type { Glyph } from '../scene/scene.types';
 import { DemoNote } from './demo';
 import { button, find, h } from './dom';
+import { recall, remember } from './memory';
 import { GLYPHS } from './theme';
 
 /** Строка легенды: пятно цвета, значок, стрелка или линия — и что они значат. */
@@ -33,14 +34,14 @@ export class Legend {
   private readonly sheet: HTMLElement;
   private readonly details: HTMLDetailsElement;
   private readonly pin: HTMLElement;
-  private pinned = recall();
+  private pinned = recall(PINNED) !== undefined;
 
   /** `chosen` — что выбрано на рисунке, словами; `onPin` — место под рисунок сменилось. */
   constructor(chosen: () => string | undefined, onPin: () => void) {
     this.demo = new DemoNote(chosen);
     this.pin = button('', () => {
       this.pinned = !this.pinned;
-      remember(this.pinned);
+      remember(PINNED, this.pinned ? '1' : undefined);
       this.showPin();
       onPin();
     });
@@ -62,7 +63,7 @@ export class Legend {
       // Закрыли сами — значит, и держать открытой не надо.
       if (this.details.open || !this.pinned) return;
       this.pinned = false;
-      remember(false);
+      remember(PINNED);
       this.showPin();
       onPin();
     });
@@ -94,31 +95,16 @@ export class Legend {
   }
 
   private fold(): boolean {
-    if (this.pinned || !this.details.open) return false;
-    this.details.open = false;
+    const { details } = this;
+    if (this.pinned || !details.open) return false;
+    const held = this.sheet.contains(document.activeElement);
+    details.open = false;
+    if (held) details.querySelector('summary')?.focus();
     return true;
   }
 
   private showPin(): void {
     this.pin.textContent = this.pinned ? 'Открепить' : 'Закрепить';
-  }
-}
-
-/** Страница с диска может не иметь хранилища: тогда закрепление — до закрытия. */
-function recall(): boolean {
-  try {
-    return localStorage.getItem(PINNED) !== null;
-  } catch {
-    return false;
-  }
-}
-
-function remember(pinned: boolean): void {
-  try {
-    if (pinned) localStorage.setItem(PINNED, '1');
-    else localStorage.removeItem(PINNED);
-  } catch {
-    // Хранилища нет — помнить негде.
   }
 }
 

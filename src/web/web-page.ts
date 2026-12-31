@@ -25,26 +25,38 @@ const HEAVY = [
  * @see src/web/web-page.test.ts
  */
 export class WebPage {
-  /** `open` — страница для сети: в ней только названное */
+  /**
+   * `open` — страница для сети: в ней только названное; `home` — адрес карты,
+   * с которой страницу открывают: в шапке встаёт ссылка на неё.
+   */
   constructor(
     private readonly graph: WebDocument,
-    private readonly options: { readonly open?: boolean } = {},
+    private readonly options: {
+      readonly open?: boolean;
+      readonly home?: string;
+    } = {},
   ) {}
 
   async html(): Promise<string> {
     const client = join(import.meta.dir, 'client');
     const light = slim(this.graph);
-    return new PageFile({
+    const { open, home } = this.options;
+    const page = await new PageFile({
       page: join(client, 'page.html'),
       styles: [join(client, 'style.css')],
       entry: join(client, 'main.ts'),
       dataId: 'graph',
-    }).html(this.options.open ? openDocument(light) : light);
+    }).html(open ? openDocument(light) : light);
+    const link = home
+      ? `<a class="home" href="${Bun.escapeHTML(home)}">← Карта приложений</a>`
+      : '';
+    return page.replace('<!--home-->', () => link);
   }
 }
 
 /** Документ без того, что страница не читает. */
-function slim(graph: WebDocument): WebDocument {
+function slim({ open: _, ...graph }: WebDocument): WebDocument {
+  // Признак «для сети» ставит только `openDocument`, чужой сюда не проходит.
   const nodes = graph.nodes.map((node) => {
     const { input, payload, ...rest } = node.props;
     const light = Object.entries(rest).filter(

@@ -22,7 +22,7 @@ const map: SystemMap = {
     }),
     app('shop', 'Магазин', { modules: [part('shop/orders', 'Заказы')] }),
   ],
-  ...{ links: [], order: [], circles: [], notes: [] },
+  ...{ links: [], order: [], circles: [], declared: [], notes: [] },
 };
 const index = new SystemIndex(map);
 

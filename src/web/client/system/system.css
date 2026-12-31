@@ -77,6 +77,10 @@ aside h3.to {
 aside h3 button {
   font-weight: 700;
 }
+aside h3 small {
+  display: block;
+  font-weight: 400;
+}
 aside h4 {
   margin: 12px 0 2px;
   font-size: 14px;

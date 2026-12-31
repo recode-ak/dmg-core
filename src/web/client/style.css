@@ -88,6 +88,10 @@ header {
   line-height: 1.1;
   max-width: 170px;
 }
+.home {
+  color: inherit;
+  white-space: nowrap;
+}
 nav {
   display: flex;
   gap: 2px;
@@ -192,6 +196,7 @@ kbd {
 main {
   position: relative;
   min-width: 0;
+  container-type: inline-size;
 }
 canvas {
   position: absolute;
@@ -324,6 +329,16 @@ body[data-show] main::after {
 .key[open] ~ ul {
   display: none;
 }
+/* Не поместившаяся строка уходит целиком, а не половиной слова. */
+.legend > ul li {
+  white-space: nowrap;
+}
+/* Пустое начало строки: иначе первый предмет не переносится и режется. */
+.legend > ul::before {
+  content: "";
+  height: 22px;
+  margin-right: -16px;
+}
 .legend li {
   display: flex;
   align-items: center;
@@ -374,7 +389,8 @@ body[data-show] main::after {
   align-items: start;
   gap: 28px;
   width: max-content;
-  max-width: calc(100vw - 40px);
+  /* По рисунку, а не по окну: панель справа закрывать нельзя. */
+  max-width: calc(100cqw - 40px);
   max-height: 60vh;
   overflow: auto;
 }

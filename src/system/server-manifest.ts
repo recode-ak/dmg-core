@@ -95,9 +95,12 @@ function checkRules(root: Json, errors: string[]): void {
     errors.push('instances — нет ни одного экземпляра');
   }
   const apps = new Set(instances.map(({ app }) => app));
+  const names = new Set(instances.map(({ key }) => key));
   for (const [external] of entriesOf(root.external)) {
     if (apps.has(external)) {
       errors.push(`external.${external} — так уже зовут приложение`);
+    } else if (names.has(external)) {
+      errors.push(`external.${external} — так уже зовут экземпляр`);
     }
   }
   checkNames(instances, errors);

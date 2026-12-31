@@ -37,7 +37,9 @@ export class SystemViewer implements StagePage {
   readonly stage: Stage;
   readonly legend = new Legend(
     () => this.stage.chosen,
-    () => this.render(),
+    () => {
+      this.render();
+    },
   );
   private readonly panel: SystemPanel;
   private readonly picker = new Picker(find('.picker'));
@@ -62,7 +64,8 @@ export class SystemViewer implements StagePage {
     this.tabs = new Tabs(find('nav'), tabs, ({ id }) => this.look(id));
     window.addEventListener('popstate', () => this.open());
     new ResizeObserver(() => {
-      if (this.drawn) this.render();
+      // Рисунок разложен заново — выбранное снова могло уйти за край.
+      if (this.drawn && this.render()) this.reveal();
     }).observe(find('main'));
   }
 
@@ -165,8 +168,8 @@ export class SystemViewer implements StagePage {
     if (inPanel) find('aside h2').focus({ preventScroll: true });
   }
 
-  /** Рисунок по состоянию; тот же вид в том же месте — только выделение. */
-  private render(): void {
+  /** Рисунок по состоянию; тот же вид в том же месте — только выделение, `false`. */
+  private render(): boolean {
     const { stage, state } = this;
     const { clientWidth, clientHeight } = find('main');
     const w = clientWidth - EDGES.w;
@@ -175,14 +178,18 @@ export class SystemViewer implements StagePage {
     const bottom = this.drawLegend(false);
     this.drawLegend(!!state.select && !('pair' in state.select));
     const h = clientHeight - top - bottom - EDGES.h;
-    if (w <= 0 || h <= 0) return;
+    if (w <= 0 || h <= 0) return false;
     const drawn = JSON.stringify([state.view, [...state.off], w, h]);
-    if (drawn !== this.drawn) {
+    const moved = drawn !== this.drawn;
+    if (moved) {
       this.drawn = drawn;
       stage.leave({ left: 0, right: 0, top, bottom });
+      // Шапка могла сменить высоту холста: наблюдатель узнал бы позже и сбил кадр.
+      stage.resize();
       stage.show(systemScene(this.map, state, stage.measure, { w, h }));
     }
     stage.pick(state.select && keyOf(state.select));
+    return moved;
   }
 
   private drawLegend(picked: boolean): number {

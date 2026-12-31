@@ -46,7 +46,7 @@ const map: SystemMap = {
     link('club/ui/c', 'shop/stock', 'take'),
     link('shop/orders', 'shop/stock', 'take'),
   ],
-  ...{ order: [], circles: [], notes: [] },
+  ...{ order: [], circles: [], declared: [], notes: [] },
 };
 const measure = (text: string, px: number) => text.length * px * 0.5;
 const wide = { w: 1100, h: 760 };
@@ -471,6 +471,21 @@ describe('что светится вместе с выбранным', () => {
       'part:shop/stock',
     ]);
     expect(edges).toEqual(pair);
+  });
+
+  test('записанная зависимость не гаснет, но знака обращения у неё нет', () => {
+    const declared = [{ from: 'club/members', to: 'shop/stock' }];
+    const scene = systemScene(
+      { ...map, links: [], declared },
+      { view: 'back', off: new Set() },
+      measure,
+      { w: 1200, h: 800 },
+    );
+    for (const key of ['part:club/members', 'part:shop/stock']) {
+      const { ways, nodes, edges } = lit(scene, key);
+      expect(nodes).toEqual(['part:club/members', 'part:shop/stock']);
+      expect([ways, edges]).toEqual([{}, []]);
+    }
   });
 
   test('связь внутри приложения линий между приложениями не зажигает', () => {

@@ -347,6 +347,7 @@ export const cascadeLens: Lens = {
         };
       });
     return {
+      lines: { soft: { data: 'может и не измениться' } },
       scene: { nodes, edges, bands, trace: 'path', waves: true, focus: id },
       brief: cascadeBrief(ctx, root, result, outcome, people),
     };

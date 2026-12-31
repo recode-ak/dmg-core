@@ -63,7 +63,7 @@ export const mapLens: Lens = {
       },
       lines: {
         solid: { person: 'меняет человек', program: 'меняет программа' },
-        soft: 'только просматривает',
+        soft: 'просматривает, может и изменить',
       },
       brief: briefOf(g, groups, stories.length > 0, omitted),
     };

@@ -1,7 +1,11 @@
 import { button, find } from './dom';
 import type { Legend } from './legend';
+import { recall, remember } from './memory';
 import type { Stage } from './stage/stage';
 import { DARK, LIGHT } from './theme';
+
+/** Выбранный фон — общий у карты и страниц приложений. */
+const THEME = 'dmg-theme';
 
 /** Что страница с холстом умеет сама. */
 export interface StagePage {
@@ -27,9 +31,15 @@ export function launch(page: StagePage): void {
   );
   find('.find').addEventListener('click', () => page.search());
   find('.dark').addEventListener('click', () => {
-    dress(stage, root.toggleAttribute('data-dark'));
+    const dark = root.toggleAttribute('data-dark');
+    remember(THEME, dark ? 'dark' : 'light');
+    dress(stage, dark);
   });
-  dress(stage, root.hasAttribute('data-dark'));
+  // Не выбирали — как в системе.
+  const { matches } = matchMedia('(prefers-color-scheme: dark)');
+  const dark = (recall(THEME) ?? (matches ? 'dark' : 'light')) === 'dark';
+  root.toggleAttribute('data-dark', dark);
+  dress(stage, dark);
   window.addEventListener('keydown', (e) => {
     if (page.ownKey?.(e)) {
       e.preventDefault();
@@ -38,7 +48,8 @@ export function launch(page: StagePage): void {
     // Место клавиши, а не буква: в русской раскладке на ней «л».
     const letterK = e.code === 'KeyK' && (e.ctrlKey || e.metaKey);
     if (e.key === 'Escape') {
-      if (!legend.close()) page.escape();
+      // Открытый поиск лежит поверх легенды — он и закрывается первым.
+      if (!page.canSearch || !legend.close()) page.escape();
     } else if (page.canSearch && (['/', '.'].includes(e.key) || letterK)) {
       e.preventDefault();
       page.search();

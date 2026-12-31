@@ -14,6 +14,7 @@ import {
 import { buildSystemMap } from '../system/system-map';
 import type { WebDocument } from '../web/graph/web-graph.types';
 import { SystemPage } from '../web/system-page';
+import { stateHash } from '../web/system-view';
 import { WebPage } from '../web/web-page';
 import type { CliResult } from './dmg-core-cli';
 import { GraphFile } from './graph-file';
@@ -131,7 +132,11 @@ export class MapCommand {
       const graph =
         app.instance === undefined ? undefined : graphs[app.instance];
       if (!app.page || !graph || (open && app.retiring)) continue;
-      const page = new WebPage(graph, { open });
+      const place = stateHash({
+        ...{ view: 'back', off: new Set() },
+        select: { app: app.key },
+      });
+      const page = new WebPage(graph, { open, home: `../index.html${place}` });
       pages.set(`${app.key}/index.html`, await page.html());
     }
     await site.write(pages);

@@ -86,12 +86,22 @@ export function pairVersions(
     if (version) return [`${words}: ${version}`];
     return map.open ? [] : [`${words} не снята`];
   };
+  const client = source.clients?.[to];
+  const differ =
+    client && target.version && numberOf(client) !== numberOf(target.version);
   return [
     ...(target.away
       ? []
       : said(`Версия «${target.label}» на сервере`, target.version)),
-    ...said(`Версия клиента у «${source.label}»`, source.clients?.[to]),
+    ...said(`Версия клиента у «${source.label}»`, client),
+    ...(differ
+      ? ['Номера могут не совпадать: клиент и сервис обновляют отдельно.']
+      : []),
   ];
+}
+
+function numberOf(version: string): string {
+  return version.match(/\d+\.\d+\.\d+/)?.[0] ?? version;
 }
 
 /** Есть на этом сервере приложение, устройство которого не описано */
@@ -225,6 +235,29 @@ export function neighbours(
     callers: map.links.filter((link) => link.to === part),
     calls: map.links.filter((link) => link.from === part),
   };
+}
+
+/** Записанные зависимости части, за которыми обращений не видно */
+export function declaredTies(
+  map: SystemMap,
+  part: string,
+): { readonly users: string[]; readonly bases: string[] } {
+  return {
+    users: map.declared.flatMap(({ from, to }) => (to === part ? from : [])),
+    bases: map.declared.flatMap(({ from, to }) => (from === part ? to : [])),
+  };
+}
+
+/** Есть у пары обращения, которых вид или выключенный канал не показывает */
+export function partial(
+  map: SystemMap,
+  view: ViewName,
+  off: ReadonlySet<string>,
+  [from, to]: readonly [string, string],
+): boolean {
+  const count = (pairs: readonly Arrow[]) =>
+    pairs.find((one) => one.from === from && one.to === to)?.count ?? 0;
+  return count(arrows(map, 'both', new Set())) > count(arrows(map, view, off));
 }
 
 /** Кто назвал приложение тем, от чего зависит */

@@ -163,3 +163,14 @@ test('для сети из свойств идут только названны
     next: [{ when: 'да', to: 'b' }],
   });
 });
+
+test('ссылка на карту — только у страницы, которую с карты и открывают', async () => {
+  const html = await new WebPage(doc, { home: '../index.html#app=a&b' }).html();
+  expect(html).toContain('<a class="home" href="../index.html#app=a&amp;b">');
+  expect(html).not.toContain('<!--');
+});
+
+test('признак «для сети» из самого файла графа не проходит', async () => {
+  const html = await new WebPage({ ...doc, open: true }).html();
+  expect(dataOf(html).open).toBeUndefined();
+});

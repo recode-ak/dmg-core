@@ -779,3 +779,67 @@ describe('со снимком сервера', () => {
     expect(app(map, 'shop').packages).toBeUndefined();
   });
 });
+
+describe('зависимость записана, а обращений не видно', () => {
+  const tied: Link = ['club/desk', 'dependsOn', 'club/tasks'];
+  const ties = (...args: Parameters<typeof buildSystemMap>) =>
+    buildSystemMap(...args).declared.map(({ from, to }) => `${from} > ${to}`);
+
+  test('внешний модуль — у хозяина по имени и по ownerApp', () => {
+    const named = { external: true, ownerApp: 'shop' };
+    for (const props of [{ external: true }, named]) {
+      const graphs = { club: club([tied], props), shop: shop() };
+      expect(ties(manifest(APPS), graphs)).toEqual(['club/desk > shop/tasks']);
+    }
+  });
+
+  test('обращение есть — второй раз о связи не говорится', () => {
+    const calls: Link = ['club/desk/plan', 'calls', 'club/tasks/take'];
+    const graphs = { club: club([tied, calls]), shop: shop() };
+    expect(ties(manifest(APPS), graphs)).toEqual([]);
+  });
+
+  test('свои модули: направление — как записано', () => {
+    const own = graph(
+      'shop',
+      'Лавка',
+      [...module('shop', 'a'), ...module('shop', 'b')],
+      [['shop/a', 'dependsOn', 'shop/b']],
+    );
+    expect(ties(manifest({ shop: { graph: 'shop' } }), { shop: own })).toEqual([
+      'shop/a > shop/b',
+    ]);
+  });
+
+  test('хозяина нет или его модуля на карте нет — молчим', () => {
+    const alone = manifest({ club: { graph: 'club' } });
+    expect(ties(alone, { club: club([tied]) })).toEqual([]);
+    const props = { external: true, ownerApp: 'mail' };
+    const mail = manifest({
+      club: { graph: 'club' },
+      mail: { title: 'Почта' },
+    });
+    expect(ties(mail, { club: club([tied], props) })).toEqual([]);
+    const far = manifest({ club: { graph: 'club' } }, { mail: 'Почта' });
+    expect(ties(far, { club: club([tied], props) })).toEqual([]);
+  });
+
+  test('модуль дальнего соседа, который уже стоит на карте', () => {
+    const props = { external: true, ownerApp: 'mail' };
+    const far = manifest({ club: { graph: 'club' } }, { mail: 'Почта' });
+    const asks: Link = ['ui/work/list', 'reads', 'club/tasks/list'];
+    const doc = club([tied, asks], props);
+    const screens = [
+      node('uiModule', 'ui/work'),
+      node('screen', 'ui/work/list'),
+    ];
+    const map = { ...doc, nodes: [...doc.nodes, ...screens] };
+    expect(ties(far, { club: map })).toEqual(['club/desk > mail/tasks']);
+  });
+
+  test('зависимость самой копии чужого модуля — дело хозяина', () => {
+    const back: Link = ['club/tasks', 'dependsOn', 'club/desk'];
+    const graphs = { club: club([back]), shop: shop() };
+    expect(ties(manifest(APPS), graphs)).toEqual([]);
+  });
+});

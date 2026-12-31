@@ -3,6 +3,7 @@ import type { Trace, Way } from './scene/scene.types';
 import { appKey, markOf, partKey } from './system-box';
 import {
   arrows,
+  declaredTies,
   hiddenEnds,
   homeOf,
   neededBy,
@@ -93,9 +94,11 @@ export function systemTraces(
       calls.map((link) => partKey(link.to)),
     );
     const marks = marked(part, ways);
+    // Зависимость записана — не гаснет, но и знака обращения у неё нет.
+    const { users, bases } = declaredTies(map, part);
     add(
       partKey(part),
-      [...marks.ways.keys()],
+      [...marks.ways.keys(), ...[...users, ...bases].map(partKey)],
       near
         .map((link) => [homeOf(link.from), homeOf(link.to)] as const)
         .filter(([from, to]) => from !== to)

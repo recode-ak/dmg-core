@@ -56,6 +56,8 @@ export class Viewer {
   private wanted: string | undefined;
   private expanded = new Set<string>();
   private view: View | undefined;
+  /** Отступы под рисунок, с которыми он стоит. */
+  private room = '';
   /** Взгляд и предмет, которые сейчас на экране показа. */
   private presented = '';
 
@@ -98,6 +100,11 @@ export class Viewer {
       present: (step) => this.present(step),
       stop: (step) => this.leaveShow(step),
     });
+    // Место под закреплённую легенду зависит от высоты окна.
+    new ResizeObserver(() => {
+      if (!this.view || this.show.isOn) return;
+      if (this.leaveRoom(this.view)) this.stage.fit(false);
+    }).observe(find('main'));
   }
 
   /** Открывает взгляд: предмет — названный, последний у взгляда или лучший. */
@@ -250,11 +257,15 @@ export class Viewer {
     this.panel.brief(this.view.brief);
   }
 
-  /** Легенда — по рисунку, место под рисунок — по легенде. */
-  private leaveRoom(view: View): void {
+  /** Легенда — по рисунку, место под рисунок — по легенде; `true` — оно сменилось. */
+  private leaveRoom(view: View): boolean {
     const bottom = this.legend.draw(legendOf(view), linesOf(view));
     const top = innerWidth > 1800 ? 70 : 60;
+    const room = `${top} ${bottom}`;
+    const moved = room !== this.room;
+    this.room = room;
     this.stage.leave({ left: 0, right: 0, top, bottom });
+    return moved;
   }
 
   private pick(key: string | undefined, id = key): void {

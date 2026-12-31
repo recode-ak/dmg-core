@@ -10,11 +10,13 @@ import {
   boardRows,
   channelGroups,
   checkedLine,
+  declaredTies,
   hiddenEnds,
   neededBy,
   neighbours,
   packageLine,
   pairVersions,
+  partial,
   readState,
   settle,
   shownApps,
@@ -79,6 +81,7 @@ const map: SystemMap = {
   ],
   order: [['shop', 'bus'], ['club']],
   circles: [],
+  declared: [],
   notes: [],
 };
 
@@ -399,7 +402,7 @@ describe('сверка на странице', () => {
     server: 'demo',
     apps,
     links: [],
-    ...{ order: [], circles: [], notes: [] },
+    ...{ order: [], circles: [], declared: [], notes: [] },
     ...(seen ? { checked } : {}),
   });
   const shop = app('shop', { label: 'Лавка', version: '2.0.0 · 0a1b2c3d' });
@@ -416,6 +419,7 @@ describe('сверка на странице', () => {
     expect(pairVersions(of([club, shop]), 'club', 'shop')).toEqual([
       'Версия «Лавка» на сервере: 2.0.0 · 0a1b2c3d',
       'Версия клиента у «Клуб»: v1.9.0',
+      'Номера могут не совпадать: клиент и сервис обновляют отдельно.',
     ]);
   });
 
@@ -434,7 +438,7 @@ describe('сверка на странице', () => {
 
   test('в открытой сборке о неснятом и несверенном молчим', () => {
     const map = { ...of([club, shop]), open: true as const };
-    expect(pairVersions(map, 'club', 'shop')).toHaveLength(2);
+    expect(pairVersions(map, 'club', 'shop')).toHaveLength(3);
     expect(pairVersions(map, 'shop', 'club')).toEqual([]);
     expect(versionLine(shop, true, true)).toBe('Версия 2.0.0 · 0a1b2c3d.');
     expect(versionLine(club, true, true)).toBe('');
@@ -492,5 +496,43 @@ describe('сосед на другом сервере', () => {
   test('легенде «устройство не описано» он не повод', () => {
     expect(undescribed(server)).toBe(false);
     expect(undescribed(map)).toBe(true);
+  });
+});
+
+describe('чего вид не говорит', () => {
+  test('обращения из фронтенда или выключенного канала — «показано не всё»', () => {
+    const pair = ['club', 'shop'] as const;
+    expect(partial(map, 'back', none, pair)).toBe(true);
+    expect(partial(map, 'both', none, pair)).toBe(false);
+    expect(partial(map, 'both', new Set(['club/web']), pair)).toBe(true);
+    expect(partial(map, 'back', none, ['shop', 'club'])).toBe(false);
+  });
+
+  test('записанные зависимости части — в обе стороны', () => {
+    const tied = {
+      ...map,
+      declared: [
+        { from: 'shop/stock', to: 'shop/orders' },
+        { from: 'shop/orders', to: 'club/members' },
+      ],
+    };
+    expect(declaredTies(tied, 'shop/orders')).toEqual({
+      users: ['shop/stock'],
+      bases: ['club/members'],
+    });
+  });
+
+  test('номера клиента и сервиса разные — сказано, что так бывает', () => {
+    const lines = (client: string) => {
+      const shop = app('shop', { version: 'v1.2.0' });
+      const club = app('club', { clients: { shop: client } });
+      const checked = { at: '2030-01-02T03:04:05Z' };
+      const one = { ...map, apps: [shop, club], checked };
+      return pairVersions(one, 'club', 'shop');
+    };
+    expect(lines('v1.3.0').at(-1)).toBe(
+      'Номера могут не совпадать: клиент и сервис обновляют отдельно.',
+    );
+    expect(lines('1.2.0')).toHaveLength(2);
   });
 });

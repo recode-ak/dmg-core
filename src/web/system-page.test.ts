@@ -8,6 +8,7 @@ const map: SystemMap = {
   links: [],
   order: [],
   circles: [],
+  declared: [],
   notes: [],
 };
 

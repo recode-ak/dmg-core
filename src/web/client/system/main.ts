@@ -14,6 +14,4 @@ if (map.server !== undefined) {
   find('.app span').textContent = map.server;
   document.title = `Карта: ${map.server}`;
 }
-const { matches: dark } = matchMedia('(prefers-color-scheme: dark)');
-document.documentElement.toggleAttribute('data-dark', dark);
 launch(viewer);
