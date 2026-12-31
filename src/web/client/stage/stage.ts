@@ -1,4 +1,5 @@
 import { fitted, held, reached, zoomed } from '../../scene/camera';
+import { carriedWith } from '../../scene/carry';
 import { away, clamp, ease, mix } from '../../scene/curves';
 import type {
   Camera,
@@ -9,6 +10,7 @@ import type {
 } from '../../scene/live.types';
 import { route, stopsOf } from '../../scene/route';
 import type {
+  Band,
   Point,
   Scene,
   SceneEdge,
@@ -61,6 +63,9 @@ export class Stage implements Hands {
   ).matches;
   private live = new Map<string, Live>();
   private scene: Scene = { nodes: [], edges: [], bands: [], trace: 'near' };
+  /** Насколько перетащили рамки; узел помнит своё место сам. */
+  private readonly shifts = new Map<string, Point>();
+  private dragged = false;
   private camera: Camera = { x: 0, y: 0, k: 1 };
   private aim: { from: Camera; to: Camera; at: number } | undefined;
   private shot: Shot | undefined;
@@ -124,6 +129,8 @@ export class Stage implements Hands {
     this.live = next;
     this.scene = scene;
     this.labels.clear();
+    this.shifts.clear();
+    this.dragged = false;
     this.shownAt = performance.now();
     this.hovered = undefined;
     this.picked = undefined;
@@ -168,7 +175,7 @@ export class Stage implements Hands {
 
   /** Ставит камеру на сцену: целиком, а если текст станет мельче читаемого — на главное. */
   fit(animate = true, whole = this.shot !== undefined): void {
-    const { scene, shot, size, insets } = this;
+    const { placed: scene, shot, size, insets } = this;
     const to = fitted({ scene, shot, size, insets, whole });
     if (to) this.fly(to, animate);
   }
@@ -204,14 +211,7 @@ export class Stage implements Hands {
     const edge = this.edgeAt(at);
     if (edge?.grip) return { what: 'node', key: edge.grip, id: undefined };
     if (edge) return { what: 'edge', key: edge.key, id: undefined };
-    const band = this.scene.bands.find(
-      (b) =>
-        b.kind === 'box' &&
-        at[0] > b.x &&
-        at[0] < b.x + b.w &&
-        at[1] > b.y &&
-        at[1] < b.y + (b.main ? b.h : 30),
-    );
+    const band = this.bandAt(at);
     return band && { what: 'band', key: band.key, id: band.id };
   }
 
@@ -224,29 +224,48 @@ export class Stage implements Hands {
     this.relight();
   }
 
-  /** Тащит узел или весь холст; отдаёт, как двигать дальше. */
+  /** Тащит узел, рамку со всем её содержимым или весь холст; отдаёт, как двигать дальше. */
   grab(x: number, y: number): (dx: number, dy: number) => void {
-    const live = this.nodeAt(this.world(x, y));
+    const at = this.world(x, y);
+    const key = this.nodeAt(at)?.node.key ?? this.bandAt(at)?.key;
     const { camera } = this;
     this.aim = undefined;
-    if (!live) {
+    const load = [...(key ? carriedWith(this.scene, key) : [])].map(
+      ([one, share]) => {
+        const live = this.live.get(one);
+        const [sx, sy] = this.shifts.get(one) ?? [0, 0];
+        return { one, share, live, x: live?.now.x ?? sx, y: live?.now.y ?? sy };
+      },
+    );
+    if (load.length === 0) {
       return (dx, dy) => {
         const to = { ...camera, x: camera.x + dx, y: camera.y + dy };
-        this.camera = held(to, this.scene, this);
+        this.camera = held(to, this.placed, this);
         this.wake();
       };
     }
-    const start = { x: live.now.x, y: live.now.y };
     return (dx, dy) => {
-      // Последний в списке рисуется поверх остальных.
-      this.live.delete(live.node.key);
-      this.live.set(live.node.key, live);
-      for (const at of [live.from, live.to, live.now]) {
-        at.x = start.x + dx / camera.k;
-        at.y = start.y + dy / camera.k;
+      this.dragged = true;
+      for (const { one, share, live, x, y } of load) {
+        const to: Point = [
+          x + (dx / camera.k) * share,
+          y + (dy / camera.k) * share,
+        ];
+        if (live) this.put(live, to);
+        else this.shifts.set(one, to);
       }
       this.wake();
     };
+  }
+
+  private put(live: Live, [x, y]: Point): void {
+    // Последний в списке рисуется поверх остальных.
+    this.live.delete(live.node.key);
+    this.live.set(live.node.key, live);
+    for (const at of [live.from, live.to, live.now]) {
+      at.x = x;
+      at.y = y;
+    }
   }
 
   click(x: number, y: number): void {
@@ -260,12 +279,12 @@ export class Stage implements Hands {
 
   pan(dx: number, dy: number): void {
     const { x, y, k } = this.camera;
-    this.fly(held({ k, x: x + dx, y: y + dy }, this.scene, this), false);
+    this.fly(held({ k, x: x + dx, y: y + dy }, this.placed, this), false);
   }
 
   zoomAt(factor: number, at: { x: number; y: number }, animate = false): void {
     const to = zoomed(this.aim?.to ?? this.camera, factor, at);
-    this.fly(held(to, this.scene, this), animate);
+    this.fly(held(to, this.placed, this), animate);
   }
 
   private world(x: number, y: number): Point {
@@ -285,6 +304,38 @@ export class Stage implements Hands {
         y <= now.y + now.h / 2 + below
       );
     });
+  }
+
+  /** Рамка под указателем: рамка-предмет — вся, прочие — за заголовок. */
+  private bandAt([x, y]: Point): Band | undefined {
+    return this.scene.bands
+      .map((band) => this.bandNow(band))
+      .find(
+        (b) =>
+          b.kind === 'box' &&
+          x > b.x &&
+          x < b.x + b.w &&
+          y > b.y &&
+          y < b.y + (b.main ? b.h : 30),
+      );
+  }
+
+  private bandNow(band: Band): Band {
+    const [dx, dy] = this.shifts.get(band.key) ?? [0, 0];
+    return { ...band, x: band.x + dx, y: band.y + dy };
+  }
+
+  /** Сцена с тем, что перетащили: по ней — «целиком» и край рисунка. */
+  private get placed(): Scene {
+    if (!this.dragged) return this.scene;
+    return {
+      ...this.scene,
+      bands: this.scene.bands.map((band) => this.bandNow(band)),
+      nodes: this.scene.nodes.map((node) => {
+        const { x, y } = this.live.get(node.key)?.to ?? node;
+        return { ...node, x, y };
+      }),
+    };
   }
 
   private edgeAt([x, y]: Point): SceneEdge | undefined {
@@ -369,15 +420,19 @@ export class Stage implements Hands {
     this.wake();
   }
 
-  /** Конец линии: узел там, где он сейчас, либо рамка на своём месте. */
+  /** Конец линии — узел или рамка: где стоит в сцене и где сейчас. */
   private endOf(key: string): Placing | undefined {
     const live = this.live.get(key);
     if (live) return live;
     const band = this.scene.bands.find((b) => b.key === key);
     if (!band) return undefined;
     const { w, h } = band;
-    const at = { x: band.x + w / 2, y: band.y + h / 2, w, h };
-    return { node: { ...at, shape: 'card' }, now: { ...at, a: 1 } };
+    const { x, y } = this.bandNow(band);
+    const at = { x: band.x + w / 2, y: band.y + h / 2 };
+    return {
+      node: { ...at, shape: 'card' },
+      now: { x: x + w / 2, y: y + h / 2, w, h, a: 1 },
+    };
   }
 
   private route(edge: SceneEdge): readonly Point[] | undefined {
@@ -413,7 +468,7 @@ export class Stage implements Hands {
       const text = this.lit?.notes?.get(band.key);
       const mark = text && { text, way: this.lit?.ways?.get(band.key) };
       const light = soft * this.bandLight(band);
-      this.lines.band(band, light, picked, mark || undefined);
+      this.lines.band(this.bandNow(band), light, picked, mark || undefined);
     }
     const drawn = this.drawnEdges(soft, wave);
     const isTrunk = (d: Drawn): boolean => d.edge.style === 'lane';
