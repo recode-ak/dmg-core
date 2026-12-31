@@ -148,6 +148,70 @@ describe('линия между узлами', () => {
     expect(middle(-0.2)).toBeLessThan(-5);
   });
 
+  describe('линия с числом, у которой сдвинули конец', () => {
+    const points: Point[] = [
+      [50, 0],
+      [150, 0],
+      [150, 100],
+      [250, 100],
+    ];
+    const edge = line({ style: 'lane', points, grip: 'count' });
+    const moved = (x: number, y: number) => {
+      const at = live(300, 100);
+      return { ...at, now: { ...at.now, x, y } };
+    };
+    const drawn = (x: number, y: number) =>
+      route(edge, live(0, 0), moved(x, y));
+
+    test('никто не сдвинут — по своим углам', () => {
+      expect(stopsOf(edge, live(0, 0), moved(300, 100))).toEqual(points);
+    });
+
+    test('идёт между гранями, которые смотрят друг на друга', () => {
+      expect(ends(drawn(300, 0))).toEqual([
+        [50, 0],
+        [248, 0],
+      ]);
+      expect(ends(drawn(-300, 0))).toEqual([
+        [-50, 0],
+        [-248, 0],
+      ]);
+      expect(ends(drawn(0, 200))).toEqual([
+        [0, 20],
+        [0, 178],
+      ]);
+      expect(ends(drawn(0, -200))).toEqual([
+        [0, -20],
+        [0, -178],
+      ]);
+    });
+
+    test('сбоку, пока там не тесно, иначе — сверху или снизу', () => {
+      expect(drawn(130, 100)[0]?.[0]).toBe(50);
+      expect(drawn(110, 100)[0]?.[1]).toBe(20);
+    });
+
+    test('место на грани тянется к другому концу, но не за угол', () => {
+      const [start, end] = ends(drawn(900, 300));
+      expect(start?.[1]).toBeCloseTo(15, 1);
+      expect(end?.[1]).toBeCloseTo(285, 1);
+      const [top, bottom] = ends(drawn(100, 900));
+      expect(top?.[0]).toBeCloseTo(26.7, 1);
+      expect(bottom?.[0]).toBeCloseTo(73.3, 1);
+    });
+
+    test('углы для просвета под линией — те же точки', () => {
+      const at = [live(0, 0), moved(-300, 40)] as const;
+      expect(stopsOf(edge, ...at)).toEqual(route(edge, ...at));
+    });
+
+    test('без числа линия тянется за узлом по-прежнему', () => {
+      const at = [live(0, 0), moved(300, 140)] as const;
+      const plain = line({ style: 'lane', points });
+      expect(stopsOf(plain, ...at)).toEqual(follow(points, [0, 0], [0, 40]));
+    });
+  });
+
   describe('ломаная идёт за узлом, который перетащили', () => {
     /** Узел сцены на своём месте; `dx`, `dy` — куда его утащили. */
     const dragged = (x: number, y: number, dx = 0, dy = 0): Live => {

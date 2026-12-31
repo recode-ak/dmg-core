@@ -1,5 +1,11 @@
 import { fitted, held, reached, zoomed } from '../../scene/camera';
-import { carriedWith } from '../../scene/carry';
+import {
+  type Count,
+  carriedWith,
+  countAt,
+  countsOf,
+  solidsOf,
+} from '../../scene/carry';
 import { away, clamp, ease, mix } from '../../scene/curves';
 import type {
   Camera,
@@ -230,35 +236,57 @@ export class Stage implements Hands {
     const key = this.nodeAt(at)?.node.key ?? this.bandAt(at)?.key;
     const { camera } = this;
     this.aim = undefined;
-    const load = [...(key ? carriedWith(this.scene, key) : [])].map(
-      ([one, share]) => {
-        const live = this.live.get(one);
-        const [sx, sy] = this.shifts.get(one) ?? [0, 0];
-        return { one, share, live, x: live?.now.x ?? sx, y: live?.now.y ?? sy };
-      },
-    );
-    if (load.length === 0) {
+    const carried = key ? carriedWith(this.scene, key) : new Set<string>();
+    if (carried.size === 0) {
       return (dx, dy) => {
         const to = { ...camera, x: camera.x + dx, y: camera.y + dy };
         this.camera = held(to, this.placed, this);
         this.wake();
       };
     }
+    const starts = [...carried].map((one) => ({ one, start: this.spot(one) }));
+    const counts = countsOf(this.scene, carried).flatMap((count) => {
+      const at = this.live.get(count.key);
+      const ends = this.endsOf(count);
+      return at && ends ? [{ ...count, start: { ...at.now }, ends }] : [];
+    });
+    const solids = solidsOf(this.scene);
+    const around = (): Frame[] =>
+      solids.flatMap((one) => this.endOf(one)?.now ?? []);
     return (dx, dy) => {
       this.dragged = true;
-      for (const { one, share, live, x, y } of load) {
-        const to: Point = [
-          x + (dx / camera.k) * share,
-          y + (dy / camera.k) * share,
-        ];
-        if (live) this.put(live, to);
-        else this.shifts.set(one, to);
+      for (const { one, start } of starts) {
+        const [sx, sy] = start;
+        this.put(one, [sx + dx / camera.k, sy + dy / camera.k]);
+      }
+      for (const count of counts) {
+        const now = this.endsOf(count);
+        if (!now) continue;
+        const place = countAt(count.start, count.ends, now, around());
+        this.put(count.key, place);
       }
       this.wake();
     };
   }
 
-  private put(live: Live, [x, y]: Point): void {
+  /** Место узла либо сдвиг рамки. */
+  private spot(key: string): Point {
+    const now = this.live.get(key)?.now;
+    return now ? [now.x, now.y] : (this.shifts.get(key) ?? [0, 0]);
+  }
+
+  private endsOf({ from, to }: Count): [Frame, Frame] | undefined {
+    const a = this.endOf(from)?.now;
+    const b = this.endOf(to)?.now;
+    return a && b && [{ ...a }, { ...b }];
+  }
+
+  private put(key: string, [x, y]: Point): void {
+    const live = this.live.get(key);
+    if (!live) {
+      this.shifts.set(key, [x, y]);
+      return;
+    }
     // Последний в списке рисуется поверх остальных.
     this.live.delete(live.node.key);
     this.live.set(live.node.key, live);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { carriedWith } from './carry';
+import { carriedWith, countAt, countsOf, solidsOf } from './carry';
 import type { Band, Scene, SceneNode } from './scene.types';
 
 const node = (key: string, x: number, y: number): SceneNode => ({
@@ -15,7 +15,7 @@ const band = (
   ...(main ? { kind: 'box', main } : { kind: 'lane' }),
 });
 const line = (from: string, to: string) => ({
-  ...{ key: `${from}>${to}`, from, to },
+  ...{ key: `${from}>${to}`, from, to, grip: 'count' },
   ...{ role: 'plain' as const, style: 'lane' as const },
 });
 
@@ -38,26 +38,78 @@ const scene: Scene = {
   edges: [line('a', 'count'), line('count', 'b')],
   trace: 'near',
 };
-const carried = (key: string) => Object.fromEntries(carriedWith(scene, key));
+const carried = (key: string) => [...carriedWith(scene, key)].sort();
 
 describe('что едет вместе с рамкой', () => {
-  test('рамка — со всем, что внутри; число на линии — на полпути', () => {
-    expect(carried('a')).toEqual({ a: 1, 'a:0': 1, a1: 1, count: 0.5 });
-    expect(carried('b')).toEqual({ b: 1, b1: 1, count: 0.5 });
-  });
-
-  test('за карточку внутри едет вся её рамка', () => {
+  test('рамка — со всем, что внутри; за карточку внутри — она же', () => {
+    expect(carried('a')).toEqual(['a', 'a1', 'a:0']);
     expect(carried('a1')).toEqual(carried('a'));
+    expect(carried('b')).toEqual(['b', 'b1']);
   });
 
   test('рамка внутри полосы едет без полосы и соседей', () => {
-    expect(carried('c1')).toEqual({ c: 1, c1: 1 });
+    expect(carried('c1')).toEqual(['c', 'c1']);
   });
 
   test('узел вне рамок и чужой ключ — сами по себе', () => {
-    expect(carried('lone')).toEqual({ lone: 1 });
-    expect(carried('count')).toEqual({ count: 1 });
-    expect(carried('row')).toEqual({});
-    expect(carried('gone')).toEqual({});
+    expect(carried('lone')).toEqual(['lone']);
+    expect(carried('count')).toEqual(['count']);
+    expect(carried('row')).toEqual([]);
+    expect(carried('gone')).toEqual([]);
+  });
+});
+
+describe('число на линии', () => {
+  const count = { key: 'count', from: 'a', to: 'b' };
+  const of = (...keys: string[]) => countsOf(scene, new Set(keys));
+
+  test('идёт за любым концом линии и ни за чем больше', () => {
+    expect(of('a', 'a1')).toEqual([count]);
+    expect(of('b')).toEqual([count]);
+    expect(of('c', 'c1')).toEqual([]);
+    expect(of('count')).toEqual([]);
+  });
+
+  const box = (x: number, y: number, w = 100, h = 100) => ({ x, y, w, h });
+  const chip = box(200, 50, 40, 20);
+  const before = [box(50, 50), box(350, 50)] as const;
+  const at = (
+    x: number,
+    y: number,
+    from = chip,
+    others: (typeof chip)[] = [],
+  ) => {
+    const now = [before[0], box(x, y)] as const;
+    return countAt(from, before, now, [...now, ...others]);
+  };
+
+  test('никто не сдвинут — на месте, и с отступом тоже', () => {
+    expect(at(350, 50)).toEqual([200, 50]);
+    expect(at(350, 50, { ...chip, y: 90 })).toEqual([200, 90]);
+  });
+
+  test('держится середины просвета, где бы ни встала рамка', () => {
+    expect(at(550, 50)).toEqual([300, 50]);
+    expect(at(-350, 50)).toEqual([-150, 50]);
+    expect(at(50, 350)).toEqual([50, 200]);
+  });
+
+  test('отступ сохраняется, а на рамку не заводит', () => {
+    const low = { ...chip, y: 110 };
+    expect(at(550, 50, low)).toEqual([300, 110]);
+    expect(at(50, 200, low)).toEqual([50, 140]);
+  });
+
+  test('чужую рамку обходит тоже', () => {
+    const low = { ...chip, y: 110 };
+    expect(at(550, 50, low, [box(300, 165)])).toEqual([300, 95]);
+  });
+
+  test('мешают рамки и карточки вне их, а не сами числа', () => {
+    expect(solidsOf(scene)).toEqual(['a', 'b', 'c', 'lone']);
+  });
+
+  test('рамки внахлёст — посередине общего', () => {
+    expect(at(100, 50)).toEqual([75, 50]);
   });
 });
