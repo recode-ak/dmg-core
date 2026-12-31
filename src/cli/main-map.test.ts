@@ -149,9 +149,10 @@ describe('dmg-core map: сборка страниц', () => {
     expect(left()).toEqual(['graphs', 'server.json', 'site']);
   });
 
-  test('пустой каталог годится', () => {
+  test('пустой каталог годится, не *.json среди графов не мешает', () => {
     server();
     mkdirSync(temp().file('site'));
+    write('graphs/README.md', 'графы');
     expect(run(...BUILD).code).toBe(0);
     expect(existsSync(temp().file('site/index.html'))).toBeTrue();
   });
