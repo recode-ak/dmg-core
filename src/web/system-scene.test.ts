@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { MapApp, MapLink, SystemMap } from '../system/system-map.types';
-import { boundsOf, LEAST, TIGHT } from './scene/camera';
+import { type Area, boundsOf, LEAST, TIGHT } from './scene/camera';
 import type { Band, Scene, SceneNode } from './scene/scene.types';
 import { SUB } from './scene/text';
 import { traceOf } from './scene/trace';
@@ -146,6 +146,101 @@ describe('рамка приложения', () => {
         .map((b) => [a.key, b.key]),
     );
     expect(clashes).toEqual([]);
+  });
+
+  describe('отступы', () => {
+    const sides = (inner: Area, outer: Area) => ({
+      left: inner.x - outer.x,
+      right: outer.x + outer.w - inner.x - inner.w,
+      bottom: outer.y + outer.h - inner.y - inner.h,
+      top: inner.y - outer.y,
+    });
+    const box = ({ x, y, w, h }: SceneNode) => ({
+      ...{ x: x - w / 2, y: y - h / 2 },
+      ...{ w, h },
+    });
+    const scene = draw('both');
+    const [front, bot, web, both, back] = [
+      ...['app:club:0', 'app:club:0:0', 'app:club:0:1', 'app:club:0:2'],
+      'app:club:1',
+    ].map((key) => band(scene, key)) as [Band, Band, Band, Band, Band];
+
+    test('области в рамке и группы в области — с равными полями', () => {
+      const frame = band(scene, 'app:club');
+      for (const [inner, outer] of [
+        [front, frame],
+        [back, frame],
+        [bot, front],
+        [web, front],
+        [both, front],
+      ] as const) {
+        const { left, right } = sides(inner, outer);
+        expect(left).toBeGreaterThan(0);
+        expect(right).toBeCloseTo(left, 5);
+      }
+      expect(sides(back, frame).bottom).toBeCloseTo(sides(back, frame).left, 5);
+    });
+
+    test('карточки не касаются краёв, поле снизу — как сбоку', () => {
+      for (const [key, area] of [
+        ['part:club/ui/b', bot],
+        ['part:club/ui/c', web],
+        ['part:club/ui/a', both],
+        ['part:club/members', back],
+        ['part:club/visits', back],
+      ] as const) {
+        const { left, right } = sides(box(node(scene, key)), area);
+        expect(Math.min(left, right)).toBeGreaterThan(5);
+      }
+      const { left, bottom } = sides(box(node(scene, 'part:club/ui/b')), bot);
+      expect(bottom).toBeCloseTo(left, 5);
+    });
+
+    test('заголовку области столько же места, сколько заголовку группы', () => {
+      const card = box(node(scene, 'part:club/ui/b'));
+      expect(sides(bot, front).top).toBeCloseTo(sides(card, bot).top, 5);
+    });
+
+    test('длинные имена каналов помещаются', () => {
+      const long = 'Очень длинное имя канала, которое шире любой карточки';
+      const channels = club.channels.map((one) => ({ ...one, label: long }));
+      const of = { ...map, apps: [app('shop'), { ...club, channels }] };
+      const drawn = draw('both', { of: { ...of, links: [] } });
+      const { title, w } = band(drawn, 'app:club:0:2');
+      expect(title).toContain(' и ');
+      expect(measure(title, 15) + 28).toBeLessThanOrEqual(w);
+    });
+  });
+
+  test('модулей нет — нет и области «Бэкенд»', () => {
+    const of = { ...map, apps: [{ ...club, modules: [] }], links: [] };
+    const titles = areas(draw('both', { of }), 'app:club').map(([one]) => one);
+    expect(titles).toEqual(['Фронтенд', 'Бот', 'Сайт', 'Бот и Сайт']);
+  });
+
+  test('частей много — сеткой, а не столбцом и не строкой', () => {
+    const modules = Array.from({ length: 12 }, (_, i) => part(`big/${i}`));
+    const of = { ...map, apps: [app('big', { modules })], links: [] };
+    const { nodes } = draw('back', { of });
+    const cols = new Set(nodes.map((one) => one.x)).size;
+    expect(cols).toBeGreaterThan(1);
+    expect(cols).toBeLessThan(6);
+  });
+
+  test('версия и «выводится из работы» — через точку', () => {
+    const of = {
+      ...map,
+      apps: [{ ...club, retiring: true as const }],
+      links: [],
+    };
+    expect(band(draw('back', { of }), 'app:club').note).toBe(
+      'версия 1.2.0 · выводится из работы',
+    );
+  });
+
+  test('шире карточка только у того, на ком есть пояснение', () => {
+    const scene = draw('back');
+    expect(node(scene, 'app:bus').w).toBeGreaterThan(node(scene, 'app:old').w);
   });
 
   test('без графа — пунктирная карточка «устройство не описано»', () => {

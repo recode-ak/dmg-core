@@ -58,7 +58,7 @@ function facing(a: Frame, b: Frame): Point[] {
   // Карта читается вбок: сверху линия входит, только если сбоку ей тесно.
   const isFlat = across >= (across > 0 ? down / SIDEWAYS : down);
   if (isFlat) {
-    const dir = Math.sign(dx) || 1;
+    const dir = Math.sign(dx);
     const start: Point = [a.x + (dir * a.w) / 2, a.y + lean(dy, a.h)];
     const end: Point = [b.x - dir * (b.w / 2 + TIP), b.y - lean(dy, b.h)];
     const middle = (start[0] + end[0]) / 2;

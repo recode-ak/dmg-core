@@ -70,6 +70,11 @@ describe('число на линии', () => {
     expect(of('count')).toEqual([]);
   });
 
+  test('узел на пути обычных линий числом не считается', () => {
+    const edges = scene.edges.map(({ grip: _, ...edge }) => edge);
+    expect(countsOf({ ...scene, edges }, new Set(['a']))).toEqual([]);
+  });
+
   const box = (x: number, y: number, w = 100, h = 100) => ({ x, y, w, h });
   const chip = box(200, 50, 40, 20);
   const before = [box(50, 50), box(350, 50)] as const;
@@ -103,6 +108,8 @@ describe('число на линии', () => {
   test('чужую рамку обходит тоже', () => {
     const low = { ...chip, y: 110 };
     expect(at(550, 50, low, [box(300, 165)])).toEqual([300, 95]);
+    expect(at(550, 50, low, [box(369, 110, 100, 20)])).toEqual([300, 80]);
+    expect(at(550, 50, low, [box(370, 110, 100, 20)])).toEqual([300, 110]);
   });
 
   test('мешают рамки и карточки вне их, а не сами числа', () => {

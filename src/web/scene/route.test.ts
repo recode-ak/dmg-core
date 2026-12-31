@@ -187,17 +187,43 @@ describe('линия между узлами', () => {
     });
 
     test('сбоку, пока там не тесно, иначе — сверху или снизу', () => {
-      expect(drawn(130, 100)[0]?.[0]).toBe(50);
-      expect(drawn(110, 100)[0]?.[1]).toBe(20);
+      expect(drawn(122, 100)[0]?.[0]).toBe(50);
+      expect(drawn(117, 100)[0]?.[1]).toBe(20);
     });
 
     test('место на грани тянется к другому концу, но не за угол', () => {
       const [start, end] = ends(drawn(900, 300));
       expect(start?.[1]).toBeCloseTo(15, 1);
       expect(end?.[1]).toBeCloseTo(285, 1);
+      expect(drawn(900, -300)[0]?.[1]).toBeCloseTo(-15, 1);
       const [top, bottom] = ends(drawn(100, 900));
       expect(top?.[0]).toBeCloseTo(26.7, 1);
       expect(bottom?.[0]).toBeCloseTo(73.3, 1);
+    });
+
+    test('кривая не выходит за свои концы и перегибается посередине', () => {
+      for (const [x, y] of [
+        [900, 300],
+        [-900, 300],
+        [100, 900],
+        [100, -900],
+      ] as const) {
+        const points = drawn(x, y);
+        const steps = points
+          .slice(1)
+          .map((q, i) => [
+            q[0] - (points[i]?.[0] ?? 0),
+            q[1] - (points[i]?.[1] ?? 0),
+          ]);
+        for (const [dx = 0, dy = 0] of steps) {
+          expect(dx * Math.sign(x)).toBeGreaterThanOrEqual(-1e-9);
+          expect(dy * Math.sign(y)).toBeGreaterThanOrEqual(-1e-9);
+        }
+        const [start = [0, 0], end = [0, 0]] = ends(points);
+        const middle = points[(points.length - 1) / 2];
+        expect(middle?.[0]).toBeCloseTo((start[0] + end[0]) / 2, 5);
+        expect(middle?.[1]).toBeCloseTo((start[1] + end[1]) / 2, 5);
+      }
     });
 
     test('углы для просвета под линией — те же точки', () => {

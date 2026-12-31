@@ -205,6 +205,29 @@ describe('разделы экранов по каналам', () => {
     ]);
   });
 
+  test('порядок общих групп — по каналам, а не по разделам', () => {
+    const pairs = { a: 'БС', b: 'БП', c: 'СП' };
+    const wanted = [
+      ['Б + С', 'a'],
+      ['Б + П', 'b'],
+      ['С + П', 'c'],
+    ];
+    for (const order of ['abc', 'acb', 'bac', 'bca', 'cab', 'cba']) {
+      const parts = [...order].map((key) => [
+        key,
+        pairs[key as keyof typeof pairs],
+      ]);
+      expect(groups(front('БСП', Object.fromEntries(parts)))).toEqual(wanted);
+    }
+  });
+
+  test('каналов больше десяти', () => {
+    expect(groups(front('АБВГДЕЖЗИКЛ', { a: 'Л', b: 'БЛ' }))).toEqual([
+      ['Л', 'a'],
+      ['Б + Л', 'b'],
+    ]);
+  });
+
   test('раздел без канала — последней группой', () => {
     expect(groups(front('БС', { a: '', b: 'БС', c: 'С' }))).toEqual([
       ['С', 'c'],
