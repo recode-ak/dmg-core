@@ -20,7 +20,7 @@ export interface Link {
   readonly from: string;
   readonly to: string;
   readonly role: LinkRole;
-  /** Бывает не всегда: общий экран, просмотр вместо изменения, одно из нескольких событий, событие задания или с другой причиной. */
+  /** Бывает не всегда: общий экран, просмотр вместо изменения, одно из нескольких событий или вызванных действий, событие задания или с другой причиной. */
   readonly soft?: boolean;
 }
 
@@ -88,7 +88,15 @@ export function consequences(g: WebGraph, id: string): Link[] {
         ...g
           .targets(id, EDGE.calls)
           .filter(isCommand)
-          .map((to): Link => ({ from: id, to: to.id, role: 'calls' })),
+          .map(
+            (to, _, all): Link => ({
+              from: id,
+              to: to.id,
+              role: 'calls',
+              // Объявлено, что действие может вызвать; что вызовет — не сказано.
+              soft: all.length > 1,
+            }),
+          ),
       ];
   }
 }
@@ -122,9 +130,14 @@ export function causes(g: WebGraph, id: string): Link[] {
             role: 'invokes',
           }),
         ),
-        ...g
-          .sources(id, EDGE.calls)
-          .map((from): Link => ({ from: from.id, to: id, role: 'calls' })),
+        ...g.sources(id, EDGE.calls).map(
+          (from): Link => ({
+            from: from.id,
+            to: id,
+            role: 'calls',
+            soft: g.targets(from.id, EDGE.calls).filter(isCommand).length > 1,
+          }),
+        ),
       ];
     default: {
       if (!CONTROLS.includes(node.kind)) return [];

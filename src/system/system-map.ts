@@ -371,7 +371,7 @@ class Assembly {
       return {
         owners: namesakes,
         byName: true,
-        refusal: 'хозяин не назван — такой части ни у кого нет',
+        refusal: 'хозяин не назван — такого модуля ни у кого нет',
       };
     }
     const fit = namesakes.filter(
@@ -381,7 +381,7 @@ class Assembly {
     return {
       owners: apps(fit) === 1 ? fit : [],
       byName: true,
-      refusal: `хозяин не назван — такая часть есть у нескольких: ${list}`,
+      refusal: `хозяин не назван — такой модуль есть у нескольких: ${list}`,
     };
   }
 

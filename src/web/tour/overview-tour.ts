@@ -84,7 +84,7 @@ function partsSteps(g: WebGraph, app: string): TourStep[] {
       text:
         sections.length > 0
           ? `По краям — что может человек: ${count(sections.length, 'раздел', 'раздела', 'разделов')}, ${count(live, 'сценарий', 'сценария', 'сценариев')}${offWords(off)}. В середине — что программа хранит: ${kinds}.`
-          : `${count(g.ofKind(NODE.module).length, 'часть', 'части', 'частей')}, ${operations}. В середине — что программа хранит: ${kinds}.`,
+          : `${count(g.ofKind(NODE.module).length, 'модуль', 'модуля', 'модулей')}, ${operations}. В середине — что программа хранит: ${kinds}.`,
     },
   ];
   const big = sections[0];

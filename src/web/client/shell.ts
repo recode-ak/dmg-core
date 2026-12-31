@@ -1,4 +1,5 @@
 import type { Glyph } from '../scene/scene.types';
+import { DemoNote } from './demo';
 import { button, find, h } from './dom';
 import type { Stage } from './stage/stage';
 import { DARK, GLYPHS, LIGHT } from './theme';
@@ -19,6 +20,8 @@ export interface StagePage {
 export function launch(page: StagePage): void {
   const { stage } = page;
   const root = document.documentElement;
+  const demo = new DemoNote(() => stage.chosen);
+  find('.legend').prepend(demo.root);
   find('.zoom').append(
     button('+', () => stage.zoom(1.25)),
     button('−', () => stage.zoom(0.8)),
@@ -36,8 +39,9 @@ export function launch(page: StagePage): void {
     }
     // Место клавиши, а не буква: в русской раскладке на ней «л».
     const letterK = e.code === 'KeyK' && (e.ctrlKey || e.metaKey);
-    if (e.key === 'Escape') page.escape();
-    else if (page.canSearch && (['/', '.'].includes(e.key) || letterK)) {
+    if (e.key === 'Escape') {
+      if (!demo.close()) page.escape();
+    } else if (page.canSearch && (['/', '.'].includes(e.key) || letterK)) {
       e.preventDefault();
       page.search();
     }
@@ -79,8 +83,9 @@ export interface LegendLine {
 /** Рисует легенду; отдаёт, сколько места снизу она занимает, px. */
 export function drawLegend(lines: readonly LegendLine[]): number {
   const legend = find('.legend');
-  legend.hidden = lines.length === 0;
+  const demo = legend.querySelector('.demo') ?? '';
   legend.replaceChildren(
+    demo,
     ...lines.map(({ role, glyph, arrow, text }) => {
       const kind = [glyph && 'glyph', arrow && 'arrow', !role && 'any'];
       const mark = h('i', { class: kind.filter(Boolean).join(' ') }, arrow);

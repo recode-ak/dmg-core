@@ -137,6 +137,31 @@ describe('бывает не всегда', () => {
     expect(otherCauses.get('left')?.map((n) => n.id)).toEqual(['leave']);
   });
 
+  test('вызовов объявлено несколько — какой будет, не сказано; один — точно', () => {
+    const op = (id: string) => ({
+      ...{ id, kind: 'useCase', label: id, description: '' },
+      props: { type: 'command' },
+    });
+    const call = (from: string, to: string) => ({ kind: 'calls', from, to });
+    const g = new WebGraph({
+      app: { name: 'a', version: '1' },
+      providers: [],
+      nodes: ['one', 'many', 'a', 'b'].map(op),
+      edges: [call('one', 'a'), call('many', 'a'), call('many', 'b')],
+    });
+    const soft = (root: string) =>
+      cascade(g, root).links.map((l) => [l.from, l.to, l.soft]);
+    expect(soft('one')).toEqual([['one', 'a', false]]);
+    expect(soft('many')).toEqual([
+      ['many', 'a', true],
+      ['many', 'b', true],
+    ]);
+    expect(soft('a')).toEqual([
+      ['one', 'a', false],
+      ['many', 'a', true],
+    ]);
+  });
+
   test('спросили о самом событии — отклик на него не под сомнением', () => {
     const links = cascade(twoCauses, 'left').links;
     expect(links.find((l) => l.to === 'reply')?.soft ?? false).toBe(false);

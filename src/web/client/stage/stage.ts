@@ -14,6 +14,7 @@ import type {
   Live,
   Placing,
 } from '../../scene/live.types';
+import { nameOf } from '../../scene/named';
 import { route, stopsOf } from '../../scene/route';
 import type {
   Band,
@@ -117,6 +118,11 @@ export class Stage implements Hands {
 
   leave(insets: Insets): void {
     this.insets = insets;
+  }
+
+  /** Выбранное — словами, как оно подписано на рисунке. */
+  get chosen(): string | undefined {
+    return this.picked && nameOf(this.scene, this.picked);
   }
 
   /** Новая сцена: общие узлы перелетают, новые выходят из `origin`, лишние гаснут; `shot` — сразу с кадром показа. */

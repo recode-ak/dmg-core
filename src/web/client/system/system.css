@@ -108,24 +108,15 @@ aside details .what {
     flex: none;
   }
 }
-/* Узкий экран: панель под рисунком, а не сбоку. */
 @media (max-width: 760px) {
-  body {
-    grid-template: auto minmax(0, 1fr) 40% / minmax(0, 1fr);
-  }
-  aside {
-    border-left: 0;
-    border-top: 1px solid var(--line);
-  }
   nav {
     order: 1;
   }
   .channels {
     order: 2;
   }
-  /* Рисунку нужна вся высота, а вопрос и цвета называет панель под ним. */
+  /* Рисунку нужна вся высота, а вопрос называет панель под ним. */
   .ask,
-  .legend,
   main::before {
     display: none;
   }

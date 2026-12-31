@@ -14,7 +14,7 @@ interface Look {
 
 const LOOKS: Record<string, Look> = {
   [NODE.app]: { word: 'Приложение', role: 'plain', glyph: 'app' },
-  [NODE.module]: { word: 'Часть программы', role: 'data', glyph: 'module' },
+  [NODE.module]: { word: 'Модуль', role: 'data', glyph: 'module' },
   [NODE.aggregate]: { word: 'Данные', role: 'data', glyph: 'data' },
   [NODE.useCase]: { word: 'Действие', role: 'person', glyph: 'operation' },
   [NODE.eventReaction]: {
@@ -35,7 +35,7 @@ const LOOKS: Record<string, Look> = {
   [NODE.uiApp]: { word: 'Приложение для людей', role: 'plain', glyph: 'app' },
   [NODE.uiSet]: { word: 'Все разделы', role: 'plain', glyph: 'app' },
   [NODE.uiModule]: {
-    word: 'Раздел приложения',
+    word: 'Раздел экранов',
     role: 'person',
     glyph: 'module',
   },
@@ -85,7 +85,7 @@ export const GLYPH_WORDS: Readonly<Record<Glyph, string>> = {
   data: 'данные',
   rule: 'правило',
   fault: 'отказ',
-  module: 'часть программы',
+  module: 'модуль или раздел экранов',
   app: 'приложение',
   stage: 'этап пути',
   end: 'конец пути',

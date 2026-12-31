@@ -14,7 +14,7 @@ export const VIEW_TABS: Readonly<Record<ViewName, ViewTab>> = {
 
 const COUNTS: readonly [keyof NonNullable<MapPart['counts']>, string][] = [
   ['commands', 'Действия'],
-  ['queries', 'Запросы'],
+  ['queries', 'Просмотры данных'],
   ['events', 'События'],
   ['jobs', 'Фоновые задачи'],
   ['screens', 'Экраны'],

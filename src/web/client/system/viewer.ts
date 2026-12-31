@@ -76,7 +76,7 @@ export class SystemViewer implements StagePage {
     const groups = Map.groupBy(this.index.entries, (entry) => entry.side);
     this.picker.open(
       {
-        placeholder: 'Приложение, его часть или слово из описания',
+        placeholder: 'Приложение, модуль, раздел экранов или слово из описания',
         groups: [...groups].map(([side, entries]) => ({
           title: SIDES[side].title,
           options: entries.map((entry) => this.option(entry)),
@@ -191,7 +191,7 @@ export class SystemViewer implements StagePage {
       this.map.apps.some((app) => !app.page) && {
         role: 'plain',
         glyph: 'app',
-        text: 'приложение без описания',
+        text: 'приложение, устройство не описано',
       },
       picked && {
         role: 'caller',
