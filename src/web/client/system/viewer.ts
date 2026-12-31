@@ -8,6 +8,7 @@ import {
   type State,
   settle,
   stateHash,
+  undescribed,
   VIEWS,
   type ViewName,
   viewFor,
@@ -193,7 +194,7 @@ export class SystemViewer implements StagePage {
         text: 'UI-модуль',
       },
       { role: 'data', glyph: 'module', text: 'API-модуль' },
-      this.map.apps.some((app) => !app.page) && {
+      undescribed(this.map) && {
         role: 'plain',
         glyph: 'app',
         text: 'приложение, устройство не описано',

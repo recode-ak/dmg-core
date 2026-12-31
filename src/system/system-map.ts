@@ -76,6 +76,8 @@ class Assembly {
   private readonly links = new Map<string, Draft>();
   private readonly notes = new Set<string>();
   private readonly unowned: MapPart[] = [];
+  /** Соседи на других серверах по `ownerApp` и модули, что у них зовут */
+  private readonly far = new Map<string, MapPart[]>();
 
   constructor(
     private readonly manifest: ServerManifest,
@@ -142,6 +144,9 @@ class Assembly {
       }),
     );
     const apps = this.sides.map((side) => this.app(side));
+    for (const [name, modules] of this.far) {
+      apps.push({ ...bareApp(name, this.outer(name), modules), away: true });
+    }
     if (this.unowned.length > 0) apps.push(unownedApp(this.unowned));
     return {
       server: this.manifest.name,
@@ -184,9 +189,7 @@ class Assembly {
     const version = own(this.snapshot.versions);
     const clients = Object.entries(own(this.snapshot.clients) ?? {}).flatMap(
       ([neighbour, one]) =>
-        this.sides
-          .filter((other) => other.instance === neighbour)
-          .map(({ key }) => [key, one] as const),
+        this.keysOf(neighbour).map((key) => [key, one] as const),
     );
     const packages = Object.entries(own(this.snapshot.packages) ?? {});
     return {
@@ -198,6 +201,18 @@ class Assembly {
           }
         : {}),
     };
+  }
+
+  /** Ключи соседа из снимка: экземпляр этого сервера либо сосед на другом */
+  private keysOf(neighbour: string): string[] {
+    const here = this.sides.filter((one) => one.instance === neighbour);
+    if (here.length > 0) return here.map(({ key }) => key);
+    return this.far.has(neighbour) ? [neighbour] : [];
+  }
+
+  /** Подпись имени из `external` */
+  private outer(name: string): string {
+    return this.manifest.external?.[name] ?? name;
   }
 
   private app(side: Side): MapApp {
@@ -231,13 +246,19 @@ class Assembly {
 
   /** `needs` называет приложение или чужую службу. */
   private named(need: string): MapNeed[] {
-    const external = this.manifest.external ?? {};
-    if (Object.hasOwn(external, need)) {
-      return [{ label: external[need] ?? need }];
+    if (this.isExternal(need)) {
+      // Сосед уже стоит на карте — зависимость ведёт к нему, а не мимо.
+      const node = this.far.has(need) ? { key: need } : {};
+      return [{ ...node, label: this.outer(need) }];
     }
     return this.sides
       .filter((side) => side.app === need)
       .map(({ key, label }) => ({ key, label }));
+  }
+
+  /** Занять имя приложения ключу `external` манифест не даёт. */
+  private isExternal(name: string): boolean {
+    return Object.hasOwn(this.manifest.external ?? {}, name);
   }
 
   /** Свои модули, UI-модули и каналы приложения. */
@@ -377,6 +398,11 @@ class Assembly {
     calls: readonly Call[],
   ): void {
     const name = rel(module.id);
+    const { ownerApp } = module.props;
+    if (typeof ownerApp === 'string' && this.isExternal(ownerApp)) {
+      this.abroad(g, ownerApp, module, calls);
+      return;
+    }
     const used = [...new Set(calls.map((call) => rel(call.target.id)))];
     const { owners, byName, refusal } = this.owners(side, module, used);
     if (owners.length === 0) {
@@ -406,6 +432,22 @@ class Assembly {
         });
       }
     }
+  }
+
+  /** Хозяин на другом сервере: графа соседа нет — сверять операции не с чем */
+  private abroad(
+    g: WebGraph,
+    neighbour: string,
+    module: WebNode,
+    calls: readonly Call[],
+  ): void {
+    const modules = this.far.get(neighbour) ?? [];
+    this.far.set(neighbour, modules);
+    const key = `${neighbour}/${rel(module.id)}`;
+    if (!modules.some((part) => part.key === key)) {
+      modules.push(partOf(key, module));
+    }
+    for (const call of calls) this.link(g, call, key);
   }
 
   /** Хозяин по `ownerApp`, а без него — по имени модуля. */
@@ -519,7 +561,8 @@ class Assembly {
     );
     for (const { from, to } of links) {
       const [a, b] = [home(from), home(to)];
-      if (a !== b && b !== UNOWNED) needs.get(a)?.add(b);
+      // Порядок подъёма — про этот сервер: чужие и неизвестные в нём не стоят.
+      if (a !== b && needs.has(b)) needs.get(a)?.add(b);
     }
     return byDependencies(needs);
   }
@@ -571,9 +614,16 @@ function howOf(g: WebGraph, edge: WebEdge, target: WebNode): string {
 
 function unownedApp(modules: MapPart[]): MapApp {
   return {
-    key: UNOWNED,
     instance: '',
-    label: 'Хозяин не назван',
+    ...bareApp(UNOWNED, 'Хозяин не назван', modules),
+  };
+}
+
+/** Приложение, о котором известно лишь то, что у него зовут */
+function bareApp(key: string, label: string, modules: MapPart[]): MapApp {
+  return {
+    key,
+    label,
     page: false,
     modules,
     screens: [],

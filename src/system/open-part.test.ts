@@ -94,6 +94,35 @@ describe('openPart', () => {
     ]);
   });
 
+  test('сосед на другом сервере: имя из графа, без подписи и пометки', () => {
+    const server = manifest(
+      { old: { graph: 'old', retiring: true }, club: { graph: 'club' } },
+      { mail: 'Подпись', gone: 'Ушедший' },
+    );
+
+    const map = open(server, {
+      old: client('old', 'gone'),
+      club: client('club', 'mail'),
+    });
+
+    expect(map.apps.slice(1)).toEqual([
+      {
+        ...{ key: 'mail', label: 'mail', page: false },
+        modules: [
+          {
+            ...{ key: 'mail/orders', node: 'club/orders' },
+            ...{ label: 'orders', about: 'Про orders' },
+          },
+        ],
+        ...{ screens: [], channels: [] },
+        ...{ processes: [], addresses: [], needs: [] },
+      },
+    ]);
+    expect(map.links.map((link) => [link.from, link.to])).toEqual([
+      ['club/members', 'mail/orders'],
+    ]);
+  });
+
   test('двойник под снос: номер и имя достаются оставшемуся', () => {
     const server = manifest({
       'shop-old': { app: 'shop', graph: 'shop', retiring: true },

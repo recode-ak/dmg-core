@@ -10,7 +10,9 @@ type Kept = readonly [app: MapApp, fields: Instance];
  * Карта для сети: не вырезанная из готовой, а собранная заново из
  * названных полей — новое поле туда само не попадёт. Снятое (`retiring`) и
  * «Хозяин не назван» не идут вовсе, вместе со связями; хозяин модуля к этому
- * времени уже найден. Карту на вход собирают с `retiringLast`.
+ * времени уже найден. Сосед на другом сервере идёт, пока его зовут, — под
+ * именем из `ownerApp`: `external` в сеть не идёт. Карту на вход собирают с
+ * `retiringLast`.
  * @see src/system/open-part.test.ts
  */
 export function openPart(map: SystemMap, manifest: ServerManifest): SystemMap {
@@ -23,24 +25,43 @@ export function openPart(map: SystemMap, manifest: ServerManifest): SystemMap {
   });
   const alive = new Set(kept.map(([app]) => app.key));
   const home = (part: string) => part.slice(0, part.indexOf('/'));
+  const far = map.apps.filter(
+    (app) =>
+      app.away &&
+      map.links.some(
+        ({ from, to }) => alive.has(home(from)) && home(to) === app.key,
+      ),
+  );
+  for (const app of far) alive.add(app.key);
   const links = map.links.filter(
     ({ from, to }) => alive.has(home(from)) && alive.has(home(to)),
   );
   const used = new Set(links.flatMap(({ from, to }) => [from, to]));
   return {
     open: true,
-    apps: kept.map((one) => openApp(one, kept, manifest, used)),
+    apps: [
+      ...kept.map((one) => openApp(one, { kept, alive, manifest, used })),
+      ...far.map((app) => openAway(app, used)),
+    ],
     links: links.map(openLink),
     ...{ order: [], circles: [], notes: [] },
     ...(map.checked ? { checked: { at: map.checked.at } } : {}),
   };
 }
 
+/** Что об остальной открытой карте нужно приложению */
+interface Around {
+  readonly kept: readonly Kept[];
+  /** Ключи всех, кто на карте остался */
+  readonly alive: ReadonlySet<string>;
+  readonly manifest: ServerManifest;
+  /** Части, у которых есть связь */
+  readonly used: ReadonlySet<string>;
+}
+
 function openApp(
   [app, fields]: Kept,
-  kept: readonly Kept[],
-  manifest: ServerManifest,
-  used: ReadonlySet<string>,
+  { kept, alive, manifest, used }: Around,
 ): MapApp {
   const { key, about, version, page } = app;
   // Свой модуль знает, что в нём; названный клиентом живёт, пока его зовут.
@@ -49,7 +70,7 @@ function openApp(
   const screens = app.screens.filter(shown);
   const inside = new Set(screens.map((part) => part.key));
   const clients = Object.entries(app.clients ?? {}).filter(([neighbour]) =>
-    kept.some(([other]) => other.key === neighbour),
+    alive.has(neighbour),
   );
   const domains = (fields.sites ?? [])
     .filter((site) => site.open)
@@ -70,6 +91,20 @@ function openApp(
     })),
     processes: [],
     addresses: [...new Set(domains)],
+    needs: [],
+  };
+}
+
+function openAway({ key, modules }: MapApp, used: ReadonlySet<string>): MapApp {
+  return {
+    key,
+    label: key,
+    page: false,
+    modules: modules.filter((part) => used.has(part.key)).map(openPartOf),
+    screens: [],
+    channels: [],
+    processes: [],
+    addresses: [],
     needs: [],
   };
 }

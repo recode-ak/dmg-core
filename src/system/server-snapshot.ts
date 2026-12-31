@@ -70,7 +70,7 @@ export function parseServerSnapshot(
   checkShape(SNAPSHOT_SHAPE, value, [], errors, 'снимок');
   if (isRecord(value)) {
     checkOutside(value.ports, value.outside, errors);
-    checkInstances(value, Object.keys(manifest.instances), errors);
+    checkInstances(value, manifest, errors);
   }
   return errors.length > 0
     ? { ok: false, errors }
@@ -91,13 +91,18 @@ function checkOutside(
   }
 }
 
-/** Версии, клиенты и пакеты называют только экземпляры манифеста */
+/**
+ * Версии, клиенты и пакеты называют только экземпляры манифеста; соседом
+ * клиента бывает и имя из `external` — он на другом сервере.
+ */
 function checkInstances(
   root: Readonly<Record<string, unknown>>,
-  known: readonly string[],
+  manifest: ServerManifest,
   errors: string[],
 ): void {
-  const check = (path: string, record: unknown) => {
+  const instances = Object.keys(manifest.instances);
+  const neighbours = [...instances, ...Object.keys(manifest.external ?? {})];
+  const check = (path: string, record: unknown, known = instances) => {
     for (const [instance] of entriesOf(record)) {
       if (known.includes(instance)) continue;
       const hint = lookalike(similar(instance, known));
@@ -108,8 +113,8 @@ function checkInstances(
   };
   check('versions', root.versions);
   check('clients', root.clients);
-  for (const [client, neighbours] of entriesOf(root.clients)) {
-    check(`clients.${client}`, neighbours);
+  for (const [client, named] of entriesOf(root.clients)) {
+    check(`clients.${client}`, named, neighbours);
   }
   check('packages', root.packages);
 }

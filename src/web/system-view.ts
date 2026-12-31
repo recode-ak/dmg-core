@@ -42,7 +42,9 @@ const UNOWNED = '?';
 /** Пометка о версии на рамке; нет — сказать о ней нечего */
 export function versionNote(app: MapApp, checked: boolean): string | undefined {
   if (app.version) return `версия ${app.version}`;
-  return checked && app.key !== UNOWNED ? 'версия не снята' : undefined;
+  // Версию соседа на другом сервере здесь не снимают.
+  const taken = checked && app.key !== UNOWNED && !app.away;
+  return taken ? 'версия не снята' : undefined;
 }
 
 /** Строка о версии на панели приложения */
@@ -55,6 +57,9 @@ export function versionLine(
     ? []
     : ['Устройство не описано: что внутри, не видно.'];
   if (app.key === UNOWNED) return hidden.join(' ');
+  if (app.away) {
+    return 'Стоит на другом сервере: видно только то, к чему обращаются отсюда.';
+  }
   if (open) {
     const version = app.version ? [`Версия ${app.version}.`] : [];
     return [...version, ...hidden].join(' ');
@@ -82,9 +87,16 @@ export function pairVersions(
     return map.open ? [] : [`${words} не снята`];
   };
   return [
-    ...said(`Версия «${target.label}» на сервере`, target.version),
+    ...(target.away
+      ? []
+      : said(`Версия «${target.label}» на сервере`, target.version)),
     ...said(`Версия клиента у «${source.label}»`, source.clients?.[to]),
   ];
+}
+
+/** Есть на этом сервере приложение, устройство которого не описано */
+export function undescribed(map: SystemMap): boolean {
+  return map.apps.some((app) => !app.page && !app.away);
 }
 
 /** Время сверки — по часам читающего; `timeZone` — для проверки */

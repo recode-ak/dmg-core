@@ -187,6 +187,88 @@ describe('хозяин внешнего модуля', () => {
   });
 });
 
+describe('сосед на другом сервере', () => {
+  const owned = { external: true, ownerApp: 'mail' };
+  const alone = (
+    fields: Record<string, unknown> = {},
+    links?: readonly Link[],
+  ) =>
+    buildSystemMap(
+      manifest(
+        { club: { graph: 'club', ...fields } },
+        { mail: 'Почта', other: 'Другое' },
+      ),
+      { club: club(links, owned) },
+    );
+
+  test('приложения нет, имя есть в external: узел за границей сервера', () => {
+    const map = alone();
+
+    expect(between(map)).toEqual(['club/desk > mail/tasks']);
+    expect(map.apps.slice(1)).toEqual([
+      {
+        ...{ key: 'mail', label: 'Почта', away: true, page: false },
+        modules: [
+          {
+            ...{ key: 'mail/tasks', node: 'club/tasks' },
+            ...{ label: 'Задачи', about: 'Про Задачи' },
+          },
+        ],
+        ...{ screens: [], channels: [] },
+        ...{ processes: [], addresses: [], needs: [] },
+      },
+    ]);
+    expect(map.notes).toEqual([]);
+    expect(map.links[0]?.byName).toBeUndefined();
+    expect(map.links[0]?.anyInstance).toBeUndefined();
+    // порядок подъёма — только этого сервера
+    expect(map.order).toEqual([['club']]);
+  });
+
+  test('имя и в needs, и хозяин — один узел, а не два', () => {
+    const map = alone({ needs: ['mail', 'other'] });
+
+    expect(map.apps.map((app) => app.key)).toEqual(['club', 'mail']);
+    expect(map.apps[0]?.needs).toEqual([
+      { key: 'mail', label: 'Почта' },
+      { label: 'Другое' },
+    ]);
+  });
+
+  test('никто не обращается — узла нет, нужда остаётся словами', () => {
+    const map = alone({ needs: ['mail'] }, []);
+
+    expect(map.apps.map((app) => app.key)).toEqual(['club']);
+    expect(map.apps[0]?.needs).toEqual([{ label: 'Почта' }]);
+  });
+
+  test('приложение есть на сервере — external ни при чём', () => {
+    const map = buildSystemMap(manifest(APPS, { mail: 'Почта' }), {
+      club: club(undefined, { external: true, ownerApp: 'shop' }),
+      shop: shop(),
+    });
+
+    expect(map.apps.map((app) => app.away)).toEqual([undefined, undefined]);
+  });
+
+  test('версия клиента видна, версии сервиса нет — не расхождение', () => {
+    const map = buildSystemMap(
+      manifest({ club: { graph: 'club' } }, { mail: 'Почта' }),
+      { club: club(undefined, owned) },
+      {
+        at: '2030-01-02T03:04:05Z',
+        ...{ processes: {}, ports: [], outside: [], sites: [], watched: [] },
+        ...{ versions: {}, packages: {} },
+        clients: { club: { mail: 'v1.9.0' } },
+      },
+    );
+
+    expect(map.apps[0]?.clients).toEqual({ mail: 'v1.9.0' });
+    expect(map.apps[1]?.version).toBeUndefined();
+    expect(map.checked?.divergences).toEqual([]);
+  });
+});
+
 describe('что считается обращением', () => {
   const event: Link = ['club/desk/on', 'subscribes', 'club/tasks/taken'];
   const reaction = node('eventReaction', 'club/desk/on');

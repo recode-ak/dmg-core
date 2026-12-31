@@ -40,6 +40,12 @@ export interface MapApp {
   /** Есть граф — есть страница приложения */
   readonly page: boolean;
   readonly retiring?: true;
+  /**
+   * Сосед на другом сервере (имя из `external`): графа и версии его здесь нет,
+   * внутри только модули, к которым отсюда обращаются. В открытой сборке
+   * пометки нет.
+   */
+  readonly away?: true;
   readonly modules: readonly MapPart[];
   readonly screens: readonly MapPart[];
   readonly channels: readonly MapChannel[];

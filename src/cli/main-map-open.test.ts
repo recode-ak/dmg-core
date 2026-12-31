@@ -56,7 +56,7 @@ const MANIFEST = {
       app: 'club',
       graph: 'zzleak-club-repo',
       processes: { 'zzleak-club': [] },
-      needs: ['shop', 'bus'],
+      needs: ['shop', 'bus', 'far'],
     },
     bus: {
       title: 'Шина',
@@ -64,7 +64,12 @@ const MANIFEST = {
       processes: { 'zzleak-bus.service': [48122] },
     },
   },
-  external: { 'zzleak-mail': 'zzleak Почта' },
+  external: {
+    'zzleak-mail': 'zzleak Почта',
+    // сосед на другом сервере: имя идёт в сеть из графа, подпись — нет
+    far: 'zzleak Дальний',
+    'zzleak-far-old': 'zzleak Дальний под снос',
+  },
   ports: { '48123': 'zzleak-ssh' },
 };
 
@@ -82,7 +87,11 @@ const SNAPSHOT = {
     'zzleak-old': 'zzleak v9.9.9',
   },
   clients: {
-    'zzleak-club': { 'zzleak-shop': 'v1.0.0', 'zzleak-old': 'zzleak v7.7.7' },
+    'zzleak-club': {
+      'zzleak-shop': 'v1.0.0',
+      'zzleak-old': 'zzleak v7.7.7',
+      far: 'v2.0.0',
+    },
   },
   packages: { 'zzleak-shop': { 'zzleak-pkg': 'zzleak v8.8.8' } },
 };
@@ -92,7 +101,7 @@ const OPEN = new Set([
   ...['shop', 'club', 'bus', 'Шина', 'Доставляет события', 'open.example'],
   ...['2030-01-02T03:04:05Z', '1.2.0', '0a1b2c3d', 'dmg-core v0.35.0'],
   // путь «/» не выдаёт ничего: в сеть идёт только домен
-  ...['/', 'v1.0.0'],
+  ...['/', 'v1.0.0', 'far', 'v2.0.0'],
 ]);
 
 /** Свойства узла, каких страница не читает, и лишнее внутри читаемых */
@@ -190,6 +199,7 @@ function club() {
         ownerApp: 'zzleak-old',
       }),
       ...module('club', 'wires', ['ring'], { external: true, ownerApp: 'bus' }),
+      ...module('club', 'post', ['send'], { external: true, ownerApp: 'far' }),
       // без `ownerApp`: хозяин по имени — и хозяин неизвестен
       ...module('club', 'stock', ['q:left'], { external: true }),
       ...module('club', 'lost', ['find'], { external: true }),
@@ -199,6 +209,7 @@ function club() {
       ['bot', 'includes', 'ui/work/see'],
       ['ui/work/list', 'reads', 'club/stock/left'],
       ['club/members/join', 'calls', 'club/wires/ring'],
+      ['club/members/join', 'calls', 'club/post/send'],
       ['club/members/join', 'calls', 'club/lost/find'],
       ['club/members/join', 'calls', 'club/orders/place'],
       ['club/members/join', 'calls', 'club/archive/dig'],
@@ -250,14 +261,19 @@ function build(...flags: string[]): string {
   write('graphs/zzleak-shop-two.json', document(shop()));
   write('graphs/zzleak-shop-old.json', document(shop()));
   const wires = { external: true, ownerApp: 'bus' };
+  const gone = { external: true, ownerApp: 'zzleak-far-old' };
   const old = graph(
     'zzleak-old',
     'zzleak Старое',
     [
       ...module('zzleak-old', 'archive', ['dig']),
       ...module('zzleak-old', 'wires', ['ring'], wires, 'zzleak Провода'),
+      ...module('zzleak-old', 'pigeons', ['fly'], gone, 'zzleak Голуби'),
     ],
-    [['zzleak-old/archive/dig', 'calls', 'zzleak-old/wires/ring']],
+    [
+      ['zzleak-old/archive/dig', 'calls', 'zzleak-old/wires/ring'],
+      ['zzleak-old/archive/dig', 'calls', 'zzleak-old/pigeons/fly'],
+    ],
   );
   write('graphs/zzleak-old.json', document(old));
   const proc = Bun.spawnSync(['bun', MAIN, 'map', ...BUILD, ...flags], {
@@ -437,6 +453,9 @@ describe('dmg-core map --open', () => {
     expect(card).toContain('open.example');
     expect(card).toContain('dmg-core v0.35.0');
     expect(card).toContain('"wires"');
+    // сосед на другом сервере — под именем из графа
+    expect(card).toContain('"label":"far"');
+    expect(card).toContain('"v2.0.0"');
     expect(card).toContain('Магазин (2)');
     expect(card).not.toContain('shop~3');
     expect(read(site, 'club/index.html')).toContain('club/archive/dig');

@@ -173,10 +173,9 @@ describe('DomainProvider: состав', () => {
 
   it('ownerApp — в свойствах узла внешнего модуля; без него документ прежний', () => {
     const text = (ownerApp?: string) =>
-      GraphDocument.of(
-        domainGraph(shopWithStock(true, undefined, ownerApp)),
-        { app: { name: 'shop', version: '1.0.0' } },
-      ).serialize();
+      GraphDocument.of(domainGraph(shopWithStock(true, undefined, ownerApp)), {
+        app: { name: 'shop', version: '1.0.0' },
+      }).serialize();
 
     expect(
       domainGraph(shopWithStock(true, undefined, 'depot')).node('shop/stock')

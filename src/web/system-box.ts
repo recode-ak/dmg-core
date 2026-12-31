@@ -67,10 +67,11 @@ export function appBox(
   const key = appKey(app.key);
   const version = versionNote(app, checked);
   const facts = [
+    ...(app.away ? ['на другом сервере'] : []),
     ...(version ? [version] : []),
     // Есть пометка о версии — о графе говорят пунктир и легенда: двум
     // строкам подписи карточки всё не вместить.
-    ...(app.page || version ? [] : ['устройство не описано']),
+    ...(app.page || app.away || version ? [] : ['устройство не описано']),
     ...(app.retiring ? ['выводится из работы'] : []),
   ];
   if (modules.length + screens.length === 0) {

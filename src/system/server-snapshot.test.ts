@@ -51,6 +51,27 @@ describe('снимок сервера', () => {
     });
   });
 
+  test('сосед клиента — и имя из external: он на другом сервере', () => {
+    const far = manifest(
+      { 'my-shop': { app: 'shop', graph: 'shop' } },
+      { mail: 'Почта' },
+    );
+    const snapshot = {
+      ...sample(),
+      ...{ versions: {}, packages: {} },
+      clients: { 'my-shop': { mail: 'v1.0.0' } },
+    };
+
+    expect(parseServerSnapshot(snapshot, far).ok).toBe(true);
+    for (const spoiled of [
+      { ...snapshot, versions: { mail: 'v1.0.0' } },
+      { ...snapshot, clients: { mail: {} } },
+      { ...snapshot, packages: { mail: {} } },
+    ]) {
+      expect(parseServerSnapshot(spoiled, far).ok).toBe(false);
+    }
+  });
+
   test('пустые списки и записи годятся', () => {
     const empty = {
       at: '2030-01-02T03:04:05+05:00',

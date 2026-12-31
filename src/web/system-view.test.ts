@@ -19,7 +19,9 @@ import {
   settle,
   shownApps,
   stateHash,
+  undescribed,
   versionLine,
+  versionNote,
   viewFor,
 } from './system-view';
 
@@ -466,5 +468,29 @@ describe('сверка на странице', () => {
     expect(packageLine({ name: 'dmg-ui', version: '0a1b2c3d' })).toBe(
       'dmg-ui 0a1b2c3d',
     );
+  });
+});
+
+describe('сосед на другом сервере', () => {
+  const far = app('mail', { page: false, away: true });
+  const server: SystemMap = {
+    ...map,
+    apps: [app('club', { clients: { mail: '1.0.0' } }), far],
+    checked: { at: '2030-01-02T03:04:05Z', divergences: [] },
+  };
+
+  test('версии сервиса нет и не ждут: сказано, где он', () => {
+    expect(versionNote(far, true)).toBeUndefined();
+    expect(versionLine(far, true)).toBe(
+      'Стоит на другом сервере: видно только то, к чему обращаются отсюда.',
+    );
+    expect(pairVersions(server, 'club', 'mail')).toEqual([
+      'Версия клиента у «club»: 1.0.0',
+    ]);
+  });
+
+  test('легенде «устройство не описано» он не повод', () => {
+    expect(undescribed(server)).toBe(false);
+    expect(undescribed(map)).toBe(true);
   });
 });

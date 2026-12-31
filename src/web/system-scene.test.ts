@@ -79,6 +79,25 @@ const areas = (scene: Scene, key: string) =>
     ]);
 
 describe('рамка приложения', () => {
+  test('сосед на другом сервере помечен так, а не «устройство не описано»', () => {
+    const far = app('mail', {
+      page: false,
+      away: true,
+      modules: [part('mail/send')],
+    });
+    const of: SystemMap = {
+      ...map,
+      apps: [...map.apps, far],
+      links: [...map.links, link('club/members', 'mail/send', 'send')],
+      checked: { at: '2030-01-02T03:04:05Z' },
+    };
+    for (const view of ['back', 'both'] as const) {
+      expect(band(draw(view, { of }), 'app:mail').note).toBe(
+        'на другом сервере',
+      );
+    }
+  });
+
   test('имя и версия — на рамке, все части — внутри неё', () => {
     const scene = draw('back');
     const frame = band(scene, 'app:club');
