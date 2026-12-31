@@ -1,14 +1,14 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { ProjectConfig, ProjectConfigError } from '../gen/project-config';
 import { AppGraph } from '../graph/domain/app-graph';
-import { GRAPH_FORMAT } from '../graph/graph-document';
 import { GraphError } from '../graph/graph-error';
 import type { WebDocument } from '../web/graph/web-graph.types';
 import { WebPage } from '../web/web-page';
 import { AppFile, AppFileError } from './app-file';
 import { AppLoadError, AppLoader } from './app-loader';
 import type { CliResult } from './dmg-core-cli';
+import { GraphFile } from './graph-file';
 
 /** Разобранные аргументы `web`; ни `file`, ни `from` — берётся `graph.app`. */
 interface WebArgs {
@@ -79,23 +79,9 @@ export class WebCommand {
   }
 
   private async read(from: string): Promise<WebDocument> {
-    const path = resolve(this.root, from);
-    const text = await readFile(path, 'utf8').catch(() => undefined);
-    if (text === undefined) {
-      throw new WebSourceError(`web: нет файла ${from}`);
-    }
-    let json: unknown;
-    try {
-      json = JSON.parse(text);
-    } catch {
-      throw new WebSourceError(`web: ${from} — не JSON`);
-    }
-    if (!isGraph(json)) {
-      throw new WebSourceError(
-        `web: ${from} — не документ графа формата ${GRAPH_FORMAT}; собери его dmg-core graph`,
-      );
-    }
-    return json;
+    const read = await new GraphFile(this.root).read(from);
+    if (!read.ok) throw new WebSourceError(`web: ${read.reason}`);
+    return read.graph;
   }
 
   private parse(argv: readonly string[]): WebArgs {
@@ -126,44 +112,4 @@ export class WebCommand {
     }
     return { file, from, out };
   }
-}
-
-/** Всё, что страница читает без оглядки: шапка, узлы со свойствами, связи, виды. */
-function isGraph(json: unknown): json is WebDocument {
-  return (
-    isRecord(json) &&
-    json.format === GRAPH_FORMAT &&
-    hasTexts(json.app, ['name', 'version']) &&
-    isListOf(
-      json.nodes,
-      (node) =>
-        hasTexts(node, ['id', 'kind', 'label', 'description']) &&
-        isRecord(node.props),
-    ) &&
-    isListOf(json.edges, (edge) => hasTexts(edge, ['kind', 'from', 'to'])) &&
-    isListOf(
-      json.providers,
-      (provider) =>
-        hasTexts(provider, ['name']) &&
-        [provider.nodeKinds, provider.edgeKinds].every((kinds) =>
-          isListOf(kinds, (kind) => hasTexts(kind, ['kind', 'label'])),
-        ),
-    )
-  );
-}
-
-type Json = Readonly<Record<string, unknown>>;
-
-function isRecord(value: unknown): value is Json {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function hasTexts(value: unknown, names: readonly string[]): value is Json {
-  return (
-    isRecord(value) && names.every((name) => typeof value[name] === 'string')
-  );
-}
-
-function isListOf(value: unknown, fits: (item: unknown) => boolean): boolean {
-  return Array.isArray(value) && value.every(fits);
 }
