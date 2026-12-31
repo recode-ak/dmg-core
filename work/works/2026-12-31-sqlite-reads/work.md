@@ -90,8 +90,8 @@ rows<R>(sql: string, ...params: SQLQueryBindings[]): Promise<R[]>;
 ## Задачи
 
 - [x] рамка, пробы, бриф
-- [ ] красные тесты, код
-- [ ] документы, решения
+- [x] красные тесты, код
+- [x] документы, решения
 - [ ] ревью отдельной комнатой
 - [ ] `check`, `e2e`, `docs:covers --strict` на итоговом коммите
 - [ ] вопрос о выпуске
@@ -101,3 +101,37 @@ rows<R>(sql: string, ...params: SQLQueryBindings[]): Promise<R[]>;
 | Дата | Шаг | Кто | Итог |
 |---|---|---|---|
 | 2026-12-31 | рамка, пробы, бриф | координатор (Opus) | форма сверена с polis |
+| 2026-12-31 | тесты, код, документы | test-designer, developer, documentalist | `check` и `docs:covers --strict` зелёные; `e2e` не запускался |
+
+## Сдача
+
+**Сделано** (код — `573eed64`, документы — `a6984940`):
+
+- `SqliteRepository.foundReadable` и `rows`, тип `BrokenRecord` — в `dmg-core/app/sqlite`. `found` и `foundReadable` берут строки одним запросом (`stored`) и разбирают одним `restored`.
+- Тесты `sqlite-repository.test.ts`: 19 новых, до кода все красные — методов не было; `DocRepo` тест-кита получил `readable` и `select`.
+- Гайд «База модуля» §2 и §3, строка оглавления гайдов, D-190, D-191, приписка в D-179, `CHANGELOG.md`, комментарии о стёртом в `sqlite-file.ts`, `sqlite-store.ts`, `sqlite-feed.ts`.
+
+**Отступления от брифа:**
+
+- В `restored` обёрнут и `v.safeParse`: бросившая проверка схемы дала бы в `reason` свой текст, а в нём бывают слова записи. Теперь это «не по схеме — проверка бросила (Имя)» — и у `found`, `findById`, `checkRecords`, где прежде летело само исключение. На это отдельный тест и строка в D-190.
+- Страница в гайде — `foundReadable` с `LIMIT ? OFFSET ?` (бриф называл `found`): пример — список. Про `found` сказано рядом.
+
+**Под сомнением:**
+
+- `query_only` держит запись в базу, в том числе заранее подготовленным запросом, но не `PRAGMA secure_delete = OFF` (остаётся на соединении) и не `COMMIT` (после него отказ «cannot commit - no transaction is active»). Проба разовая, в `probes/` не сохранена. В гайде — «их тут не пиши».
+- «База занята дольше срока — исключение, а не `broken`» отдельным тестом для новых методов не закреплено: читают они через тот же `read`, в `try` — только `restored`.
+
+**Документы `docs:impact`** (искал по именам `secure_delete`, «стёрт», `SqliteRepository`, `found(`):
+
+- `docs/guides/module-store.md` — обновлён.
+- `docs/guides/event-bus.md` — не затронут, потому что в `sqlite-feed.ts` менялся только комментарий, а о стёртом лист не говорит; прочитан, `verified`.
+- `docs/guides/external-events.md` — не затронут, потому что репозиторий базы и стёртое в нём не описаны; прочитан, `verified`.
+
+**Проверки** (на `a6984940`):
+
+| Команда | Итог |
+|---|---|
+| `bun test src/app/sqlite` | 172 pass, 0 fail |
+| `bun run check` | код 0: 7254 pass, 0 fail; lint, tslint, `docs:check`, `docs:covers` — без замечаний |
+| `bun run docs:covers --strict` | код 0 |
+| `bun run e2e` | не запускал — за координатором |
