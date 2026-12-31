@@ -247,7 +247,7 @@ describe('экраны', () => {
     expect(app?.screens.map((part) => part.label)).toEqual([
       'Работа',
       'Ничья',
-      'Бот (сам канал)',
+      'Вне разделов',
     ]);
     expect(app?.screens[0]?.node).toBe('ui/work');
     expect(app?.screens[0]?.counts).toEqual({ screens: 1 });
@@ -309,7 +309,7 @@ describe('приложения', () => {
       channels: [],
       processes: [{ name: 'web', ports: [80] }],
       addresses: ['example.com/a/', 'example.com/b'],
-      needs: ['Шина', 'Почта'],
+      needs: [{ label: 'Шина', key: 'bus' }, { label: 'Почта' }],
     });
   });
 
@@ -530,5 +530,42 @@ describe('связи и части без повторов', () => {
     );
 
     expect(map.circles).toEqual([['a', 'b', 'c']]);
+  });
+});
+
+describe('зависимости и части вне разделов', () => {
+  test('нужный экземпляров несколько — каждый со своим ключом', () => {
+    const map = buildSystemMap(
+      manifest({
+        a: { title: 'A', needs: ['bus'] },
+        bus: { title: 'Шина' },
+        'bus-2': { app: 'bus', title: 'Шина' },
+      }),
+      {},
+    );
+
+    expect(map.apps[0]?.needs.map((need) => need.key)).toEqual([
+      'bus',
+      'bus~2',
+    ]);
+  });
+
+  test('каналов несколько — часть вне разделов называет свой', () => {
+    const base = club([['bot/hello', 'reads', 'club/tasks/list']]);
+    const map = buildSystemMap(manifest({ club: { graph: 'club' } }), {
+      club: {
+        ...base,
+        nodes: [
+          ...base.nodes,
+          node('uiApp', 'bot', {}, 'Бот'),
+          node('uiApp', 'site', {}, 'Сайт'),
+          node('chatReaction', 'bot/hello'),
+        ],
+      },
+    });
+
+    expect(map.apps[0]?.screens.map((part) => part.label)).toEqual([
+      'Вне разделов — Бот',
+    ]);
   });
 });

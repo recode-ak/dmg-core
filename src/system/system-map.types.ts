@@ -34,7 +34,14 @@ export interface MapApp {
     readonly ports: readonly number[];
   }[];
   readonly addresses: readonly string[];
-  readonly needs: readonly string[];
+  /** От чего зависит по манифесту, а не по графу */
+  readonly needs: readonly MapNeed[];
+}
+
+export interface MapNeed {
+  readonly label: string;
+  /** Приложение этого сервера; нет — чужая служба */
+  readonly key?: string;
 }
 
 /** Канал для людей и разделы экранов, которые в нём есть */

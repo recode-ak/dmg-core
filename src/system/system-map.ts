@@ -13,6 +13,7 @@ import type {
   MapCaller,
   MapChannel,
   MapLink,
+  MapNeed,
   MapPart,
   MapUse,
   SystemMap,
@@ -149,7 +150,7 @@ class Assembly {
       addresses: (fields.sites ?? []).flatMap(({ domain, paths }) =>
         paths.map((path) => domain + path),
       ),
-      needs: (fields.needs ?? []).map((need) => this.named(need)),
+      needs: (fields.needs ?? []).flatMap((need) => this.named(need)),
     };
   }
 
@@ -159,10 +160,14 @@ class Assembly {
   }
 
   /** `needs` называет приложение или чужую службу. */
-  private named(need: string): string {
+  private named(need: string): MapNeed[] {
     const external = this.manifest.external ?? {};
-    if (Object.hasOwn(external, need)) return external[need] ?? need;
-    return this.sides.find((side) => side.app === need)?.label ?? need;
+    if (Object.hasOwn(external, need)) {
+      return [{ label: external[need] ?? need }];
+    }
+    return this.sides
+      .filter((side) => side.app === need)
+      .map(({ key, label }) => ({ key, label }));
   }
 
   /** Свои модули, разделы экранов и каналы приложения. */
@@ -267,7 +272,7 @@ class Assembly {
     if (!side.screens.some((part) => part.key === key)) {
       side.screens.push({
         ...partOf(key, app),
-        label: `${app.label} (сам канал)`,
+        label: this.outside(side, app),
       });
       const channel = side.channels.find(
         (one) => one.key === `${side.key}/${app.id}`,
@@ -275,6 +280,12 @@ class Assembly {
       channel?.parts.push(key);
     }
     return key;
+  }
+
+  /** Канал у приложения один — называть его незачем. */
+  private outside(side: Side, app: WebNode): string {
+    const many = (side.g?.ofKind(NODE.uiApp).length ?? 0) > 1;
+    return many ? `Вне разделов — ${app.label}` : 'Вне разделов';
   }
 
   /** Обращения к внешнему модулю: чей он и есть ли там то, что зовут. */

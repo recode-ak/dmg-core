@@ -112,6 +112,75 @@ export function neighbours(
   };
 }
 
+/** Кто назвал приложение тем, от чего зависит */
+export function neededBy(map: SystemMap, key: string): MapApp[] {
+  return map.apps.filter((app) => app.needs.some((need) => need.key === key));
+}
+
+/**
+ * Ряды рисунка: приложения со стрелками; без стрелок, но связанные
+ * зависимостью из манифеста; ни с чем не связанные.
+ */
+export function boardRows(
+  map: SystemMap,
+  view: ViewName,
+  off: ReadonlySet<string>,
+): Readonly<Record<'linked' | 'needed' | 'alone', ShownApp[]>> {
+  const tied = new Set(
+    arrows(map, view, off).flatMap(({ from, to }) => [from, to]),
+  );
+  const rows = {
+    linked: [] as ShownApp[],
+    needed: [] as ShownApp[],
+    alone: [] as ShownApp[],
+  };
+  for (const one of shownApps(map, view, off)) {
+    const { key, needs } = one.app;
+    const needy =
+      needs.some((need) => need.key) || neededBy(map, key).length > 0;
+    if (tied.has(key)) rows.linked.push(one);
+    else (needy ? rows.needed : rows.alone).push(one);
+  }
+  return rows;
+}
+
+/**
+ * Приложения по ту сторону стрелок, которых вид не показывает вовсе: из-за
+ * самого вида или из-за выключенного канала. `from` — кто обращается к `key`.
+ */
+export function hiddenEnds(
+  map: SystemMap,
+  view: ViewName,
+  off: ReadonlySet<string>,
+  key: string,
+  end: 'from' | 'to',
+): { readonly byView: string[]; readonly byChannel: string[] } {
+  const other = end === 'from' ? 'to' : 'from';
+  const ends = (seen: ViewName, without: ReadonlySet<string>) =>
+    arrows(map, seen, without)
+      .filter((arrow) => arrow[other] === key)
+      .map((arrow) => arrow[end]);
+  const shown = new Set(ends(view, off));
+  const open = ends('both', off);
+  return {
+    byView: open.filter((one) => !shown.has(one)),
+    byChannel: ends('both', new Set()).filter(
+      (one) => !shown.has(one) && !open.includes(one),
+    ),
+  };
+}
+
+/** Выбранная пара без стрелки в виде снимается: сказать о ней нечего */
+export function settle(map: SystemMap, state: State): State {
+  const { view, off, select } = state;
+  if (!select || !('pair' in select)) return state;
+  const [from, to] = select.pair;
+  const drawn = arrows(map, view, off).some(
+    (arrow) => arrow.from === from && arrow.to === to,
+  );
+  return drawn ? state : { view, off };
+}
+
 /** Вид, в котором часть видна: прежний, а не видна — «Вместе» */
 export function viewFor(
   view: ViewName,

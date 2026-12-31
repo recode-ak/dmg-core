@@ -2,7 +2,9 @@ import type { MapApp, MapLink, MapUse } from '../../../system/system-map.types';
 import { addressOf } from '../../lenses/address';
 import {
   arrows,
+  hiddenEnds,
   homeOf,
+  neededBy,
   neighbours,
   type Selection,
   type State,
@@ -10,7 +12,7 @@ import {
 } from '../../system-view';
 import { button, type Child, h, prose } from '../dom';
 import type { Index } from './model';
-import { countsLine } from './words';
+import { countsLine, processLine } from './words';
 
 export interface PanelEvents {
   select(selection: Selection | undefined): void;
@@ -42,11 +44,15 @@ export class Panel {
     this.el.scrollTop = 0;
   }
 
-  private overview({ view }: State): Child[] {
+  private overview({ view, off }: State): Child[] {
     const { map } = this.index;
     const label = (key: string) => this.index.app(key)?.label ?? key;
     return [
-      h('h2', {}, 'Кто к кому обращается'),
+      h(
+        'h2',
+        {},
+        view === 'front' ? 'Разделы экранов' : 'Кто к кому обращается',
+      ),
       h(
         'p',
         { class: 'hint' },
@@ -61,12 +67,19 @@ export class Panel {
           { class: 'hint' },
           'Здесь считаются только обращения с сервера. Обращения из экранов — во «Вместе».',
         ),
+      view !== 'back' &&
+        off.size > 0 &&
+        h(
+          'p',
+          { class: 'hint' },
+          'Часть каналов выключена: обращения из них не показаны.',
+        ),
       map.order.length > 0 && [
         h('h3', {}, 'Порядок подъёма'),
         h(
           'p',
           { class: 'hint' },
-          'Сначала то, без чего другие не работают. Внутри строки — в любом порядке.',
+          'Сначала те, от кого зависят другие. Внутри строки — в любом порядке.',
         ),
         h(
           'ol',
@@ -136,10 +149,7 @@ export class Panel {
         ),
       ];
     const server = [
-      ...app.processes.map(
-        ({ name, ports }) =>
-          `${name}${ports.length > 0 ? `, порты ${ports.join(', ')}` : ''}`,
-      ),
+      ...app.processes.map(({ name, ports }) => processLine(name, ports)),
       ...app.addresses,
     ];
     const link =
@@ -162,13 +172,12 @@ export class Panel {
       app.retiring && h('p', {}, 'Выводится из работы.'),
       link,
       side('from'),
+      this.hidden(key, 'from', state),
       side('to'),
+      this.hidden(key, 'to', state),
       parts('Части на сервере', app.modules),
       parts('Разделы экранов', app.screens),
-      app.needs.length > 0 && [
-        h('h3', {}, 'Без чего не работает'),
-        h('p', {}, app.needs.join(', ')),
-      ],
+      this.needs(app),
       server.length > 0 && [
         h('h3', {}, 'На сервере'),
         h(
@@ -178,6 +187,79 @@ export class Panel {
         ),
       ],
     ].flat(2) as Child[];
+  }
+
+  /** Кого ещё задевает приложение: те, кого этот вид не показывает */
+  private hidden(key: string, end: End, { view, off }: State): Child[] {
+    const { byView, byChannel } = hiddenEnds(
+      this.index.map,
+      view,
+      off,
+      key,
+      end,
+    );
+    const from = end === 'from';
+    const line = (words: string, list: readonly string[]) =>
+      list.length === 0
+        ? []
+        : [
+            h('p', { class: 'hint' }, words),
+            this.apps(list.map((one) => this.index.app(one) as MapApp)),
+          ];
+    const front = from
+      ? 'Здесь обращения не показаны. К нему обращаются:'
+      : 'Здесь обращения не показаны. Он обращается к:';
+    const screens = from
+      ? 'Из экранов ещё обращаются:'
+      : 'Из экранов он ещё обращается к:';
+    return [
+      ...line(view === 'front' ? front : screens, byView),
+      ...line(
+        from
+          ? 'В выключенных каналах ещё обращаются:'
+          : 'В выключенных каналах он ещё обращается к:',
+        byChannel,
+      ),
+    ];
+  }
+
+  private needs(app: MapApp): Child[] {
+    const users = neededBy(this.index.map, app.key);
+    return [
+      ...(app.needs.length > 0
+        ? [
+            h('h3', {}, 'От чего ещё зависит'),
+            h(
+              'ul',
+              { class: 'items' },
+              app.needs.map((need) =>
+                h(
+                  'li',
+                  {},
+                  need.key ? this.appButton(need.key, need.label) : need.label,
+                ),
+              ),
+            ),
+          ]
+        : []),
+      ...(users.length > 0
+        ? [this.heading('Кому нужен', users.length), this.apps(users)]
+        : []),
+    ];
+  }
+
+  private apps(list: readonly MapApp[]): HTMLElement {
+    return h(
+      'ul',
+      { class: 'items' },
+      list.map((app) => h('li', {}, this.appButton(app.key, app.label))),
+    );
+  }
+
+  private appButton(key: string, label: string): HTMLElement {
+    const el = button(label, () => this.events.select({ app: key }));
+    el.dataset.key = `app:${key}`;
+    return el;
   }
 
   private part(key: string): Child[] | undefined {
@@ -268,6 +350,14 @@ export class Panel {
         { class: 'hint' },
         `«${source.label}» обращается к «${target.label}». Разных действий и событий: ${count}.`,
       ),
+      (arrows(this.index.map, 'both', new Set()).find(
+        (one) => one.from === from && one.to === to,
+      )?.count ?? 0) > count &&
+        h(
+          'p',
+          { class: 'hint' },
+          'Показано не всё: есть обращения из экранов или выключенных каналов.',
+        ),
       ...[...Map.groupBy(links, (link) => link.from)].flatMap(
         ([part, list]) => [
           h('h3', {}, this.partButton(part)),

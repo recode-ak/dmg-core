@@ -15,6 +15,11 @@ const COUNTS: readonly [keyof NonNullable<MapPart['counts']>, string][] = [
   ['screens', 'Экраны'],
 ];
 
+export function processLine(name: string, ports: readonly number[]): string {
+  if (ports.length === 0) return name;
+  return `${name}, ${ports.length > 1 ? 'порты' : 'порт'} ${ports.join(', ')}`;
+}
+
 export function countsLine(counts: MapPart['counts']): string {
   return COUNTS.flatMap(([key, word]) => {
     const count = counts?.[key];

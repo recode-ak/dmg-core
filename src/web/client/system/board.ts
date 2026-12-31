@@ -2,12 +2,13 @@ import { type Ranked, ranked } from '../../scene/ranked';
 import {
   type Arrow,
   arrows,
+  boardRows,
   homeOf,
+  neededBy,
   neighbours,
   type Selection,
   type ShownApp,
   type State,
-  shownApps,
 } from '../../system-view';
 import { button, h } from '../dom';
 import type { Index } from './model';
@@ -36,6 +37,7 @@ export class Board {
   constructor(
     private readonly main: HTMLElement,
     private readonly stage: HTMLElement,
+    private readonly needed: HTMLElement,
     private readonly alone: HTMLElement,
     private readonly index: Index,
     private readonly events: BoardEvents,
@@ -52,25 +54,45 @@ export class Board {
       map.clear();
     }
     const links = arrows(this.index.map, state.view, state.off);
-    const shown = shownApps(this.index.map, state.view, state.off);
-    const tied = new Set(links.flatMap((link) => [link.from, link.to]));
+    const rows = boardRows(this.index.map, state.view, state.off);
+    const shown = [...rows.linked, ...rows.needed, ...rows.alone];
     for (const one of shown) this.boxes.set(one.app.key, this.box(one));
-    const linked = shown.filter((one) => tied.has(one.app.key));
-    const rest = shown.filter((one) => !tied.has(one.app.key));
     const boxOf = ({ app }: ShownApp) => this.boxes.get(app.key) as HTMLElement;
+    const flow = rows.linked.length === 0;
 
     this.stage.replaceChildren();
     this.stage.removeAttribute('style');
-    this.stage.classList.toggle('flow', linked.length === 0);
+    this.stage.classList.toggle('flow', flow);
     // Без стрелок ряды не из чего строить: приложения идут подряд.
-    const loose = linked.length === 0 ? shown : rest;
-    const row = this.alone.querySelector('.row') as HTMLElement;
-    row.replaceChildren();
-    if (linked.length === 0) this.stage.append(...loose.map(boxOf));
-    else row.append(...loose.map(boxOf));
-    this.alone.hidden = linked.length === 0 || rest.length === 0;
-    if (linked.length > 0) this.arrange(linked.map(boxOf), linked, links);
+    if (flow) this.stage.append(...shown.map(boxOf));
+    this.row(this.needed, flow ? [] : rows.needed.map(boxOf));
+    this.row(this.alone, flow ? [] : rows.alone.map(boxOf));
+    if (!flow) {
+      for (const one of rows.needed) boxOf(one).append(...this.needs(one));
+      this.arrange(rows.linked.map(boxOf), rows.linked, links);
+    }
     this.mark(state);
+  }
+
+  private row(section: HTMLElement, boxes: readonly HTMLElement[]): void {
+    section.querySelector('.row')?.replaceChildren(...boxes);
+    section.hidden = boxes.length === 0;
+  }
+
+  /** Зависимости словами: линия читалась бы как обращение */
+  private needs({ app }: ShownApp): HTMLElement[] {
+    const names = (words: string, list: readonly string[]) =>
+      list.length > 0 ? [h('p', {}, `${words}: ${list.join(', ')}`)] : [];
+    return [
+      ...names(
+        'от него зависят',
+        neededBy(this.index.map, app.key).map((one) => one.label),
+      ),
+      ...names(
+        'зависит от',
+        app.needs.filter((need) => need.key).map((need) => need.label),
+      ),
+    ];
   }
 
   /** Подсветить выбранное и соседей; рисунок не перестраивается */

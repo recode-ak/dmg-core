@@ -3,6 +3,7 @@ import {
   readState,
   type Selection,
   type State,
+  settle,
   stateHash,
   VIEWS,
   viewFor,
@@ -19,13 +20,21 @@ const main = find('main');
 let state: State = readState(location.hash);
 
 const events = { select };
-const board = new Board(main, find('.stage'), find('.alone'), index, events);
+const board = new Board(
+  main,
+  find('.stage'),
+  find('.needed'),
+  find('.alone'),
+  index,
+  events,
+);
 const panel = new Panel(find('aside'), index, events);
 
 find('header h1').textContent = map.server;
 document.title = `Карта: ${map.server}`;
 
-function go(next: State): void {
+function go(wanted: State): void {
+  const next = settle(map, wanted);
   const hash = stateHash(next);
   if (hash === stateHash(state)) return;
   // Пустой хеш браузер оставил бы решёткой, а `pushState` убирает.
@@ -43,7 +52,12 @@ function select(selection: Selection | undefined): void {
 }
 
 /** Перерисовать, что изменилось; фокус остаётся на той же кнопке */
-function apply(next: State, force = false): void {
+function apply(wanted: State, force = false): void {
+  const next = settle(map, wanted);
+  // Адрес со снятым выбором не должен его возвращать.
+  if (stateHash(next) !== stateHash(wanted)) {
+    history.replaceState(null, '', stateHash(next) || location.pathname);
+  }
   const redraw =
     force ||
     next.view !== state.view ||
