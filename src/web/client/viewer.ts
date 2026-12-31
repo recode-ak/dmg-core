@@ -15,12 +15,13 @@ import {
 import type { Tour, TourStep } from '../tour/tour.types';
 import { hasTour, tourOf } from '../tour/tours';
 import { button, find, h } from './dom';
+import { type GraphQuestion, GraphSearch } from './graph-search';
 import { Panel } from './panel';
-import { Picker, type Question } from './picker';
+import { Picker } from './picker';
+import { drawLegend } from './shell';
 import { Show } from './show';
 import { Stage } from './stage/stage';
 import { Tabs } from './tabs';
-import { DARK, LIGHT } from './theme';
 
 /** Ключи сцены, за которыми стоит не узел графа. */
 const MORE = 'more:';
@@ -33,8 +34,9 @@ export class Viewer {
   readonly lenses: readonly Lens[];
   private readonly panel: Panel;
   private readonly picker: Picker;
+  private readonly finder: GraphSearch;
   private readonly show: Show;
-  private readonly tabs: Tabs;
+  private readonly tabs: Tabs<Lens>;
   private readonly subjects = new Map<string, string>();
   private lens: Lens;
   private id = '';
@@ -80,7 +82,8 @@ export class Viewer {
       back: () => this.pick(undefined),
       go: (link) => this.go(link.lens, link.id),
     });
-    this.picker = new Picker(find('.picker'), g);
+    this.picker = new Picker(find('.picker'));
+    this.finder = new GraphSearch(g);
     this.tabs = new Tabs(find('nav'), this.lenses, (l) => this.go(l));
     this.show = new Show(find('.show'), {
       tour: (lens, id) => tourOf(g, lens, id),
@@ -131,7 +134,7 @@ export class Viewer {
   }
 
   /** Клавиша показа; показ не идёт или клавиша не его — `false`. */
-  showKey(e: KeyboardEvent): boolean {
+  ownKey(e: KeyboardEvent): boolean {
     return this.show.key(e);
   }
 
@@ -186,10 +189,6 @@ export class Viewer {
     if (picked && this.stage.has(picked)) this.pick(picked);
   }
 
-  setDark(dark: boolean): void {
-    this.stage.dress(dark ? DARK : LIGHT);
-  }
-
   private tell(tour: Tour): void {
     document.body.toggleAttribute('data-show', true);
     this.presented = '';
@@ -236,7 +235,7 @@ export class Viewer {
     const ctx = { g, measure: stage.measure, dev, expanded };
     this.view = this.missing ? nothing(this.missing) : lens.build(ctx, this.id);
     this.drawQuestion(this.view);
-    this.drawLegend(this.view);
+    drawLegend(legendOf(this.view));
     const top = innerWidth > 1800 ? 70 : 60;
     stage.leave({ left: 0, right: 0, top, bottom: 44 });
     stage.show(this.view.scene, origin);
@@ -292,20 +291,13 @@ export class Viewer {
     lens: Lens,
     anchor: HTMLElement,
     placeholder: string,
-    more: Partial<Pick<Question, 'places' | 'visit' | 'choose'>> = {},
+    more: Partial<Pick<GraphQuestion, 'places' | 'visit' | 'choose'>> = {},
   ): void {
     const groups = lens.subjects?.(this.g) ?? [];
     const choose = (id: string) => this.go(lens, id);
     const { dev } = this;
-    this.picker.open({ groups, placeholder, dev, choose, ...more }, anchor);
-  }
-
-  private drawLegend(view: View): void {
-    const colours = legendOf(view);
-    find('.legend').hidden = colours.length === 0;
-    find('.legend').replaceChildren(
-      ...colours.map(([role, text]) => h('li', { role }, h('i'), text)),
-    );
+    const question = this.finder.ask({ groups, dev, choose, ...more });
+    this.picker.open({ placeholder, ...question }, anchor);
   }
 
   private drawQuestion({ scene }: View): void {

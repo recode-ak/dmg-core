@@ -1,20 +1,22 @@
-import type { Lens } from '../lenses/lens.types';
 import { button, h } from './dom';
+
+/** Что открывает вкладка; `more` — под «Ещё». */
+export interface Tab {
+  readonly id: string;
+  readonly tab: string;
+  readonly more?: boolean;
+}
 
 /** Взгляды для разработчика — своей группой в «Ещё». */
 const FOR_DEVELOPER: readonly string[] = ['modules', 'gaps', 'node'];
 
 /** Вкладки: главные вопросы на виду, остальные — под «Ещё» двумя группами. */
-export class Tabs {
+export class Tabs<T extends Tab> {
   private readonly more = h('details', { class: 'more' });
   private readonly title = h('summary');
-  private readonly buttons = new Map<Lens, HTMLElement>();
+  private readonly buttons = new Map<T, HTMLElement>();
 
-  constructor(
-    nav: HTMLElement,
-    lenses: readonly Lens[],
-    go: (l: Lens) => void,
-  ) {
+  constructor(nav: HTMLElement, lenses: readonly T[], go: (l: T) => void) {
     for (const lens of lenses) {
       const tab = button(lens.tab, () => {
         this.close();
@@ -22,7 +24,7 @@ export class Tabs {
       });
       this.buttons.set(lens, tab);
     }
-    const at = (fits: (l: Lens) => boolean): HTMLElement[] =>
+    const at = (fits: (l: T) => boolean): HTMLElement[] =>
       [...this.buttons].flatMap(([l, b]) => (fits(l) ? b : []));
     const group = (title: string, forDeveloper: boolean): HTMLElement[] => {
       const tabs = at(
@@ -41,7 +43,7 @@ export class Tabs {
     });
   }
 
-  mark(open: Lens): void {
+  mark(open: T): void {
     for (const [lens, tab] of this.buttons)
       tab.toggleAttribute('aria-current', lens === open);
     this.title.textContent = open.more ? `Ещё: ${open.tab}` : 'Ещё';

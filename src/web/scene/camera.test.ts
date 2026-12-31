@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { boundsOf, type Fitting, fitted, held, zoomed } from './camera';
+import {
+  boundsOf,
+  type Fitting,
+  fitted,
+  held,
+  reached,
+  zoomed,
+} from './camera';
 import type { Camera } from './live.types';
 import type { Scene, SceneNode } from './scene.types';
 
@@ -145,5 +152,25 @@ describe('камера на сцене', () => {
       expect(Math.min(to.x, size.w) - Math.max(from.x, 0)).toBeGreaterThan(99);
       expect(Math.min(to.y, 556) - Math.max(from.y, 60)).toBeGreaterThan(99);
     }
+  });
+
+  test('до названного места — наименьший сдвиг; видно — камера стоит', () => {
+    const at = {
+      size: { w: 1000, h: 600 },
+      insets: { left: 0, right: 0, top: 60, bottom: 44 },
+    };
+    const from = { x: 0, y: 0, k: 1 };
+    expect(reached(from, { x: 300, y: 200, w: 100, h: 40 }, at)).toEqual(from);
+    const below = reached(from, { x: 300, y: 900, w: 100, h: 40 }, at);
+    expect(below.x).toBe(0);
+    const bottom = onScreen(below, { x: 400, y: 940 }).y;
+    expect(bottom).toBeLessThanOrEqual(556);
+    expect(bottom).toBeGreaterThan(500);
+    const left = reached(from, { x: -500, y: 200, w: 100, h: 40 }, at);
+    expect(onScreen(left, { x: -500, y: 200 }).x).toBeGreaterThanOrEqual(0);
+    // Больше кадра — виден левый верхний угол.
+    const huge = reached(from, { x: 50, y: 700, w: 3000, h: 3000 }, at);
+    expect(onScreen(huge, { x: 50, y: 700 }).y).toBeGreaterThanOrEqual(60);
+    expect(onScreen(huge, { x: 50, y: 700 }).y).toBeLessThan(150);
   });
 });

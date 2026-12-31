@@ -1,41 +1,35 @@
-import { entries } from '../graph/entries';
-import { EDGE, NODE } from '../graph/kinds';
-import { isNamed, search } from '../graph/search';
-import type { WebGraph } from '../graph/web-graph';
-import type { WebNode } from '../graph/web-graph.types';
-import type { Place } from '../lenses/find';
-import type { SubjectGroup } from '../lenses/lens.types';
-import { lookOf } from '../lenses/words';
 import { h } from './dom';
+
+/** Строка окна выбора. */
+export interface Option {
+  readonly role: string;
+  readonly label: string;
+  readonly note: string;
+  choose(): void;
+}
 
 /** О чём спрашивает окно выбора. */
 export interface Question {
-  readonly groups: readonly SubjectGroup[];
   readonly placeholder: string;
-  readonly dev: boolean;
-  choose(id: string): void;
-  /** Места страницы под этот запрос: взгляды и роли в них. */
-  places?(query: string): readonly Place[];
-  visit?(place: Place): void;
+  /** Что в окне, пока не пишут. */
+  readonly groups: readonly {
+    readonly title: string;
+    readonly options: readonly Option[];
+  }[];
+  /** Найденное, лучшее — первым. */
+  find(query: string): readonly Option[];
+  /** Ответ, когда не нашлось. */
+  readonly nothing: string;
 }
-
-const FOUND = 60;
-const LISTED = 40;
-const PLACES = 5;
 
 /** Окно выбора предмета и поиска: поле, группы, стрелки и Enter. */
 export class Picker {
   private readonly field: HTMLInputElement;
   private readonly options: HTMLElement;
-  private readonly aliases: ReadonlyMap<string, string>;
   private question: Question | undefined;
   private anchor: HTMLElement | undefined;
 
-  constructor(
-    private readonly el: HTMLElement,
-    private readonly g: WebGraph,
-  ) {
-    this.aliases = aliasesOf(g);
+  constructor(private readonly el: HTMLElement) {
     this.field = document.createElement('input');
     this.field.type = 'search';
     this.field.autocomplete = 'off';
@@ -80,59 +74,22 @@ export class Picker {
   }
 
   private fill(): void {
-    const { groups = [] } = this.question ?? {};
+    const { groups = [], find, nothing = '' } = this.question ?? {};
     const query = this.field.value.trim();
-    const found = query
-      ? search(
-          groups.flatMap((group) => group.nodes),
-          query,
-          (node) => this.aliases.get(node.id) ?? '',
-        ).slice(0, FOUND)
-      : [];
-    const listed = groups.flatMap(({ title, nodes }) => [
+    const listed = groups.flatMap(({ title, options }) => [
       h('h4', {}, title),
-      ...nodes.slice(0, LISTED).map((node) => this.option(node)),
+      ...options.map((option) => this.row(option)),
     ]);
-    const nothing = h(
-      'p',
-      {},
-      `Ничего не нашлось. Попробуй другое слово${this.question?.dev ? ' или часть id' : ''}.`,
-    );
-    const places = query ? (this.question?.places?.(query) ?? []) : [];
-    const exact = found.filter((node) => isNamed(node, query));
-    const shown = [
-      ...exact.map((node) => this.option(node)),
-      ...places.slice(0, PLACES).map((place) => this.visit(place)),
-      ...found
-        .filter((node) => !exact.includes(node))
-        .map((node) => this.option(node)),
-    ];
+    const found = query ? (find?.(query) ?? []) : [];
+    const shown = found.map((option) => this.row(option));
     this.options.replaceChildren(
-      ...(!query ? listed : shown.length > 0 ? shown : [nothing]),
+      ...(!query ? listed : shown.length > 0 ? shown : [h('p', {}, nothing)]),
     );
     this.options.scrollTop = 0;
     this.mark(this.rows()[0]);
   }
 
-  private option(node: WebNode): HTMLElement {
-    const { role } = lookOf(this.g, node);
-    const press = () => this.question?.choose(node.id);
-    return this.row(role, node.label, this.noteOf(node), press);
-  }
-
-  private visit(place: Place): HTMLElement {
-    const note = place.key ? `во взгляде «${place.note}»` : place.note;
-    return this.row('plain', place.label, note, () =>
-      this.question?.visit?.(place),
-    );
-  }
-
-  private row(
-    role: string,
-    label: string,
-    note: string,
-    choose: () => void,
-  ): HTMLElement {
+  private row({ role, label, note, choose }: Option): HTMLElement {
     const press = () => {
       this.close();
       choose();
@@ -146,19 +103,6 @@ export class Picker {
     );
     el.addEventListener('mousemove', () => this.mark(el));
     return el;
-  }
-
-  private noteOf(node: WebNode): string {
-    const { g } = this;
-    if (this.question?.dev) return `${node.kind} · ${node.id}`;
-    const names =
-      node.kind === NODE.useCase
-        ? entries(g, node.id).map((entry) => entry.control.label)
-        : [];
-    const buttons = [...new Set(names)].slice(0, 2).join(', ');
-    if (buttons) return `кнопка «${buttons}»`;
-    const parent = node.parent ? g.node(node.parent) : undefined;
-    return [lookOf(g, node).word, parent?.label].filter(Boolean).join(' · ');
   }
 
   private rows(): HTMLElement[] {
@@ -184,22 +128,4 @@ export class Picker {
     this.mark(next);
     next?.scrollIntoView({ block: 'nearest' });
   }
-}
-
-/**
- * Чем ещё находят узел: операцию — словами на её кнопках и событием, которое
- * она вызывает, кнопку — именем операции.
- */
-function aliasesOf(g: WebGraph): Map<string, string> {
-  const aliases = new Map<string, string>();
-  for (const op of g.ofKind(NODE.useCase)) {
-    const controls = entries(g, op.id).map((entry) => entry.control);
-    const words = [...controls, ...g.targets(op.id, EDGE.emits)];
-    aliases.set(op.id, words.map((node) => node.label).join(' '));
-    const name = op.id.slice(op.id.lastIndexOf('/') + 1);
-    for (const { id } of controls) {
-      aliases.set(id, `${aliases.get(id) ?? ''} ${name}`);
-    }
-  }
-  return aliases;
 }

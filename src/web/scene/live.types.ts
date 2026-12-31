@@ -9,12 +9,17 @@ export interface Frame {
   a: number;
 }
 
+/** Конец линии: где он стоит в сцене и где сейчас. */
+export interface Placing {
+  readonly node: Pick<SceneNode, 'x' | 'y' | 'shape'>;
+  readonly now: Frame;
+}
+
 /** Узел на холсте: откуда едет, куда и где сейчас. */
-export interface Live {
+export interface Live extends Placing {
   readonly node: SceneNode;
   readonly from: Frame;
   readonly to: Frame;
-  readonly now: Frame;
   readonly leaving: boolean;
   /** Был в прошлой сцене: перелетает на виду, волны его не ждёт. */
   kept: boolean;

@@ -1,13 +1,17 @@
 import { between, clamp, rounded, sample, trim } from './curves';
-import type { Frame, Live } from './live.types';
-import type { Point, SceneEdge, SceneNode } from './scene.types';
+import type { Frame, Placing } from './live.types';
+import type { Point, SceneEdge } from './scene.types';
 
-function isRound(node: SceneNode): boolean {
+function isRound(node: Placing['node']): boolean {
   return node.shape === 'hub' || node.shape === 'planet';
 }
 
 /** Точки линии между узлами там, где они сейчас. */
-export function route(edge: SceneEdge, from: Live, to: Live): readonly Point[] {
+export function route(
+  edge: SceneEdge,
+  from: Placing,
+  to: Placing,
+): readonly Point[] {
   const a = from.now;
   const b = to.now;
   if (edge.style === 'lane' && edge.points) {
@@ -20,14 +24,14 @@ export function route(edge: SceneEdge, from: Live, to: Live): readonly Point[] {
 /** Углы ломаной там, где сейчас её узлы. */
 export function stopsOf(
   edge: SceneEdge,
-  from: Live,
-  to: Live,
+  from: Placing,
+  to: Placing,
 ): readonly Point[] {
   return follow(edge.points ?? [], shift(from), shift(to));
 }
 
 /** Насколько узел сейчас не на своём месте в сцене. */
-function shift({ node, now }: Live): Point {
+function shift({ node, now }: Placing): Point {
   return [now.x - node.x, now.y - node.y];
 }
 
@@ -126,7 +130,7 @@ function bend(a: Frame, b: Frame, lean: number): readonly Point[] {
 }
 
 /** Из грани в грань через места в чужих колонках. */
-function through(from: Live, to: Live, via: readonly Point[]): Point[] {
+function through(from: Placing, to: Placing, via: readonly Point[]): Point[] {
   const first = via[0];
   const last = via.at(-1);
   if (!first || !last) return flow(from, to);
@@ -156,11 +160,11 @@ function curve(start: Point, end: Point, least: number): Point[] {
   );
 }
 
-function flow(from: Live, to: Live): Point[] {
+function flow(from: Placing, to: Placing): Point[] {
   const a = from.now;
   const b = to.now;
   const dir = b.x >= a.x ? 1 : -1;
-  const half = (node: SceneNode, f: Frame): number =>
+  const half = (node: Placing['node'], f: Frame): number =>
     isRound(node) ? Math.min(f.w, f.h) / 2 : f.w / 2;
   const start: Point = [a.x + dir * half(from.node, a), a.y];
   const r = half(to.node, b) + 2;

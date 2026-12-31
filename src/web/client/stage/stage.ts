@@ -1,14 +1,21 @@
-import { fitted, held, zoomed } from '../../scene/camera';
-import { clamp, ease, mix } from '../../scene/curves';
-import type { Camera, Frame, Insets, Live } from '../../scene/live.types';
+import { fitted, held, reached, zoomed } from '../../scene/camera';
+import { away, clamp, ease, mix } from '../../scene/curves';
+import type {
+  Camera,
+  Frame,
+  Insets,
+  Live,
+  Placing,
+} from '../../scene/live.types';
 import { route, stopsOf } from '../../scene/route';
 import type {
   Point,
   Scene,
   SceneEdge,
   SceneNode,
+  Trace,
 } from '../../scene/scene.types';
-import { isInside, type Trace, traceOf } from '../../scene/trace';
+import { isInside, traceOf } from '../../scene/trace';
 import type { Shot } from '../../tour/tour.types';
 import type { Theme } from '../theme';
 import { LinePainter } from './line-painter';
@@ -166,17 +173,26 @@ export class Stage implements Hands {
     if (to) this.fly(to, animate);
   }
 
+  /** Подъезжает к узлу или рамке, если они за краем холста. */
+  reveal(key: string): void {
+    const at = this.live.get(key)?.to ?? this.endOf(key)?.now;
+    if (!at) return;
+    const { w, h } = at;
+    const box = { x: at.x - w / 2, y: at.y - h / 2, w, h };
+    this.fly(reached(this.aim?.to ?? this.camera, box, this), true);
+  }
+
   zoom(factor: number): void {
     const { left, right } = this.insets;
     const x = left + (this.size.w - left - right) / 2;
     this.zoomAt(factor, { x, y: this.size.h / 2 }, true);
   }
 
-  /** Экранные координаты узла — для снимков и проверок. */
+  /** Экранные координаты узла или рамки — для снимков и проверок. */
   whereIs(key: string): { x: number; y: number } | undefined {
-    const to = this.live.get(key)?.to;
+    const at = this.live.get(key)?.to ?? this.endOf(key)?.now;
     const { x, y, k } = this.camera;
-    return to && { x: to.x * k + x, y: to.y * k + y };
+    return at && { x: at.x * k + x, y: at.y * k + y };
   }
 
   // ─── Руки: что нашлось под указателем и что с ним делают ───
@@ -186,6 +202,7 @@ export class Stage implements Hands {
     const node = this.nodeAt(at)?.node;
     if (node) return { what: 'node', key: node.key, id: node.id };
     const edge = this.edgeAt(at);
+    if (edge?.grip) return { what: 'node', key: edge.grip, id: undefined };
     if (edge) return { what: 'edge', key: edge.key, id: undefined };
     const band = this.scene.bands.find(
       (b) =>
@@ -193,12 +210,15 @@ export class Stage implements Hands {
         at[0] > b.x &&
         at[0] < b.x + b.w &&
         at[1] > b.y &&
-        at[1] < b.y + 30,
+        at[1] < b.y + (b.main ? b.h : 30),
     );
     return band && { what: 'band', key: band.key, id: band.id };
   }
 
-  hover(key: string | undefined): void {
+  hover(target: string | undefined): void {
+    // Рамка-предмет занимает полрисунка: свет от каждого движения мигал бы.
+    const calm = this.scene.bands.some((b) => b.main && b.key === target);
+    const key = calm ? undefined : target;
     if (key === this.hovered) return;
     this.hovered = key;
     this.relight();
@@ -270,10 +290,10 @@ export class Stage implements Hands {
   private edgeAt([x, y]: Point): SceneEdge | undefined {
     const near = 7 / this.camera.k + 3;
     return this.scene.edges.find((edge) => {
-      if (edge.style !== 'bend') return false;
+      if (edge.style !== 'bend' && !edge.grip) return false;
       const label = this.labels.get(edge.key);
       return (
-        this.route(edge)?.some((p) => Math.hypot(p[0] - x, p[1] - y) < near) ||
+        away([x, y], this.route(edge) ?? []) < near ||
         (label !== undefined &&
           Math.abs(label.x - x) < label.w / 2 &&
           Math.abs(label.y - y) < label.h / 2)
@@ -349,15 +369,26 @@ export class Stage implements Hands {
     this.wake();
   }
 
+  /** Конец линии: узел там, где он сейчас, либо рамка на своём месте. */
+  private endOf(key: string): Placing | undefined {
+    const live = this.live.get(key);
+    if (live) return live;
+    const band = this.scene.bands.find((b) => b.key === key);
+    if (!band) return undefined;
+    const { w, h } = band;
+    const at = { x: band.x + w / 2, y: band.y + h / 2, w, h };
+    return { node: { ...at, shape: 'card' }, now: { ...at, a: 1 } };
+  }
+
   private route(edge: SceneEdge): readonly Point[] | undefined {
-    const from = this.live.get(edge.from);
-    const to = this.live.get(edge.to);
+    const from = this.endOf(edge.from);
+    const to = this.endOf(edge.to);
     return from && to ? route(edge, from, to) : undefined;
   }
 
   private bridge({ edge, alpha }: Drawn): void {
-    const from = this.live.get(edge.from);
-    const to = this.live.get(edge.to);
+    const from = this.endOf(edge.from);
+    const to = this.endOf(edge.to);
     if (from && to) this.lines.bridge(stopsOf(edge, from, to), alpha);
   }
 
@@ -378,7 +409,8 @@ export class Stage implements Hands {
     this.clear();
     const soft = clamp((moved - 0.45) / 0.55);
     for (const band of this.scene.bands) {
-      this.lines.band(band, soft * this.bandLight(band));
+      const picked = band.key === this.picked;
+      this.lines.band(band, soft * this.bandLight(band), picked);
     }
     const drawn = this.drawnEdges(soft, wave);
     const isTrunk = (d: Drawn): boolean => d.edge.style === 'lane';
@@ -453,7 +485,7 @@ export class Stage implements Hands {
 
   private bandLight(band: Scene['bands'][number]): number {
     const { lit } = this;
-    if (!lit) return 1;
+    if (!lit || lit.nodes.has(band.key)) return 1;
     const touched = this.scene.nodes.some(
       (n) => lit.nodes.has(n.key) && isInside(n, band),
     );
@@ -491,6 +523,7 @@ export class Stage implements Hands {
         dimmed,
         picked: key === this.picked,
         hovered: key === this.hovered,
+        way: this.lit?.ways?.get(key),
         shade,
       });
     }

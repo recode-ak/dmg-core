@@ -25,7 +25,7 @@ export class LinePainter {
     }
   }
 
-  band(band: Band, alpha: number): void {
+  band(band: Band, alpha: number, picked: boolean): void {
     const { ctx, theme } = this.pen;
     const role = theme.roles[band.role ?? 'plain'];
     if (band.kind !== 'head') {
@@ -40,10 +40,16 @@ export class LinePainter {
       );
       ctx.fillStyle = band.kind === 'box' ? theme.box : role.tint;
       ctx.fill();
+      if (band.main && picked) {
+        ctx.strokeStyle = theme.ink;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
     }
     ctx.globalAlpha = alpha;
     const quiet = band.role === 'data' && band.kind === 'box';
-    ctx.fillStyle = quiet ? theme.soft : role.line;
+    const ink = band.main ? theme.ink : quiet ? theme.soft : role.line;
+    ctx.fillStyle = ink;
     ctx.textBaseline = 'middle';
     ctx.textAlign = band.kind === 'head' ? 'center' : 'left';
     const at = band.kind === 'head' ? band.x + band.w / 2 : band.x + 14;
@@ -56,6 +62,7 @@ export class LinePainter {
     ctx.fillText(title, at, line);
     if (band.note) {
       this.pen.font(14);
+      ctx.fillStyle = band.main ? theme.soft : ink;
       ctx.fillText(band.note, at + shift, line);
     }
     ctx.globalAlpha = 1;

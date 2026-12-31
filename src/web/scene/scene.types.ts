@@ -69,6 +69,7 @@ export type Point = readonly [number, number];
 
 export interface SceneEdge {
   readonly key: string;
+  /** Концы — узлы; у `lane` концом бывает и рамка. */
   readonly from: string;
   readonly to: string;
   readonly role: Role;
@@ -81,6 +82,8 @@ export interface SceneEdge {
   readonly width?: number;
   /** Видна вполсилы, пока на неё не навели. */
   readonly quiet?: boolean;
+  /** Узел, который нажимают вместе с линией: её подпись. */
+  readonly grip?: string;
   readonly arrow?: boolean;
   readonly wave?: number;
 }
@@ -97,8 +100,21 @@ export interface Band {
   readonly id?: string;
   /** Заголовок у нижнего края: сверху в полосу входят линии. */
   readonly foot?: boolean;
+  /** Рамка сама — предмет рисунка: имя цветом текста, нажимается вся. */
+  readonly main?: boolean;
   /** `box` — группа с заголовком внутри, `lane` — полоса, `head` — только заголовок колонки. */
   readonly kind: 'box' | 'lane' | 'head';
+}
+
+/** Как узел связан с выбранным: `in` — от узла к выбранному, `out` — от выбранного к узлу. */
+export type Way = 'in' | 'out' | 'both';
+
+/** Что подсветить вместе с выбранным: узлы, рамки и линии. */
+export interface Trace {
+  readonly nodes: ReadonlySet<string>;
+  readonly edges: ReadonlySet<string>;
+  /** Знак направления на узлах, к которым линий на рисунке нет. */
+  readonly ways?: ReadonlyMap<string, Way>;
 }
 
 export interface Scene {
@@ -107,6 +123,8 @@ export interface Scene {
   readonly bands: readonly Band[];
   /** Что подсветить вокруг узла: соседей или весь путь в обе стороны. */
   readonly trace: 'near' | 'path';
+  /** Свой след ключа — там, где по линиям его не собрать. */
+  readonly traces?: ReadonlyMap<string, Trace>;
   /** Главное сцены: целиком не помещается читаемо — камера открывается здесь. */
   readonly focus?: string;
   /** Узлы появляются волнами по полю `wave`. */

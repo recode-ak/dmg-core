@@ -8,6 +8,8 @@ export interface Theme {
   readonly soft: string;
   readonly line: string;
   readonly box: string;
+  /** Кто обращается к выбранному и к кому оно само. */
+  readonly ways: { readonly in: string; readonly out: string };
   readonly roles: Record<
     Role,
     {
@@ -27,6 +29,7 @@ export const LIGHT: Theme = {
   soft: '#566973',
   line: '#9fb0b8',
   box: '#f6f9fa',
+  ways: { in: '#17803d', out: '#2563d9' },
   roles: {
     person: {
       fill: '#e2502b',
@@ -61,6 +64,7 @@ export const DARK: Theme = {
   soft: '#9db1bb',
   line: '#4d626d',
   box: '#14222a',
+  ways: { in: '#4fd08a', out: '#74adff' },
   roles: {
     person: {
       fill: '#ff6f47',

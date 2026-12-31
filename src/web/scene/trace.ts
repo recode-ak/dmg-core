@@ -1,10 +1,4 @@
-import type { Band, Scene, SceneNode } from './scene.types';
-
-/** Что подсветить вместе с выбранным: узлы и линии. */
-export interface Trace {
-  readonly nodes: ReadonlySet<string>;
-  readonly edges: ReadonlySet<string>;
-}
+import type { Band, Scene, SceneNode, Trace } from './scene.types';
 
 /** Узел стоит в рамке. */
 export function isInside(node: SceneNode, band: Band): boolean {
@@ -18,6 +12,8 @@ export function isInside(node: SceneNode, band: Band): boolean {
 
 /** След узла, линии или рамки; ключа нет в сцене — `undefined`. */
 export function traceOf(scene: Scene, key: string): Trace | undefined {
+  const own = scene.traces?.get(key);
+  if (own) return own;
   const band = scene.bands.find((b) => b.key === key);
   if (band) return bandTrace(scene, band);
   const edge = scene.edges.find((e) => e.key === key);
