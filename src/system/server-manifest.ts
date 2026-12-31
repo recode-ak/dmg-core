@@ -196,18 +196,16 @@ function checkNames(instances: readonly Instance[], errors: string[]): void {
       const field = fields.app === MAP_FILE ? `${at}.app` : at;
       errors.push(`${field} — «${MAP_FILE}» занято файлом карты`);
     }
-    const graph = Object.hasOwn(fields, 'graph');
-    const title = Object.hasOwn(fields, 'title');
-    if (graph && title) {
+    if (Object.hasOwn(fields, 'graph') && Object.hasOwn(fields, 'title')) {
       errors.push(
         `${at}.title — лишнее: у приложения с графом название берётся из графа`,
       );
     }
-    // Опечатка в самом поле уже названа — второй отказ о том же не нужен.
-    const misspelt = Object.keys(fields).some((field) =>
-      ['graph', 'title'].includes(similar(field, ['graph', 'title']) ?? ''),
+    // Одно из полей есть — точно или с опечаткой, а опечатка уже названа.
+    const sourced = Object.keys(fields).some(
+      (field) => similar(field, ['graph', 'title']) !== undefined,
     );
-    if (written && !graph && !title && !misspelt) {
+    if (written && !sourced) {
       errors.push(`${at}.title — нужно: графа нет, название взять неоткуда`);
     }
   }

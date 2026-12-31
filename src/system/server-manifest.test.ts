@@ -317,6 +317,107 @@ describe('манифест сервера', () => {
     expect(errors[0]).toContain(message);
   });
 
+  test.each<[string, Spoil]>([
+    ['имя с цифры 0', (m) => (m.name = '0-demo')],
+    ['имя с цифры 9', (m) => (m.name = '9-demo')],
+    ['порт процесса 1', (m) => (m.instances.accounts.processes.accounts = [1])],
+    [
+      'порт процесса 65535',
+      (m) => (m.instances.accounts.processes.accounts = [65535]),
+    ],
+    ['порт машины 9', (m) => (m.ports['9'] = 'x')],
+    ['порт машины 9999', (m) => (m.ports['9999'] = 'x')],
+    ['порт машины 65535', (m) => (m.ports['65535'] = 'x')],
+  ])('граница: %s — принято', (_, change) => {
+    expect(broken(change)).toEqual([]);
+  });
+
+  test.each(['0', '080', '1e3', '65536', '100000'])(
+    'порт машины «%s» — отказ',
+    (key) => {
+      expect(broken((m) => (m.ports[key] = 'x'))).toEqual([
+        `ports.${key} — номер порта — от 1 до 65535`,
+      ]);
+    },
+  );
+
+  test('порт процесса 65536 — отказ', () => {
+    expect(
+      broken((m) => (m.instances.accounts.processes.accounts = [65536])),
+    ).toEqual(['instances.accounts.processes.accounts.0 — порт от 1 до 65535']);
+  });
+
+  test.each<[string, Spoil, string[]]>([
+    [
+      'имя в needs числом',
+      (m) => (m.instances.accounts.needs = [5]),
+      ['instances.accounts.needs.0 — имя — строкой'],
+    ],
+    [
+      'needs строкой',
+      (m) => (m.instances.accounts.needs = 'mail'),
+      ['instances.accounts.needs — ожидался список'],
+    ],
+    [
+      'paths строкой',
+      (m) => (m.instances.landing.sites[0].paths = '/'),
+      ['instances.landing.sites.0.paths — ожидался список путей'],
+    ],
+    [
+      'два пути числом — не повтор адреса',
+      (m) => (m.instances.landing.sites[0].paths = [5, 5]),
+      [
+        'instances.landing.sites.0.paths.0 — путь — строкой',
+        'instances.landing.sites.0.paths.1 — путь — строкой',
+      ],
+    ],
+    [
+      'два сайта без домена — не повтор адреса',
+      (m) => (m.instances.landing.sites = [{ paths: ['/'] }, { paths: ['/'] }]),
+      [
+        'instances.landing.sites.0.domain — поле обязательно',
+        'instances.landing.sites.1.domain — поле обязательно',
+      ],
+    ],
+    [
+      'instances списком — правила по нему не идут',
+      (m) => (m.instances = [{ needs: ['nowhere'] }]),
+      ['instances — ожидался объект'],
+    ],
+    [
+      'нет external, а needs чужого не знает',
+      (m) => {
+        delete m.external;
+        m.instances['my-shop'].needs = ['nowhere'];
+      },
+      [
+        'instances.my-shop.needs — «nowhere» нет ни среди приложений, ни в external',
+      ],
+    ],
+    [
+      'три лишние буквы — уже не опечатка',
+      (m) => (m.instances.accounts.needs = ['mailxyz']),
+      [
+        'instances.accounts.needs — «mailxyz» нет ни среди приложений, ни в external',
+      ],
+    ],
+    [
+      'все поля, кроме graph и title',
+      (m) => {
+        delete m.instances['my-shop'].graph;
+        m.instances['my-shop'].retiring = true;
+      },
+      ['instances.my-shop.title — нужно: графа нет, название взять неоткуда'],
+    ],
+    [
+      'опечатка в graph — без второй ошибки',
+      (m) => (m.instances.bus = { grap: 'bus' }),
+      ['instances.bus.grap — нет такого поля — похоже на «graph»'],
+    ],
+  ])('%s', (_, spoil, expected) => {
+    expect(broken(spoil)).toEqual(expected);
+  });
+
   test('экземпляр index.html с другим именем приложения — принят', () => {
     expect(
       broken((m) => {
