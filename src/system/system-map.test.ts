@@ -627,6 +627,16 @@ describe('со снимком сервера', () => {
     });
   });
 
+  test('у приложения без графа сравнивать нечего', () => {
+    const map = buildSystemMap(server(), graphs(), {
+      ...snapshot,
+      processes: { shop: true },
+      watched: ['shop'],
+      versions: { bus: '2.0.0' },
+    });
+    expect(map.checked?.divergences).toEqual([]);
+  });
+
   test('граф той же версии или номера в снимке нет — строки о графе нет', () => {
     for (const version of ['v1.0.0', '1.0.0 · 0a1b2c3d', '0a1b2c3d']) {
       const map = buildSystemMap(server(), graphs(), {
@@ -654,5 +664,6 @@ describe('со снимком сервера', () => {
       { name: 'dmg-ui', version: 'v0.66.0' },
     ]);
     expect(app(map, 'shop').clients).toBeUndefined();
+    expect(app(map, 'shop').packages).toBeUndefined();
   });
 });
