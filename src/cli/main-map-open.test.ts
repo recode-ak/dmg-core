@@ -176,6 +176,7 @@ function shop() {
   return graph('shop', 'Магазин', [
     ...extra,
     ...module('shop', 'stock', ['q:left']),
+    ...module('shop', 'cellar', ['q:deep']),
     ...LOOSE,
     node('notification', 'shop/orders/done', {
       recipients: { from: 'data', input: { who: 'zzleak-input' } },
@@ -457,7 +458,7 @@ describe('dmg-core map --open', () => {
     expect(card).not.toContain('dig');
     expect(card.split('open.example')).toHaveLength(2);
     // свой модуль на карте, даже если к нему никто не обращается
-    expect(card).toContain('"club/members"');
+    expect(card).toContain('"shop/cellar"');
     expect(card).toContain('dmg-core v0.35.0');
     expect(card).toContain('"wires"');
     // сосед на другом сервере — под именем из графа

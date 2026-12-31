@@ -89,6 +89,7 @@ describe('хозяин внешнего модуля', () => {
       twin,
     });
     expect(between(map)).toEqual(['club/desk > ?/tasks']);
+    expect(map.apps.at(-1)?.label).toBe('Хозяин не назван');
     expect(map.apps.find((app) => app.key === '?')?.modules[0]?.label).toBe(
       'Задачи',
     );
@@ -223,6 +224,35 @@ describe('сосед на другом сервере', () => {
     expect(map.links[0]?.anyInstance).toBeUndefined();
     // порядок подъёма — только этого сервера
     expect(map.order).toEqual([['club']]);
+  });
+
+  test('зовут двое и разные модули: модули — по одному разу', () => {
+    const shared = module('club', 'letters', ['send'], owned, 'Письма');
+    const doc = graph(
+      'club',
+      'Клуб',
+      [
+        ...module('club', 'desk', ['ask']),
+        ...module('club', 'tasks', ['q:list'], owned),
+        ...shared,
+      ],
+      [
+        ['club/desk/ask', 'calls', 'club/tasks/list'],
+        ['club/desk/ask', 'calls', 'club/letters/send'],
+      ],
+    );
+    const map = buildSystemMap(
+      manifest(
+        { club: { graph: 'club' }, two: { app: 'club', graph: 'club' } },
+        { mail: 'Почта' },
+      ),
+      { club: doc, two: doc },
+    );
+    const far = map.apps.find((app) => app.key === 'mail');
+    expect(far?.modules.map((part) => part.key)).toEqual([
+      'mail/tasks',
+      'mail/letters',
+    ]);
   });
 
   test('имя и в needs, и хозяин — один узел, а не два', () => {
