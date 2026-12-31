@@ -1,0 +1,10 @@
+const O='/tmp/claude-1000/s/897866899956/scratchpad/security/';
+const g=await Bun.file('/tmp/claude-1000/s/897866899956/scratchpad/graphs-sha/users.json').json();
+const uc=g.nodes.find((n:any)=>n.kind==='useCase'); const m=g.nodes.find((n:any)=>n.kind==='module');
+g.topSecret='LEAK-top'; uc.nodeKey='LEAK-node'; uc.props.settings={BOT_TOKEN:'LEAK-settings'}; uc.props.route='/LEAK-route';
+uc.props.deep={examples:[{x:'LEAK-nested-examples'}],data:'LEAK-nested-data'}; uc.props.examples=['LEAK-top-examples']; uc.props.source='/home/LEAK-src/a.ts';
+uc.props.input.properties[Object.keys(uc.props.input.properties)[0]]={type:'string',default:'LEAK-default',examples:['LEAK-ex'],enum:['LEAK-enum'],description:'d'};
+g.edges[0].props={note:'LEAK-edge'};
+m.description='X</script><script>window.PWN=1</script><!--script--><!-- <script> $& $` \u2028 <img src=x onerror=window.PWN=2>'; m.label='</SCRIPT ><b>B</b>'; g.app.name='</title><script>window.PWN=3</script>';
+g.nodes.find((n:any)=>n.kind==='app').label='<img src=x onerror=window.PWN=4>';
+await Bun.write(O+'evil.json',JSON.stringify(g));
