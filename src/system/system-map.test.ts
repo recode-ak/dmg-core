@@ -60,6 +60,23 @@ describe('хозяин внешнего модуля', () => {
     expect(map.notes).toEqual([]);
   });
 
+  test('тёзки разного вида обращаются оба, один и тот же — один раз', () => {
+    const { nodes, edges, ...rest } = club([
+      ['club/desk/plan', 'calls', 'club/tasks/take'],
+      ['club/desk/plan', 'calls', 'club/tasks/take'],
+      ['club/desk/nightly', 'calls', 'club/tasks/take'],
+    ]);
+    const nightly = node('job', 'club/desk/nightly', {}, 'plan');
+    const map = buildSystemMap(manifest(APPS), {
+      club: { ...rest, edges, nodes: [...nodes, nightly] },
+      shop: shop(),
+    });
+    expect(map.links[0]?.uses[0]?.by).toEqual([
+      { label: 'plan', word: 'Действие' },
+      { label: 'plan', word: 'Программа делает по расписанию' },
+    ]);
+  });
+
   test('двойник по имени: хозяин не назван, связь не теряется', () => {
     const twin = graph(
       'twin',
