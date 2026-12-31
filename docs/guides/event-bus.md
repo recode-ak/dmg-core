@@ -4,6 +4,7 @@ covers:
   - src/cli/feed/app-list.ts
   - src/app/remote/feed-endpoint.ts
   - src/app/sqlite/sqlite-feed.ts
+verified: 573eed64
 ---
 
 # Поднять шину
