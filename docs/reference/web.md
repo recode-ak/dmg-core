@@ -2,7 +2,7 @@
 covers:
   - src/web/**
   - src/cli/web-command.ts
-verified: 887086ee
+verified: 25aa07a1
 ---
 
 # Страница графа: `dmg-core web`
