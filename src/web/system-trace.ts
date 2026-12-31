@@ -104,10 +104,8 @@ export function systemTraces(
     );
   }
   for (const { app } of apps) {
-    const foreign = links.filter(
-      ({ from, to }) =>
-        homeOf(from) !== homeOf(to) &&
-        [homeOf(from), homeOf(to)].includes(app.key),
+    const foreign = links.filter(({ from, to }) =>
+      [homeOf(from), homeOf(to)].includes(app.key),
     );
     const others = (ends: readonly string[]) =>
       ends.filter((one) => homeOf(one) !== app.key).map(partKey);

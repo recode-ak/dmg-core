@@ -184,6 +184,61 @@ describe('связи приложений', () => {
     expect(needed.y).toBeGreaterThan(frame.y + frame.h);
   });
 
+  test('рамки не налезают друг на друга, линия входит в грань своей', () => {
+    for (const room of [wide, { w: 420, h: 1400 }]) {
+      const scene = draw('both', { room });
+      const [a, b] = [band(scene, 'app:club'), band(scene, 'app:shop')];
+      const apart =
+        a.x + a.w < b.x ||
+        b.x + b.w < a.x ||
+        a.y + a.h < b.y ||
+        b.y + b.h < a.y;
+      expect(apart).toBe(true);
+      for (const { from, to, points } of scene.edges) {
+        for (const [key, at] of [
+          [from, points?.[0]],
+          [to, points?.at(-1)],
+        ] as const) {
+          if (!key.startsWith('app:') || !at) continue;
+          const { x, y, w, h } = band(scene, key);
+          const [dx, dy] = [at[0] - x, at[1] - y];
+          const off = Math.min(...[dx, w - dx, dy, h - dy].map(Math.abs));
+          expect(off).toBeLessThanOrEqual(3);
+        }
+      }
+    }
+  });
+
+  test('полоса подписана, лишнее в ней переносится, а не вылезает', () => {
+    const lone = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((one) =>
+      app(`lone-${one}`, { page: false }),
+    );
+    const scene = draw('back', {
+      of: { ...map, apps: [...map.apps, ...lone] },
+    });
+    const row = band(scene, 'row:alone');
+    expect(row.title).toBe('С другими здесь не связаны');
+    expect(band(scene, 'row:needed').title).toBe(
+      'Обращений здесь не видно, но зависимость записана',
+    );
+    const cards = lone.map((one) => node(scene, `app:${one.key}`));
+    expect(cards.every((one) => within(one, row))).toBe(true);
+    const lines = new Set(cards.map((one) => one.y - one.h / 2));
+    expect(lines.size).toBeGreaterThan(1);
+    expect(lines.size).toBeLessThan(cards.length);
+  });
+
+  test('без линий, но сам от кого-то зависит — это сказано на карточке', () => {
+    const needy = app('needy', {
+      page: false,
+      needs: [{ label: 'bus', key: 'bus' }],
+    });
+    const scene = draw('back', { of: { ...map, apps: [...map.apps, needy] } });
+    expect(node(scene, 'app:needy').sub).toBe(
+      'устройство не описано · зависит от: bus',
+    );
+  });
+
   test('связей нет вовсе — рисуются одни полосы', () => {
     const scene = draw('back', { of: { ...map, links: [] } });
     expect(scene.edges).toEqual([]);
@@ -304,6 +359,35 @@ describe('что светится вместе с выбранным', () => {
     expect(edges).toEqual(pair);
   });
 
+  test('приложение, которое обращается само: свои части без знаков', () => {
+    const twice = [
+      ...map.links,
+      link('club/visits', 'shop/orders', 'get'),
+      link('shop/stock', 'bus/x', 'send'),
+    ];
+    const apps = map.apps.map((one) =>
+      one.key === 'bus' ? { ...one, modules: [part('bus/x')] } : one,
+    );
+    const scene = draw('back', { of: { ...map, apps, links: twice } });
+    const { ways, nodes, edges } = lit(scene, 'app:club');
+    // Два обращения к одной части — всё ещё одно направление.
+    expect(ways).toEqual({ 'part:shop/orders': 'out' });
+    expect(nodes).toEqual([
+      'app:club',
+      'pair:club>shop',
+      'part:club/members',
+      'part:club/visits',
+      'part:shop/orders',
+    ]);
+    expect(edges).toEqual(pair);
+    // Пара светит только свои части, а не всё, к чему обращается первый.
+    expect(lit(scene, 'pair:shop>bus').nodes).toEqual([
+      'pair:shop>bus',
+      'part:bus/x',
+      'part:shop/stock',
+    ]);
+  });
+
   test('приложение без линий светит тех, кто записал, что зависит от него', () => {
     const { ways, nodes, edges } = lit(draw('back'), 'app:bus');
     expect(nodes).toEqual([
@@ -387,6 +471,22 @@ describe('что светится вместе с выбранным', () => {
       'part:shop/orders',
     ]);
     expect(edges).toEqual(pair);
+  });
+
+  test('пара: обращения того же приложения к третьему в неё не входят', () => {
+    const apps = map.apps.map((one) =>
+      one.key === 'bus' ? { ...one, modules: [part('bus/x')] } : one,
+    );
+    const links = [...map.links, link('club/visits', 'bus/x', 'send')];
+    const { nodes } = lit(
+      draw('back', { of: { ...map, apps, links } }),
+      'pair:club>shop',
+    );
+    expect(nodes).toEqual([
+      'pair:club>shop',
+      'part:club/members',
+      'part:shop/orders',
+    ]);
   });
 
   test('ключ рисунка и выбранное переводятся друг в друга', () => {
