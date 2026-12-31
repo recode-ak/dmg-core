@@ -403,9 +403,10 @@ describe('сверка на странице', () => {
   const shop = app('shop', { label: 'Лавка', version: '2.0.0 · 0a1b2c3d' });
   const club = app('club', { label: 'Клуб', clients: { shop: 'v1.9.0' } });
 
-  test('время сверки — в UTC', () => {
-    expect(checkedLine(checked.at)).toBe(
-      'сверено с сервером 02.01.2030, 00:04 UTC',
+  test('время сверки — по часам читающего', () => {
+    expect(checkedLine(checked.at, 'UTC')).toBe('сверено 02.01.2030, 00:04');
+    expect(checkedLine(checked.at, 'Asia/Almaty')).toBe(
+      'сверено 02.01.2030, 05:04',
     );
   });
 

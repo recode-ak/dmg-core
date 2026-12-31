@@ -138,8 +138,24 @@ class Assembly {
 
   private checked(): Pick<SystemMap, 'checked'> {
     if (!this.snapshot) return {};
-    const divergences = reconcile(this.manifest, this.snapshot);
+    const divergences = [
+      ...reconcile(this.manifest, this.snapshot),
+      ...this.stale(this.snapshot.versions),
+    ];
     return { checked: { at: this.snapshot.at, divergences } };
+  }
+
+  /** Графы не от той версии, что на сервере: связи на карте были бы чужими */
+  private stale(versions: ServerSnapshot['versions']): string[] {
+    return this.sides.flatMap(({ instance, g }) => {
+      const label = Object.hasOwn(versions, instance) ? versions[instance] : '';
+      // Подпись из одного SHA с графом не сравнить: коммита в нём нет.
+      const number = label?.match(/^v?(\d+\.\d+\.\d+)/)?.[1];
+      const built = g?.doc.app.version;
+      return number && built && number !== built
+        ? [`граф ${instance} — от версии ${built}, на сервере ${number}`]
+        : [];
+    });
   }
 
   /** Версия и то, что о приложении знает только снимок */

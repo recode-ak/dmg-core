@@ -254,7 +254,7 @@ function snapshot(listened: number[] = [], extra: object = {}): void {
       processes: {},
       ports: listened,
       outside: listened,
-      ...{ sites: [], watched: [], versions: { shop: '2.0.0' } },
+      ...{ sites: [], watched: [], versions: { shop: '1.2.0' } },
       ...{ clients: {}, packages: {}, ...extra },
     }),
   );
@@ -321,6 +321,15 @@ describe('dmg-core map --snapshot', () => {
     expect(result.code).toBe(0);
     const html = readFileSync(temp().file('site/index.html'), 'utf8');
     expect(html).toContain('"checked":{"at":"2030-01-02T03:04:05Z"');
+  });
+
+  test('граф не от той версии, что на сервере, — тоже расхождение', () => {
+    server();
+    snapshot([], { versions: { shop: '2.0.0' } });
+    const result = run(...BUILD, '--snapshot', 'snapshot.json');
+    expect(result.stdout).toEndWith('расхождений — 1\n');
+    const html = readFileSync(temp().file('site/index.html'), 'utf8');
+    expect(html).toContain('граф shop — от версии 1.2.0, на сервере 2.0.0');
   });
 
   test('негодный снимок при сборке — каталога нет', () => {

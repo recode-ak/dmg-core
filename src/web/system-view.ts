@@ -77,11 +77,13 @@ export function pairVersions(
   ];
 }
 
-/** Время сверки — в UTC: у читающего страницу оно своё */
-export function checkedLine(at: string): string {
-  const iso = new Date(at).toISOString();
-  const [year, month, day] = iso.slice(0, 10).split('-');
-  return `сверено с сервером ${day}.${month}.${year}, ${iso.slice(11, 16)} UTC`;
+/** Время сверки — по часам читающего; `timeZone` — для проверки */
+export function checkedLine(at: string, timeZone?: string): string {
+  const moment = new Date(at).toLocaleString('ru', {
+    ...{ day: '2-digit', month: '2-digit', year: 'numeric' },
+    ...{ hour: '2-digit', minute: '2-digit', timeZone },
+  });
+  return `сверено ${moment}`;
 }
 
 /** Общий пакет; подпись из снимка иногда уже называет его сама */

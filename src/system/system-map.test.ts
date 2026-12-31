@@ -622,8 +622,21 @@ describe('со снимком сервера', () => {
       at: '2030-01-02T03:04:05Z',
       divergences: [
         'процесс shop (shop-main) — в манифесте есть, на сервере нет',
+        'граф shop-main — от версии 1.0.0, на сервере 2.0.0',
       ],
     });
+  });
+
+  test('граф той же версии или номера в снимке нет — строки о графе нет', () => {
+    for (const version of ['v1.0.0', '1.0.0 · 0a1b2c3d', '0a1b2c3d']) {
+      const map = buildSystemMap(server(), graphs(), {
+        ...snapshot,
+        processes: { shop: true },
+        watched: ['shop'],
+        versions: { 'shop-main': version },
+      });
+      expect(map.checked?.divergences).toEqual([]);
+    }
   });
 
   test('версия — из снимка, не снята — не из графа; без графа тоже', () => {

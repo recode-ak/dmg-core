@@ -75,11 +75,7 @@ export class MapCommand {
         : await this.snapshot(args.snapshot, manifest);
     if (build) {
       const { graphs, out } = build;
-      const apps = await this.build(manifest, graphs, out, snapshot);
-      const found = snapshot
-        ? `, расхождений — ${reconcile(manifest, snapshot).length}`
-        : '';
-      return done(`${out}: карта и страниц приложений — ${apps}${found}`);
+      return done(await this.build(manifest, graphs, out, snapshot));
     }
     const count = Object.keys(manifest.instances).length;
     const fine = `${file}: манифест в порядке, экземпляров — ${count}`;
@@ -113,13 +109,13 @@ export class MapCommand {
     return parsed.value;
   }
 
-  /** Пишет каталог `out` и отвечает, сколько в нём страниц приложений */
+  /** Пишет каталог `out` и отвечает, что в нём */
   private async build(
     manifest: ServerManifest,
     dir: string,
     out: string,
     snapshot: ServerSnapshot | undefined,
-  ): Promise<number> {
+  ): Promise<string> {
     const graphs = await this.graphs(manifest, dir);
     const site = new SiteDir(this.root, out);
     const refusal = await site.refusal();
@@ -132,7 +128,11 @@ export class MapCommand {
       pages.set(`${app.key}/index.html`, await new WebPage(graph).html());
     }
     await site.write(pages);
-    return pages.size - 1;
+    const { checked } = map;
+    const found = checked
+      ? `, расхождений — ${checked.divergences.length}`
+      : '';
+    return `${out}: карта и страниц приложений — ${pages.size - 1}${found}`;
   }
 
   /** Графы экземпляров из `<каталог>/<экземпляр>.json` */
