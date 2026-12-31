@@ -5,7 +5,7 @@ covers:
   - src/cli/site-dir.ts
   - src/web/system-*.ts
   - src/web/client/system/**
-verified: 951305d9
+verified: 547f6691
 ---
 
 # Манифест сервера и карта системы: `dmg-core map`
