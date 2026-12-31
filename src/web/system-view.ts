@@ -46,11 +46,19 @@ export function versionNote(app: MapApp, checked: boolean): string | undefined {
 }
 
 /** Строка о версии на панели приложения */
-export function versionLine(app: MapApp, checked: boolean): string {
+export function versionLine(
+  app: MapApp,
+  checked: boolean,
+  open = false,
+): string {
   const hidden = app.page
     ? []
     : ['Устройство не описано: что внутри, не видно.'];
   if (app.key === UNOWNED) return hidden.join(' ');
+  if (open) {
+    const version = app.version ? [`Версия ${app.version}.`] : [];
+    return [...version, ...hidden].join(' ');
+  }
   if (checked) {
     const version = app.version ? ` ${app.version}` : ' не снята';
     return [`Версия на сервере${version}.`, ...hidden].join(' ');
@@ -69,11 +77,13 @@ export function pairVersions(
   const source = map.apps.find((app) => app.key === from);
   const target = map.apps.find((app) => app.key === to);
   if (!map.checked || !source || !target || to === UNOWNED) return [];
-  const said = (words: string, version: string | undefined) =>
-    version ? `${words}: ${version}` : `${words} не снята`;
+  const said = (words: string, version: string | undefined) => {
+    if (version) return [`${words}: ${version}`];
+    return map.open ? [] : [`${words} не снята`];
+  };
   return [
-    said(`Версия «${target.label}» на сервере`, target.version),
-    said(`Версия клиента у «${source.label}»`, source.clients?.[to]),
+    ...said(`Версия «${target.label}» на сервере`, target.version),
+    ...said(`Версия клиента у «${source.label}»`, source.clients?.[to]),
   ];
 }
 

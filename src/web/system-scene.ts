@@ -77,7 +77,8 @@ function arrange(
       measure,
       ratio,
       front: view === 'both' ? channelGroups(one.app, off) : undefined,
-      checked: map.checked !== undefined,
+      // В открытой сборке о неснятой версии не говорят.
+      checked: map.checked !== undefined && !map.open,
     });
   const linked = rows.linked.map((one) => boxOf(one));
   const drawn = rankedScene(

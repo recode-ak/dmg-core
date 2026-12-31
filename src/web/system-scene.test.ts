@@ -265,6 +265,19 @@ describe('рамка приложения', () => {
     expect(band(scene, 'app:?').note).toBe('устройство не описано');
   });
 
+  test('в открытой сборке «версия не снята» не пишется', () => {
+    const of: SystemMap = {
+      ...map,
+      open: true,
+      apps: [{ ...club, version: undefined }, app('bus')],
+      links: [],
+      checked: { at: '2030-01-02T03:04:05Z' },
+    };
+    const scene = draw('back', { of });
+    expect(band(scene, 'app:club').note).toBe('');
+    expect(node(scene, 'app:bus').sub).toBe('');
+  });
+
   test('шире карточка только у того, на ком есть пояснение', () => {
     const scene = draw('back');
     expect(node(scene, 'app:bus').w).toBeGreaterThan(node(scene, 'app:old').w);

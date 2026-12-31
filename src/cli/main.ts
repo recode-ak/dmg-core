@@ -28,7 +28,7 @@ const USAGE = [
   '               dmg-core graph [<файл>] [--out <путь>]',
   '               dmg-core web [<файл>] [--from <graph.json>] [--out <путь>]',
   '               dmg-core map <манифест> --check [--snapshot <файл>]',
-  '               dmg-core map <манифест> --graphs <каталог> --out <каталог> [--snapshot <файл>]',
+  '               dmg-core map <манифест> --graphs <каталог> --out <каталог> [--snapshot <файл>] [--open]',
   '               dmg-core show <id> [<файл>] [--json]',
   '               dmg-core who-calls <id> [<файл>] [--json]',
   '               dmg-core impact <id> [<файл>] [--json]',

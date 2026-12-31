@@ -107,19 +107,25 @@ export class SystemPanel {
           map.notes.map((note) => h('li', {}, note)),
         ),
       ],
+      this.caveats(),
+    ].flat();
+  }
+
+  private caveats(): Child {
+    const { map } = this.index;
+    const lines = [
+      !map.checked && 'С сервером не сверено: версии взяты из кода.',
+      map.links.some((link) => link.byName) &&
+        'Чей модуль, к которому обращаются из другого приложения, определено по названию.',
+    ].filter((line) => line !== false);
+    return (
+      lines.length > 0 &&
       h(
         'ul',
         { class: 'caveats' },
-        !map.checked &&
-          h('li', {}, 'С сервером не сверено: версии взяты из кода.'),
-        map.links.some((link) => link.byName) &&
-          h(
-            'li',
-            {},
-            'Чей модуль, к которому обращаются из другого приложения, определено по названию.',
-          ),
-      ),
-    ].flat();
+        lines.map((line) => h('li', {}, line)),
+      )
+    );
   }
 
   private app(key: string, state: State): Child[] | undefined {
@@ -174,11 +180,7 @@ export class SystemPanel {
       this.sheet.back(),
       h('h2', {}, app.label),
       app.about && h('p', {}, prose(app.about)),
-      h(
-        'p',
-        { class: 'hint' },
-        versionLine(app, this.index.map.checked !== undefined),
-      ),
+      this.version(app),
       app.retiring && h('p', {}, 'Выводится из работы.'),
       link,
       side('from'),
@@ -188,15 +190,20 @@ export class SystemPanel {
       parts('Бэкенд', 'data', app.modules),
       parts('Фронтенд', 'person', app.screens),
       this.needs(app),
-      this.lines('На сервере', server),
+      this.lines(this.index.map.open ? 'Адрес' : 'На сервере', server),
       this.lines('Общие пакеты', (app.packages ?? []).map(packageLine)),
     ].flat(2) as Child[];
   }
 
+  private version(app: MapApp): Child {
+    const { checked, open } = this.index.map;
+    const line = versionLine(app, checked !== undefined, open);
+    return line !== '' && h('p', { class: 'hint' }, line);
+  }
+
   private divergences(): Child[] {
-    const { checked } = this.index.map;
-    if (!checked) return [];
-    const { divergences } = checked;
+    const divergences = this.index.map.checked?.divergences;
+    if (!divergences) return [];
     if (divergences.length === 0) {
       return [h('p', {}, 'Расхождений с сервером нет.')];
     }

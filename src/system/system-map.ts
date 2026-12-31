@@ -58,15 +58,17 @@ interface Call {
 /**
  * Карта сервера из манифеста и графов экземпляров (D-193): кто к кому
  * обращается и чей каждый внешний модуль. Со снимком — ещё версии с сервера и
- * расхождения. Файлов и сети не читает.
+ * расхождения. Файлов и сети не читает. `retiringLast` — для открытой сборки:
+ * снятые не занимают у остальных ни номер, ни подпись чужого модуля.
  * @see src/system/system-map.test.ts
  */
 export function buildSystemMap(
   manifest: ServerManifest,
   graphs: Readonly<Record<string, WebDocument>>,
   snapshot?: ServerSnapshot,
+  { retiringLast = false }: { readonly retiringLast?: boolean } = {},
 ): SystemMap {
-  return new Assembly(manifest, graphs, snapshot).map();
+  return new Assembly(manifest, graphs, snapshot, retiringLast).map();
 }
 
 class Assembly {
@@ -79,6 +81,7 @@ class Assembly {
     private readonly manifest: ServerManifest,
     graphs: Readonly<Record<string, WebDocument>>,
     private readonly snapshot: ServerSnapshot | undefined,
+    private readonly retiringLast: boolean,
   ) {
     const taken = new Map<string, number>();
     const twins = new Map<string, number>();
@@ -86,10 +89,21 @@ class Assembly {
       const app = fields.app ?? name;
       twins.set(app, (twins.get(app) ?? 0) + 1);
     }
-    for (const [instance, fields] of Object.entries(manifest.instances)) {
+    // Номер экземпляра снятые получают последними: у оставшихся в открытой
+    // сборке от них не остаётся и следа.
+    const numbers = new Map<string, number>();
+    for (const [instance, fields] of this.ordered(
+      Object.entries(manifest.instances),
+      ([, one]) => one.retiring,
+    )) {
       const app = fields.app ?? instance;
       const nth = (taken.get(app) ?? 0) + 1;
       taken.set(app, nth);
+      numbers.set(instance, nth);
+    }
+    for (const [instance, fields] of Object.entries(manifest.instances)) {
+      const app = fields.app ?? instance;
+      const nth = numbers.get(instance) ?? 1;
       const doc = Object.hasOwn(graphs, instance)
         ? graphs[instance]
         : undefined;
@@ -114,7 +128,10 @@ class Assembly {
 
   map(): SystemMap {
     for (const side of this.sides) this.parts(side);
-    for (const side of this.sides) if (side.g) this.calls(side, side.g);
+    // Подпись чужого модуля берётся у первого клиента, поэтому снятые — после.
+    for (const side of this.ordered(this.sides, (one) => one.fields.retiring)) {
+      if (side.g) this.calls(side, side.g);
+    }
     const links = [...this.links.values()].map(
       (draft): MapLink => ({
         from: draft.from,
@@ -278,6 +295,17 @@ class Assembly {
   }
 
   /** Обращения приложения: к соседним модулям своим и к модулям сервисов. */
+  /** По порядку манифеста; при `retiringLast` всё под снос — в конце. */
+  private ordered<T>(
+    list: readonly T[],
+    retiring: (one: T) => boolean | undefined,
+  ): readonly T[] {
+    if (!this.retiringLast) return list;
+    return list.toSorted(
+      (a, b) => Number(retiring(a) ?? false) - Number(retiring(b) ?? false),
+    );
+  }
+
   private calls(side: Side, g: WebGraph): void {
     const external = new Map<WebNode, Call[]>();
     for (const edge of g.doc.edges) {

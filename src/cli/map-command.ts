@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { InputFile, type Parsed } from '../system/input-file';
+import { openPart } from '../system/open-part';
 import { reconcile } from '../system/reconcile';
 import {
   parseServerManifest,
@@ -37,13 +38,18 @@ interface MapArgs {
   readonly file: string;
   readonly snapshot?: string;
   /** Нет — только проверить манифест */
-  readonly build?: { readonly graphs: string; readonly out: string };
+  readonly build?: {
+    readonly graphs: string;
+    readonly out: string;
+    /** Страницы для сети */
+    readonly open: boolean;
+  };
 }
 
 /**
  * Команда `dmg-core map` (D-192, D-193): `--check` проверяет манифест сервера,
  * `--graphs` и `--out` пишут карту и страницы приложений; `--snapshot` сверяет
- * манифест со снимком сервера. Проект не
+ * манифест со снимком сервера, `--open` собирает страницы для сети. Проект не
  * загружается — читаются только названные файлы.
  * @see src/cli/main-map.test.ts
  */
@@ -73,10 +79,7 @@ export class MapCommand {
       args.snapshot === undefined
         ? undefined
         : await this.snapshot(args.snapshot, manifest);
-    if (build) {
-      const { graphs, out } = build;
-      return done(await this.build(manifest, graphs, out, snapshot));
-    }
+    if (build) return done(await this.build(manifest, build, snapshot));
     const count = Object.keys(manifest.instances).length;
     const fine = `${file}: манифест в порядке, экземпляров — ${count}`;
     if (!snapshot) return done(fine);
@@ -112,24 +115,28 @@ export class MapCommand {
   /** Пишет каталог `out` и отвечает, что в нём */
   private async build(
     manifest: ServerManifest,
-    dir: string,
-    out: string,
+    { graphs: dir, out, open }: NonNullable<MapArgs['build']>,
     snapshot: ServerSnapshot | undefined,
   ): Promise<string> {
     const graphs = await this.graphs(manifest, dir);
     const site = new SiteDir(this.root, out);
     const refusal = await site.refusal();
     if (refusal) throw new MapError([`map: ${refusal}`]);
-    const map = buildSystemMap(manifest, graphs, snapshot);
-    const pages = new Map([['index.html', await new SystemPage(map).html()]]);
+    const map = buildSystemMap(manifest, graphs, snapshot, {
+      retiringLast: open,
+    });
+    const shown = open ? openPart(map, manifest) : map;
+    const pages = new Map([['index.html', await new SystemPage(shown).html()]]);
     for (const app of map.apps) {
-      const graph = graphs[app.instance];
-      if (!app.page || !graph) continue;
-      pages.set(`${app.key}/index.html`, await new WebPage(graph).html());
+      const graph =
+        app.instance === undefined ? undefined : graphs[app.instance];
+      if (!app.page || !graph || (open && app.retiring)) continue;
+      const page = new WebPage(graph, { open });
+      pages.set(`${app.key}/index.html`, await page.html());
     }
     await site.write(pages);
     const { checked } = map;
-    const found = checked
+    const found = checked?.divergences
       ? `, расхождений — ${checked.divergences.length}`
       : '';
     return `${out}: карта и страниц приложений — ${pages.size - 1}${found}`;
@@ -179,11 +186,13 @@ export class MapCommand {
   private parse(argv: readonly string[]): MapArgs {
     let file: string | undefined;
     let check = false;
+    let open = false;
     const values: Partial<Record<Valued, string>> = {};
     for (let index = 0; index < argv.length; index++) {
       const arg = argv[index] as string;
       const flag = VALUED.find((known) => known === arg);
       if (arg === '--check') check = true;
+      else if (arg === '--open') open = true;
       else if (flag) {
         const value = argv[++index];
         if (value === undefined || value.startsWith('-')) {
@@ -207,7 +216,9 @@ export class MapCommand {
     const { '--graphs': graphs, '--out': out, '--snapshot': snapshot } = values;
     const checked = snapshot === undefined ? {} : { snapshot };
     if (check) {
-      const extra = PAGES.find((flag) => values[flag] !== undefined);
+      const extra =
+        PAGES.find((flag) => values[flag] !== undefined) ??
+        (open ? '--open' : undefined);
       if (extra) {
         throw new MapArgsError(
           `map: --check страниц не пишет — убери ${extra}`,
@@ -218,7 +229,12 @@ export class MapCommand {
     if (graphs === undefined || out === undefined) {
       throw new MapArgsError('map: нужны --graphs и --out');
     }
-    return { file, ...checked, build: { graphs, out } };
+    if (open && snapshot === undefined) {
+      throw new MapArgsError(
+        'map: --open без --snapshot — на странице стоит время сверки',
+      );
+    }
+    return { file, ...checked, build: { graphs, out, open } };
   }
 }
 

@@ -45,7 +45,8 @@ const instance = v.strictObject({
   retiring: flag,
 });
 
-const manifest = v.strictObject({
+/** Схема файла; открыта тесту, что образец заполняет каждое поле */
+export const MANIFEST_SHAPE = v.strictObject({
   name,
   instances: v.record(name, instance),
   external: v.optional(v.record(name, text)),
@@ -53,7 +54,7 @@ const manifest = v.strictObject({
 });
 
 /** Манифест сервера: что на нём стоит (D-192) */
-export type ServerManifest = v.InferOutput<typeof manifest>;
+export type ServerManifest = v.InferOutput<typeof MANIFEST_SHAPE>;
 
 /**
  * Значение из файла — манифест или все отказы сразу: сначала форма, затем
@@ -62,7 +63,7 @@ export type ServerManifest = v.InferOutput<typeof manifest>;
  */
 export function parseServerManifest(value: unknown): Parsed<ServerManifest> {
   const errors: string[] = [];
-  checkShape(manifest, value, [], errors, 'манифест');
+  checkShape(MANIFEST_SHAPE, value, [], errors, 'манифест');
   if (isRecord(value)) checkRules(value, errors);
   // Ошибок нет — значение прошло схему, а преобразований в ней нет.
   return errors.length > 0

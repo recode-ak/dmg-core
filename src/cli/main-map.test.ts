@@ -91,7 +91,15 @@ describe('dmg-core map', () => {
       'map: у --snapshot нет значения',
     ],
     [['server.json', '--snapshot', 's'], 'map: нужны --graphs и --out'],
-    [['server.json', '--open'], 'map: неизвестный флаг --open'],
+    [['server.json', '--open'], 'map: нужны --graphs и --out'],
+    [
+      ['server.json', '--graphs', 'g', '--out', 'o', '--open'],
+      'map: --open без --snapshot — на странице стоит время сверки',
+    ],
+    [
+      ['server.json', '--check', '--open', '--snapshot', 's'],
+      'map: --check страниц не пишет — убери --open',
+    ],
   ])('ошибка ввода: %j — код 2 и справка', (args, message) => {
     const result = run(...args);
     expect(result.code).toBe(2);

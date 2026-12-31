@@ -3,8 +3,10 @@
  * она не экспортируется (D-193).
  */
 export interface SystemMap {
-  /** Имя сервера из манифеста */
-  readonly server: string;
+  /** Имя сервера из манифеста; в открытой сборке его нет */
+  readonly server?: string;
+  /** Открытая сборка: чего в ней нет, о том страница молчит */
+  readonly open?: true;
   readonly apps: readonly MapApp[];
   readonly links: readonly MapLink[];
   /** Ключи приложений по очереди подъёма: внутри шага — в любом порядке */
@@ -17,14 +19,16 @@ export interface SystemMap {
   readonly checked?: {
     /** Когда снят снимок, дата ISO */
     readonly at: string;
-    readonly divergences: readonly string[];
+    /** В открытой сборке их нет */
+    readonly divergences?: readonly string[];
   };
 }
 
 export interface MapApp {
   /** Имя приложения, у второго экземпляра — с `~2`: каталог его страницы */
   readonly key: string;
-  readonly instance: string;
+  /** Имя экземпляра; в открытую сборку не идёт */
+  readonly instance?: string;
   readonly label: string;
   readonly about?: string;
   /** После сверки — из снимка, без неё — из графа */
@@ -43,6 +47,7 @@ export interface MapApp {
     readonly name: string;
     readonly ports: readonly number[];
   }[];
+  /** Домен с путём, в открытой сборке — только домен, что открывает человек */
   readonly addresses: readonly string[];
   /** От чего зависит по манифесту, а не по графу */
   readonly needs: readonly MapNeed[];

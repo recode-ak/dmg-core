@@ -430,6 +430,17 @@ describe('сверка на странице', () => {
     expect(pairVersions(of([club, lost]), 'club', '?')).toEqual([]);
   });
 
+  test('в открытой сборке о неснятом и несверенном молчим', () => {
+    const map = { ...of([club, shop]), open: true as const };
+    expect(pairVersions(map, 'club', 'shop')).toHaveLength(2);
+    expect(pairVersions(map, 'shop', 'club')).toEqual([]);
+    expect(versionLine(shop, true, true)).toBe('Версия 2.0.0 · 0a1b2c3d.');
+    expect(versionLine(club, true, true)).toBe('');
+    expect(versionLine(app('bus', { page: false }), true, true)).toBe(
+      'Устройство не описано: что внутри, не видно.',
+    );
+  });
+
   test('строка версии приложения', () => {
     const bare = app('bus', { page: false });
     const hidden = 'Устройство не описано: что внутри, не видно.';

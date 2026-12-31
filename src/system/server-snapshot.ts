@@ -31,7 +31,8 @@ const ports = v.array(port, 'ожидался список');
 // расхождение, а не негодный файл.
 const versions = v.record(name, version);
 
-const snapshot = v.strictObject({
+/** Схема файла; открыта тесту, что образец заполняет каждое поле */
+export const SNAPSHOT_SHAPE = v.strictObject({
   at: v.pipe(
     v.string(DATE_RULE),
     v.regex(MOMENT, DATE_RULE),
@@ -54,7 +55,7 @@ const snapshot = v.strictObject({
 });
 
 /** Снимок сервера: что на нём есть на самом деле; пишет его скрипт проекта */
-export type ServerSnapshot = v.InferOutput<typeof snapshot>;
+export type ServerSnapshot = v.InferOutput<typeof SNAPSHOT_SHAPE>;
 
 /**
  * Значение из файла — снимок или все отказы сразу: форма, затем порты и имена
@@ -66,7 +67,7 @@ export function parseServerSnapshot(
   manifest: ServerManifest,
 ): Parsed<ServerSnapshot> {
   const errors: string[] = [];
-  checkShape(snapshot, value, [], errors, 'снимок');
+  checkShape(SNAPSHOT_SHAPE, value, [], errors, 'снимок');
   if (isRecord(value)) {
     checkOutside(value.ports, value.outside, errors);
     checkInstances(value, Object.keys(manifest.instances), errors);
