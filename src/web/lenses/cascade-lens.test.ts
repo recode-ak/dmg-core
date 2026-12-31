@@ -2,19 +2,22 @@ import { expect, test } from 'bun:test';
 import { WebGraph } from '../graph/web-graph';
 import { cascadeLens } from './cascade-lens';
 
-/** Действие `go`, которое объявило вызовы `calls`. */
-const briefOf = (...calls: string[]) => {
+/** Действие `go`, которое объявило вызовы `calls` и события `emits`. */
+const briefOf = (calls: string[], emits: string[] = []) => {
   const g = new WebGraph({
     app: { name: 'a', version: '1' },
     providers: [],
-    nodes: ['go', ...calls].map((id) => ({
+    nodes: ['go', ...calls, ...emits].map((id) => ({
       id,
-      kind: 'useCase',
+      kind: emits.includes(id) ? 'event' : 'useCase',
       label: id,
       description: '',
-      props: { type: 'command' },
+      props: emits.includes(id) ? {} : { type: 'command' },
     })),
-    edges: calls.map((to) => ({ kind: 'calls', from: 'go', to })),
+    edges: [
+      ...calls.map((to) => ({ kind: 'calls', from: 'go', to })),
+      ...emits.map((to) => ({ kind: 'emits', from: 'go', to })),
+    ],
   });
   const ctx = {
     g,
@@ -27,11 +30,17 @@ const briefOf = (...calls: string[]) => {
 };
 
 test('вызов один — программа его сделает', () => {
-  expect(briefOf('a')).toContain('рограмма сама сделает 1 действие');
-  expect(briefOf('a')).toContain('Программа сделает сама');
+  expect(briefOf(['a'])).toContain('рограмма сама сделает 1 действие');
+  expect(briefOf(['a'])).toContain('Программа сделает сама');
 });
 
 test('вызовов объявлено несколько — только может сделать', () => {
-  expect(briefOf('a', 'b')).toContain('рограмма сама может сделать 2 действия');
-  expect(briefOf('a', 'b')).toContain('Программа может сделать сама');
+  expect(briefOf(['a', 'b'])).toContain(
+    'рограмма сама может сделать 2 действия',
+  );
+  expect(briefOf(['a', 'b'])).toContain('Программа может сделать сама');
+});
+
+test('под вопросом только события — вызов остаётся точным', () => {
+  expect(briefOf(['a'], ['x', 'y'])).toContain('Программа сделает сама');
 });
