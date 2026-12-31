@@ -294,7 +294,6 @@ class Assembly {
     }
   }
 
-  /** Обращения приложения: к соседним модулям своим и к модулям сервисов. */
   /** По порядку манифеста; при `retiringLast` всё под снос — в конце. */
   private ordered<T>(
     list: readonly T[],
@@ -306,6 +305,7 @@ class Assembly {
     );
   }
 
+  /** Обращения приложения: к соседним модулям своим и к модулям сервисов. */
   private calls(side: Side, g: WebGraph): void {
     const external = new Map<WebNode, Call[]>();
     for (const edge of g.doc.edges) {
