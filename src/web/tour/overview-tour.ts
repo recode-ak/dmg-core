@@ -83,8 +83,8 @@ function partsSteps(g: WebGraph, app: string): TourStep[] {
       title: app,
       text:
         sections.length > 0
-          ? `По краям — что может человек: ${count(sections.length, 'раздел', 'раздела', 'разделов')}, ${count(live, 'сценарий', 'сценария', 'сценариев')}${offWords(off)}. В середине — что программа хранит: ${kinds}.`
-          : `${count(g.ofKind(NODE.module).length, 'модуль', 'модуля', 'модулей')}, ${operations}. В середине — что программа хранит: ${kinds}.`,
+          ? `По краям — что может человек: ${count(sections.length, 'UI-модуль', 'UI-модуля', 'UI-модулей')}, ${count(live, 'сценарий', 'сценария', 'сценариев')}${offWords(off)}. В середине — что программа хранит: ${kinds}.`
+          : `${count(g.ofKind(NODE.module).length, 'API-модуль', 'API-модуля', 'API-модулей')}, ${operations}. В середине — что программа хранит: ${kinds}.`,
     },
   ];
   const big = sections[0];
@@ -92,7 +92,7 @@ function partsSteps(g: WebGraph, app: string): TourStep[] {
     steps.push({
       lens: 'map',
       subject: '',
-      title: `Самый большой раздел — «${big.node.label}»`,
+      title: `Самый большой UI-модуль — «${big.node.label}»`,
       text: `${count(big.live.length, 'сценарий', 'сценария', 'сценариев')}: ${list(big.live)}. Линии ведут к тому, что они меняют.`,
       shoot: (scene) => lightAround(scene, `box:${big.node.id}`),
     });

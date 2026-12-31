@@ -14,7 +14,7 @@ interface Look {
 
 const LOOKS: Record<string, Look> = {
   [NODE.app]: { word: 'Приложение', role: 'plain', glyph: 'app' },
-  [NODE.module]: { word: 'Модуль', role: 'data', glyph: 'module' },
+  [NODE.module]: { word: 'API-модуль', role: 'data', glyph: 'module' },
   [NODE.aggregate]: { word: 'Данные', role: 'data', glyph: 'data' },
   [NODE.useCase]: { word: 'Действие', role: 'person', glyph: 'operation' },
   [NODE.eventReaction]: {
@@ -33,9 +33,9 @@ const LOOKS: Record<string, Look> = {
   [NODE.process]: { word: 'Путь людей', role: 'plain', glyph: 'stage' },
   [NODE.stage]: { word: 'Этап пути', role: 'plain', glyph: 'stage' },
   [NODE.uiApp]: { word: 'Приложение для людей', role: 'plain', glyph: 'app' },
-  [NODE.uiSet]: { word: 'Все разделы', role: 'plain', glyph: 'app' },
+  [NODE.uiSet]: { word: 'Все UI-модули', role: 'plain', glyph: 'app' },
   [NODE.uiModule]: {
-    word: 'Раздел экранов',
+    word: 'UI-модуль',
     role: 'person',
     glyph: 'module',
   },
@@ -85,7 +85,7 @@ export const GLYPH_WORDS: Readonly<Record<Glyph, string>> = {
   data: 'данные',
   rule: 'правило',
   fault: 'отказ',
-  module: 'модуль или раздел экранов',
+  module: 'API-модуль или UI-модуль',
   app: 'приложение',
   stage: 'этап пути',
   end: 'конец пути',

@@ -26,8 +26,8 @@ const ASK = 60;
 const EDGES = { w: 48, h: 40 };
 const SIDES = {
   app: { title: 'Приложения', role: 'plain', word: 'приложение' },
-  back: { title: 'Бэкенд', role: 'data', word: 'бэкенд' },
-  front: { title: 'Фронтенд', role: 'person', word: 'фронтенд' },
+  back: { title: 'Бэкенд', role: 'data', word: 'API-модуль' },
+  front: { title: 'Фронтенд', role: 'person', word: 'UI-модуль' },
 } as const;
 
 /** Страница карты: вид, каналы и выбранное — в адресе, холст и панель — по ним. */
@@ -76,7 +76,7 @@ export class SystemViewer implements StagePage {
     const groups = Map.groupBy(this.index.entries, (entry) => entry.side);
     this.picker.open(
       {
-        placeholder: 'Приложение, модуль, раздел экранов или слово из описания',
+        placeholder: 'Приложение, модуль или слово из описания',
         groups: [...groups].map(([side, entries]) => ({
           title: SIDES[side].title,
           options: entries.map((entry) => this.option(entry)),
@@ -185,9 +185,9 @@ export class SystemViewer implements StagePage {
       view === 'both' && {
         role: 'person',
         glyph: 'screen',
-        text: 'фронтенд: раздел экранов',
+        text: 'UI-модуль',
       },
-      { role: 'data', glyph: 'module', text: 'бэкенд: модуль' },
+      { role: 'data', glyph: 'module', text: 'API-модуль' },
       this.map.apps.some((app) => !app.page) && {
         role: 'plain',
         glyph: 'app',

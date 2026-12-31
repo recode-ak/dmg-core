@@ -40,14 +40,14 @@ export function homeOf(part: string): string {
   return part.slice(0, part.indexOf('/'));
 }
 
-/** Разделы экранов, у которых включённые каналы одни и те же */
+/** UI-модули, у которых включённые каналы одни и те же */
 export interface ChannelGroup {
   readonly channels: readonly string[];
   readonly parts: readonly MapPart[];
 }
 
 /**
- * Разделы экранов по включённым каналам. Раздел из нескольких каналов стоит
+ * UI-модули по включённым каналам. Раздел из нескольких каналов стоит
  * один раз — в группе с их именами; «Без канала» — последним.
  */
 export function channelGroups(
@@ -223,7 +223,7 @@ export function settle(map: SystemMap, state: State): State {
   return drawn ? state : { view, off };
 }
 
-/** Вид, в котором часть видна: разделу экранов нужен вид с фронтендом */
+/** Вид, в котором часть видна: UI-модулю нужен вид с фронтендом */
 export function viewFor(
   view: ViewName,
   part: string,

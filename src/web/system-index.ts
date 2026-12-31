@@ -6,7 +6,7 @@ import { appKey, partKey } from './system-box';
 export interface PlacedPart {
   readonly app: MapApp;
   readonly part: MapPart;
-  /** Раздел экранов, а не модуль. */
+  /** UI-модуль, а не модуль. */
   readonly screen: boolean;
 }
 

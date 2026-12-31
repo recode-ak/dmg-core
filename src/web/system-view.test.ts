@@ -92,7 +92,7 @@ describe('что видно на карте', () => {
     ]);
   });
 
-  test('«Бэкенд и фронтенд» — те же приложения вместе с разделами экранов', () => {
+  test('«Бэкенд и фронтенд» — те же приложения вместе с UI-модулями', () => {
     expect(keys('both')).toEqual([
       ['shop', ['shop/orders', 'shop/stock']],
       ['club', ['club/members', 'club/ui/a', 'club/ui/b']],
@@ -154,7 +154,7 @@ describe('что видно на карте', () => {
   });
 });
 
-describe('разделы экранов по каналам', () => {
+describe('UI-модули по каналам', () => {
   /** Раздел → каналы, в которых он есть; пустая строка — ни в одном */
   const front = (labels: string, screens: Record<string, string>) => {
     const parts = (has: (channels: string) => boolean) =>

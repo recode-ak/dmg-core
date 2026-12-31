@@ -44,14 +44,14 @@ export interface MapNeed {
   readonly key?: string;
 }
 
-/** Канал для людей и разделы экранов, которые в нём есть */
+/** Канал для людей и UI-модули, которые в нём есть */
 export interface MapChannel {
   readonly key: string;
   readonly label: string;
   readonly parts: string[];
 }
 
-/** Модуль сервера либо раздел экранов */
+/** Модуль сервера либо UI-модуль */
 export interface MapPart {
   readonly key: string;
   /** `id` узла в графе приложения: им открывается его страница */

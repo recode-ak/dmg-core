@@ -170,7 +170,7 @@ class Assembly {
       .map(({ key, label }) => ({ key, label }));
   }
 
-  /** Свои модули, разделы экранов и каналы приложения. */
+  /** Свои модули, UI-модули и каналы приложения. */
   private parts(side: Side): void {
     const { g, key } = side;
     if (!g) return;
@@ -285,7 +285,7 @@ class Assembly {
   /** Канал у приложения один — называть его незачем. */
   private outside(side: Side, app: WebNode): string {
     const many = (side.g?.ofKind(NODE.uiApp).length ?? 0) > 1;
-    return many ? `Вне разделов — ${app.label}` : 'Вне разделов';
+    return many ? `Вне UI-модулей — ${app.label}` : 'Вне UI-модулей';
   }
 
   /** Обращения к внешнему модулю: чей он и есть ли там то, что зовут. */

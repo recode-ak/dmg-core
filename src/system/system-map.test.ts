@@ -247,7 +247,7 @@ describe('экраны', () => {
   });
   const app = map.apps[0];
 
-  test('раздел экранов и сам канал обращаются к серверу', () => {
+  test('UI-модуль и сам канал обращаются к серверу', () => {
     expect(between(map).sort()).toEqual([
       'club/ui/bot > shop/tasks',
       'club/ui/ui/work > shop/tasks',
@@ -264,7 +264,7 @@ describe('экраны', () => {
     expect(app?.screens.map((part) => part.label)).toEqual([
       'Работа',
       'Ничья',
-      'Вне разделов',
+      'Вне UI-модулей',
     ]);
     expect(app?.screens[0]?.node).toBe('ui/work');
     expect(app?.screens[0]?.counts).toEqual({ screens: 1 });
@@ -582,7 +582,7 @@ describe('зависимости и части вне разделов', () => {
     });
 
     expect(map.apps[0]?.screens.map((part) => part.label)).toEqual([
-      'Вне разделов — Бот',
+      'Вне UI-модулей — Бот',
     ]);
   });
 });

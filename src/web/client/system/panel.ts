@@ -63,7 +63,7 @@ export class SystemPanel {
       h(
         'p',
         { class: 'hint' },
-        'Стрелка идёт от того, кто обращается, к тому, к кому. Число — сколько разных действий и событий. Нажми на приложение, модуль, раздел экранов или число.',
+        'Стрелка идёт от того, кто обращается, к тому, к кому. Число — сколько разных действий и событий. Нажми на приложение, модуль или число.',
       ),
       view === 'back' &&
         map.apps.some((app) => app.screens.length > 0) &&
@@ -284,7 +284,7 @@ export class SystemPanel {
     return [
       this.sheet.back(),
       h('h2', {}, part.label),
-      h('p', { class: 'hint' }, screen ? `фронтенд · ${where}` : 'бэкенд'),
+      h('p', { class: 'hint' }, screen ? `UI-модуль · ${where}` : 'API-модуль'),
       h(
         'ul',
         { class: 'items' },
@@ -319,7 +319,7 @@ export class SystemPanel {
           `${encodeURIComponent(app.key)}/index.html${addressOf('node', part.node)}`,
           'Открыть на странице приложения',
         ),
-      // К разделу экранов обращаются люди, а не части: пустой список не нужен.
+      // К UI-модулю обращаются люди, а не части: пустой список не нужен.
       !(screen && callers.length === 0) &&
         this.ends('Кто к нему обращается', callers, 'from'),
       this.ends('К кому обращается он', calls, 'to'),
@@ -339,7 +339,7 @@ export class SystemPanel {
     const block: Child[] = [this.heading(title, links.length, end)];
     const groups = Map.groupBy(links, (link) => {
       const other = this.index.part(link[end]);
-      return `${other?.app.label ?? ''} · ${other?.screen ? 'фронтенд' : 'бэкенд'}`;
+      return `${other?.app.label ?? ''} · ${other?.screen ? 'UI-модуль' : 'API-модуль'}`;
     });
     for (const [name, list] of groups) {
       block.push(h('h4', {}, name), this.links(list, end));

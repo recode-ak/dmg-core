@@ -49,7 +49,7 @@ function contents(g: WebGraph, id: string): string {
 export const modulesLens: Lens = {
   id: 'modules',
   tab: 'Модули',
-  question: 'Как связаны модули и через что',
+  question: 'Как связаны API-модули и через что',
   words: 'часть части программы состав устройство зависимости',
   more: true,
   available: (g) => g.ofKind(NODE.module).length > 1,
@@ -85,8 +85,9 @@ export const modulesLens: Lens = {
     );
     return {
       scene: { ...scene, trace: 'near' },
+      legend: { data: 'API-модуль' },
       brief: {
-        lead: `${count(n, 'модуль', 'модуля', 'модулей')}, ${count(links.length, 'связь', 'связи', 'связей')}. Стрелка — «опирается на»; чем толще, тем больше связей. Нажми на подпись, чтобы увидеть, через что.`,
+        lead: `${count(n, 'API-модуль', 'API-модуля', 'API-модулей')}, ${count(links.length, 'связь', 'связи', 'связей')}. Стрелка — «опирается на»; чем толще, тем больше связей. Нажми на подпись, чтобы увидеть, через что.`,
         sections: g.ofKind(NODE.module).flatMap((m) =>
           section(
             m.label,

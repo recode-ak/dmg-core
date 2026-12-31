@@ -36,11 +36,19 @@ export function legendOf({ scene, legend }: View): Sign[] {
     ...scene.edges.map((e) => e.role),
   ]);
   const glyphs = new Set(badges.map((badge) => badge.glyph));
+  /** Модуль на сервере и модуль для людей — один значок: различает цвет. */
+  const wordOf = (glyph: Glyph): string => {
+    if (glyph !== 'module') return GLYPH_WORDS[glyph];
+    const own = badges.filter((badge) => badge.glyph === glyph);
+    if (own.every(({ role }) => role === 'data')) return 'API-модуль';
+    if (own.every(({ role }) => role === 'person')) return 'UI-модуль';
+    return GLYPH_WORDS.module;
+  };
   const colours = MEANING.filter(([role]) => roles.has(role)).map(
     ([role, words]): Sign => {
       const text = legend?.[role] ?? words;
       const glyph = badges.find(
-        (one) => one.role === role && GLYPH_WORDS[one.glyph] === text,
+        (one) => one.role === role && wordOf(one.glyph) === text,
       )?.glyph;
       return glyph ? { role, glyph, text } : { role, text };
     },
@@ -48,6 +56,6 @@ export function legendOf({ scene, legend }: View): Sign[] {
   const told = new Set(colours.map((sign) => sign.glyph));
   const icons = (Object.keys(GLYPH_WORDS) as Glyph[])
     .filter((glyph) => glyphs.has(glyph) && !told.has(glyph))
-    .map((glyph): Sign => ({ glyph, text: GLYPH_WORDS[glyph] }));
+    .map((glyph): Sign => ({ glyph, text: wordOf(glyph) }));
   return [...colours, ...icons];
 }

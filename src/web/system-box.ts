@@ -17,7 +17,7 @@ export interface BoxOptions {
   readonly measure: MeasureAt;
   /** Во сколько раз рамка шире, чем выше: ближайшее, что выходит. */
   readonly ratio: number;
-  /** Разделы экранов по каналам; нет — вид одного бэкенда, делить нечего. */
+  /** UI-модули по каналам; нет — вид одного бэкенда, делить нечего. */
   readonly front: readonly ChannelGroup[] | undefined;
 }
 

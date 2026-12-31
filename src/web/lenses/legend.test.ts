@@ -98,3 +98,24 @@ test('значок другого цвета слов цвета не забир
     { glyph: 'fault', text: 'отказ' },
   ]);
 });
+
+test('модуль называется по тому, какие модули на рисунке', () => {
+  const api = { role: 'data', glyph: 'module' } as const;
+  const ui = { role: 'person', glyph: 'module' } as const;
+  const words = (...nodes: Partial<SceneNode>[]) =>
+    legendOf({ scene: sceneOf(...nodes), brief })
+      .filter((sign) => sign.glyph)
+      .map((sign) => sign.text);
+  expect(words(api)).toEqual(['API-модуль']);
+  expect(words(ui)).toEqual(['UI-модуль']);
+  expect(words(api, ui)).toEqual(['API-модуль или UI-модуль']);
+});
+
+test('взгляд «Модули» называет синий цвет модулем, а не данными', () => {
+  const lens = LENSES.find((one) => one.id === 'modules');
+  const ctx = { g, measure, dev: false, expanded: new Set<string>() };
+  const view = lens?.build(ctx, '');
+  expect(view && legendOf(view)).toContainEqual({
+    ...{ role: 'data', glyph: 'module', text: 'API-модуль' },
+  });
+});
