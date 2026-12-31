@@ -1,73 +1,78 @@
-import type { MapApp, MapLink, MapUse } from '../../../system/system-map.types';
+import type {
+  MapApp,
+  MapLink,
+  MapPart,
+  MapUse,
+} from '../../../system/system-map.types';
 import { addressOf } from '../../lenses/address';
+import type { Role } from '../../scene/scene.types';
+import { appKey, listed, partKey } from '../../system-box';
+import type { SystemIndex } from '../../system-index';
+import { pairKey } from '../../system-trace';
 import {
   arrows,
   hiddenEnds,
   homeOf,
   neededBy,
   neighbours,
-  type Selection,
   type State,
+  shownApps,
   shownLinks,
 } from '../../system-view';
-import { button, type Child, h, prose } from '../dom';
-import type { Index } from './model';
+import { type Child, h, prose } from '../dom';
+import { Sheet, type SheetEvents } from '../sheet';
 import { countsLine, processLine } from './words';
-
-export interface PanelEvents {
-  select(selection: Selection | undefined): void;
-}
 
 /** Сторона списка: кто обращается или к кому */
 type End = 'from' | 'to';
 
+/** Знак стороны — тот же, что на карточке рисунка */
+const SIGNS = { from: '→', to: '←' } as const;
+
 /** Панель справа: то же, что на рисунке, словами и целиком. */
-export class Panel {
+export class SystemPanel {
+  private readonly sheet: Sheet;
+
   constructor(
     private readonly el: HTMLElement,
-    private readonly index: Index,
-    private readonly events: PanelEvents,
-  ) {}
+    private readonly index: SystemIndex,
+    events: SheetEvents,
+  ) {
+    this.sheet = new Sheet(el, events, '← Ко всему серверу');
+  }
 
   show(state: State): void {
     const { select } = state;
-    let body: readonly (Child | readonly Child[])[] = this.overview(state);
-    if (select && 'part' in select) body = this.part(select.part) ?? body;
+    let body = this.overview(state);
+    if (select && 'part' in select) {
+      body = this.part(select.part, state) ?? body;
+    }
     if (select && 'app' in select) body = this.app(select.app, state) ?? body;
     if (select && 'pair' in select) {
       body = this.pair(select.pair, state) ?? body;
     }
-    this.el.replaceChildren(
-      ...body.flat().filter((one): one is Node | string => !!one),
-    );
+    this.sheet.fill(body);
     this.el.querySelector('h2')?.setAttribute('tabindex', '-1');
-    this.el.scrollTop = 0;
   }
 
   private overview({ view, off }: State): Child[] {
     const { map } = this.index;
     const label = (key: string) => this.index.app(key)?.label ?? key;
     return [
-      h(
-        'h2',
-        {},
-        view === 'front' ? 'Разделы экранов' : 'Кто к кому обращается',
-      ),
+      h('h2', {}, 'Весь сервер'),
       h(
         'p',
         { class: 'hint' },
-        view === 'front'
-          ? 'Здесь разделы экранов по приложениям. Нажми на раздел — увидишь, к чему на сервере он обращается.'
-          : 'Стрелка идёт от того, кто обращается, к тому, к кому. Число — сколько разных действий и событий. Нажми на приложение, его часть или число.',
+        'Стрелка идёт от того, кто обращается, к тому, к кому. Число — сколько разных действий и событий. Нажми на приложение, его часть или число.',
       ),
       view === 'back' &&
         map.apps.some((app) => app.screens.length > 0) &&
         h(
           'p',
           { class: 'hint' },
-          'Здесь считаются только обращения с сервера. Обращения из экранов — во «Вместе».',
+          'Здесь считаются только обращения из бэкенда. Обращения из фронтенда — в виде «Бэкенд и фронтенд».',
         ),
-      view !== 'back' &&
+      view === 'both' &&
         off.size > 0 &&
         h(
           'p',
@@ -91,7 +96,7 @@ export class Panel {
         h('p', {}, `По кругу зависят: ${circle.map(label).join(', ')}`),
       ),
       map.notes.length > 0 && [
-        this.heading('Что неясно', map.notes.length),
+        this.sheet.heading('Что неясно', map.notes.length),
         h(
           'ul',
           { class: 'caveats' },
@@ -126,25 +131,27 @@ export class Panel {
             own.length,
             end,
           ),
-          this.rows(
+          ...this.sheet.rows(
             own.map((pair) => ({
-              label: this.index.app(pair[end])?.label ?? pair[end],
-              text: `разных действий и событий: ${pair.count}`,
-              press: () => this.events.select({ pair: [pair.from, pair.to] }),
-              key: `pair:${pair.from}>${pair.to}`,
+              key: pairKey(pair.from, pair.to),
+              text: this.index.app(pair[end])?.label ?? pair[end],
+              note: `разных действий и событий: ${pair.count}`,
             })),
           ),
         ]
       );
     };
-    const parts = (title: string, list: MapApp['modules']) =>
+    // Каналов несколько — чей раздел, видно и без рисунка.
+    const where = (part: MapPart) =>
+      app.channels.length > 1 ? this.channelsOf(app, part) : '';
+    const parts = (title: string, role: Role, list: readonly MapPart[]) =>
       list.length > 0 && [
-        this.heading(title, list.length),
-        this.rows(
+        this.sheet.heading(title, list.length, role),
+        ...this.sheet.rows(
           list.map((part) => ({
-            label: part.label,
-            press: () => this.events.select({ part: part.key }),
-            key: `part:${part.key}`,
+            key: partKey(part.key),
+            text: part.label,
+            note: where(part),
           })),
         ),
       ];
@@ -159,7 +166,7 @@ export class Panel {
         'Открыть подробную страницу приложения',
       );
     return [
-      this.back(),
+      this.sheet.back(),
       h('h2', {}, app.label),
       app.about && h('p', {}, prose(app.about)),
       h(
@@ -175,8 +182,8 @@ export class Panel {
       this.hidden(key, 'from', state),
       side('to'),
       this.hidden(key, 'to', state),
-      parts('Части на сервере', app.modules),
-      parts('Разделы экранов', app.screens),
+      parts('Бэкенд', 'data', app.modules),
+      parts('Фронтенд', 'person', app.screens),
       this.needs(app),
       server.length > 0 && [
         h('h3', {}, 'На сервере'),
@@ -204,16 +211,13 @@ export class Panel {
         ? []
         : [
             h('p', { class: 'hint' }, words),
-            this.apps(list.map((one) => this.index.app(one) as MapApp)),
+            ...this.apps(list.flatMap((one) => this.index.app(one) ?? [])),
           ];
-    const front = from
-      ? 'Здесь обращения не показаны. К нему обращаются:'
-      : 'Здесь обращения не показаны. Он обращается к:';
     const screens = from
-      ? 'Из экранов ещё обращаются:'
-      : 'Из экранов он ещё обращается к:';
+      ? 'Из фронтенда ещё обращаются:'
+      : 'Из фронтенда он ещё обращается к:';
     return [
-      ...line(view === 'front' ? front : screens, byView),
+      ...line(screens, byView),
       ...line(
         from
           ? 'В выключенных каналах ещё обращаются:'
@@ -236,51 +240,66 @@ export class Panel {
                 h(
                   'li',
                   {},
-                  need.key ? this.appButton(need.key, need.label) : need.label,
+                  need.key
+                    ? this.sheet.press({
+                        key: appKey(need.key),
+                        text: need.label,
+                      })
+                    : need.label,
                 ),
               ),
             ),
           ]
         : []),
       ...(users.length > 0
-        ? [this.heading('Кому нужен', users.length), this.apps(users)]
+        ? [this.sheet.heading('Кому нужен', users.length), ...this.apps(users)]
         : []),
     ];
   }
 
-  private apps(list: readonly MapApp[]): HTMLElement {
-    return h(
-      'ul',
-      { class: 'items' },
-      list.map((app) => h('li', {}, this.appButton(app.key, app.label))),
+  private apps(list: readonly MapApp[]): HTMLElement[] {
+    return this.sheet.rows(
+      list.map((app) => ({ key: appKey(app.key), text: app.label })),
     );
   }
 
-  private appButton(key: string, label: string): HTMLElement {
-    const el = button(label, () => this.events.select({ app: key }));
-    el.dataset.key = `app:${key}`;
-    return el;
+  private channelsOf(app: MapApp, part: MapPart): string {
+    return listed(
+      app.channels
+        .filter((channel) => channel.parts.includes(part.key))
+        .map((channel) => channel.label),
+    );
   }
 
-  private part(key: string): Child[] | undefined {
+  private part(key: string, { view, off }: State): Child[] | undefined {
     const found = this.index.part(key);
     if (!found) return undefined;
     const { app, part, screen } = found;
     const { callers, calls } = neighbours(this.index.map, key);
     const marks = [...callers, ...calls];
+    const where = screen ? this.channelsOf(app, part) : '';
+    const shown = shownApps(this.index.map, view, off).some((one) =>
+      [...one.modules, ...one.screens].includes(part),
+    );
     return [
-      this.back(),
+      this.sheet.back(),
       h('h2', {}, part.label),
+      h('p', { class: 'hint' }, screen ? `фронтенд · ${where}` : 'бэкенд'),
       h(
-        'p',
-        { class: 'hint' },
-        `${screen ? 'раздел экранов' : 'часть на сервере'} · `,
-        button(
-          app.label,
-          () => this.events.select({ app: app.key }),
-          'subject',
+        'ul',
+        { class: 'items' },
+        h(
+          'li',
+          {},
+          this.sheet.press({
+            key: appKey(app.key),
+            text: app.label,
+            note: 'приложение',
+          }),
         ),
       ),
+      !shown &&
+        h('p', { class: 'hint' }, 'На рисунке его нет: канал выключен.'),
       part.about && h('p', {}, prose(part.about)),
       h('p', { class: 'hint' }, countsLine(part.counts)),
       marks.some((link) => link.byName) &&
@@ -307,7 +326,7 @@ export class Panel {
     ].flat(2) as Child[];
   }
 
-  /** Соседи части: по приложениям, разделы экранов отдельно от частей сервера */
+  /** Соседи части: по приложениям, фронтенд отдельно от бэкенда */
   private ends(title: string, links: readonly MapLink[], end: End): Child[] {
     if (links.length === 0) {
       return end === 'to'
@@ -320,7 +339,7 @@ export class Panel {
     const block: Child[] = [this.heading(title, links.length, end)];
     const groups = Map.groupBy(links, (link) => {
       const other = this.index.part(link[end]);
-      return `${other?.screen ? 'разделы экранов' : 'сервер'} · ${other?.app.label ?? ''}`;
+      return `${other?.app.label ?? ''} · ${other?.screen ? 'фронтенд' : 'бэкенд'}`;
     });
     for (const [name, list] of groups) {
       block.push(h('h4', {}, name), this.links(list, end));
@@ -343,7 +362,7 @@ export class Panel {
         (one) => one.from === from && one.to === to,
       )?.count ?? 0;
     return [
-      this.back(),
+      this.sheet.back(),
       h('h2', {}, `${source.label} → ${target.label}`),
       h(
         'p',
@@ -356,23 +375,20 @@ export class Panel {
         h(
           'p',
           { class: 'hint' },
-          'Показано не всё: есть обращения из экранов или выключенных каналов.',
+          'Показано не всё: есть обращения из фронтенда или выключенных каналов.',
         ),
       ...[...Map.groupBy(links, (link) => link.from)].flatMap(
         ([part, list]) => [
-          h('h3', {}, this.partButton(part)),
+          h('h3', {}, this.partRow(part)),
           this.links(list, 'to'),
         ],
       ),
     ];
   }
 
-  private partButton(key: string): HTMLElement {
-    const el = button(this.index.part(key)?.part.label ?? key, () =>
-      this.events.select({ part: key }),
-    );
-    el.dataset.key = `part:${key}`;
-    return el;
+  private partRow(key: string): HTMLElement {
+    const text = this.index.part(key)?.part.label ?? key;
+    return this.sheet.press({ key: partKey(key), text });
   }
 
   /** Строки: другая сторона, что именно делается и кто это делает */
@@ -384,7 +400,7 @@ export class Panel {
         h(
           'li',
           {},
-          this.partButton(link[end]),
+          this.partRow(link[end]),
           [...link.uses]
             .sort((a, b) => a.how.localeCompare(b.how, 'ru'))
             .map((use) => this.use(use)),
@@ -406,36 +422,10 @@ export class Panel {
     );
   }
 
-  private rows(
-    rows: readonly {
-      label: string;
-      text?: string;
-      press: () => void;
-      key: string;
-    }[],
-  ): HTMLElement {
-    return h(
-      'ul',
-      { class: 'items' },
-      rows.map((row) => {
-        const el = button(row.label, row.press);
-        if (row.text) el.append(h('small', {}, row.text));
-        el.dataset.key = row.key;
-        return h('li', {}, el);
-      }),
-    );
-  }
-
-  private heading(title: string, count: number, end?: End): HTMLElement {
-    return h('h3', { class: end }, title, h('b', {}, String(count)));
-  }
-
-  private back(): HTMLElement {
-    return button(
-      '← ко всему серверу',
-      () => this.events.select(undefined),
-      'back',
-    );
+  /** Заголовок стороны: цвет и знак — как у карточек на рисунке */
+  private heading(title: string, count: number, end: End): HTMLElement {
+    const sign = h('i', { class: 'way' }, SIGNS[end]);
+    return h('h3', { class: end }, sign, title, h('b', {}, String(count)));
   }
 
   private link(href: string, text: string): HTMLElement {

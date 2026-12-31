@@ -1,10 +1,15 @@
 import type { MapPart } from '../../../system/system-map.types';
 import type { ViewName } from '../../system-view';
 
-export const VIEW_WORDS: Readonly<Record<ViewName, string>> = {
-  back: 'Бэк',
-  front: 'Фронт',
-  both: 'Вместе',
+/** Вкладка вида. */
+export interface ViewTab {
+  readonly id: ViewName;
+  readonly tab: string;
+}
+
+export const VIEW_TABS: Readonly<Record<ViewName, ViewTab>> = {
+  back: { id: 'back', tab: 'Бэкенд' },
+  both: { id: 'both', tab: 'Бэкенд и фронтенд' },
 };
 
 const COUNTS: readonly [keyof NonNullable<MapPart['counts']>, string][] = [

@@ -18,7 +18,7 @@ test('страница самодостаточна, а данные остаю�
   expect(html.match(/@font-face/g)).toHaveLength(4);
   // страница карты, а не графа: свои разметка и стили
   expect(html).toContain('id="system"');
-  expect(html).toContain('.app-box small');
+  expect(html).toContain('.channels');
   expect(html).not.toMatch(/(src|href)="|url\((?!data:|#)|@import/);
   expect(html).not.toContain('alert(1)</script>');
   const [, json = ''] =

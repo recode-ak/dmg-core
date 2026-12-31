@@ -1,33 +1,23 @@
 /* biome-ignore-all lint/style/noDescendingSpecificity: правила идут по частям страницы, одни и те же элементы они не делят */
 :root {
-  --app: #2f6f9f;
-  --caller: #1d7a46;
-  --callee: #b4560a;
+  --caller: #17803d;
+  --callee: #2563d9;
 }
 :root[data-dark] {
-  --app: #6fb1e0;
-  --caller: #62d394;
-  --callee: #ffab57;
+  --caller: #4fd08a;
+  --callee: #74adff;
 }
-body {
-  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 380px;
+.app small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--soft);
 }
-header {
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  padding: 8px 16px;
+nav {
+  flex: none;
 }
-header h1 {
-  margin: 0;
-  font-size: 18px;
-  line-height: 1.15;
-}
-header .title p {
-  margin: 0;
-}
-header nav {
-  order: 0;
-  flex: 0 0 auto;
+.find {
+  margin-left: auto;
 }
 .channels {
   display: flex;
@@ -59,175 +49,33 @@ header nav {
   margin: 0;
   accent-color: var(--program);
 }
-header .dark {
-  margin-left: auto;
-}
 
-main {
-  overflow: auto;
-  scrollbar-gutter: stable;
-  padding: 24px;
-}
-main::before,
-main::after {
-  display: none;
-}
-.stage {
-  position: relative;
-  margin: 0 auto;
-}
-.stage.flow,
-.aside-row .row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 20px;
-}
-.stage svg {
-  position: absolute;
-  inset: 0;
-  overflow: visible;
-}
-.stage path {
-  fill: none;
-  stroke: var(--soft);
-  stroke-width: 1.6;
-}
-.stage marker path {
-  fill: var(--soft);
-  stroke: none;
-}
-.stage .far path {
-  opacity: 0.15;
-}
-.stage > .app-box,
-.stage > .count {
-  position: absolute;
-}
-.stage.flow > .app-box {
-  position: static;
-}
-.count {
-  min-width: 34px;
-  padding: 1px 8px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
+/* Знак стороны — как на карточке рисунка. */
+.legend i:not(:empty),
+aside h3 i.way {
+  display: grid;
+  place-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--c);
+  color: var(--card);
+  font-size: 13px;
+  font-style: normal;
   font-weight: 700;
-  text-align: center;
+  line-height: 1;
 }
-.count:hover,
-.count[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--panel);
-}
-.count.far {
-  opacity: 0.3;
-}
-
-.app-box {
-  width: max-content;
-  padding: 8px 10px 10px;
-  border: 2px solid var(--app);
-  border-radius: 14px;
-  background: var(--card);
-}
-.app-box.bare {
-  border-style: dashed;
-  border-color: var(--line);
-}
-.app-box > button {
-  display: block;
-  width: calc(100% + 8px);
-  margin: 0 -4px;
-  padding: 0 4px;
-  font-weight: 700;
-  font-size: 17px;
-  border-radius: 6px;
-}
-.app-box small {
-  display: block;
-  color: var(--soft);
-  font-size: 13px;
-}
-.app-box p {
-  max-width: 240px;
-  margin: 6px 0 0;
-  font-size: 13px;
-  line-height: 1.3;
-}
-.app-box h3 {
-  margin: 8px 0 0;
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--soft);
-}
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-}
-.chip {
-  max-width: 100%;
-  padding: 3px 9px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel);
-  overflow-wrap: anywhere;
-}
-.chip.screen {
-  border-style: dashed;
-  border-color: var(--soft);
-}
-.chip:hover {
-  background: var(--hover);
-}
-.chip[aria-pressed="true"],
-.app-box > button[aria-pressed="true"] {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--panel);
-}
-.chip.caller {
-  border: 2px solid var(--caller);
-  padding: 2px 8px;
-}
-.chip.callee {
-  border: 2px solid var(--callee);
-  padding: 2px 8px;
-}
-.chip.caller.callee {
-  border-style: double;
-  border-width: 4px;
-  padding: 0 6px;
-}
-.chip.far {
-  opacity: 0.35;
-}
-.aside-row {
-  margin-top: 28px;
-}
-.aside-row[hidden] {
-  display: none;
-}
-.aside-row h2 {
-  margin: 0 0 10px;
-  font-size: 14px;
-  font-weight: 400;
-  color: var(--soft);
-  text-align: center;
-}
-
 aside h2:focus {
   outline: none;
 }
 aside h3.from {
-  color: var(--caller);
+  --c: var(--caller);
 }
 aside h3.to {
-  color: var(--callee);
+  --c: var(--callee);
+}
+aside h3 button {
+  font-weight: 700;
 }
 aside h4 {
   margin: 12px 0 2px;
@@ -255,29 +103,30 @@ aside details .what {
 }
 
 @media (max-width: 1100px) {
-  body {
-    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 300px;
-  }
-  main {
-    padding: 16px;
+  nav {
+    order: 0;
+    flex: none;
   }
 }
+/* Узкий экран: панель под рисунком, а не сбоку. */
 @media (max-width: 760px) {
   body {
-    grid-template: auto minmax(0, 1fr) 45% / minmax(0, 1fr);
+    grid-template: auto minmax(0, 1fr) 40% / minmax(0, 1fr);
   }
   aside {
     border-left: 0;
-    border-top: 2px solid var(--line);
+    border-top: 1px solid var(--line);
   }
-  header {
-    padding: 6px 12px;
-    gap: 6px 12px;
+  nav {
+    order: 1;
   }
-  header .dark {
-    order: 0;
+  .channels {
+    order: 2;
   }
-  main {
-    padding: 12px;
+  /* Рисунку нужна вся высота, а вопрос и цвета называет панель под ним. */
+  .ask,
+  .legend,
+  main::before {
+    display: none;
   }
 }

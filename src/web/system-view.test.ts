@@ -8,6 +8,7 @@ import type {
 import {
   arrows,
   boardRows,
+  channelGroups,
   hiddenEnds,
   neededBy,
   neighbours,
@@ -83,7 +84,7 @@ const keys = (view: Parameters<typeof shownApps>[1], off = none) =>
   ]);
 
 describe('что видно на карте', () => {
-  test('«Бэк» — части сервера и все приложения, разделов нет', () => {
+  test('«Бэкенд» — части на сервере и все приложения, фронтенда нет', () => {
     expect(keys('back')).toEqual([
       ['shop', ['shop/orders', 'shop/stock']],
       ['club', ['club/members']],
@@ -91,17 +92,20 @@ describe('что видно на карте', () => {
     ]);
   });
 
-  test('«Фронт» — приложения для людей, частей сервера нет', () => {
-    expect(keys('front')).toEqual([['club', ['club/ui/a', 'club/ui/b']]]);
+  test('«Бэкенд и фронтенд» — те же приложения вместе с разделами экранов', () => {
+    expect(keys('both')).toEqual([
+      ['shop', ['shop/orders', 'shop/stock']],
+      ['club', ['club/members', 'club/ui/a', 'club/ui/b']],
+      ['bus', []],
+    ]);
   });
 
   test('выключенный канал убирает разделы, не бывающие в другом', () => {
-    expect(keys('front', new Set(['club/web']))).toEqual([
-      ['club', ['club/ui/a']],
-    ]);
-    expect(keys('front', new Set(['club/web', 'club/bot']))).toEqual([
-      ['club', []],
-    ]);
+    const club = (off: Set<string>) =>
+      keys('both', off).find(([key]) => key === 'club')?.[1];
+
+    expect(club(new Set(['club/web']))).toEqual(['club/members', 'club/ui/a']);
+    expect(club(new Set(['club/web', 'club/bot']))).toEqual(['club/members']);
   });
 
   test('число на стрелке — разные действия между приложениями', () => {
@@ -114,7 +118,6 @@ describe('что видно на карте', () => {
     expect(arrows(map, 'both', new Set(['club/web']))).toEqual([
       { from: 'club', to: 'shop', count: 3 },
     ]);
-    expect(arrows(map, 'front', none)).toEqual([]);
   });
 
   test('пары приложений — каждая своей стрелкой', () => {
@@ -151,6 +154,76 @@ describe('что видно на карте', () => {
   });
 });
 
+describe('разделы экранов по каналам', () => {
+  /** Раздел → каналы, в которых он есть; пустая строка — ни в одном */
+  const front = (labels: string, screens: Record<string, string>) => {
+    const parts = (has: (channels: string) => boolean) =>
+      Object.keys(screens).filter((key) => has(screens[key] ?? ''));
+    const own = [...labels].map((label) => ({
+      key: `club/${label}`,
+      label,
+      parts: parts((channels) => channels.includes(label)),
+    }));
+    const lost = parts((channels) => channels === '');
+    return app('club', {
+      screens: Object.keys(screens).map(part),
+      channels: [
+        ...own,
+        ...(lost.length > 0
+          ? [{ key: 'club/-', label: 'Без канала', parts: lost }]
+          : []),
+      ],
+    });
+  };
+  const groups = (one: MapApp, ...off: string[]) =>
+    channelGroups(one, new Set(off)).map(({ channels, parts }) => [
+      channels.join(' + '),
+      parts.map(({ key }) => key).join(' '),
+    ]);
+
+  test('канал один — группа одна и названа им', () => {
+    expect(groups(front('Б', { a: 'Б', b: 'Б' }))).toEqual([['Б', 'a b']]);
+  });
+
+  test('общий раздел стоит один раз, в группе обоих каналов', () => {
+    expect(groups(front('БС', { a: 'БС', b: 'Б', c: 'С' }))).toEqual([
+      ['Б', 'b'],
+      ['С', 'c'],
+      ['Б + С', 'a'],
+    ]);
+  });
+
+  test('три канала: сначала разделы одного, потом общие — двух и всех', () => {
+    const club = front('БСП', { a: 'БСП', b: 'СП', c: 'П', d: 'Б', e: 'БС' });
+
+    expect(groups(club)).toEqual([
+      ['Б', 'd'],
+      ['П', 'c'],
+      ['Б + С', 'e'],
+      ['С + П', 'b'],
+      ['Б + С + П', 'a'],
+    ]);
+  });
+
+  test('раздел без канала — последней группой', () => {
+    expect(groups(front('БС', { a: '', b: 'БС', c: 'С' }))).toEqual([
+      ['С', 'c'],
+      ['Б + С', 'b'],
+      ['Без канала', 'a'],
+    ]);
+  });
+
+  test('выключенный канал: общий раздел остаётся в группе включённых', () => {
+    const club = front('БС', { a: 'БС', b: 'Б', c: 'С', d: '' });
+
+    expect(groups(club, 'club/С')).toEqual([
+      ['Б', 'a b'],
+      ['Без канала', 'd'],
+    ]);
+    expect(groups(club, 'club/Б', 'club/С', 'club/-')).toEqual([]);
+  });
+});
+
 describe('состояние в адресе', () => {
   test('по умолчанию — пустой адрес', () => {
     expect(readState('')).toEqual({ view: 'back', off: new Set() });
@@ -163,19 +236,19 @@ describe('состояние в адресе', () => {
       { app: 'shop~2' },
       { pair: ['club', 'shop'] as const },
     ]) {
-      const state = { view: 'front' as const, off: new Set(['a/b c']), select };
+      const state = { view: 'both' as const, off: new Set(['a/b c']), select };
       expect(readState(stateHash(state))).toEqual(state);
     }
   });
 
   test('чужой вид — вид по умолчанию', () => {
     expect(readState('#view=x').view).toBe('back');
+    expect(readState('#view=front').view).toBe('back');
   });
 
   test('переход к части меняет вид, только если её в нём не видно', () => {
     expect(viewFor('back', 'shop/orders', map)).toBe('back');
-    expect(viewFor('front', 'club/ui/a', map)).toBe('front');
-    expect(viewFor('front', 'shop/orders', map)).toBe('both');
+    expect(viewFor('both', 'shop/orders', map)).toBe('both');
     expect(viewFor('back', 'club/ui/a', map)).toBe('both');
   });
 });
@@ -212,7 +285,7 @@ describe('зависимости из манифеста', () => {
 
 describe('обращения, которых в виде не видно', () => {
   const hidden = (
-    view: 'back' | 'front' | 'both',
+    view: 'back' | 'both',
     off: ReadonlySet<string>,
     key = 'shop',
     end: 'from' | 'to' = 'from',
@@ -228,7 +301,7 @@ describe('обращения, которых в виде не видно', () =>
     ),
   };
 
-  test('в «Бэке» — те, кто обращается только из экранов', () => {
+  test('в «Бэкенде» — те, кто обращается только из экранов', () => {
     expect(hiddenEnds(onlyScreens, 'back', none, 'shop', 'from')).toEqual({
       byView: ['club'],
       byChannel: [],
@@ -242,10 +315,6 @@ describe('обращения, которых в виде не видно', () =>
   test('названный среди видимых не повторяется', () => {
     expect(hidden('back', none)).toEqual({ byView: [], byChannel: [] });
     expect(hidden('both', none)).toEqual({ byView: [], byChannel: [] });
-  });
-
-  test('во «Фронте» не видно никого — названы все', () => {
-    expect(hidden('front', none)).toEqual({ byView: ['club'], byChannel: [] });
   });
 
   test('выключенный канал называется отдельно', () => {
@@ -271,17 +340,17 @@ describe('выбранная пара, которой в виде нет', () =>
     expect(settle(map, state)).toEqual(state);
   });
 
-  test('снимается во «Фронте» и при выключенных каналах, убравших стрелку', () => {
-    expect(settle(map, { view: 'front', off: none, select: pair })).toEqual({
-      view: 'front',
-      off: none,
-    });
+  test('снимается, когда стрелку убрал вид или выключенный канал', () => {
     const only: SystemMap = {
       ...map,
       links: [link('club/ui/b', 'shop/stock', 's/take')],
     };
     const off = new Set(['club/web']);
 
+    expect(settle(only, { view: 'back', off: none, select: pair })).toEqual({
+      view: 'back',
+      off: none,
+    });
     expect(settle(only, { view: 'both', off, select: pair })).toEqual({
       view: 'both',
       off,
@@ -289,7 +358,7 @@ describe('выбранная пара, которой в виде нет', () =>
   });
 
   test('часть и приложение не снимаются', () => {
-    const state = { view: 'front' as const, off: none, select: { app: 'bus' } };
+    const state = { view: 'both' as const, off: none, select: { app: 'bus' } };
 
     expect(settle(map, state)).toEqual(state);
   });

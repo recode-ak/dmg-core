@@ -7,7 +7,7 @@ import type {
 
 /** Что на карте видно и что выбрано — без страницы: проверяется тестами. */
 
-export const VIEWS = ['back', 'front', 'both'] as const;
+export const VIEWS = ['back', 'both'] as const;
 export type ViewName = (typeof VIEWS)[number];
 
 export type Selection =
@@ -40,6 +40,45 @@ export function homeOf(part: string): string {
   return part.slice(0, part.indexOf('/'));
 }
 
+/** Разделы экранов, у которых включённые каналы одни и те же */
+export interface ChannelGroup {
+  readonly channels: readonly string[];
+  readonly parts: readonly MapPart[];
+}
+
+/**
+ * Разделы экранов по включённым каналам. Раздел из нескольких каналов стоит
+ * один раз — в группе с их именами; «Без канала» — последним.
+ */
+export function channelGroups(
+  app: MapApp,
+  off: ReadonlySet<string>,
+): ChannelGroup[] {
+  const on = app.channels.filter((channel) => !off.has(channel.key));
+  const own = (part: MapPart) =>
+    on.flatMap(({ parts }, i) => (parts.includes(part.key) ? [i] : []));
+  const groups = Map.groupBy(app.screens, (part) => own(part).join());
+  // Ничьи разделы лежат в канале с ключом «…/-»: такого у графа не бывает.
+  const last = on.findIndex((channel) => channel.key === `${app.key}/-`);
+  return [...groups]
+    .map(([ids, parts]) => ({
+      ids: ids ? ids.split(',').map(Number) : [],
+      parts,
+    }))
+    .filter(({ ids }) => ids.length > 0)
+    .sort(
+      (a, b) =>
+        Number(a.ids[0] === last) - Number(b.ids[0] === last) ||
+        a.ids.length - b.ids.length ||
+        (a.ids.find((id, i) => id !== b.ids[i]) ?? 0) -
+          (b.ids.find((id, i) => id !== a.ids[i]) ?? 0),
+    )
+    .map(({ ids, parts }) => ({
+      channels: ids.flatMap((id) => on[id]?.label ?? []),
+      parts,
+    }));
+}
+
 /** Разделы, которые есть хотя бы в одном включённом канале */
 function screensOn(app: MapApp, off: ReadonlySet<string>): MapPart[] {
   const on = new Set(
@@ -53,13 +92,11 @@ export function shownApps(
   view: ViewName,
   off: ReadonlySet<string>,
 ): ShownApp[] {
-  return map.apps
-    .filter((app) => view !== 'front' || app.screens.length > 0)
-    .map((app) => ({
-      app,
-      modules: view === 'front' ? [] : app.modules,
-      screens: view === 'back' ? [] : screensOn(app, off),
-    }));
+  return map.apps.map((app) => ({
+    app,
+    modules: app.modules,
+    screens: view === 'back' ? [] : screensOn(app, off),
+  }));
 }
 
 /** Обращения между тем, что видно */
@@ -181,7 +218,7 @@ export function settle(map: SystemMap, state: State): State {
   return drawn ? state : { view, off };
 }
 
-/** Вид, в котором часть видна: прежний, а не видна — «Вместе» */
+/** Вид, в котором часть видна: разделу экранов нужен вид с фронтендом */
 export function viewFor(
   view: ViewName,
   part: string,
@@ -190,7 +227,7 @@ export function viewFor(
   const screen = map.apps.some((app) =>
     app.screens.some((one) => one.key === part),
   );
-  return view === (screen ? 'back' : 'front') ? 'both' : view;
+  return screen ? 'both' : view;
 }
 
 export function stateHash({ view, off, select }: State): string {
