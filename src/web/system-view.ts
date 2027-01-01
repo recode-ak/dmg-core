@@ -3,6 +3,7 @@ import type {
   MapLink,
   MapPackage,
   MapPart,
+  MapTie,
   SystemMap,
 } from '../system/system-map.types';
 
@@ -248,6 +249,25 @@ export function declaredTies(
   };
 }
 
+/** То же у приложения: зависимости его модулей от чужих и чужих — от его */
+export function appTies(
+  map: SystemMap,
+  key: string,
+): { readonly users: MapTie[]; readonly bases: MapTie[] } {
+  const outer = map.declared.filter(
+    ({ from, to }) => homeOf(from) !== homeOf(to),
+  );
+  return {
+    users: outer.filter(({ to }) => homeOf(to) === key),
+    bases: outer.filter(({ from }) => homeOf(from) === key),
+  };
+}
+
+/** Подробная страница приложения лежит рядом с картой */
+export function hasPage(map: SystemMap, app: MapApp): boolean {
+  return app.page && map.pages !== false;
+}
+
 /** Есть у пары обращения, которых вид или выключенный канал не показывает */
 export function partial(
   map: SystemMap,
@@ -255,9 +275,12 @@ export function partial(
   off: ReadonlySet<string>,
   [from, to]: readonly [string, string],
 ): boolean {
-  const count = (pairs: readonly Arrow[]) =>
-    pairs.find((one) => one.from === from && one.to === to)?.count ?? 0;
-  return count(arrows(map, 'both', new Set())) > count(arrows(map, view, off));
+  // Не число на стрелке: одно действие могут звать и бэкенд, и фронтенд.
+  const count = (links: readonly MapLink[]) =>
+    links.filter((one) => homeOf(one.from) === from && homeOf(one.to) === to)
+      .length;
+  const all = count(shownLinks(map, 'both', new Set()));
+  return all > count(shownLinks(map, view, off));
 }
 
 /** Кто назвал приложение тем, от чего зависит */
@@ -267,7 +290,7 @@ export function neededBy(map: SystemMap, key: string): MapApp[] {
 
 /**
  * Ряды рисунка: приложения со стрелками; без стрелок, но связанные
- * зависимостью из манифеста; ни с чем не связанные.
+ * зависимостью из манифеста или записью модуля; ни с чем не связанные.
  */
 export function boardRows(
   map: SystemMap,
@@ -284,8 +307,10 @@ export function boardRows(
   };
   for (const one of shownApps(map, view, off)) {
     const { key, needs } = one.app;
+    const { users, bases } = appTies(map, key);
     const needy =
-      needs.some((need) => need.key) || neededBy(map, key).length > 0;
+      needs.some((need) => need.key) ||
+      neededBy(map, key).length + users.length + bases.length > 0;
     if (tied.has(key)) rows.linked.push(one);
     else (needy ? rows.needed : rows.alone).push(one);
   }

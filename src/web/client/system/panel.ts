@@ -10,8 +10,10 @@ import { appKey, listed, partKey } from '../../system-box';
 import type { SystemIndex } from '../../system-index';
 import { pairKey } from '../../system-trace';
 import {
+  appTies,
   arrows,
   declaredTies,
+  hasPage,
   hiddenEnds,
   homeOf,
   neededBy,
@@ -68,6 +70,12 @@ export class SystemPanel {
     const label = (key: string) => this.index.app(key)?.label ?? key;
     return [
       h('h2', {}, 'Весь сервер'),
+      map.open &&
+        h(
+          'p',
+          {},
+          'Какие приложения здесь есть и как они обращаются друг к другу. Связи взяты из их кода.',
+        ),
       h(
         'p',
         { class: 'hint' },
@@ -179,7 +187,7 @@ export class SystemPanel {
       ...app.addresses,
     ];
     const link =
-      app.page &&
+      hasPage(this.index.map, app) &&
       this.link(
         `${encodeURIComponent(app.key)}/index.html`,
         'Открыть подробную страницу приложения',
@@ -198,6 +206,7 @@ export class SystemPanel {
       parts('Бэкенд', 'data', app.modules),
       parts('Фронтенд', 'person', app.screens),
       this.needs(app),
+      this.appDeclared(key),
       this.lines(this.index.map.open ? 'Адрес' : 'На сервере', server),
       this.lines('Общие пакеты', (app.packages ?? []).map(packageLine)),
     ].flat(2) as Child[];
@@ -360,7 +369,7 @@ export class SystemPanel {
           { class: 'hint' },
           'У приложения несколько копий на сервере: какая отвечает, не сказано.',
         ),
-      app.page &&
+      hasPage(this.index.map, app) &&
         this.link(
           `${encodeURIComponent(app.key)}/index.html${addressOf('node', part.node)}`,
           'Открыть на странице приложения',
@@ -375,7 +384,24 @@ export class SystemPanel {
 
   /** Зависимость записана, а обращений нет: молчать — значит сказать «не связаны» */
   private declared(key: string): Child[] {
-    const { users, bases } = declaredTies(this.index.map, key);
+    return this.ties(declaredTies(this.index.map, key));
+  }
+
+  private appDeclared(key: string): Child[] {
+    const { users, bases } = appTies(this.index.map, key);
+    return this.ties({
+      users: [...new Set(users.map((tie) => tie.from))],
+      bases: [...new Set(bases.map((tie) => tie.to))],
+    });
+  }
+
+  private ties({
+    users,
+    bases,
+  }: {
+    readonly users: readonly string[];
+    readonly bases: readonly string[];
+  }): Child[] {
     const list = (words: string, keys: readonly string[]) =>
       keys.length === 0
         ? []

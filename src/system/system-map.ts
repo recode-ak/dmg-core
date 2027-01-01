@@ -77,6 +77,8 @@ class Assembly {
   private readonly links = new Map<string, Draft>();
   private readonly notes = new Set<string>();
   private readonly unowned: MapPart[] = [];
+  /** Где встал внешний модуль, к которому обращаются: ключи приложений */
+  private readonly found = new Map<WebNode, readonly string[]>();
   /** Соседи на других серверах по `ownerApp` и модули, что у них зовут */
   private readonly far = new Map<string, MapPart[]>();
 
@@ -343,6 +345,8 @@ class Assembly {
         ? [ownerApp]
         : [];
     }
+    const found = this.found.get(module);
+    if (found) return [...found];
     return this.owners(side, module, [])
       .owners.filter((one) =>
         one.modules.some((part) => part.key === `${one.key}/${name}`),
@@ -447,8 +451,13 @@ class Assembly {
         this.unowned.push(partOf(key, module));
       }
       for (const call of calls) this.link(g, call, key);
+      this.found.set(module, [UNOWNED]);
       return;
     }
+    this.found.set(
+      module,
+      owners.map((owner) => owner.key),
+    );
     for (const owner of owners) {
       const key = `${owner.key}/${name}`;
       if (!owner.modules.some((part) => part.key === key)) {

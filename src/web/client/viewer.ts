@@ -41,7 +41,8 @@ export class Viewer {
   readonly legend = new Legend(
     () => this.stage.chosen,
     () => {
-      if (!this.view) return;
+      // Идёт показ: место пересчитает выход из него.
+      if (!this.view || this.show.isOn) return;
       this.leaveRoom(this.view);
       this.stage.fit();
     },

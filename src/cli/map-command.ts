@@ -44,6 +44,8 @@ interface MapArgs {
     readonly out: string;
     /** Страницы для сети */
     readonly open: boolean;
+    /** Страницы приложений рядом с картой */
+    readonly pages: boolean;
   };
 }
 
@@ -116,7 +118,7 @@ export class MapCommand {
   /** Пишет каталог `out` и отвечает, что в нём */
   private async build(
     manifest: ServerManifest,
-    { graphs: dir, out, open }: NonNullable<MapArgs['build']>,
+    { graphs: dir, out, open, pages: full }: NonNullable<MapArgs['build']>,
     snapshot: ServerSnapshot | undefined,
   ): Promise<string> {
     const graphs = await this.graphs(manifest, dir);
@@ -126,9 +128,10 @@ export class MapCommand {
     const map = buildSystemMap(manifest, graphs, snapshot, {
       retiringLast: open,
     });
-    const shown = open ? openPart(map, manifest) : map;
+    const part = open ? openPart(map, manifest) : map;
+    const shown = full ? part : { ...part, pages: false as const };
     const pages = new Map([['index.html', await new SystemPage(shown).html()]]);
-    for (const app of map.apps) {
+    for (const app of full ? map.apps : []) {
       const graph =
         app.instance === undefined ? undefined : graphs[app.instance];
       if (!app.page || !graph || (open && app.retiring)) continue;
@@ -145,7 +148,10 @@ export class MapCommand {
       ? `, расхождений — ${checked.divergences.length}`
       : '';
     const what = open ? 'сборка для сети — карта' : 'карта';
-    return `${out}: ${what} и страниц приложений — ${pages.size - 1}${found}`;
+    const beside = full
+      ? ` и страниц приложений — ${pages.size - 1}`
+      : ' без страниц приложений';
+    return `${out}: ${what}${beside}${found}`;
   }
 
   /** Графы экземпляров из `<каталог>/<экземпляр>.json` */
@@ -193,12 +199,14 @@ export class MapCommand {
     let file: string | undefined;
     let check = false;
     let open = false;
+    let pages = true;
     const values: Partial<Record<Valued, string>> = {};
     for (let index = 0; index < argv.length; index++) {
       const arg = argv[index] as string;
       const flag = VALUED.find((known) => known === arg);
       if (arg === '--check') check = true;
       else if (arg === '--open') open = true;
+      else if (arg === '--no-pages') pages = false;
       else if (flag) {
         const value = argv[++index];
         if (value === undefined || value.startsWith('-')) {
@@ -224,7 +232,7 @@ export class MapCommand {
     if (check) {
       const extra =
         PAGES.find((flag) => values[flag] !== undefined) ??
-        (open ? '--open' : undefined);
+        (open ? '--open' : pages ? undefined : '--no-pages');
       if (extra) {
         throw new MapArgsError(
           `map: --check страниц не пишет — убери ${extra}`,
@@ -240,7 +248,7 @@ export class MapCommand {
         'map: --open без --snapshot — на странице стоит время сверки',
       );
     }
-    return { file, ...checked, build: { graphs, out, open } };
+    return { file, ...checked, build: { graphs, out, open, pages } };
   }
 }
 
