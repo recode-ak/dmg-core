@@ -1,1 +1,0 @@
-import {shape,Manifest,rules} from './lib';const m=await Bun.file('server.json').json();m.instances['open-school'].processes['o-school-bot'].push(4540);m.instances['open-school'].sites.push({domain:'school.u7-hub.kz',paths:['/'],open:true});const s=shape(Manifest,m);console.log('школа-web',s.errors,rules(s.ok));
