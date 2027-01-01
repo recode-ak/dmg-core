@@ -14,7 +14,7 @@ interface Look {
 
 const LOOKS: Record<string, Look> = {
   [NODE.app]: { word: 'Приложение', role: 'plain', glyph: 'app' },
-  [NODE.module]: { word: 'Часть программы', role: 'data', glyph: 'module' },
+  [NODE.module]: { word: 'API-модуль', role: 'data', glyph: 'module' },
   [NODE.aggregate]: { word: 'Данные', role: 'data', glyph: 'data' },
   [NODE.useCase]: { word: 'Действие', role: 'person', glyph: 'operation' },
   [NODE.eventReaction]: {
@@ -33,9 +33,9 @@ const LOOKS: Record<string, Look> = {
   [NODE.process]: { word: 'Путь людей', role: 'plain', glyph: 'stage' },
   [NODE.stage]: { word: 'Этап пути', role: 'plain', glyph: 'stage' },
   [NODE.uiApp]: { word: 'Приложение для людей', role: 'plain', glyph: 'app' },
-  [NODE.uiSet]: { word: 'Все разделы', role: 'plain', glyph: 'app' },
+  [NODE.uiSet]: { word: 'Все UI-модули', role: 'plain', glyph: 'app' },
   [NODE.uiModule]: {
-    word: 'Раздел приложения',
+    word: 'UI-модуль',
     role: 'person',
     glyph: 'module',
   },
@@ -70,6 +70,29 @@ const LOOKS: Record<string, Look> = {
   },
 };
 
+/** Что значит значок, какого бы цвета он ни был; порядок — как в легенде. */
+export const GLYPH_WORDS: Readonly<Record<Glyph, string>> = {
+  person: 'человек или его сценарий',
+  operation: 'действие',
+  read: 'просмотр данных',
+  button: 'кнопка',
+  screen: 'экран',
+  task: 'часть экрана',
+  bolt: 'отклик на событие',
+  clock: 'по расписанию',
+  spark: 'событие',
+  message: 'сообщение',
+  data: 'данные',
+  rule: 'правило',
+  fault: 'отказ',
+  module: 'API-модуль или UI-модуль',
+  app: 'приложение',
+  stage: 'этап пути',
+  end: 'конец пути',
+  signal: 'беседа в мессенджере',
+  dot: 'другое',
+};
+
 /** Операцию, которую запускает только программа, показываем её цветом. */
 export function lookOf(g: WebGraph, node: WebNode): Look {
   const look = LOOKS[node.kind];
@@ -88,6 +111,7 @@ const EDGES: Record<string, readonly [out: string, back: string]> = {
   parent: ['Входит в', 'Входит в'],
   children: ['Внутри', 'Внутри'],
   [EDGE.touches]: ['Работает с данными', 'С этими данными работают'],
+  [EDGE.agentReads]: ['Читает для агента', 'Агент читает отсюда'],
   [EDGE.calls]: ['Запускает и это', 'Чем ещё запускается'],
   [EDGE.emits]: ['Что после этого случается', 'После чего случается'],
   [EDGE.subscribes]: ['Запускается событием', 'Программа откликается сама'],

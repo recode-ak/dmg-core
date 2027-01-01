@@ -105,6 +105,9 @@ export class DefChecker {
           new Violation('MAN-01', `модуль ${m.name}: пустой suppliedBy`),
         );
       }
+      if (m.ownerApp !== undefined && m.ownerApp.trim() === '') {
+        out.push(new Violation('MAN-01', `модуль ${m.name}: пустой ownerApp`));
+      }
     }
     return out;
   }
@@ -180,6 +183,11 @@ export class DefChecker {
       if (m.external && m.suppliedBy !== undefined) {
         add(
           `модуль ${m.name}: suppliedBy вместе с external — модуль либо поставляет пакет, либо реализован вне приложения`,
+        );
+      }
+      if (!m.external && m.ownerApp !== undefined) {
+        add(
+          `модуль ${m.name}: ownerApp без external — хозяина называет только внешний модуль`,
         );
       }
     }

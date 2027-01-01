@@ -63,6 +63,18 @@ export function along(points: readonly Point[], at: number): Point {
   return points.at(-1) ?? [0, 0];
 }
 
+/** Насколько точка далека от линии. */
+export function away([x, y]: Point, points: readonly Point[]): number {
+  const gaps = points.map((p, i) => {
+    const q = points[i + 1] ?? p;
+    const [dx, dy] = [q[0] - p[0], q[1] - p[1]];
+    const t = ((x - p[0]) * dx + (y - p[1]) * dy) / (dx * dx + dy * dy || 1);
+    const [nx, ny] = between(p, q, clamp(t));
+    return Math.hypot(nx - x, ny - y);
+  });
+  return Math.min(...gaps);
+}
+
 /** Ломаная со скруглёнными углами. */
 export function rounded(points: readonly Point[], radius: number): Point[] {
   return points.flatMap((p, i) => {

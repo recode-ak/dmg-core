@@ -1,5 +1,5 @@
 import type { Frame, Live } from '../../scene/live.types';
-import type { SceneNode } from '../../scene/scene.types';
+import type { SceneNode, Way } from '../../scene/scene.types';
 import { GLYPH, type NodeText, nodeText, PAD, SUB } from '../../scene/text';
 import { GLYPHS } from '../theme';
 import type { Pen } from './pen';
@@ -10,6 +10,8 @@ export interface NodeMood {
   readonly dimmed: boolean;
   readonly picked: boolean;
   readonly hovered: boolean;
+  /** Знак направления: как узел связан с выбранным. */
+  readonly way: Way | undefined;
   /** Масштаб тени: она в пикселях экрана, а не сцены. */
   readonly shade: number;
 }
@@ -53,6 +55,7 @@ export class NodePainter {
         this.text(node, now, theme.paper, theme.paper);
       } else this.text(node, now, theme.ink, theme.soft);
     }
+    if (mood.way) this.way(mood.way, node, now);
     ctx.globalAlpha = 1;
   }
 
@@ -129,6 +132,46 @@ export class NodePainter {
     ctx.strokeStyle = theme.roles[node.role].line;
     ctx.lineWidth = picked ? 3 : 1.6;
     ctx.stroke();
+  }
+
+  /** Обводка и стрелка на правом краю: из узла к выбранному или от него. */
+  private way(way: Way, node: SceneNode, now: Frame): void {
+    const { ctx, theme } = this.pen;
+    const right = now.x + now.w / 2;
+    const sides = way === 'both' ? (['in', 'out'] as const) : [way];
+    ctx.lineWidth = 2;
+    for (const [i, side] of sides.entries()) {
+      const out = 1 + i * 2;
+      ctx.beginPath();
+      ctx.roundRect(
+        now.x - now.w / 2 - out,
+        now.y - now.h / 2 - out,
+        now.w + 2 * out,
+        now.h + 2 * out,
+        this.corner(node, now) + out,
+      );
+      ctx.strokeStyle = theme.ways[side];
+      ctx.stroke();
+    }
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const [i, side] of sides.entries()) {
+      const y = now.y + (i - (sides.length - 1) / 2) * 13;
+      ctx.beginPath();
+      ctx.arc(right, y, 8, 0, Math.PI * 2);
+      ctx.fillStyle = theme.ways[side];
+      ctx.fill();
+      const tip = side === 'in' ? 4 : -4;
+      ctx.beginPath();
+      ctx.moveTo(right - tip, y);
+      ctx.lineTo(right + tip, y);
+      ctx.moveTo(right + tip / 4, y - 3);
+      ctx.lineTo(right + tip, y);
+      ctx.lineTo(right + tip / 4, y + 3);
+      ctx.strokeStyle = theme.card;
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
   }
 
   private textOf(node: SceneNode): NodeText {

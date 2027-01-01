@@ -21,6 +21,8 @@ export class ModuleDef<const S extends ModuleSpec = ModuleSpec> extends Def<
   readonly external: boolean;
   /** Пакет, поставляющий модуль: файлов в проекте у него нет; не задано — свой модуль. */
   readonly suppliedBy: string | undefined;
+  /** Приложение, где живёт внешний модуль (D-194); не задано — не названо. */
+  readonly ownerApp: string | undefined;
   readonly dependsOn: S['dependsOn'];
   readonly aggregates: S['aggregates'];
   readonly useCases: S['useCases'];
@@ -31,6 +33,7 @@ export class ModuleDef<const S extends ModuleSpec = ModuleSpec> extends Def<
     super(spec);
     this.external = spec.external ?? false;
     this.suppliedBy = spec.suppliedBy;
+    this.ownerApp = spec.ownerApp;
     this.dependsOn = spec.dependsOn;
     this.aggregates = spec.aggregates;
     this.useCases = spec.useCases;
@@ -59,6 +62,7 @@ export class ModuleDef<const S extends ModuleSpec = ModuleSpec> extends Def<
       visible: this.visible,
       external: this.external,
       ...(this.suppliedBy === undefined ? {} : { suppliedBy: this.suppliedBy }),
+      ...(this.ownerApp === undefined ? {} : { ownerApp: this.ownerApp }),
       dependsOn: this.dependsOn.map((m) => m.name),
       aggregates: this.aggregates.map((a) => a.name),
       useCases: this.useCases.map((u) => u.name),

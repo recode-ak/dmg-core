@@ -1,8 +1,7 @@
 import { clamp } from './curves';
 import type { Camera, Frame, Insets } from './live.types';
-import type { Scene } from './scene.types';
+import type { Scene, Trace } from './scene.types';
 import { SUB, TITLE } from './text';
-import type { Trace } from './trace';
 
 export type Area = Omit<Frame, 'a'>;
 
@@ -25,9 +24,9 @@ const CLOSE = { scene: 1.45, shot: 1.7 };
 /** При таком масштабе в кадр показа берётся всё освещённое. */
 const WIDE = 0.9;
 /** Мельче этого текст первого кадра не бывает, px экрана. */
-const LEAST = 11;
+export const LEAST = 11;
 /** Но если для целого нужно чуть мельче — лучше целое. */
-const TIGHT = 9.9;
+export const TIGHT = 9.9;
 /** Поле вокруг кадра показа, в единицах сцены: соседи видны краем. */
 const AIR = 44;
 /** Поля самого холста, px экрана: по бокам и сверху. */
@@ -104,6 +103,24 @@ export function held(
     k,
     x: keep(camera.x, box.x, box.w, insets.left, size.w - insets.right),
     y: keep(camera.y, box.y, box.h, insets.top, size.h - insets.bottom),
+  };
+}
+
+/** Наименьший сдвиг, при котором `box` в кадре; не помещается — виден его угол. */
+export function reached(
+  { x, y, k }: Camera,
+  box: Area,
+  { size, insets }: Pick<Fitting, 'size' | 'insets'>,
+): Camera {
+  const shift = (from: number, to: number, low: number, high: number) =>
+    from < low || to - from > high - low ? low - from : Math.min(0, high - to);
+  const left = box.x * k + x;
+  const top = box.y * k + y;
+  const { left: l, right: r, top: t, bottom: b } = insets;
+  return {
+    k,
+    x: x + shift(left, left + box.w * k, l + EDGE.x, size.w - r - EDGE.x),
+    y: y + shift(top, top + box.h * k, t + EDGE.y, size.h - b - EDGE.y),
   };
 }
 

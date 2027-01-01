@@ -2,7 +2,7 @@
 covers:
   - src/graph/**
   - src/cli/graph-command.ts
-verified: ad6e83a
+verified: 260e7362
 ---
 
 # Граф приложения
@@ -79,7 +79,7 @@ verified: ad6e83a
 | `kind` | `label` | `props` |
 |---|---|---|
 | `app` | Приложение | `scale?` |
-| `module` | Модуль | `external` — запросы и `docs gen` называют такой модуль и его потомков «внешний модуль»; `suppliedBy?` — пакет, который поставляет модуль: страницу самого модуля называет так `docs gen`, путей к коду нет |
+| `module` | Модуль | `external` — запросы и `docs gen` называют такой модуль и его потомков «внешний модуль»; `suppliedBy?` — пакет, который поставляет модуль: страницу самого модуля называет так `docs gen`, путей к коду нет; `ownerApp?` — приложение, где живёт внешний модуль: по нему [карта сервера](./map.md) находит хозяина, на странице графа для сети его нет |
 | `aggregate` | Агрегат | `state`, `statuses?`, `transitions?` |
 | `useCase` | UC | `exposed`, `type` (`command` \| `query`), `callers`, `personal`, `policy`, `input`, `output` |
 | `eventReaction` | Реакция на событие | `{}` |

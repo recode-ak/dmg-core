@@ -75,6 +75,7 @@ export const rightsLens: Lens = {
     const placed = settle(people, blocks);
     return {
       legend: { person: 'роль и то, что ей можно' },
+      lines: { solid: { person: 'разрешено', plain: 'правило не названо' } },
       scene: {
         nodes: [...people, ...placed.flatMap((p) => p.nodes)],
         edges: placed.flatMap((p) => p.edges),

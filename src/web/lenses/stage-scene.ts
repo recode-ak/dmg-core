@@ -105,6 +105,10 @@ export function stageView(ctx: LensContext, stage: WebNode): View {
     );
   return {
     scene: { nodes, edges, bands, trace: 'path', waves: true },
+    lines: {
+      solid: { person: 'делает человек', program: 'делает программа' },
+      soft: { data: 'может и не измениться' },
+    },
     brief: {
       lead:
         acts.length > 0

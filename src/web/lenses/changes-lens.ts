@@ -240,6 +240,13 @@ export const changesLens: Lens = {
         trace: 'path',
         focus: id,
       },
+      lines: {
+        solid: { message: 'кнопкой в сообщении' },
+        soft: {
+          person: 'экран общий: сценарий может быть и другой',
+          program: 'просматривает, может и изменить',
+        },
+      },
       brief: {
         lead: `${
           people.length + program.length === 0

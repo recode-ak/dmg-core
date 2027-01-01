@@ -1,5 +1,4 @@
-import type { Scene } from '../scene/scene.types';
-import type { Trace } from '../scene/trace';
+import type { Scene, Trace } from '../scene/scene.types';
 
 /** Кадр показа: что на свету, по каким линиям бегут огоньки и куда смотрит камера. */
 export interface Shot {

@@ -83,7 +83,8 @@ export const statesLens: Lens = {
     const name = new Map(statuses.map((s) => [s.name, s.label]));
     return {
       scene: { ...scene, trace: 'near' },
-      legend: { data: 'состояние и переход' },
+      legend: { data: 'состояние' },
+      lines: { solid: { data: 'переход' } },
       brief: {
         lead: `У «${root.label}» ${count(statuses.length, 'состояние', 'состояния', 'состояний')} и ${count(active.length, 'переход', 'перехода', 'переходов')}.${legend(nodes)}`,
         sections: section(

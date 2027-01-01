@@ -61,6 +61,10 @@ export const mapLens: Lens = {
         bands: [...sides.bands, ...core.bands],
         trace: 'near',
       },
+      lines: {
+        solid: { person: 'меняет человек', program: 'меняет программа' },
+        soft: 'просматривает, может и изменить',
+      },
       brief: briefOf(g, groups, stories.length > 0, omitted),
     };
   },
@@ -142,7 +146,7 @@ function briefOf(
   }
   const all = groups.flatMap((group) => group.items);
   const { live, off } = countStories(all, omitted);
-  const parts = count(groups.length, 'часть', 'части', 'частей');
+  const parts = count(groups.length, 'API-модуль', 'API-модуля', 'API-модулей');
   const acts = count(all.length, 'действие', 'действия', 'действий');
   const ui = hasInterface(g);
   const items = groups.map(({ node, items }) => {
@@ -157,10 +161,10 @@ function briefOf(
   });
   return {
     lead: byStory
-      ? `${count(groups.length, 'раздел', 'раздела', 'разделов')} для человека, ${count(live, 'сценарий', 'сценария', 'сценариев')} — по краям${offWords(off)}. В середине — что программа хранит. Линия от сценария к кругу: сценарий это меняет.`
+      ? `${count(groups.length, 'UI-модуль', 'UI-модуля', 'UI-модулей')}, ${count(live, 'сценарий', 'сценария', 'сценариев')} — по краям${offWords(off)}. В середине — что программа хранит. Линия от сценария к кругу: сценарий это меняет.`
       : `${parts} и ${acts}. В середине — что программа хранит.${ui ? '' : ' Интерфейса для людей нет.'}`,
     sections: section(
-      byStory ? 'Что может человек' : 'Части и действия',
+      byStory ? 'Что может человек' : 'API-модули и действия',
       items,
       'person',
     ),

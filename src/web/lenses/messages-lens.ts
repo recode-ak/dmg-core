@@ -45,6 +45,7 @@ export const messagesLens: Lens = {
     const total = notes.length;
     return {
       scene: recipientsScene(ctx, people, reason),
+      lines: { solid: { message: 'кому придёт' } },
       brief: {
         lead: `${totalWords(people, total)}. Заголовок — кому, под ним — что и когда приходит.`,
         sections: people.flatMap((a) =>

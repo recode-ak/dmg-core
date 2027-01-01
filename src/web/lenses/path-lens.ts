@@ -42,8 +42,14 @@ export const pathLens: Lens = {
     const { stages, outcomes, process } = model;
     return {
       scene: pathScene(ctx, model, turns),
-      // Здесь цвет — у линий: людей и данных на рисунке нет.
-      legend: { person: 'основной ход', data: 'поворот' },
+      lines: {
+        solid: {
+          person: 'основной ход',
+          data: 'поворот',
+          plain: 'условие поворота',
+        },
+        soft: { plain: 'свой путь внутри этапа' },
+      },
       brief: {
         lead: `${process.description} ${count(stages.length, 'этап', 'этапа', 'этапов')}, ${count(outcomes.length, 'исход', 'исхода', 'исходов')}. Вниз — основной ход, вправо — уход вперёд или конец, влево — возврат.`.trim(),
         sections: [

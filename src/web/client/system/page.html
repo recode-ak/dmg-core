@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Карта приложений</title>
+<!--style-->
+</head>
+<body>
+<header>
+  <div class="app"><span>Карта приложений</span><small>не сверено с сервером</small></div>
+  <nav aria-label="Что показывать"></nav>
+  <fieldset class="channels" hidden><legend>Каналы</legend></fieldset>
+  <button class="find" type="button"><span>Найти</span><kbd>/</kbd></button>
+  <button class="dark" type="button" title="Светлый или тёмный фон" aria-label="Светлый или тёмный фон"></button>
+</header>
+<main>
+  <canvas tabindex="0" aria-label="Карта сервера. То же словами — на панели справа и в поиске."></canvas>
+  <div class="ask"><span>Кто к кому обращается</span></div>
+  <div class="legend"></div>
+  <div class="zoom"></div>
+</main>
+<aside aria-live="polite"></aside>
+<div class="picker" hidden></div>
+<!--script-->
+</body>
+</html>

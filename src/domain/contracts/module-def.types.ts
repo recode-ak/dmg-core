@@ -18,6 +18,11 @@ export type ModuleSpec = DefSpec & {
    * там реализация вне приложения): файлов модуля в проекте нет.
    */
   readonly suppliedBy?: string;
+  /**
+   * Имя приложения (`AppDef.name`), где живёт внешний модуль; только вместе с
+   * `external`. По нему карта сервера находит хозяина (D-194).
+   */
+  readonly ownerApp?: string;
   /** Модули, от которых этот зависит (ARC: DAG, проверяет `arch:check`). */
   readonly dependsOn: readonly AnyModuleDef[];
   readonly aggregates: readonly AnyAggregateDef[];
@@ -37,6 +42,8 @@ export type NormalizedModule = DefTexts & {
   readonly external: boolean;
   /** Пакет-поставщик; нет ключа — свой модуль. */
   readonly suppliedBy?: string;
+  /** Приложение-хозяин внешнего модуля; нет ключа — не названо. */
+  readonly ownerApp?: string;
   readonly dependsOn: readonly string[];
   readonly aggregates: readonly string[];
   readonly useCases: readonly string[];

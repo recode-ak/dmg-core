@@ -37,6 +37,7 @@ export const NODE = {
 
 /** Виды связей — на тех же условиях. */
 export const EDGE = {
+  agentReads: 'agentReads',
   calls: 'calls',
   checks: 'checks',
   dependsOn: 'dependsOn',

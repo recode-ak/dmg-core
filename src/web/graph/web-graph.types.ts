@@ -55,6 +55,8 @@ export interface NodeProps {
   >;
   // module
   readonly external?: boolean;
+  /** Приложение, в котором живёт внешний модуль. */
+  readonly ownerApp?: string;
   // process, processStage
   readonly stages?: readonly string[];
   readonly outcomes?: readonly Named[];
@@ -106,6 +108,8 @@ export interface KindSpec {
 
 /** Документ `graph.json` формата 1 — в той части, которую читает просмотрщик. */
 export interface WebDocument {
+  /** Страница собрана для сети; у ноутбучной признака нет */
+  readonly open?: true;
   readonly app: { readonly name: string; readonly version: string };
   readonly providers: readonly {
     readonly name: string;

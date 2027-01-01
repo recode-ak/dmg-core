@@ -34,7 +34,7 @@ function how(g: WebGraph, l: ModuleLink, dev: boolean): string {
   );
 }
 
-/** Чем часть занимается: данные, к которым обращаются чаще. */
+/** Чем модуль занимается: данные, к которым обращаются чаще. */
 function contents(g: WebGraph, id: string): string {
   const data = g
     .children(id, NODE.aggregate)
@@ -49,8 +49,8 @@ function contents(g: WebGraph, id: string): string {
 export const modulesLens: Lens = {
   id: 'modules',
   tab: 'Модули',
-  question: 'Как связаны части программы и через что',
-  words: 'часть части состав устройство зависимости',
+  question: 'Как связаны API-модули и через что',
+  words: 'часть части программы состав устройство зависимости',
   more: true,
   available: (g) => g.ofKind(NODE.module).length > 1,
   detail: linkBrief,
@@ -63,7 +63,7 @@ export const modulesLens: Lens = {
       const alone = !links.some((l) => l.from === node.id || l.to === node.id);
       const base = card(ctx, node, {
         w: 214,
-        sub: alone ? 'ни с кем не связана' : contents(g, node.id),
+        sub: alone ? 'ни с чем не связан' : contents(g, node.id),
         loose: Boolean(node.props.external),
       });
       return { ...base, h: base.h + 6 };
@@ -85,8 +85,13 @@ export const modulesLens: Lens = {
     );
     return {
       scene: { ...scene, trace: 'near' },
+      legend: { data: 'API-модуль' },
+      lines: {
+        solid: { data: 'опирается на; толще — больше связей' },
+        soft: { plain: 'объявлено, но чем связаны, не видно' },
+      },
       brief: {
-        lead: `${count(n, 'часть', 'части', 'частей')}, ${count(links.length, 'связь', 'связи', 'связей')}. Стрелка — «опирается на»; чем толще, тем больше связей. Нажми на подпись, чтобы увидеть, через что.`,
+        lead: `${count(n, 'API-модуль', 'API-модуля', 'API-модулей')}, ${count(links.length, 'связь', 'связи', 'связей')}. Стрелка — «опирается на»; чем толще, тем больше связей. Нажми на подпись, чтобы увидеть, через что.`,
         sections: g.ofKind(NODE.module).flatMap((m) =>
           section(
             m.label,
@@ -103,7 +108,7 @@ export const modulesLens: Lens = {
         caveats: [
           ...(links.some((l) => l.via.length === 0)
             ? [
-                'Пунктир: зависимость объявлена, но чем части связаны, не видно. Причина может быть в коде: например, права.',
+                'Пунктир: зависимость объявлена, но чем модули связаны, не видно. Причина может быть в коде: например, права.',
               ]
             : []),
           ...links
@@ -139,7 +144,7 @@ function linkBrief(g: WebGraph, key: string): Brief | undefined {
     ),
     caveats:
       link.via.length === 0
-        ? ['Зависимость объявлена, но чем части связаны, не видно.']
+        ? ['Зависимость объявлена, но чем модули связаны, не видно.']
         : [],
   };
 }

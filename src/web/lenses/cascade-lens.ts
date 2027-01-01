@@ -347,6 +347,7 @@ export const cascadeLens: Lens = {
         };
       });
     return {
+      lines: { soft: { data: 'может и не измениться' } },
       scene: { nodes, edges, bands, trace: 'path', waves: true, focus: id },
       brief: cascadeBrief(ctx, root, result, outcome, people),
     };
@@ -411,12 +412,16 @@ function cascadeBrief(
   const { otherCauses, links } = result;
   const { data, messages, program, answers, afterAnswer } = outcome;
   const said = totals(outcome);
+  // Что из объявленных вызовов будет, граф не знает.
+  const does = links.some((l) => l.role === 'calls' && l.soft)
+    ? 'может сделать'
+    : 'сделает';
   const lead = [
     said.changed && `изменится ${said.changed}`,
     said.maybe &&
       `${said.changed ? 'может измениться ещё' : 'может измениться'} ${said.maybe}`,
     said.messages && `может прийти ${said.messages}`,
-    said.program && `программа сама сделает ${said.program}`,
+    said.program && `программа сама ${does} ${said.program}`,
   ].filter(Boolean);
   const answered = afterWords(outcome);
   const back = root.kind === NODE.useCase ? entries(g, root.id) : [];
@@ -458,7 +463,7 @@ function cascadeBrief(
         'message',
       ),
       ...section(
-        'Программа сделает сама',
+        `Программа ${does} сама`,
         program.map((n) => item(n)),
         'program',
       ),

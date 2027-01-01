@@ -8,16 +8,12 @@ import { hintOf } from '../lenses/lens-kit';
 import type { LensLink } from '../lenses/lenses';
 import { factsOf } from '../lenses/node-facts';
 import { edgeWords, lookOf } from '../lenses/words';
-import type { Brief, BriefItem, Role } from '../scene/scene.types';
+import type { Brief, BriefItem } from '../scene/scene.types';
 import { button, type Child, h, prose } from './dom';
+import { Sheet, type SheetEvents } from './sheet';
 
 /** Что делает панель со страницей. */
-export interface PanelEvents {
-  /** Щелчок по строке. */
-  follow(key: string): void;
-  /** Строка под указателем; ушёл — `undefined`. */
-  point(key: string | undefined): void;
-  back(): void;
+export interface PanelEvents extends SheetEvents {
   go(link: LensLink): void;
 }
 
@@ -46,21 +42,25 @@ function rankOf(kind: string): number {
 
 /** Панель справа: ответ взгляда словами или всё об одном узле. */
 export class Panel {
+  private readonly sheet: Sheet;
+
   constructor(
-    private readonly el: HTMLElement,
+    el: HTMLElement,
     private readonly g: WebGraph,
     private readonly people: readonly Audience[],
     private readonly events: PanelEvents,
-  ) {}
+  ) {
+    this.sheet = new Sheet(el, events, '← К ответу');
+  }
 
   brief(brief: Brief, back = false): void {
-    this.fill([
-      back && this.back(),
+    this.sheet.fill([
+      back && this.sheet.back(),
       h('p', { class: 'lead' }, brief.lead),
       ...brief.sections.flatMap((s) => [
-        this.heading(s.title, s.items.length, s.role),
+        this.sheet.heading(s.title, s.items.length, s.role),
         s.hint && h('p', { class: 'hint' }, s.hint),
-        ...this.rows(s.items),
+        ...this.sheet.rows(s.items),
       ]),
       brief.caveats.length > 0 &&
         h(
@@ -76,8 +76,8 @@ export class Panel {
     const facts = factsOf(this.g, node, this.people, dev);
     const parent = node.parent ? this.g.node(node.parent) : undefined;
     const acts = node.kind === NODE.story ? this.acts(node) : [];
-    this.fill([
-      this.back(),
+    this.sheet.fill([
+      this.sheet.back(),
       h('div', { class: 'kind', role: look.role }, look.word),
       h('h2', {}, node.label),
       dev && h('p', {}, h('code', {}, node.kind), ' ', h('code', {}, node.id)),
@@ -104,19 +104,19 @@ export class Panel {
       ),
       ...(acts.length > 0
         ? [
-            this.heading(
+            this.sheet.heading(
               'Кнопки, которые что-то меняют',
               acts.length,
               'person',
             ),
-            ...this.rows(acts),
+            ...this.sheet.rows(acts),
           ]
         : []),
       ...this.links(node, dev),
       ...(parent
         ? [
-            this.heading('Входит в', 1),
-            ...this.rows([{ key: parent.id, text: parent.label }]),
+            this.sheet.heading('Входит в', 1),
+            ...this.sheet.rows([{ key: parent.id, text: parent.label }]),
           ]
         : []),
       dev &&
@@ -127,63 +127,6 @@ export class Panel {
           h('pre', {}, JSON.stringify(node.props, undefined, 1)),
         ),
     ]);
-  }
-
-  private fill(parts: readonly Child[]): void {
-    this.el.replaceChildren(...parts.flatMap((part) => (part ? [part] : [])));
-    this.el.scrollTop = 0;
-  }
-
-  private back(): HTMLElement {
-    return button('← К ответу', () => this.events.back(), 'back');
-  }
-
-  private heading(title: string, n: number, role?: Role): HTMLElement {
-    return h('h3', {}, role && h('i', { role }), title, h('b', {}, String(n)));
-  }
-
-  /** Строки списка; длинный хвост — под «ещё N». */
-  private rows(items: readonly BriefItem[], max = 12): HTMLElement[] {
-    const row = (item: BriefItem) => this.row(item);
-    const fits = items.length <= max + 2;
-    const head = fits ? items : items.slice(0, max);
-    const list = h('ul', { class: 'items' }, head.map(row));
-    if (fits) return [list];
-    const rest = items.slice(max);
-    return [
-      list,
-      h(
-        'details',
-        {},
-        h('summary', {}, `ещё ${rest.length}`),
-        h('ul', { class: 'items' }, rest.map(row)),
-      ),
-    ];
-  }
-
-  private row({ key, text, note }: BriefItem): HTMLElement {
-    const on = () => this.events.point(key);
-    const off = () => this.events.point(undefined);
-    const press = () => key && this.events.follow(key);
-    return h(
-      'li',
-      {},
-      h(
-        'button',
-        {
-          type: 'button',
-          on: {
-            click: press,
-            mouseenter: on,
-            mouseleave: off,
-            focus: on,
-            blur: off,
-          },
-        },
-        text,
-        note && h('small', {}, note),
-      ),
-    );
   }
 
   private acts(story: WebNode): BriefItem[] {
@@ -206,9 +149,9 @@ export class Panel {
       .flatMap(({ kind, direction, nodes }) => {
         const arrow = direction === 'in' ? `← ${kind}` : `${kind} →`;
         return [
-          this.heading(edgeWords(g, kind, direction), nodes.length),
+          this.sheet.heading(edgeWords(g, kind, direction), nodes.length),
           dev && kind !== 'children' && h('small', {}, h('code', {}, arrow)),
-          ...this.rows(
+          ...this.sheet.rows(
             nodes.map((n) => ({
               key: n.id,
               text: n.label,

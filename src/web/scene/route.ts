@@ -1,15 +1,20 @@
 import { between, clamp, rounded, sample, trim } from './curves';
-import type { Frame, Live } from './live.types';
-import type { Point, SceneEdge, SceneNode } from './scene.types';
+import type { Frame, Placing } from './live.types';
+import type { Point, SceneEdge } from './scene.types';
 
-function isRound(node: SceneNode): boolean {
+function isRound(node: Placing['node']): boolean {
   return node.shape === 'hub' || node.shape === 'planet';
 }
 
 /** Точки линии между узлами там, где они сейчас. */
-export function route(edge: SceneEdge, from: Live, to: Live): readonly Point[] {
+export function route(
+  edge: SceneEdge,
+  from: Placing,
+  to: Placing,
+): readonly Point[] {
   const a = from.now;
   const b = to.now;
+  if (isLoose(edge, from, to)) return facing(a, b);
   if (edge.style === 'lane' && edge.points) {
     return rounded(stopsOf(edge, from, to), 12);
   }
@@ -20,14 +25,59 @@ export function route(edge: SceneEdge, from: Live, to: Live): readonly Point[] {
 /** Углы ломаной там, где сейчас её узлы. */
 export function stopsOf(
   edge: SceneEdge,
-  from: Live,
-  to: Live,
+  from: Placing,
+  to: Placing,
 ): readonly Point[] {
+  if (isLoose(edge, from, to)) return facing(from.now, to.now);
   return follow(edge.points ?? [], shift(from), shift(to));
 }
 
+/**
+ * Линию между рамками с числом посередине перетаскивание прокладывает заново:
+ * старые углы завели бы её под карточки.
+ */
+function isLoose(edge: SceneEdge, from: Placing, to: Placing): boolean {
+  return (
+    edge.grip !== undefined &&
+    [...shift(from), ...shift(to)].some((d) => d !== 0)
+  );
+}
+
+/** Просвет между линией и тем, куда она пришла: место острию стрелки. */
+const TIP = 2;
+
+/** Во сколько раз просвет сбоку может быть уже просвета по высоте. */
+const SIDEWAYS = 3;
+
+/** Кривая между гранями, которые смотрят друг на друга. */
+function facing(a: Frame, b: Frame): Point[] {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const across = Math.abs(dx) - (a.w + b.w) / 2;
+  const down = Math.abs(dy) - (a.h + b.h) / 2;
+  // Карта читается вбок: сверху линия входит, только если сбоку ей тесно.
+  const isFlat = across >= (across > 0 ? down / SIDEWAYS : down);
+  if (isFlat) {
+    const dir = Math.sign(dx);
+    const start: Point = [a.x + (dir * a.w) / 2, a.y + lean(dy, a.h)];
+    const end: Point = [b.x - dir * (b.w / 2 + TIP), b.y - lean(dy, b.h)];
+    const middle = (start[0] + end[0]) / 2;
+    return sample(start, [middle, start[1]], [middle, end[1]], end);
+  }
+  const dir = Math.sign(dy);
+  const start: Point = [a.x + lean(dx, a.w), a.y + (dir * a.h) / 2];
+  const end: Point = [b.x - lean(dx, b.w), b.y - dir * (b.h / 2 + TIP)];
+  const middle = (start[1] + end[1]) / 2;
+  return sample(start, [start[0], middle], [end[0], middle], end);
+}
+
+/** Место на грани — в сторону другого конца, но не до угла: линии расходятся. */
+function lean(to: number, side: number): number {
+  return (to * side * 0.4) / (Math.abs(to) + side / 2);
+}
+
 /** Насколько узел сейчас не на своём месте в сцене. */
-function shift({ node, now }: Live): Point {
+function shift({ node, now }: Placing): Point {
   return [now.x - node.x, now.y - node.y];
 }
 
@@ -126,7 +176,7 @@ function bend(a: Frame, b: Frame, lean: number): readonly Point[] {
 }
 
 /** Из грани в грань через места в чужих колонках. */
-function through(from: Live, to: Live, via: readonly Point[]): Point[] {
+function through(from: Placing, to: Placing, via: readonly Point[]): Point[] {
   const first = via[0];
   const last = via.at(-1);
   if (!first || !last) return flow(from, to);
@@ -156,11 +206,11 @@ function curve(start: Point, end: Point, least: number): Point[] {
   );
 }
 
-function flow(from: Live, to: Live): Point[] {
+function flow(from: Placing, to: Placing): Point[] {
   const a = from.now;
   const b = to.now;
   const dir = b.x >= a.x ? 1 : -1;
-  const half = (node: SceneNode, f: Frame): number =>
+  const half = (node: Placing['node'], f: Frame): number =>
     isRound(node) ? Math.min(f.w, f.h) / 2 : f.w / 2;
   const start: Point = [a.x + dir * half(from.node, a), a.y];
   const r = half(to.node, b) + 2;

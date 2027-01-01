@@ -2,7 +2,7 @@
 /**
  * CLI пакета: каркас проекта, генератор модулей, чтение лога операций, документ графа
  * приложения и его страница, проверка дерева документации, записи реестров по ID, дерево
- * состояния из графа, запросы к графу, вызов UC по имени, каркас контура
+ * состояния из графа, запросы к графу, проверка манифеста сервера, вызов UC по имени, каркас контура
  * продукта и проверка его готовности, мутации изменённых строк, шина событий
  * процессом. Команды — `USAGE` ниже.
  */
@@ -13,6 +13,7 @@ import { DocsCommand } from './docs-command';
 import type { DocsResult } from './docs-command.types';
 import { FeedCommand } from './feed-command';
 import { GraphCommand } from './graph-command';
+import { MapCommand } from './map-command';
 import { MutateCommand } from './mutate-command';
 import { OplogCommand } from './oplog-command';
 import { PackageSource } from './package-source';
@@ -26,6 +27,8 @@ const USAGE = [
   '               dmg-core oplog <dir> [--request <id>] [--aggregate <uuid>] [--subject <id>] [--actor <id>] [--module <m>] [--op <o>] [--failed] [--since <d>] [--until <d>] [--json]',
   '               dmg-core graph [<файл>] [--out <путь>]',
   '               dmg-core web [<файл>] [--from <graph.json>] [--out <путь>]',
+  '               dmg-core map <манифест> --check [--snapshot <файл>]',
+  '               dmg-core map <манифест> --graphs <каталог> --out <каталог> [--snapshot <файл>] [--open]',
   '               dmg-core show <id> [<файл>] [--json]',
   '               dmg-core who-calls <id> [<файл>] [--json]',
   '               dmg-core impact <id> [<файл>] [--json]',
@@ -66,7 +69,8 @@ if (command === 'feed') {
   process.exit(done.ok ? 0 : 1);
 }
 
-// graph, web, docs, запросы, call и launch — тоже без пакета проекта: graph и web читают
+// graph, web, map, docs, запросы, call и launch — тоже без пакета проекта: map читает
+// только названные манифест, снимок и графы, graph и web —
 // файл приложения и `package.json` корня, docs — дерево документации от входов
 // и реестры проекта, ядра (корень пакета самого CLI) и поставщиков, docs gen и
 // запросы — файл приложения (аргумент или `graph.app`) и `.dmg/config.json`,
@@ -83,19 +87,21 @@ const project =
     ? new GraphCommand(process.cwd())
     : command === 'web'
       ? new WebCommand(process.cwd())
-      : command === 'docs'
-        ? new DocsCommand(process.cwd(), join(import.meta.dir, '../..'))
-        : command === 'call'
-          ? new CallCommand(process.cwd(), process.env)
-          : command === 'release-tree'
-            ? new ReleaseTreeCommand(process.cwd())
-            : command === 'mutate'
-              ? new MutateCommand(process.cwd(), await packageVersion())
-              : command === 'launch'
-                ? { run: launch }
-                : query !== undefined
-                  ? new QueryCommand(process.cwd(), query)
-                  : undefined;
+      : command === 'map'
+        ? new MapCommand(process.cwd())
+        : command === 'docs'
+          ? new DocsCommand(process.cwd(), join(import.meta.dir, '../..'))
+          : command === 'call'
+            ? new CallCommand(process.cwd(), process.env)
+            : command === 'release-tree'
+              ? new ReleaseTreeCommand(process.cwd())
+              : command === 'mutate'
+                ? new MutateCommand(process.cwd(), await packageVersion())
+                : command === 'launch'
+                  ? { run: launch }
+                  : query !== undefined
+                    ? new QueryCommand(process.cwd(), query)
+                    : undefined;
 if (project) {
   const done: DocsResult = await project.run(flags);
   for (const line of done.out ?? []) console.log(line);
