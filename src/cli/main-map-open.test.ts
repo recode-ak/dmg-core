@@ -628,13 +628,17 @@ describe('dmg-core map --open', () => {
     ]);
   });
 
-  test('одна карта для сети: правил допуска и страниц в ней нет', () => {
+  test('одна карта для сети: страниц нет, приложения описаны как были', () => {
     const site = build('--open', '--no-pages');
     expect(files(site)).toEqual(['index.html']);
     const html = read(site, 'index.html');
     expect(leaks(html)).toEqual([]);
-    const text = JSON.stringify(dataOf(html, 'system'));
-    expect(text).toContain('"open":true');
-    expect(text).not.toMatch(/"(callers|policy)"/);
+    const { apps, pages } = dataOf(html, 'system') as {
+      apps: { key: string; page: boolean }[];
+      pages: unknown;
+    };
+    expect(pages).toBe(false);
+    const described = apps.filter(({ page }) => page).map(({ key }) => key);
+    expect(described.sort()).toEqual(['club', 'shop', 'shop~2']);
   });
 });

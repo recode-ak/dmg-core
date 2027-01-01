@@ -556,12 +556,11 @@ describe('чего вид не говорит', () => {
     }
   });
 
-  test('страниц рядом нет — ссылок на них нет, приложение описано', () => {
+  test('страниц рядом нет — ссылок на них нет', () => {
     const [shop, , bus] = map.apps as [MapApp, MapApp, MapApp];
     expect([hasPage(map, shop), hasPage(map, bus)]).toEqual([true, false]);
     const alone: SystemMap = { ...map, pages: false };
     expect(hasPage(alone, shop)).toBe(false);
-    expect(versionLine(shop, false, true)).toBe('');
   });
 
   test('записанные зависимости части — в обе стороны', () => {

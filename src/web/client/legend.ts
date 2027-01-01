@@ -67,6 +67,15 @@ export class Legend {
       this.showPin();
       onPin();
     });
+    // Страница поднята из памяти: закрепить или открепить могли на другой.
+    window.addEventListener('pageshow', (e) => {
+      const pinned = recall(PINNED) !== undefined;
+      if (!e.persisted || pinned === this.pinned) return;
+      this.pinned = pinned;
+      this.details.open = pinned;
+      this.showPin();
+      onPin();
+    });
     this.showPin();
     const root = find('.legend');
     root.replaceChildren(this.demo.root, this.details, this.row);

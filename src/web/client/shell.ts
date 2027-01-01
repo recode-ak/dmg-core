@@ -45,7 +45,7 @@ export function launch(page: StagePage): void {
   paint();
   // «Назад» браузера поднимает страницу из памяти: фон могли сменить на другой.
   window.addEventListener('pageshow', (e) => {
-    if (e.persisted) paint();
+    if (e.persisted && recall(THEME)) paint();
   });
   window.addEventListener('keydown', (e) => {
     if (page.ownKey?.(e)) {
