@@ -6,7 +6,7 @@ covers:
   - src/web/system-*.ts
   - src/web/client/system/**
   - src/web/open-document.ts
-verified: ba864140
+verified: c6c8dc5a
 ---
 
 # Манифест сервера и карта системы: `dmg-core map`
