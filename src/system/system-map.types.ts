@@ -7,6 +7,8 @@ export interface SystemMap {
   readonly server?: string;
   /** Открытая сборка: чего в ней нет, о том страница молчит */
   readonly open?: true;
+  /** `false` — карта собрана одна: ссылок на страницы приложений нет */
+  readonly pages?: false;
   readonly apps: readonly MapApp[];
   readonly links: readonly MapLink[];
   /** Записанные зависимости модулей, за которыми обращений в графе не видно */

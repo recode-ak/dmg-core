@@ -35,11 +35,18 @@ export function launch(page: StagePage): void {
     remember(THEME, dark ? 'dark' : 'light');
     dress(stage, dark);
   });
-  // Не выбирали — как в системе.
-  const { matches } = matchMedia('(prefers-color-scheme: dark)');
-  const dark = (recall(THEME) ?? (matches ? 'dark' : 'light')) === 'dark';
-  root.toggleAttribute('data-dark', dark);
-  dress(stage, dark);
+  const paint = () => {
+    // Не выбирали — как в системе.
+    const { matches } = matchMedia('(prefers-color-scheme: dark)');
+    const dark = (recall(THEME) ?? (matches ? 'dark' : 'light')) === 'dark';
+    root.toggleAttribute('data-dark', dark);
+    dress(stage, dark);
+  };
+  paint();
+  // «Назад» браузера поднимает страницу из памяти: фон могли сменить на другой.
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) paint();
+  });
   window.addEventListener('keydown', (e) => {
     if (page.ownKey?.(e)) {
       e.preventDefault();

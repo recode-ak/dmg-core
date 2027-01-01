@@ -2,6 +2,7 @@ import type { SystemMap } from '../system/system-map.types';
 import type { Trace, Way } from './scene/scene.types';
 import { appKey, markOf, partKey } from './system-box';
 import {
+  appTies,
   arrows,
   declaredTies,
   hiddenEnds,
@@ -126,9 +127,14 @@ export function systemTraces(
       appKey(key),
       ...(inside.get(key) ?? []).map(partKey),
     ]);
+    const { users, bases } = appTies(map, app.key);
+    const written = [
+      ...users.map((tie) => tie.from),
+      ...bases.map((tie) => tie.to),
+    ].flatMap((part) => [appKey(homeOf(part)), partKey(part)]);
     add(
       appKey(app.key),
-      [...marks.ways.keys(), ...whole],
+      [...marks.ways.keys(), ...whole, ...written],
       pairs
         .filter(({ from, to }) => from === app.key || to === app.key)
         .map(({ from, to }) => lines(from, to)),

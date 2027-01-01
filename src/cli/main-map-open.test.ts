@@ -627,4 +627,14 @@ describe('dmg-core map --open', () => {
       'shop~2/index.html',
     ]);
   });
+
+  test('одна карта для сети: правил допуска и страниц в ней нет', () => {
+    const site = build('--open', '--no-pages');
+    expect(files(site)).toEqual(['index.html']);
+    const html = read(site, 'index.html');
+    expect(leaks(html)).toEqual([]);
+    const text = JSON.stringify(dataOf(html, 'system'));
+    expect(text).toContain('"open":true');
+    expect(text).not.toMatch(/"(callers|policy)"/);
+  });
 });

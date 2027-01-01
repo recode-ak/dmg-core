@@ -100,6 +100,10 @@ describe('dmg-core map', () => {
       ['server.json', '--check', '--open', '--snapshot', 's'],
       'map: --check страниц не пишет — убери --open',
     ],
+    [
+      ['server.json', '--check', '--no-pages'],
+      'map: --check страниц не пишет — убери --no-pages',
+    ],
   ])('ошибка ввода: %j — код 2 и справка', (args, message) => {
     const result = run(...args);
     expect(result.code).toBe(2);
@@ -159,6 +163,17 @@ describe('dmg-core map: сборка страниц', () => {
     expect(statSync(join(site, 'shop')).mode & 0o777).toBe(0o755);
     expect(statSync(join(site, 'index.html')).mode & 0o777).toBe(0o644);
     expect(left()).toEqual(['graphs', 'server.json', 'site']);
+  });
+
+  test('--no-pages — одна карта, и она об этом знает', () => {
+    server();
+    const result = run(...BUILD, '--no-pages');
+    expect(result.stderr).toBe('');
+    expect(result.stdout).toBe('site: карта без страниц приложений\n');
+    const site = temp().file('site');
+    expect(readdirSync(site)).toEqual(['index.html']);
+    const html = readFileSync(join(site, 'index.html'), 'utf8');
+    expect(html).toContain('"pages":false');
   });
 
   test('пустой каталог годится, не *.json среди графов не мешает', () => {

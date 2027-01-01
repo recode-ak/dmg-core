@@ -488,6 +488,25 @@ describe('что светится вместе с выбранным', () => {
     }
   });
 
+  test('приложения связаны только записью модуля: светятся оба, стоят среди связанных', () => {
+    const apps = map.apps.map((one) => ({ ...one, needs: [] }));
+    const declared = [
+      { from: 'club/members', to: 'shop/stock' },
+      { from: 'club/members', to: 'shop/orders' },
+    ];
+    const scene = draw('back', { of: { ...map, apps, links: [], declared } });
+    const { ways, nodes, edges } = lit(scene, 'app:club');
+    expect(nodes).toEqual([
+      ...['app:club', 'app:shop', 'part:club/members', 'part:club/visits'],
+      ...['part:shop/orders', 'part:shop/stock'],
+    ]);
+    expect([ways, edges]).toEqual([{}, []]);
+    expect(lit(scene, 'app:shop').nodes).toContain('part:club/members');
+    expect(
+      within(node(scene, 'part:shop/stock'), band(scene, 'row:needed')),
+    ).toBe(true);
+  });
+
   test('связь внутри приложения линий между приложениями не зажигает', () => {
     const { ways, edges } = lit(
       draw('both', {

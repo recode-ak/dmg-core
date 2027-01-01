@@ -6,11 +6,13 @@ import type {
   SystemMap,
 } from '../system/system-map.types';
 import {
+  appTies,
   arrows,
   boardRows,
   channelGroups,
   checkedLine,
   declaredTies,
+  hasPage,
   hiddenEnds,
   neededBy,
   neighbours,
@@ -313,6 +315,17 @@ describe('зависимости из манифеста', () => {
       ),
     ).toEqual([['shop', 'club'], ['bus'], ['site', 'cron']]);
   });
+
+  test('связаны только записью модуля — оба среди связанных', () => {
+    const declared = [{ from: 'club/members', to: 'shop/stock' }];
+    const rows = boardRows({ ...map, links: [], declared }, 'back', none);
+
+    expect(
+      [rows.linked, rows.needed, rows.alone].map((row) =>
+        row.map(({ app }) => app.key),
+      ),
+    ).toEqual([[], ['shop', 'club'], ['bus']]);
+  });
 });
 
 describe('обращения, которых в виде не видно', () => {
@@ -520,6 +533,35 @@ describe('чего вид не говорит', () => {
     expect(partial(three, 'back', none, ['club', 'bus'])).toBe(true);
     expect(partial(three, 'back', none, ['club', 'shop'])).toBe(false);
     expect(partial(three, 'back', none, ['shop', 'bus'])).toBe(false);
+  });
+
+  test('бэкенд и фронтенд зовут одно действие — всё равно «показано не всё»', () => {
+    const links = [
+      link('club/members', 'shop/orders', 'o/place'),
+      link('club/ui/a', 'shop/orders', 'o/place'),
+    ];
+    const same = { ...map, links };
+    const pair = ['club', 'shop'] as const;
+    expect(partial(same, 'back', none, pair)).toBe(true);
+    expect(partial(same, 'both', none, pair)).toBe(false);
+  });
+
+  test('записанные зависимости приложения — только с чужими модулями', () => {
+    const inner = { from: 'shop/stock', to: 'shop/orders' };
+    const outer = { from: 'shop/orders', to: 'club/members' };
+    const tied = { ...map, declared: [inner, outer] };
+    const ends = { shop: [[], [outer]], club: [[outer], []], bus: [[], []] };
+    for (const [key, [users, bases]] of Object.entries(ends)) {
+      expect(appTies(tied, key)).toEqual({ users, bases } as never);
+    }
+  });
+
+  test('страниц рядом нет — ссылок на них нет, приложение описано', () => {
+    const [shop, , bus] = map.apps as [MapApp, MapApp, MapApp];
+    expect([hasPage(map, shop), hasPage(map, bus)]).toEqual([true, false]);
+    const alone: SystemMap = { ...map, pages: false };
+    expect(hasPage(alone, shop)).toBe(false);
+    expect(versionLine(shop, false, true)).toBe('');
   });
 
   test('записанные зависимости части — в обе стороны', () => {

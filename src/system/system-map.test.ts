@@ -811,6 +811,21 @@ describe('зависимость записана, а обращений не в
     ]);
   });
 
+  test('тёзок двое: хозяин — тот, кого нашли по обращениям', () => {
+    const hall: Link = ['club/hall', 'dependsOn', 'club/tasks'];
+    const calls: Link = ['club/desk/plan', 'calls', 'club/tasks/take'];
+    const doc = club([hall, calls]);
+    const graphs = (ops: readonly string[]) => ({
+      club: { ...doc, nodes: [...doc.nodes, ...module('club', 'hall')] },
+      shop: shop(),
+      yard: graph('yard', 'Двор', module('yard', 'tasks', ops)),
+    });
+    const three = manifest({ ...APPS, yard: { graph: 'yard' } });
+    expect(ties(three, graphs(['other']))).toEqual(['club/hall > shop/tasks']);
+    // Хозяин не назван, но модуль на карте стоит — среди «Хозяин не назван».
+    expect(ties(three, graphs(['take']))).toEqual(['club/hall > ?/tasks']);
+  });
+
   test('хозяина нет или его модуля на карте нет — молчим', () => {
     const alone = manifest({ club: { graph: 'club' } });
     expect(ties(alone, { club: club([tied]) })).toEqual([]);
